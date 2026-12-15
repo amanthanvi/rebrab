@@ -6,6 +6,7 @@ Copyright (C) 2026 Rebrab contributors. SPDX-License-Identifier: GPL-3.0-only
 
 import argparse
 from collections import Counter
+from hashlib import sha256
 from html.parser import HTMLParser
 from pathlib import Path
 import re
@@ -16,7 +17,13 @@ ROOT = Path(__file__).resolve().parents[1]
 SITE = ROOT / "site"
 HOME = "https://amanthanvi.github.io/rebrab-macos/"
 GITHUB = "https://github.com/amanthanvi/rebrab-macos"
-ASSETS = {"index.html", "styles.css", "site.js", "favicon.svg", "app-icon.png", "rebrab.jpg", "valley.webp"}
+FILM = "rebrab.mp4"
+# Pin the reviewed render. A new master needs an explicit check of picture, sound and provenance.
+FILM_SHA256 = "de0f1a70abdfdd8af685ae56cc58d5925db7a481e901bf4c760aa37cb23228f7"
+ASSETS = {
+    "index.html", "styles.css", "site.js", "favicon.svg", "app-icon.png", "rebrab.jpg",
+    "coast.webp", "geist-latin.woff2", "geist-OFL.txt", FILM,
+}
 
 
 def require(condition, description):
@@ -33,10 +40,12 @@ class Page(HTMLParser):
         self.links = Counter()
         self.meta = {}
         self.canonical = None
+        self.video_count = 0
 
     def handle_starttag(self, tag, attributes):
         attrs = dict(attributes)
-        require(tag not in {"style", "iframe", "frame", "object", "embed", "base", "form", "video", "audio", "image"},
+        require(len(attributes) == len(attrs), f"Duplicate attribute in {tag}")
+        require(tag not in {"style", "iframe", "frame", "object", "embed", "base", "form", "audio", "image", "source", "track"},
                 f"Unexpected element {tag}")
         require(not any(k.startswith("on") or k in {"style", "srcset", "srcdoc", "ping"} for k in attrs),
                 f"Inline code or unreviewed resource in {tag}")
@@ -49,6 +58,12 @@ class Page(HTMLParser):
             self.meta[attrs.get("name") or attrs.get("property") or attrs.get("http-equiv")] = attrs.get("content")
         if tag == "script":
             require(attrs.get("src") == "site.js" and "defer" in attrs, "Use only the deferred site script")
+        if tag == "video":
+            self.video_count += 1
+            require(set(attrs) == {"controls", "playsinline", "preload", "width", "height", "aria-label"}
+                    and attrs["preload"] == "none" and attrs["aria-label"], "Load the video only on request")
+        if tag == "link" and attrs.get("rel") == "preload":
+            require(attrs.get("as") == "font" and attrs.get("href") == "geist-latin.woff2", "Only preload the font")
         if tag == "img":
             require("alt" in attrs, "An image needs alt text")
         if "src" in attrs:
@@ -69,12 +84,18 @@ def review():
     for name in ASSETS:
         path = SITE / name
         require(path.is_file() and not path.is_symlink() and path.stat().st_size > 0, f"Missing asset {name}")
-    size = sum((SITE / name).stat().st_size for name in ASSETS)
-    require(size < 300_000, "The site exceeds its 300 KB budget")
+    size = sum((SITE / name).stat().st_size for name in ASSETS - {FILM})
+    require(size < 300_000, "The page, license and social card exceed their 300 KB budget")
+    film = SITE / FILM
+    require(film.stat().st_size <= 12_000_000 and sha256(film.read_bytes()).hexdigest() == FILM_SHA256,
+            "Review the launch film and update its digest")
+    require("SIL OPEN FONT LICENSE Version 1.1" in (SITE / "geist-OFL.txt").read_text(encoding="utf-8"),
+            "Include the Geist font license")
     page = Page()
     html = (SITE / "index.html").read_text(encoding="utf-8")
     page.feed(html)
     page.close()
+    require(page.video_count == 1 and page.links[FILM] == 2, "Include the video link and fallback")
     require(page.references <= page.ids, f"Missing targets {sorted(page.references - page.ids)}")
     require(page.canonical == page.meta.get("og:url") == HOME, "Wrong canonical URL")
     require(page.meta.get("og:image") == HOME + "rebrab.jpg" and page.meta.get("og:image:alt"),
@@ -83,13 +104,16 @@ def review():
             "Missing or inconsistent description")
     require(page.meta.get("referrer") == "no-referrer", "Do not send a referrer")
     require(page.meta.get("Content-Security-Policy") ==
-            "default-src 'none'; style-src 'self'; script-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'",
+            "default-src 'none'; style-src 'self'; script-src 'self'; img-src 'self'; font-src 'self'; "
+            "media-src 'self'; base-uri 'none'; form-action 'none'",
             "Unexpected content security policy")
-    require(page.assets == {"site.js", "styles.css", "app-icon.png", "favicon.svg"}, "Use the reviewed local files")
+    require(page.assets == {"site.js", "styles.css", "app-icon.png", "favicon.svg", "geist-latin.woff2"},
+            "Use the reviewed local files")
     css = (SITE / "styles.css").read_text(encoding="utf-8")
-    require("@import" not in css and re.findall(r"url\(([^)]+)\)", css) == ['"valley.webp"'],
+    require("@import" not in css.lower() and re.findall(r"url\(([^)]+)\)", css, re.I) ==
+            ['"geist-latin.woff2"', '"coast.webp"'],
             "Review CSS assets before publishing")
-    require(not re.search(r"<(?:script|foreignObject)\b|\bhref\s*=|\bon\w+\s*=", (SITE / "favicon.svg").read_text(), re.I),
+    require(not re.search(r"<(?:script|foreignObject)\b|\bhref\s*=|\bon\w+\s*=|url\(|@import", (SITE / "favicon.svg").read_text(), re.I),
             "Review the favicon for active content")
 
     versions = set(re.findall(r"\bMARKETING_VERSION = (\d+\.\d+\.\d+);",
@@ -101,6 +125,8 @@ def review():
     expected = {download + ".dmg": 2, download + "-source.tar.gz": 1, f"{release}/tag/v{version}": 1}
     require(all(page.links[url] == count for url, count in expected.items()), "Missing release downloads or notes")
     for url in page.links:
+        if url == FILM:
+            continue
         if url.startswith(GITHUB + "/blob/main/"):
             path, _, fragment = url.removeprefix(GITHUB + "/blob/main/").partition("#")
             target = (ROOT / path).resolve()
@@ -112,7 +138,8 @@ def review():
         else:
             require(url in expected or url in {GITHUB, release, GITHUB + "/issues", "https://github.com/thaw-app/Thaw",
                                                "https://github.com/jordanbaird/Ice"}, "Unreviewed outgoing link")
-    print(f"Verified Rebrab {version}, {len(ASSETS)} assets ({size:,} bytes), local targets and release links.")
+    print(f"Verified Rebrab {version}, {len(ASSETS)} assets ({size:,} bytes plus {film.stat().st_size:,} on demand), "
+          "local targets and release links.")
     return version
 
 

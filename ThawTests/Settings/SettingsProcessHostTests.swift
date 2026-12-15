@@ -272,7 +272,7 @@ struct SettingsProcessHostTests {
     func launchSendsInitialStatus() async throws {
         let host = host()
         #expect(host.show(pane: "About", simpleMode: false))
-        #expect(child.launches.map(\.arguments) == [["--settings", "About", "--link-version", "3"]])
+        #expect(child.launches.map(\.arguments) == [["--settings", "About", "--link-version", String(SettingsLinkVersion.current)]])
         let launchStatus = SettingsLinkMessage.status(topic: "test.status", payload: try #require(SettingsLinkPayload.encode(calls.status.value)))
         #expect(await settingsLinkWait { child.receivedMessages.contains(launchStatus) })
     }
@@ -282,7 +282,7 @@ struct SettingsProcessHostTests {
         let testing = [TestingLaunchOptions.noItemCaptureArgument, "YES", TestingWriteScope.argument, "a.b"]
         let host = host(childArguments: testing)
         #expect(host.show(pane: "About", simpleMode: false))
-        #expect(child.launches.map(\.arguments) == [["--settings", "About", "--link-version", "3"] + testing])
+        #expect(child.launches.map(\.arguments) == [["--settings", "About", "--link-version", String(SettingsLinkVersion.current)] + testing])
         #expect(SettingsProcessRoute.launchPane(in: child.launches[0].arguments) == "About", "the pane still follows --settings")
     }
 
@@ -1077,7 +1077,7 @@ struct SettingsProcessHostTests {
         #expect(await settingsLinkWait { child.launches.count == 2 })
         #expect(calls.processEnds == 1)
         #expect(calls.quits == 0)
-        #expect(child.launches[1].arguments == ["--settings", "Privacy", "--link-version", "3"])
+        #expect(child.launches[1].arguments == ["--settings", "Privacy", "--link-version", String(SettingsLinkVersion.current)])
 
         // Second cycle: if the deferred replacement fails to launch, fall back to opening in-app.
         let second = child.launches[1]
@@ -1217,7 +1217,7 @@ struct SettingsProcessHostTests {
         // Even while child.isRunning still reports true, show() must not reuse the disconnected child.
         #expect(host.show(pane: "About", simpleMode: false))
         try #require(child.launches.count == 2, "next open must launch a replacement instead of stranding")
-        #expect(child.launches[1].arguments == ["--settings", "About", "--link-version", "3"])
+        #expect(child.launches[1].arguments == ["--settings", "About", "--link-version", String(SettingsLinkVersion.current)])
     }
 
     @Test("Overflow detected by the reader before the consumer runs makes show defer without writing into the dying link")
@@ -1245,7 +1245,7 @@ struct SettingsProcessHostTests {
         #expect(await settingsLinkWait(timeout: .seconds(5)) { child.launches.count == 2 && !first.end.isOpen })
         #expect(calls.processEnds == 1)
         let replacement = try #require(child.launches.count == 2 ? child.launches[1] : nil)
-        #expect(replacement.arguments == ["--settings", "About", "--link-version", "3"])
+        #expect(replacement.arguments == ["--settings", "About", "--link-version", String(SettingsLinkVersion.current)])
         #expect(!child.receivedMessages.contains(.show(pane: "About")), "show() must never write .show into an overflowed link")
 
         let pipeProbe = await waitForBrokenPipe(on: first.fromChild.fileHandleForWriting)
@@ -1293,7 +1293,7 @@ struct SettingsProcessHostTests {
         #expect(await settingsLinkWait(timeout: .seconds(5)) { child.launches.count == 2 })
         #expect(calls.processEnds == 1)
         try #require(child.launches.count == 2)
-        #expect(child.launches[1].arguments == ["--settings", "About", "--link-version", "3"])
+        #expect(child.launches[1].arguments == ["--settings", "About", "--link-version", String(SettingsLinkVersion.current)])
 
         let pipeProbe = await waitForBrokenPipe(on: first.fromChild.fileHandleForWriting)
         #expect(pipeProbe.broken, "deadline close on host link must disconnect pipes so child writes get EPIPE (wrote \(pipeProbe.wrote), errno \(pipeProbe.writeError))")
@@ -1312,7 +1312,7 @@ struct SettingsProcessHostTests {
 
         #expect(host.show(pane: "About", simpleMode: false))
         try #require(child.launches.count == 2, "show() must launch a replacement when the link is gone even if child.isRunning is true")
-        #expect(child.launches[1].arguments == ["--settings", "About", "--link-version", "3"])
+        #expect(child.launches[1].arguments == ["--settings", "About", "--link-version", String(SettingsLinkVersion.current)])
         #expect(calls.processEnds == 1)
     }
 
@@ -1334,7 +1334,7 @@ struct SettingsProcessHostTests {
         try first.fromChild.fileHandleForWriting.close()
         #expect(await settingsLinkWait(timeout: .seconds(5)) { child.launches.count == 2 })
         try #require(child.launches.count == 2)
-        #expect(child.launches[1].arguments == ["--settings", "About", "--link-version", "3"])
+        #expect(child.launches[1].arguments == ["--settings", "About", "--link-version", String(SettingsLinkVersion.current)])
         #expect(calls.processEnds == 1)
     }
 

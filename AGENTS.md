@@ -65,11 +65,10 @@ python3 scripts/string-catalog.py check-build "$build_root/xcode-derived"   # af
   `THAW_PRODUCT_NAME_SUFFIX`). Its `--ad-hoc` mode builds `com.amanthanvi.rebrab.dev` without the
   Developer ID signature, so it still shares `.dev`'s TCC records. Don't pass
   `PRODUCT_BUNDLE_IDENTIFIER`, `THAW_BUNDLE_ID_SUFFIX` or `REBRAB_URL_SCHEME` anywhere else.
-- A hosted test run still starts the app and its menu bar setup. On a shared Mac, run tests with
-  `TEST_RUNNER_XCODE_RUNNING_FOR_PREVIEWS=1` (no menu bar setup or onboarding); run without it only
-  for tests that need real drawing, and only while you hold the menu bar session lock. The variable
-  skips setup in Debug only (`#if DEBUG` in `AppDelegate`), so a Release test run does the full
-  setup and needs the session lock.
+- A hosted test run starts the app. Use `TEST_RUNNER_XCODE_RUNNING_FOR_PREVIEWS=1` on a shared Mac.
+  Only omit it for drawing and setup tests while holding the menu bar session lock. The Debug
+  drawing host initializes AppKit and the main menu, then skips onboarding and the permission
+  watcher. A Release test run performs full setup regardless of the flag and needs the lock.
 - A test must not put a window where a person can see it, or take the keys from the frontmost app: the test bundle's
   tripwire refuses it inside any test (and, in a preview run, in a callout outside one) and records an issue, and
   `.scratchDefaults` and `.windowsOffDesktop` also check, after each test, the window server, the key window and the

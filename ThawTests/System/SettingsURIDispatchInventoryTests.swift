@@ -124,7 +124,7 @@ struct SettingsURIDispatchInventoryTests {
             "handleSettingsURL no longer asks admit, which consults the whitelist"
         )
         let dispatchIndex = try #require(
-            gate.firstIndex { $0.contains("dispatchAuthorizedRoute(request.route, sender: identity, deputy: deputy)") },
+            gate.firstIndex { $0.contains("dispatchAuthorizedRoute(request.route, sender: identity, deputy: deputy, url: url)") },
             "handleSettingsURL no longer dispatches with the identified sender and deputy admission"
         )
         #expect(handoffIndex < gateIndex && gateIndex < dispatchIndex, "The whitelist check must run before the action is dispatched")

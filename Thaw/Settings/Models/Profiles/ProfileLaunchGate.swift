@@ -17,11 +17,21 @@ final class ProfileLaunchGate {
     /// Whether the launch's own apply is still under way: from the app's start until close(). Managers without a
     /// record (tests) never launch. A switch started meanwhile doesn't confirm itself (ProfileSwitchConfirmation).
     private(set) var isLaunching: Bool
+    private var didBegin = false
+    /// Changes only after a successful picker edit. Undo must also respect a newer explicit choice of None.
+    var choiceRevision = UUID()
 
     init(record: ProfileLaunchApply.Record?) {
         self.record = record
         activeAtQuit = record?.lastActiveProfileID
         isLaunching = record != nil
+    }
+
+    /// Claim the startup decision before its asynchronous Focus read so a second setup cannot race it.
+    func begin() -> Bool {
+        guard !didBegin else { return false }
+        didBegin = true
+        return true
     }
 
     /// Whether the profile becomes active without its layout being applied.

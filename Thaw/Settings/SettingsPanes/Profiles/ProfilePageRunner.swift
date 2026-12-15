@@ -20,6 +20,37 @@ struct ProfilePageRunner {
     let undoManager: UndoManager?
     let errorMessage: Binding<String?>
 
+    /// Settings can open on an imported profile before the app's first steady menu bar scan.
+    static let previewRetryDelays: [Duration] = [
+        .milliseconds(150), .milliseconds(300), .milliseconds(600), .seconds(1), .seconds(1), .seconds(1),
+    ]
+
+    /// Only the selection's read can wait for the bar. Apply still checks a fresh preview once, at the user's click.
+    func selectionPreview(
+        id: UUID,
+        sleep: @MainActor (Duration) async throws -> Void = { try await Task.sleep(for: $0) }
+    ) async throws -> ProfilePreview {
+        let action = ProfilePageAction.preview(id: id)
+        var retries = Self.previewRetryDelays.makeIterator()
+        while true {
+            try Task.checkCancellation()
+            do {
+                let outcome: ProfilePageOutcome
+                if let remote {
+                    outcome = try await ProfilesLink.run(action, via: remote).outcome
+                } else {
+                    outcome = try performer.perform(action).outcome
+                }
+                try Task.checkCancellation()
+                guard let preview = outcome.preview, preview.profile.id == id else { throw SettingsRequestError.unreadable }
+                return preview
+            } catch ProfileCaptureError.barUnreadable(.notSteady) {
+                guard let delay = retries.next() else { throw ProfileCaptureError.barUnreadable(.notSteady) }
+                try await sleep(delay)
+            }
+        }
+    }
+
     /// Runs action and hands what it left to then, or nil once its failure is on the page.
     /// In the app everything but an apply has run by the time this returns.
     func run(_ action: ProfilePageAction, then: @escaping (ProfilePageOutcome?) -> Void = { _ in /* Most actions show in the list. */ }) {

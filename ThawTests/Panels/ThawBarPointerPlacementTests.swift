@@ -137,7 +137,7 @@ struct ThawBarPointerPlacementTests {
     func hotkeyOverridesRecordedPointer() throws {
         try withPanel { fixture in
             fixture.appState.settings.thawBar.thawBarLocationOnHotkey = true
-            fixture.show(triggeredByHotkey: true)
+            fixture.show(triggeredByHotkey: .section)
             let moved = CGPoint(x: fixture.screen.frame.midX, y: fixture.screen.frame.midY)
             fixture.pointer.location = moved
             fixture.pointer.inEmptyMenuBarSpace = false
@@ -145,6 +145,51 @@ struct ThawBarPointerPlacementTests {
 
             #expect(abs(fixture.panel.frame.midX - moved.x) < 1)
             #expect(abs(fixture.panel.frame.midY - moved.y) < 1)
+        }
+    }
+
+    @Test("The pointer shortcut opens a keyboard Bar even when Hidden fits inline, then closes it without changing settings",
+          arguments: [true, false])
+    func pointerShortcutIsOnlyForThisOpening(alreadyInline: Bool) throws {
+        try withPanel(location: .leftAligned) { fixture in
+            let manager = fixture.appState.menuBarManager
+            let controller = RecordingSectionController()
+            if alreadyInline {
+                controller.revealedSection = .hidden
+                controller.hiddenSections.remove(.hidden)
+                controller.onHideRevealedSections = { [weak controller] in
+                    controller?.revealedSection = nil
+                    controller?.hiddenSections.insert(.hidden)
+                }
+            }
+            manager.sectionController = controller
+            manager.thawBarPanelIfCreated = fixture.panel
+            try #require(manager.section(withName: .hidden)).attachForTesting(fixture.appState)
+            let displays = fixture.appState.settings.displaySettings
+            displays.globalConfiguration = displays.globalConfiguration.withUseThawBar(false)
+            let before = displays.snapshot
+            let point = CGPoint(x: fixture.screen.frame.midX, y: fixture.screen.frame.midY)
+            fixture.pointer.location = point
+            MenuBarSection.$capacityForTesting.withValue(RevealCapacity(available: 4000, answer: .inactive)) {
+                HotkeyAction.toggleThawBarAtPointer.perform(appState: fixture.appState)
+            }
+            let panel = fixture.panel
+            try #require(panel.isVisible && panel.currentSection == .hidden)
+            #expect(panel.showing.currentBinding?.displayID == fixture.screen.displayID)
+            #expect(controller.shownSections.isEmpty && controller.revealedSection == nil)
+            #expect(panel.keyboardFocus.isActive && !manager.showOnHoverAllowed)
+            #expect(displays.snapshot == before)
+            #expect(!fixture.appState.settings.thawBar.thawBarLocationOnHotkey)
+            fixture.resize(width: 160)
+            #expect(abs(panel.frame.midX - point.x) < 1 && abs(panel.frame.midY - point.y) < 1)
+
+            HotkeyAction.toggleThawBarAtPointer.perform(appState: fixture.appState)
+            #expect(!panel.isVisible && panel.currentSection == nil)
+            #expect(manager.showOnHoverAllowed && displays.snapshot == before)
+
+            fixture.show(triggeredByHotkey: .section)
+            fixture.resize(width: 160)
+            #expect(abs(panel.frame.minX - fixture.screen.frame.minX - 24) < 1, "The ordinary shortcut uses Location again")
         }
     }
 
@@ -182,7 +227,7 @@ private struct PlacementFixture {
     let pointer = Pointer()
 
     init(location: ThawBarLocation, showsIcon: Bool) throws {
-        screen = try #require(NSScreen.main)
+        screen = try #require(NSScreen.screenWithMouseOrMain)
         appState = AppState()
         appState.settings.general.showThawIcon = showsIcon
         appState.settings.thawBar.thawBarLocationOnHotkey = false
@@ -212,7 +257,7 @@ private struct PlacementFixture {
         )
     }
 
-    func show(triggeredByHotkey: Bool = false, openedFrom iconFrame: CGRect? = nil) {
+    func show(triggeredByHotkey: SectionShortcut? = nil, openedFrom iconFrame: CGRect? = nil) {
         // Folder presentation avoids section capture.
         panel.show(
             section: .hidden,

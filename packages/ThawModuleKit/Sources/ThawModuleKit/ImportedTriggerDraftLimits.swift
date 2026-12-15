@@ -19,6 +19,8 @@ public enum ImportedTriggerDraftLimits {
     public static let maximumDrafts = 50
     /// The most triggers the module's list may hold once drafts are added, so repeated plants can't grow it without end.
     public static let maximumTriggers = 200
+    /// The most flat conditions one draft may combine.
+    public static let maximumConditions = 50
     /// The most items one draft names.
     public static let maximumItems = 50
     /// The longest a name or an item identifier may be, in Unicode scalars (one letter and thousands of combining marks is thousands).
@@ -51,8 +53,11 @@ public enum ImportedTriggerDraftLimits {
 
     /// Whether a draft is well formed: a bundle ID, a name, and one to ``maximumItems`` distinct items each with an identifier and a name.
     public static func isWellFormed(appBundleID: String, appName: String, items: [(id: String, name: String)]) -> Bool {
-        isBundleID(appBundleID) && isName(appName)
-            && (1 ... maximumItems).contains(items.count)
+        isBundleID(appBundleID) && isName(appName) && areValidItems(items)
+    }
+
+    static func areValidItems(_ items: [(id: String, name: String)]) -> Bool {
+        (1 ... maximumItems).contains(items.count)
             && items.allSatisfy { isItemIdentifier($0.id) && isName($0.name) }
             && Set(items.map(\.id)).count == items.count
     }

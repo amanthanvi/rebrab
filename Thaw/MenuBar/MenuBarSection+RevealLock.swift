@@ -8,20 +8,26 @@
 import AppKit
 import MenuBarModel
 
+/// A shortcut always starts keyboard navigation if the Bar opens. Only the dedicated pointer
+/// shortcut overrides both the inline choice and the Bar's placement for this reveal.
+nonisolated enum SectionShortcut {
+    case section
+    case barAtPointer
+}
+
 extension MenuBarSection {
-    /// Shows the section if it's hidden and hides it otherwise. origin says whether a locked section asks
-    /// (MB-SEC-056); a click, hotkey or menu command is a request. `onResolved` receives whether this toggle changed `isHidden`.
+    /// Toggles the requested presentation. A click, hotkey or menu command asks to unlock a locked section
+    /// (MB-SEC-056). The callback reports whether the presentation changed after any authentication.
     func toggle(
-        triggeredByHotkey: Bool = false,
+        triggeredByHotkey shortcut: SectionShortcut? = nil,
         origin: RevealOrigin = .request,
         onResolved: (@MainActor (Bool) -> Void)? = nil
     ) {
-        let wasHidden = isHidden
-        if wasHidden {
-            show(triggeredByHotkey: triggeredByHotkey, origin: origin, onResolved: onResolved)
+        if !isPresented(for: shortcut) {
+            show(triggeredByHotkey: shortcut, origin: origin, onResolved: onResolved)
         } else {
             hideByHand()
-            onResolved?(isHidden != wasHidden)
+            onResolved?(!isPresented(for: shortcut))
         }
     }
 
@@ -42,7 +48,7 @@ extension MenuBarSection {
     /// reveals once the person unlocks it.
     func passesRevealLock(
         _ origin: RevealOrigin,
-        triggeredByHotkey: Bool,
+        triggeredByHotkey shortcut: SectionShortcut?,
         forcingInline: Bool,
         on eventScreen: NSScreen?,
         onResolved: (@MainActor (Bool) -> Void)? = nil
@@ -60,14 +66,14 @@ extension MenuBarSection {
             retry: { [weak self] in
                 guard let self else { return }
                 show(
-                    triggeredByHotkey: triggeredByHotkey,
+                    triggeredByHotkey: shortcut,
                     forcingInline: forcingInline,
                     on: eventScreen,
                     origin: origin,
                     onResolved: onResolved
                 )
                 // A hotkey reveal that went through the dialog stays until hidden, as one that didn't (no hover rehide).
-                if triggeredByHotkey, !isHidden {
+                if let shortcut, isPresented(for: shortcut) {
                     self.menuBarManager?.showOnHoverAllowed = false
                 }
             }

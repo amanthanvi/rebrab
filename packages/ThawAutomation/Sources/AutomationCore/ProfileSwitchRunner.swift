@@ -33,6 +33,14 @@ public final class ProfileSwitchRunner {
     private var completedDidApplySwitchIDs: [UUID] = []
     /// The switchID currently in flight; superseded switches ignore late `.didApply`.
     private var activeSwitchID: UUID?
+    private var triggerHooks: [UUID: Task<Void, Never>] = [:]
+
+    /// A trigger's queued or running hooks expire with its epoch. A manual switch may be in the
+    /// same serial task chain and must be allowed to continue.
+    public func cancelTriggerHooks() {
+        for task in triggerHooks.values { task.cancel() }
+        triggerHooks.removeAll()
+    }
 
     public init(configuration: @escaping @MainActor () -> HookConfiguration, run: @escaping Run) {
         self.configuration = configuration
@@ -51,7 +59,9 @@ public final class ProfileSwitchRunner {
         let hookPhase: HookPhase = phase == .willApply ? .pre : .post
         let run = run
         let configuration = configuration
-        let task = Task { @MainActor in
+        let job = UUID()
+        let task = Task { @MainActor [weak self] in
+            defer { self?.triggerHooks[job] = nil }
             await predecessor?.value
             for scope in scopes {
                 guard !Task.isCancelled else { return }
@@ -74,6 +84,7 @@ public final class ProfileSwitchRunner {
                 ))
             }
         }
+        if event.triggerEpoch != nil { triggerHooks[job] = task }
         if phase == .willApply {
             cancellablePreTasks.append(task)
             currentSwitchPreTask = task

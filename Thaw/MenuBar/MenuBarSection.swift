@@ -118,14 +118,7 @@ final class MenuBarSection {
     var isHidden: Bool {
         // An open Thaw Bar counts as revealed even while the assertion conceals its items.
         // A second click must close it, not rerun prewarm and flash hidden items.
-        let presentedName = name == .alwaysHidden ? Name.alwaysHidden : Name.hidden
-        if let panel = menuBarManager?.thawBarPanelIfCreated,
-           panel.presentation == .section,
-           panel.currentSection == presentedName
-        {
-            return false
-        }
-        return appState?.menuBarManager.sectionController.isSectionHidden(name) ?? true
+        !isPresentedInBar && (menuBarManager?.sectionController.isSectionHidden(name) ?? true)
     }
 
     /// The display setting owns Hidden's visibility while Always Hidden stays toggleable.
@@ -280,30 +273,45 @@ extension MenuBarSection {
 // Kept out of the class body, which the lint baseline holds at its size.
 extension MenuBarSection {
     /// Shows on eventScreen (or active display). User reveals own state over capture prewarm; hover marks reveal after return.
-    func show(triggeredByHotkey: Bool = false, forcingInline: Bool = false, on eventScreen: NSScreen? = nil, origin: RevealOrigin = .automatic, onResolved: (@MainActor (Bool) -> Void)? = nil) {
+    func show(triggeredByHotkey shortcut: SectionShortcut? = nil, forcingInline: Bool = false, on eventScreen: NSScreen? = nil, origin: RevealOrigin = .automatic, onResolved: (@MainActor (Bool) -> Void)? = nil) {
         if standsDownForZen(origin) { onResolved?(false); return } // a gesture during Zen reveals nothing (MB-REV-016)
         menuBarManager?.noteUserRevealOwnership()
         appState?.hidEventManager.isHoverReveal = false
-        let wasHidden = isHidden
-        guard let menuBarManager, isEnabled, Self.shouldReveal(isHidden: wasHidden, forcingInline: forcingInline, isHiddenInline: menuBarManager.sectionController.isSectionHidden(name)), !isRevealUnavailable else {
-            takeOverHeldReveal(origin, triggeredByHotkey: triggeredByHotkey, on: eventScreen)
+        let wasPresented = isPresented(for: shortcut)
+        let enabled = shortcut == .barAtPointer ? isToggleEnabled : isEnabled
+        guard let menuBarManager, enabled, !isRevealUnavailable,
+              Self.shouldReveal(isHidden: !wasPresented, forcingInline: forcingInline, isHiddenInline: menuBarManager.sectionController.isSectionHidden(name))
+        else {
+            if shortcut != .barAtPointer {
+                takeOverHeldReveal(origin, triggeredByHotkey: shortcut, on: eventScreen)
+            }
             if name == .alwaysHidden { diagLog.debug("show(alwaysHidden) aborted: menuBarManager=\(self.menuBarManager != nil), isEnabled=\(isEnabled), isHidden=\(isHidden)") }
             onResolved?(false)
             return
         }
-        guard passesRevealLock(origin, triggeredByHotkey: triggeredByHotkey, forcingInline: forcingInline, on: eventScreen, onResolved: onResolved) else { return }
-        defer { onResolved?(isHidden != wasHidden) }
+        guard passesRevealLock(origin, triggeredByHotkey: shortcut, forcingInline: forcingInline, on: eventScreen, onResolved: onResolved) else { return }
+        defer { onResolved?(isPresented(for: shortcut) != wasPresented) }
 
         menuBarManager.rehideController?.revealed()
+
+        if shortcut == .barAtPointer {
+            // Resolve the pointer's display after any unlock dialog. Never fall back to an inline reveal.
+            guard let screen = NSScreen.screenWithMouseOrMain else { return menuBarManager.thawBarPanel.refuseOpening(of: name) }
+            return presentInRebrabBar(on: screen, fit: RevealFit(prefersRebrabBar: true), triggeredByHotkey: shortcut, in: menuBarManager)
+        }
 
         // ThawBarPanel captures glyphs during a brief reveal and forwards clicks through revealClickAndConceal.
         // Use it when requested or when inline items would be unreachable behind native overflow.
         let revealScreen = eventScreen ?? screenForThawBar
         let fit = revealFit(on: revealScreen, forcingInline: forcingInline, cause: origin)
         if Self.presentsInRebrabBar(fit, name: name, forcingInline: forcingInline), let screen = revealScreen {
-            return presentInRebrabBar(on: screen, fit: fit, triggeredByHotkey: triggeredByHotkey, in: menuBarManager)
+            return presentInRebrabBar(on: screen, fit: fit, triggeredByHotkey: shortcut, in: menuBarManager)
         }
 
+        presentInline(on: revealScreen, origin: origin, forcingInline: forcingInline, in: menuBarManager)
+    }
+
+    private func presentInline(on revealScreen: NSScreen?, origin: RevealOrigin, forcingInline: Bool, in menuBarManager: MenuBarManager) {
         closeRebrabBar(handingOver: name, in: menuBarManager)
         // The reveal's cause and display go with it, for its room (RebrabSectionController+RevealRoom).
         (menuBarManager.sectionController as? RebrabSectionController)?.pendingReveal = (origin, revealScreen?.displayID, forcingInline)

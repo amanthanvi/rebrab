@@ -60,7 +60,21 @@ struct HotkeyTests {
     @Test("Hotkey actions keep the raw values saved settings use")
     func rawValues() {
         #expect(HotkeyAction(rawValue: "EnableIceBar") == .enableThawBar)
+        #expect(HotkeyAction(rawValue: "ToggleThawBarAtPointer") == .toggleThawBarAtPointer)
         #expect(HotkeyAction.toggleHiddenSection.rawValue == "ToggleHiddenSection")
+    }
+
+    @Test("The pointer shortcut is unbound by default and cannot reuse the display toggle's keys")
+    func pointerShortcutHasItsOwnBinding() throws {
+        let settings = HotkeysSettings()
+        let pointer = try #require(settings.hotkey(withAction: .toggleThawBarAtPointer))
+        let display = try #require(settings.hotkey(withAction: .enableThawBar)?.owner)
+        let binding = KeyCombination(key: .b, modifiers: [.command, .option])
+        #expect(pointer.owner == HotkeyOwner(kind: .action, id: "ToggleThawBarAtPointer"))
+        #expect(pointer.keyCombination == nil)
+        #expect(!pointer.record(binding, saved: [display: binding]))
+        #expect(pointer.refusedFor == display && pointer.keyCombination == nil)
+        #expect(pointer.record(binding, saved: [:]))
     }
 
     @Test("URL actions map to their hotkey actions, except those with their own window")

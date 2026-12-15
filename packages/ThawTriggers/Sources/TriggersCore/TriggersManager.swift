@@ -7,6 +7,7 @@
 
 import Foundation
 import Observation
+import ThawModuleKit
 
 /// The triggers the Triggers window edits and the engine runs: saves them, keeps the sources running that
 /// the enabled ones need, and asks for a permission only when a trigger that needs it is saved.
@@ -27,6 +28,9 @@ public final class TriggersManager {
     /// The last few things that happened, newest first.
     public internal(set) var events: [TriggerEvent] = []
     public var errorMessage: String?
+    public internal(set) var isPausedForZen = false
+    public internal(set) var waitingForHost = false
+    @ObservationIgnored var channel: TriggerSync?
 
     /// A profile picked in the window, by the identity Rebrab knows it by.
     public struct ProfileChoice: Codable, Equatable, Sendable {
@@ -74,9 +78,11 @@ public final class TriggersManager {
         outputs: TriggerOutputs,
         clock: TriggerClock = .live,
         awaitsProfileReport: Bool = false,
+        synchronize: SyncSender? = nil,
         wantsItems: (() -> Void)? = nil
     ) {
         stop()
+        channel = synchronize.map(TriggerSync.init)
         self.sources = sources
         self.wantsItems = wantsItems
         let engine = TriggerEngine(
@@ -84,19 +90,22 @@ public final class TriggersManager {
             clock: clock,
             environment: TriggerEnvironment(now: now()),
             awaitingProfileReport: awaitsProfileReport,
-            savedSession: awaitsProfileReport ? triggerStore.loadSession() : nil
+            savedSession: awaitsProfileReport && synchronize == nil ? triggerStore.loadSession() : nil,
+            requiresPauseSync: synchronize != nil
         )
         engine.onChange = { [weak self] in self?.engineChanged() }
         engine.onSessionChange = { [triggerStore] in triggerStore.saveSession($0) }
         self.engine = engine
-        sources.report = { [weak self] change in self?.apply(change) }
-        sources.refreshPermissions()
+        if synchronize == nil {
+            sources.report = { [weak self] change in self?.apply(change, generation: nil) }
+            sources.refreshPermissions()
+        }
         engine.setTriggers(runningTriggers)
         reconfigureSources()
     }
 
-    /// Stops watching and lets go of every hold. The profile a trigger switched to is switched back
-    /// unless `restoringProfile` is false. Either way it is remembered until the next start finds it no longer in force.
+    /// Stops watching and lets go of every hold. A synchronized module needs to prepare its
+    /// restore before stopping. Only the standalone engine can retry from a saved session.
     public func stop(restoringProfile: Bool = true) {
         engine?.onChange = nil
         // The record stays, so a restore that never reaches Rebrab, as when it is quitting, is tried again at
@@ -110,6 +119,10 @@ public final class TriggersManager {
             triggerStore.saveSession(record)
         }
         engine = nil
+        channel = nil
+        profileOverrideOwner = nil
+        isPausedForZen = false
+        waitingForHost = false
         sources?.report = nil
         sources?.configure(SourceNeeds())
         sources = nil
@@ -127,7 +140,7 @@ public final class TriggersManager {
 
     /// An app's menu bar items changed.
     public func itemsDidChange() {
-        engine?.itemsDidChange()
+        engine?.itemsDidChange(generation: engine?.pause?.generation)
     }
 
     /// Rebrab had no active profile to report, or didn't answer, so the triggers already acting go ahead
@@ -151,23 +164,49 @@ public final class TriggersManager {
         await sources?.currentPlace()
     }
 
-    private func apply(_ change: (inout TriggerEnvironment) -> Void) {
+    func stopSampling() {
+        sources?.report = nil
+        if needs != SourceNeeds() {
+            needs = SourceNeeds()
+            sources?.configure(needs)
+        }
+        activeAppTriggers = []
+    }
+
+    func startSampling() {
+        let generation = engine?.pause?.generation
+        sources?.report = { [weak self] change in self?.apply(change, generation: generation) }
+        if generation != nil { apply({ _ in }, generation: generation) }
+        sources?.refreshPermissions()
+        reconfigureSources()
+    }
+
+    private func apply(_ change: (inout TriggerEnvironment) -> Void, generation: UUID?) {
         guard let engine else { return }
         var environment = engine.environment
         environment.now = now()
         change(&environment)
-        engine.update(environment)
+        if let generation {
+            guard engine.pause?.generation == generation else { return }
+            engine.update(environment, generation: generation, pauseDuringFocus: false)
+        } else {
+            engine.update(environment)
+        }
         reconfigureSources()
     }
 
     func engineChanged() {
         guard let engine else { return }
+        isPausedForZen = engine.pause?.zen == true
+        waitingForHost = engine.pause?.synchronized == false
+        channel?.synchronize(engine)
         environment = engine.environment
         statuses = Dictionary(uniqueKeysWithValues: triggers.map { trigger in
             (trigger.id, areTriggersOn || !trigger.isEnabled ? engine.status(of: trigger) : .allOff)
         })
         events = engine.log.events
-        profileOverrideOwner = engine.profileOverrideOwner
+        profileOverrideOwner = engine.canAct ? engine.profileOverrideOwner : nil
+        guard engine.canAct else { return }
         // An app's items are asked for when a trigger that shows them starts, so the list isn't stale.
         let showingApps = Set(triggers.filter { engine.isActive($0.id) && $0.actions.contains(where: Self.showsApp) }.map(\.id))
         let started = showingApps.subtracting(activeAppTriggers)
@@ -183,7 +222,7 @@ public final class TriggersManager {
     }
 
     func reconfigureSources() {
-        guard let engine, let sources else { return }
+        guard let engine, let sources, engine.pause?.canSample != false else { return }
         let enabled = runningTriggers.filter(\.isEnabled)
         let wanted = SourceNeeds(
             kinds: enabled.reduce(into: previewKinds) { $0.formUnion($1.condition.sources) },
@@ -201,7 +240,9 @@ public final class TriggersManager {
     private var runningTriggers: [Trigger] {
         areTriggersOn ? triggers : []
     }
+}
 
+extension TriggersManager {
     // MARK: The switch above every trigger
 
     /// Switches every trigger on or off together. Off, whatever they show is let go, a profile they switched is
@@ -324,44 +365,22 @@ public final class TriggersManager {
 extension TriggersManager {
     /// The profile in use changed, whoever changed it.
     public func profileDidChange(to id: UUID?, attempted: UUID? = nil) {
-        engine?.profileDidChange(to: id, attempted: attempted)
+        engine?.profileDidChange(to: id, attempted: attempted, session: engine?.pause?.session)
     }
 
     /// Rebrab committed an apply tagged with a trigger's request ID (TriggerEngine.profileCommitted).
     public func profileCommitted(requestID: String, activeProfileID: UUID?, attempted: UUID?) {
-        engine?.profileCommitted(requestID: requestID, activeProfileID: activeProfileID, attempted: attempted)
+        engine?.profileCommitted(requestID: requestID, activeProfileID: activeProfileID, attempted: attempted, session: engine?.pause?.session)
     }
 
     @discardableResult
     public func profileApplyFinished(_ reply: ThawProfileReplies.Applied) -> Bool {
-        engine?.profileApplyFinished(reply) == true
+        engine?.profileApplyFinished(reply, session: engine?.pause?.session) == true
     }
 
     /// Switches back from the profile a trigger switched to, now (PRF-014, TriggerEngine.endProfileOverride).
     public func endProfileOverride(of trigger: UUID) {
         guard engine?.endProfileOverride(of: trigger) == true else { return }
         engineChanged()
-    }
-}
-
-public extension TriggersManager {
-    /// Rebrab authentically reported no active profile: clears any stale restore target and releases the hold.
-    func activeProfileCleared() {
-        engine?.activeProfileCleared()
-    }
-
-    /// Re-arms the profile-report hold on socket disconnect until reconnect delivers a fresh authenticated snapshot.
-    func rearmAwaitingProfileReport() {
-        engine?.rearmAwaitingProfileReport()
-    }
-
-    /// Whether Triggers is still holding profile switches waiting for an authenticated host snapshot.
-    var isAwaitingProfileReport: Bool {
-        engine?.awaitingProfileReport ?? false
-    }
-
-    /// The active profile ID last reported to the engine, if any.
-    var currentProfileID: UUID? {
-        engine?.currentProfileID
     }
 }

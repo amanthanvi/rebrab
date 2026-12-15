@@ -14,8 +14,13 @@ struct OnboardingDoneView: View {
     @Environment(AppState.self) private var appState
     /// Previews pass one that never reaches ServiceManagement.
     var launchAtLogin: LaunchAtLoginSetting?
+    var importOutcome = OnboardingImportOffer.Outcome.pending
     let onAccessLost: () -> Void
-    let onFinish: () -> Void
+    let onFinish: (OnboardingDestination) -> Void
+
+    private var offersReview: Bool {
+        importOutcome == .profilesAdded && appState.canReviewImportedProfiles
+    }
 
     var body: some View {
         OnboardingPage {
@@ -25,7 +30,11 @@ struct OnboardingDoneView: View {
         } footer: {
             OnboardingQuitButton(help: "Quit \(Constants.displayName) without finishing setup")
             Spacer()
-            OnboardingContinueButton(title: "Open Settings", action: finish)
+            if offersReview {
+                Button("Review Profiles") { finish(.profiles) }
+                    .accessibilityHint(Text("Opens Profiles in All Settings without applying a profile."))
+            }
+            OnboardingContinueButton(title: "Open Settings") { finish(.settings) }
         }
         .onChange(of: appState.permissions.permissionsState, initial: true) { _, state in
             // A grant may have gone while the welcome or the import sheet was up.
@@ -48,13 +57,19 @@ struct OnboardingDoneView: View {
         choices
             .padding(.top, ThawSpacing.section)
 
-        Text("In Simple Mode, click All Settings in the toolbar to see more options.")
-            .font(ThawType.caption)
-            .foregroundStyle(.secondary)
-            .multilineTextAlignment(.center)
-            .fixedSize(horizontal: false, vertical: true)
-            .frame(maxWidth: 420)
-            .padding(.top, ThawSpacing.gutter)
+        Group {
+            if offersReview {
+                Text("Review Profiles opens All Settings. To use a profile, click Apply beside its name.")
+            } else {
+                Text("In Simple Mode, click All Settings in the toolbar to see more options.")
+            }
+        }
+        .font(ThawType.caption)
+        .foregroundStyle(.secondary)
+        .multilineTextAlignment(.center)
+        .fixedSize(horizontal: false, vertical: true)
+        .frame(maxWidth: 420)
+        .padding(.top, ThawSpacing.gutter)
     }
 
     /// The one note when macOS hasn't shown the icon (#126): a full menu bar has no room for a new item, and the user's way in is
@@ -123,15 +138,15 @@ struct OnboardingDoneView: View {
         .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
     }
 
-    private func finish() {
+    private func finish(_ destination: OnboardingDestination) {
         guard ThawPermissionsView.prepareToContinue(appState.permissions) else { return }
-        onFinish()
+        onFinish(destination)
     }
 }
 
 #if DEBUG
     #Preview("How to use") {
-        OnboardingDoneView(launchAtLogin: OnboardingPreview.launchAtLogin(), onAccessLost: {}, onFinish: {})
+        OnboardingDoneView(launchAtLogin: OnboardingPreview.launchAtLogin(), onAccessLost: {}, onFinish: { _ in })
             .environment(OnboardingPreview.appState())
             .onboardingPreviewFrame()
     }

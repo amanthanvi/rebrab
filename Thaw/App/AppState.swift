@@ -313,8 +313,8 @@ final class AppState {
         }
     }
 
-    func completeOnboarding() {
-        settings.general.simpleMode = OnboardingMode.simpleMode(
+    func completeOnboarding(reviewingProfiles: Bool) {
+        settings.general.simpleMode = !reviewingProfiles && OnboardingMode.simpleMode(
             current: settings.general.simpleMode,
             hasSeenOnboarding: Defaults.bool(forKey: .hasSeenOnboarding)
         )

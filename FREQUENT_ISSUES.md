@@ -47,13 +47,22 @@ The **Sharing the screen** option in **Settings → Visibility → Zen Mode** de
 displays and macOS Screen Sharing only. For a third-party call or screen recording, turn on
 Zen Mode yourself and check what’s visible before you share.
 
-Zen Mode conceals items and sections that triggers hold open. **Triggers can still switch
-profiles and run scripts.** To stop them, turn off **Triggers** at the top of the Triggers
-window before sharing. This can restore a previous profile or apply the profile selected in
-**When off, switch to**.
+**Zen Mode pauses the Triggers module.** It releases items and sections held open by
+triggers, stops checking conditions and blocks new trigger-driven profile switches.
+When Zen Mode ends, Triggers checks conditions again. Timed reveals keep their original
+deadlines. Profile changes requested in the Triggers window while paused or disconnected
+are skipped and won’t run later.
 
-You can still reveal items with Rebrab’s icon or a keyboard shortcut. If the bar contains
-private information, consider sharing a single app window.
+Use **End Override** to switch back while Triggers is connected and Zen Mode is off.
+If you quit just the Triggers app, it tries to restore the previous profile when the rule
+allows it. Quitting Rebrab, disabling the module in **Settings → Modules**, or losing the
+connection can leave the trigger’s profile in place. Choose another in **Settings → Profiles**.
+
+**Check what’s still visible.** A profile switch already underway can finish, and a
+script may already have acted. Your own profile changes can still run scripts. An open
+item menu can stay visible, and you can still reveal items with Rebrab’s icon or a
+keyboard shortcut. A macOS Focus alone doesn’t pause triggers. For sensitive content,
+consider sharing a single app window.
 
 ## Known macOS 27 limitations
 
@@ -86,7 +95,9 @@ hide apps listed there. It leaves Apple’s system items visible.
 ### Clock and Control Center
 
 macOS keeps these at the right end of the menu bar, and Rebrab leaves them where macOS puts them.
-Other items can’t move to their right.
+Other items can’t move to their right. With Standard hiding, Rebrab checks for clock clicks
+across the full height of the menu bar. Opening or closing Notification Center can briefly
+expose hidden items, including locked ones.
 
 ### Items pinned from Control Center
 

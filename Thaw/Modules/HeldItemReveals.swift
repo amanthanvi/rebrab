@@ -91,6 +91,10 @@ final class HeldItemReveals {
         holders[identifier] != nil
     }
 
+    func isHeld(_ identifier: String, by sender: String) -> Bool {
+        holders[identifier]?.contains(sender) == true
+    }
+
     /// Makes these the app's holds, the ones Zen and Privacy read.
     func makeCurrent() {
         Self.current = self

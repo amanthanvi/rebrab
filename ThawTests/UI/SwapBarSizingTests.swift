@@ -32,6 +32,7 @@ extension SwapBarViewTests {
         appState.profilesFeature.isOn = true
         appState.settings.visibility.enableSwapBar = false
         let manager = SwapBarManager()
+        manager.orderFront = OffDesktop.treatingPresenter
         manager.startPointerMonitor = { _ in
             EventMonitor.passive(for: [.mouseMoved], scope: .local) { _ in
                 // Never started, so it never fires.
@@ -46,6 +47,8 @@ extension SwapBarViewTests {
         appState.settings.visibility.enableSwapBar = true
         await waitUntil { manager.panel?.isVisible == true }
         let panel = try #require(manager.panel)
+        try #require(panel.isVisible && OffDesktop.isInvisible(panel))
+        #expect(!panel.isKeyWindow)
         #expect(panel.contentView is PanelContent)
         let shown = panel.frame
         #expect(shown == shown.integral, "the manager sizes the panel in whole points")

@@ -37,7 +37,7 @@ struct OnboardingViewRenderTests {
     @Test("The onboarding flow opens on the welcome screen", .requiresDrawing)
     func flowOpensOnWelcome() throws {
         var finished = false
-        let flow = ThawOnboardingView(skipsAccessStep: false, detectImportSources: { [] }) { finished = true }
+        let flow = ThawOnboardingView(skipsAccessStep: false, detectImportSources: { [] }) { _ in finished = true }
         let (render, pixels) = try render(flow)
         #expect(pixels.hasInk)
         #expect(render.host.fittingSize.height <= 700)
@@ -50,7 +50,7 @@ struct OnboardingViewRenderTests {
         let permissions = appState.permissions
         defer { permissions.stopAllChecks() }
         var finished = false
-        let flow = ThawOnboardingView(skipsAccessStep: false, startingStep: .access, detectImportSources: { [] }) { finished = true }
+        let flow = ThawOnboardingView(skipsAccessStep: false, startingStep: .access, detectImportSources: { [] }) { _ in finished = true }
         let alone = try render(
             ThawPermissionsView(mode: .onboarding) {}.environment(permissions).environment(appState)
         ).1
@@ -67,11 +67,54 @@ struct OnboardingViewRenderTests {
         defer { permissions.stopAllChecks() }
         let appState = AppPermissions.$forTesting.withValue(permissions) { AppState() }
         var finished = false
-        let flow = ThawOnboardingView(skipsAccessStep: true, startingStep: .done, detectImportSources: { [] }) { finished = true }
+        let flow = ThawOnboardingView(skipsAccessStep: true, startingStep: .done, detectImportSources: { [] }) { _ in finished = true }
         let (done, pixels) = try render(flow.environment(appState).environment(permissions))
         #expect(pixels.hasInk)
         #expect(done.host.fittingSize.height <= 700)
         #expect(!finished)
+    }
+
+    @Test("Not Now leaves Open Settings as the only way to finish", .requiresDrawing)
+    func skipsImport() async throws {
+        let permissions = OnboardingPreview.permissions(granted: [.accessibility])
+        defer { permissions.stopAllChecks() }
+        let appState = AppPermissions.$forTesting.withValue(permissions) { AppState() }
+        var destination: OnboardingDestination?
+        let flow = ThawOnboardingView(skipsAccessStep: true, startingStep: .importOffer, detectImportSources: { [.bartender7] }) {
+            destination = $0
+        }
+        let (host, _) = try render(flow.environment(appState).environment(permissions))
+        await host.settle { host.texts().contains("Not Now") }
+        try host.press("Not Now")
+        await host.settle { host.texts().contains("Open Settings") }
+        #expect(host.elements(role: .button, label: "Review Profiles").isEmpty)
+        #expect(destination == nil)
+        try host.press("Open Settings")
+        await host.settle { destination != nil }
+        #expect(destination == .settings)
+    }
+
+    @Test("Imported profiles can be reviewed or left for later by pressing the named button", .requiresDrawing,
+          arguments: [OnboardingDestination.profiles, .settings])
+    func importedProfiles(destination: OnboardingDestination) async throws {
+        let permissions = OnboardingPreview.permissions(granted: [.accessibility])
+        defer { permissions.stopAllChecks() }
+        let appState = AppPermissions.$forTesting.withValue(permissions) { AppState() }
+        var finished: OnboardingDestination?
+        let done = OnboardingDoneView(
+            launchAtLogin: OnboardingPreview.launchAtLogin(),
+            importOutcome: .profilesAdded,
+            onAccessLost: { Issue.record("Accessibility is granted") },
+            onFinish: { finished = $0 }
+        )
+        let (host, _) = try render(done.environment(appState))
+        await host.settle { host.texts().contains("Review Profiles") }
+        #expect(host.elements(role: .button, label: "Open Settings").count == 1)
+        #expect(host.elements(role: .button, label: "Review Profiles").count == 1)
+        #expect(finished == nil)
+        try host.press(destination == .profiles ? "Review Profiles" : "Open Settings")
+        await host.settle { finished != nil }
+        #expect(finished == destination)
     }
 
     @Test("The last page returns to access if a skipped grant has since disappeared", .requiresDrawing)
@@ -83,7 +126,7 @@ struct OnboardingViewRenderTests {
         var finished = false
         let done = OnboardingDoneView(launchAtLogin: OnboardingPreview.launchAtLogin(), onAccessLost: {
             returnedToAccess = true
-        }, onFinish: { finished = true })
+        }, onFinish: { _ in finished = true })
         let (host, _) = try render(done.environment(appState))
         let returned = await host.settle { returnedToAccess }
         #expect(returned)

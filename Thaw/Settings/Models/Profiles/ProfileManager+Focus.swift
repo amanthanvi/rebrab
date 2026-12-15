@@ -22,7 +22,7 @@ extension ProfileManager {
 
     /// A spacing or settle reapply of the same Focus profile keeps the Focus session's ownership.
     func settingsOwnership(for request: ProfileApplyRequest) -> ProfileSettingsOwnership {
-        if case let .automatic(key) = request.origin, key.source == .spacing || key.source == .settle,
+        if request.origin.isMaintenance,
            let session = focusSessions.session, session.applied == request.profileID,
            let owner = session.settingsOwner, owner == profileSettingsOwner
         {
@@ -37,9 +37,15 @@ extension ProfileManager {
         return AutomaticProfileChoice.choose(spaceKey: spaceKey, spaceHasProfile: { profile(forSpaceKey: $0) != nil }, displayUUID: place.displayUUID)
     }
 
+    /// A newer Focus can arrive while reading the filter or announcing it to modules.
+    private var acceptsStartupFocus: Bool {
+        !Task.isCancelled && !focusFilterActive && !applyCoordinator.episodes.hasCondition(from: .focus)
+    }
+
     /// At launch: the active Focus filter's profile, else what a Focus that ended while Rebrab was quit leaves, else the
-    /// Space's or display's. A read that fails keeps the session, since the Focus may still be on.
+    /// Space's or display's, then the optional startup profile. A failed read keeps the session and skips the fallback.
     func applyStartupProfile() async {
+        guard launchGate.begin() else { return }
         defer { launchGate.close() }
         // A manifest failure cannot tell whether the saved session's profiles still exist.
         guard manifestLoadError == nil else { return }
@@ -48,21 +54,26 @@ extension ProfileManager {
             await applyProfileForSpaceOrDisplay()
             return
         }
+        let startupID = StartupProfile.selected(in: profiles)?.id
+        let revision = launchGate.choiceRevision
         let requested: String?
         do {
             requested = try await focusFilterSignal.readActiveProfileID()
         } catch {
+            guard acceptsStartupFocus else { return }
             diagLog.debug("Couldn't read the Focus filter on startup: \(error)")
             // Always apply spacing to correct offsets left by another display's session; matching offsets no-op.
             await applyProfileForSpaceOrDisplay()
             return
         }
+        guard acceptsStartupFocus else { return }
         if let requested {
             // As the filter itself does when it runs, so the notch and the triggers module hear the Focus too.
             await announceFocusAtLaunch()
+            guard acceptsStartupFocus else { return }
             await applyFocusFilterProfile(requested: requested)
         } else {
-            await endFocusSession(atLaunch: true)
+            await endFocusSession(atLaunch: true, startupID: revision == launchGate.choiceRevision ? startupID : nil)
         }
     }
 
@@ -70,9 +81,9 @@ extension ProfileManager {
     func applyFocusFilterProfile(
         requested idString: String? = UserDefaults.standard.string(forKey: "FocusFilterRequestedProfileID")
     ) async {
-        guard ProfilesFeature.isOnInDefaults else { return }
-        guard let idString, let profileID = UUID(uuidString: idString) else { return }
+        guard ProfilesFeature.isOnInDefaults, let idString, let profileID = UUID(uuidString: idString) else { return }
 
+        StartupProfile.cancelPending(on: self)
         applyCoordinator.endCondition(.focusRestore)
         // Read before anything below writes the active profile, and so the launch record.
         let inPlace = profileInPlace
@@ -162,7 +173,7 @@ extension ProfileManager {
 
     /// A Focus ended, now or while Rebrab was quit: FocusProfileSession.decide says what comes back. Returns that decision.
     @discardableResult
-    func endFocusSession(atLaunch: Bool) async -> FocusProfileSession.End {
+    func endFocusSession(atLaunch: Bool, startupID: UUID? = nil) async -> FocusProfileSession.End {
         guard manifestLoadError == nil else { return .keep }
         // Taken and cleared before any await, so a Focus start that runs after keeps its new session.
         let hadFocusRequest = applyCoordinator.episodes.hasCondition(from: .focus)
@@ -190,7 +201,7 @@ extension ProfileManager {
             }
         case .revertToBinding:
             diagLog.info("Focus ended: applying the Space's or display's profile")
-            await applyBindingAfterFocus()
+            await applyBindingAfterFocus(startupID: startupID)
         case let .restore(id):
             diagLog.info("Focus ended: restoring profile \(id.uuidString)")
             guard let appState, let meta = profiles.first(where: { $0.id == id }) else { return end }
@@ -206,10 +217,10 @@ extension ProfileManager {
 
     /// The binding after a Focus is decided afresh: a Space or display episode that finished before the Focus mustn't
     /// suppress it (A-S6).
-    private func applyBindingAfterFocus() async {
+    private func applyBindingAfterFocus(startupID: UUID? = nil) async {
         applyCoordinator.endCondition(.space)
         applyCoordinator.endCondition(.display)
-        await applyProfileForSpaceOrDisplay()
+        await applyProfileForSpaceOrDisplay(startupID: startupID)
     }
 
     /// Makes the profile in place at quit the active one at a launch, through the launch gate, which keeps its live

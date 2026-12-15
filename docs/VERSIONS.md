@@ -1,6 +1,6 @@
 # Versions and updates
 
-Rebrab 1.0.0 requires **macOS 27.2 or later on Apple silicon**. Open **Apple menu → About This Mac**
+Rebrab 1.1.0 requires **macOS 27.2 or later on Apple silicon**. Open **Apple menu → About This Mac**
 to check your macOS version and chip.
 
 ## Find your version
@@ -11,7 +11,7 @@ page, click **All Settings** first. About shows the version and build number. In
 
 ## Update manually
 
-Rebrab 1.0.0 doesn’t check for updates automatically. **What’s New…** shows the notes
+Rebrab 1.1.0 doesn’t check for updates automatically. **What’s New…** shows the notes
 bundled with your installed copy.
 
 1. Compare your version with [the latest release](https://github.com/amanthanvi/rebrab-macos/releases/latest).

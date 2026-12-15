@@ -207,6 +207,7 @@ extension TriggerEngine {
         }
         if truth == .unknown {
             pause.contributions[id] = [:]
+            if !active.contains(id) { endHold(id) }
             return false
         }
         // Once false, a rule can keep only the time already granted to each key. A later

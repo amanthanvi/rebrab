@@ -33,14 +33,16 @@ final class TriggersAppDelegate: NSObject, NSApplicationDelegate {
     private var itemRefresh: Task<Void, Never>?
     /// Rebrab said it is quitting: nothing more is sent to it, since it would be lost or start it again.
     private var isHostQuitting = false
-    /// A quit request is waiting a moment to hear whether Rebrab is quitting too.
-    private var pendingQuit: NSApplication?
+    private let quit = TriggerQuit()
 
     private let hostBundleIdentifier = ModuleLaunchEnvironment.hostBundleIdentifier()
     private lazy var hostLink = ModuleHostLink(hostBundleIdentifier: hostBundleIdentifier)
     /// Quits the module when the Rebrab that launched it ends, even without its quit notice.
     private var hostWatch: ModuleHostWatch?
     private var terminationSignal: DispatchSourceSignal?
+
+    /// Terminates this module when Rebrab quits (test seam for verifying hand-launched termination).
+    var terminateForHostQuit: @MainActor () -> Void = { NSApp.terminate(nil) }
 
     func applicationDidFinishLaunching(_: Notification) {
         terminationSignal = BoundedCommand.stopOnSIGTERM()
@@ -51,6 +53,7 @@ final class TriggersAppDelegate: NSObject, NSApplicationDelegate {
         let sources = SystemTriggerSources(hostFocusNotifications: Self.focusFilterNotifications) { [weak self] in self?.send($0) }
         self.manager = manager
         self.sources = sources
+        sources.maySampleScripts = { [weak self] in self?.hasLiveEpoch == true }
         // Listening starts before the first look at the key, so a ping that lands in between isn't missed.
         observeImportedDrafts()
         manager.adoptImportedDrafts(from: hostDefaults)
@@ -59,6 +62,7 @@ final class TriggersAppDelegate: NSObject, NSApplicationDelegate {
             sources: sources,
             outputs: outputs(),
             awaitsProfileReport: true,
+            synchronize: { [weak self] in self?.eventBridge?.synchronize($0, desired: $1, eligibility: $2) },
             wantsItems: { [weak self] in self?.itemSource.refresh() }
         )
         _ = wireHostIntegration(manager: manager, hostBundleIdentifier: hostBundleIdentifier)
@@ -92,32 +96,25 @@ final class TriggersAppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
-    /// Rebrab's quit notice and the request to quit this module can arrive in either order. When there is a
-    /// profile to switch back, the quit waits a moment for the notice, so the module doesn't ask a Rebrab
-    /// that is going away.
+    /// A standalone quit may restore a live override. A host stop revokes enrollment, so it cannot.
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-        guard !isHostQuitting, manager?.isHoldingProfileSwitch == true, isHostRunning else { return .terminateNow }
-        pendingQuit = sender
-        Task { @MainActor [weak self] in
-            try? await Task.sleep(for: .milliseconds(300))
-            self?.finishPendingQuit()
-        }
+        if quit.isPending { return .terminateLater }
+        guard !isHostQuitting, let eventBridge, let restore = manager?.stopForQuit(on: eventBridge),
+              eventBridge.isCurrent(restore.wire) else { return .terminateNow }
+        forgetItemRequest()
+        quit.begin(
+            restore,
+            isCurrent: { [weak self] wire in self?.isHostQuitting == false && eventBridge.isCurrent(wire) },
+            send: { [weak self] in self?.send($0) },
+            reply: { sender.reply(toApplicationShouldTerminate: true) }
+        )
         return .terminateLater
-    }
-
-    private func finishPendingQuit() {
-        guard let sender = pendingQuit else { return }
-        pendingQuit = nil
-        sender.reply(toApplicationShouldTerminate: true)
     }
 
     func applicationWillTerminate(_: Notification) {
         eventBridge?.stop()
-        // Rebrab drops a module's holds when it quits; this also switches a profile back where asked, if
-        // Rebrab is running to do it. If it isn't, the switch is kept and undone at the next start.
-        manager?.stop(restoringProfile: !isHostQuitting && isHostRunning)
+        manager?.stop(restoringProfile: false)
         BoundedCommand.terminateAll()
-        // The host is checked off the main thread; what stop asked for goes out before the module exits.
         hostLink.waitForPendingSends()
     }
 
@@ -153,16 +150,12 @@ final class TriggersAppDelegate: NSObject, NSApplicationDelegate {
         #endif
     }
 
-    private var isHostRunning: Bool {
-        hostLink.isHostRunning()
-    }
-
     private func outputs() -> TriggerOutputs {
         TriggerOutputs(
-            holdItem: { [weak self] in self?.send(ThawCommands.hold(itemID: $0)) },
-            releaseItem: { [weak self] in self?.send(ThawCommands.release(itemID: $0)) },
-            holdHiddenSection: { [weak self] in self?.send(ThawCommands.holdHiddenSection()) },
-            releaseHiddenSection: { [weak self] in self?.send(ThawCommands.releaseHiddenSection()) },
+            holdItem: { [weak self] in self?.sendAction(ThawCommands.hold(itemID: $0)) },
+            releaseItem: { [weak self] in self?.sendAction(ThawCommands.release(itemID: $0)) },
+            holdHiddenSection: { [weak self] in self?.sendAction(ThawCommands.holdHiddenSection()) },
+            releaseHiddenSection: { [weak self] in self?.sendAction(ThawCommands.releaseHiddenSection()) },
             applyProfile: { [weak self] in self?.applyProfile($0) },
             itemIDs: { [weak self] bundleID in
                 self?.itemSource.items.filter { $0.bundleId == bundleID }.map(\.id) ?? []
@@ -170,13 +163,24 @@ final class TriggersAppDelegate: NSObject, NSApplicationDelegate {
         )
     }
 
+    private var hasLiveEpoch: Bool {
+        guard let wire = manager?.currentWire else { return false }
+        return eventBridge?.isCurrent(wire) == true
+    }
+
+    private func sendAction(_ url: URL) {
+        guard hasLiveEpoch, let stamped = manager?.actionURL(url) else { return }
+        send(stamped)
+    }
+
     private func applyProfile(_ request: TriggerProfileRequest) {
         guard let scheme = Bundle.main.bundleIdentifier?.lowercased() else { return }
-        send(ThawCommands.applyProfile(
+        sendAction(ThawCommands.applyProfile(
             profileID: request.profileID,
             callbackScheme: scheme,
             requestID: request.requestID.uuidString,
-            episodeGeneration: request.episodeGeneration
+            episodeGeneration: request.episodeGeneration,
+            restoringRequest: request.restoringRequest
         ))
     }
 
@@ -187,7 +191,9 @@ final class TriggersAppDelegate: NSObject, NSApplicationDelegate {
             manager?.errorMessage = String(localized: "Rebrab could not switch profile: \(problem)")
         }
     }
+}
 
+extension TriggersAppDelegate {
     // MARK: What Rebrab and the Mac report
 
     /// Connects to Rebrab's authenticated local socket for active-profile snapshots, switch updates,
@@ -202,34 +208,30 @@ final class TriggersAppDelegate: NSObject, NSApplicationDelegate {
         self.manager = manager
         let bridge = TriggersHostEventBridge(
             onActiveProfileChanged: { [weak self] activeProfileID, origin in
-                switch origin {
-                case let .profileApply(requestID: requestID?):
-                    // A trigger's own apply confirms its request, even after the wait for its reply ran out (B-1).
-                    self?.manager?.profileCommitted(requestID: requestID, activeProfileID: activeProfileID, attempted: activeProfileID)
-                case let .clearedMixed(requestID: requestID?, attemptedProfileID: attempted):
-                    self?.manager?.profileCommitted(requestID: requestID, activeProfileID: nil, attempted: attempted)
-                case let .clearedMixed(requestID: nil, attemptedProfileID: attempted):
-                    // An apply left only its settings, so none is fully active. Naming the profile it tried keeps
-                    // Rebrab's own reapply of the winner's profile from counting as yours (B-2).
-                    self?.manager?.profileDidChange(to: nil, attempted: attempted)
-                default:
-                    if let activeProfileID {
-                        self?.manager?.profileDidChange(to: activeProfileID)
-                    } else {
-                        self?.manager?.activeProfileCleared()
-                    }
-                }
+                self?.receiveActiveProfile(activeProfileID, origin: origin)
             },
             onHostQuitting: { [weak self] _ in
                 self?.hostIsGoing()
             },
             onDisconnectedWithoutQuit: { [weak self] in
+                self?.forgetItemRequest()
                 self?.manager?.rearmAwaitingProfileReport()
+                self?.quit.finish()
             },
             onHostReconnected: { [weak self] _ in
                 self?.isHostQuitting = false
             }
         )
+        bridge.onPause = { [weak self] event in
+            switch event {
+            case let .state(wire, zen):
+                self?.forgetItemRequest()
+                self?.manager?.receivePause(wire, zen: zen)
+                self?.quit.finish()
+            case let .acknowledgment(line, after):
+                self?.manager?.receiveAck(line, after: after)
+            }
+        }
         eventBridge = bridge
         if let clientConfiguration {
             bridge.start(configuration: clientConfiguration)
@@ -237,6 +239,31 @@ final class TriggersAppDelegate: NSObject, NSApplicationDelegate {
             bridge.start(configuration: ModuleEventClient.Configuration(role: .triggers, hostBundleIdentifier: host))
         }
         return bridge
+    }
+
+    private func receiveActiveProfile(_ activeProfileID: UUID?, origin: ActiveProfileOrigin) {
+        if quit.isPending {
+            quit.finish()
+            return
+        }
+        switch origin {
+        case let .maintenance(attemptedProfileID: attempted):
+            manager?.profileReapplied(activeProfileID, attempted: attempted)
+        case let .profileApply(requestID: requestID?):
+            // A trigger's own apply confirms its request, even after the wait for its reply ran out (B-1).
+            manager?.profileCommitted(requestID: requestID, activeProfileID: activeProfileID, attempted: activeProfileID)
+        case let .clearedMixed(requestID: requestID?, attemptedProfileID: attempted):
+            manager?.profileCommitted(requestID: requestID, activeProfileID: nil, attempted: attempted)
+        case let .clearedMixed(requestID: nil, attemptedProfileID: attempted):
+            // An independent apply left only its settings, so none is fully active.
+            manager?.profileDidChange(to: nil, attempted: attempted)
+        default:
+            if let activeProfileID {
+                manager?.profileDidChange(to: activeProfileID)
+            } else {
+                manager?.activeProfileCleared()
+            }
+        }
     }
 
     func tearDownForTesting() {
@@ -267,9 +294,6 @@ final class TriggersAppDelegate: NSObject, NSApplicationDelegate {
         observers.append(observer)
     }
 
-    /// Terminates this module when Rebrab quits (test seam for verifying hand-launched termination).
-    var terminateForHostQuit: @MainActor () -> Void = { NSApp.terminate(nil) }
-
     /// Rebrab is quitting, or has ended without saying so: nothing more is sent to it, and the module quits.
     func hostIsGoing() {
         guard !isHostQuitting else { return }
@@ -277,8 +301,8 @@ final class TriggersAppDelegate: NSObject, NSApplicationDelegate {
         manager?.stop(restoringProfile: false)
         // Rebrab is stopping its modules. Even a hand-launched copy quits so the next Rebrab
         // launch starts a fresh engine instead of adopting a stopped one.
-        if pendingQuit != nil {
-            finishPendingQuit()
+        if quit.isPending {
+            quit.finish()
         } else {
             terminateForHostQuit()
         }
@@ -293,8 +317,14 @@ final class TriggersAppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
+    private func forgetItemRequest() {
+        itemRefresh?.cancel()
+        itemRefresh = nil
+        itemSource.invalidateRequest()
+    }
+
     private func scheduleItemRefresh() {
-        guard manager?.showsAppItems == true else { return }
+        guard manager?.showsAppItems == true, manager?.isPausedForZen == false, hasLiveEpoch else { return }
         itemRefresh?.cancel()
         itemRefresh = Task { @MainActor [weak self] in
             try? await Task.sleep(for: .seconds(2))

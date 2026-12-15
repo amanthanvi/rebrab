@@ -155,9 +155,12 @@ extension AppState {
         guard hasPermissions, opensSettings else { return }
         if let launches = Self.launchesForTesting { return launches.settingsOpenings += 1 }
 
+        // Send .show before the onboarding reply lets the settings process close
+        // its last window. Only the local SwiftUI presentation needs a new turn.
+        guard !showsInSettingsProcess(.settings, isOpenHere: openWindows.contains(.settings)) else { return }
         Task {
             activate(withPolicy: userWindowActivationPolicy)
-            openWindow(.settings)
+            openWindow(.settings, allowSettingsProcess: false)
         }
     }
 }

@@ -180,8 +180,7 @@ enum Bartender7Fixtures {
     ]
     """
 
-    /// A GoldenGateTriggerDocument with one importable trigger, an any-of
-    /// trigger over two apps, and two that Rebrab can't express.
+    /// A version 1 document with app, any-of and battery conditions and a switch to the second preset.
     static let triggerDocument = """
     {"schemaVersion": 1, "triggers": [
       {"id": "D0000000-0000-0000-0000-000000000001", "name": "Sound with Music", "isEnabled": true, "checkInterval": 5,

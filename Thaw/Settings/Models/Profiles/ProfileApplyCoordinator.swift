@@ -168,8 +168,12 @@ final class ProfileApplyCoordinator {
     private var nextSequence: UInt64 = 0
     private var noticeSequence: UInt64 = 0
 
+    /// A startup fallback must yield even to an attempt that finished while the Focus read was pending.
+    var hasStarted: Bool { nextSequence > 0 }
+
     var task: Task<ProfileApplyResult, Never>? { checking?.task ?? admitted?.task }
     var pendingProfileID: UUID? { (checking ?? admitted)?.request.profileID }
+    var admittedProfileID: UUID? { admitted?.request.profileID }
 
     func start(
         for request: ProfileApplyRequest,
@@ -203,6 +207,15 @@ final class ProfileApplyCoordinator {
         guard case .automatic = request.origin else { return discardReadableRetries() }
         guard !retries.isEmpty else { return }
         admittedWhileWaiting.append(Admission(sequence: admissions, profileID: request.profileID))
+    }
+
+    /// A commit can reach Triggers just before the original switch finishes publishing its
+    /// notice. It may then be undone, but a newer preflight or admission takes precedence.
+    func allowsRestore(_ owner: TriggerProfileOwner?) -> Bool {
+        guard let owner else { return true }
+        guard checking == nil else { return false }
+        guard let admitted else { return true }
+        return episodes.triggerTag(for: admitted.request.origin) == owner.request.uuidString
     }
 
     func ownsEffects(_ request: ProfileApplyRequest) -> Bool {

@@ -50,12 +50,19 @@ nonisolated struct Bartender7ImportReport: Equatable {
         let area: Area
         let subject: String
         let outcome: Outcome
+        /// A binding outside the profile content takes effect at import time.
+        var activation: Activation?
+    }
+
+    nonisolated enum Activation {
+        case association
+        case applyShortcut
     }
 
     private(set) var entries: [Entry] = []
 
-    mutating func imported(_ area: Area, _ subject: String, note: LocalizedStringResource? = nil) {
-        entries.append(Entry(area: area, subject: subject, outcome: .imported(note: note)))
+    mutating func imported(_ area: Area, _ subject: String, note: LocalizedStringResource? = nil, activation: Activation? = nil) {
+        entries.append(Entry(area: area, subject: subject, outcome: .imported(note: note), activation: activation))
     }
 
     mutating func notImported(_ area: Area, _ subject: String, reason: Bartender7ImportReason) {

@@ -29,6 +29,8 @@ nonisolated struct ProfileMetadata: Codable, Identifiable, Hashable {
     /// Whether Thaw applies this profile's layout again when it starts with
     /// the profile already active. Nil reads as off.
     var reappliesAtLaunchSetting: Bool?
+    /// The local startup choice. Absent from older manifests, duplicates and exported profiles.
+    var isStartupProfile: Bool?
     /// Whether the profile carries a notch arrangement. Nil in older manifests: it doesn't.
     var includesNotch: Bool?
     /// Whether a writer has checked the profile's notch metadata.

@@ -18,17 +18,17 @@ and the dependencies' own license files for their terms and attribution.
 ## Build from source
 
 Download the archive and `SHA256SUMS` from the [same release](https://github.com/amanthanvi/rebrab-macos/releases).
-For v1.0.0, compute the archive's checksum on macOS.
+For v1.1.0, compute the archive's checksum on macOS.
 
 ```sh
-shasum -a 256 Rebrab-1.0.0-source.tar.gz
+shasum -a 256 Rebrab-1.1.0-source.tar.gz
 ```
 
 Compare the hex digest with the entry for the archive in `SHA256SUMS`. Unpack only if they match.
 
 ```sh
-tar -xzf Rebrab-1.0.0-source.tar.gz
-cd Rebrab-1.0.0/Rebrab
+tar -xzf Rebrab-1.1.0-source.tar.gz
+cd Rebrab-1.1.0/Rebrab
 ```
 
 The [developer build guide](DEVELOPMENT.md#build) gives the Xcode build command and
@@ -50,8 +50,8 @@ an ignored build directory. Use an existing output directory.
 
 ```sh
 python3 scripts/release/bundle-source.py \
-  --version 1.0.0 \
-  --output /path/to/output/Rebrab-1.0.0-source.tar.gz
+  --version 1.1.0 \
+  --output /path/to/output/Rebrab-1.1.0-source.tar.gz
 ```
 
 The script reads tracked bytes directly from Git, verifies the upstream commits against the

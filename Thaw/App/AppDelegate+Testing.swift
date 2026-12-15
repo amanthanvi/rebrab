@@ -173,7 +173,7 @@ extension AppDelegate {
             let manager = appState.profileManager
             for name in names {
                 do {
-                    manager.activeProfileID = try manager.saveProfile(name: name, from: appState)
+                    try manager.selectWithoutApplying(manager.saveProfile(name: name, from: appState), origin: .create)
                 } catch {
                     appState.diagLog.warning("Testing launch: couldn't save a seeded profile: \(error.localizedDescription)")
                     return

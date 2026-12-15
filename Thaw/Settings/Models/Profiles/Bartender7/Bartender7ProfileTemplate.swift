@@ -44,15 +44,14 @@ nonisolated struct Bartender7ProfileTemplate {
         let showsAll = shortcuts.actions[Bartender7Shortcuts.showAllAction] != nil
         content.advancedSettings.enableAlwaysHiddenSection = conversion.usesAlwaysHidden || showsAll || settings.advanced.enableAlwaysHiddenSection
         content.storesAlwaysHiddenSection = true
-        var hotkeys = base.hotkeys.merging(shortcuts.actions) { _, bartender in bartender }
-        shortcuts.clearedActions.forEach { hotkeys[$0] = nil }
+        let hotkeys = shortcuts.actionBindings(over: base)
         content.hotkeys = hotkeys
         // Applying a profile sets exactly the actions it lists, so a cleared one must be
         // listed to be cleared. Nil sets only stored ones and leaves Rebrab's others alone.
         content.hotkeyActions = shortcuts.clearedActions.isEmpty ? nil : Set(hotkeys.keys).union(shortcuts.clearedActions).sorted()
         content.appearanceConfiguration = appearance ?? base.appearanceConfiguration
         content.menuBarLayout = conversion.snapshot
-        let itemHotkeys = (base.menuBarLayout.itemHotkeys ?? [:]).merging(shortcuts.items) { _, bartender in bartender }
+        let itemHotkeys = shortcuts.itemBindings(over: base)
         content.menuBarLayout.itemHotkeys = itemHotkeys.isEmpty ? nil : itemHotkeys
         // Scripts belong to Rebrab's own profiles; an imported one starts without any.
         content.automation = nil
@@ -67,7 +66,12 @@ nonisolated struct Bartender7ProfileTemplate {
         entry.applyShortcut = shortcuts.presets[layout.id]
         if layout.displayIdentifiers.count == 1 {
             entry.associatedDisplayUUID = layout.displayIdentifiers[0]
-            report.imported(.presets, "\(layout.name): automatic display", note: "Applies by itself when Rebrab sees the display under the same identifier, and takes that display from any other profile")
+            report.imported(
+                .presets,
+                "\(layout.name): automatic display",
+                note: "Applies by itself when Rebrab sees the display under the same identifier, and takes that display from any other profile",
+                activation: .association
+            )
         } else if layout.displayIdentifiers.count > 1 {
             report.notImported(.presets, "\(layout.name): automatic displays", reason: .multipleDisplays)
         }

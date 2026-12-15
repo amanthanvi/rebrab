@@ -32,9 +32,9 @@ app and disk to Apple and writes exactly three assets in a new directory.
 
 ```sh
 mkdir -p dist
-sh scripts/release/archive.sh .build/xcode-derived dist/Rebrab-1.0.0.xcarchive
+sh scripts/release/archive.sh .build/xcode-derived dist/Rebrab-1.1.0.xcarchive
 python3 -B scripts/release/distribute.py \
-  --archive dist/Rebrab-1.0.0.xcarchive --output dist/1.0.0 \
+  --archive dist/Rebrab-1.1.0.xcarchive --output dist/1.1.0 \
   --notary-profile "YOUR_KEYCHAIN_PROFILE"
 ```
 
@@ -61,12 +61,12 @@ Keep the archive, debug symbols and logs private.
 1. From the same clean checkout, run the independent disk audit and [user verification](VERIFYING_RELEASES.md).
 
    ```sh
-   python3 -B scripts/release/audit.py dist/1.0.0/Rebrab-1.0.0.dmg
-   (cd dist/1.0.0 && shasum -a 256 -c SHA256SUMS)
+   python3 -B scripts/release/audit.py dist/1.1.0/Rebrab-1.1.0.dmg
+   (cd dist/1.1.0 && shasum -a 256 -c SHA256SUMS)
    ```
 
-2. Tag the verified commit `v1.0.0`. Check that the tag and source manifest agree. Attach
-   **Rebrab-1.0.0.dmg**, **Rebrab-1.0.0-source.tar.gz** and **SHA256SUMS** to the release.
+2. Tag the verified commit `v1.1.0`. Check that the tag and source manifest agree. Attach
+   **Rebrab-1.1.0.dmg**, **Rebrab-1.1.0-source.tar.gz** and **SHA256SUMS** to the release.
    Include setup, recovery, supported macOS and known limitations in the notes. Keep the source
    available wherever the binary is distributed. Do not replace an existing release with new bytes.
 3. Download every asset without authentication, compare bytes and recheck the signatures. Enable

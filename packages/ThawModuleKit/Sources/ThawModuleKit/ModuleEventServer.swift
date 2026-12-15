@@ -65,17 +65,21 @@ public final class ModuleEventServer: @unchecked Sendable {
 
     let onPeerReady: @MainActor @Sendable (ModuleIdentifier, PeerProcessKey, UUID) -> Void
     let onPeerDisconnected: @MainActor @Sendable (ModuleIdentifier, PeerProcessKey) -> Void
+    let triggerChannel: TriggerChannel?
+    let currentTrigger = OSAllocatedUnfairLock<TriggerPeer?>(initialState: nil)
     let onCancelEpisode: @MainActor @Sendable (String) -> Void
 
     public init(
         configuration: Configuration,
         onPeerReady: @escaping @MainActor @Sendable (ModuleIdentifier, PeerProcessKey, UUID) -> Void = { _, _, _ in },
         onPeerDisconnected: @escaping @MainActor @Sendable (ModuleIdentifier, PeerProcessKey) -> Void = { _, _ in },
+        triggerChannel: TriggerChannel? = nil,
         onCancelEpisode: @escaping @MainActor @Sendable (String) -> Void = { _ in }
     ) {
         self.configuration = configuration
         self.onPeerReady = onPeerReady
         self.onPeerDisconnected = onPeerDisconnected
+        self.triggerChannel = triggerChannel
         self.onCancelEpisode = onCancelEpisode
     }
 
@@ -239,6 +243,7 @@ public final class ModuleEventServer: @unchecked Sendable {
             cancelBindRetryLocked()
             closeAllPendingLocked()
             let peers = Array(activePeers.values)
+            currentTrigger.withLock { $0 = nil }
             activePeers.removeAll()
             for peer in peers {
                 peer.connection.close()

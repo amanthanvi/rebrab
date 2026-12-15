@@ -22,7 +22,14 @@ Rebrab ships with no shortcuts set. You choose the keys.
 | Open one item's menu | Menu Bar Items, under Open menu bar items |
 | Show Layout | Layout |
 | Turn Rebrab Bar on or off | Rebrab Bar |
+| Show or hide Rebrab Bar at the pointer | Rebrab Bar |
 | Apply a profile | Profiles, one row per saved profile, while you have profiles |
+
+**Show or hide Rebrab Bar at the pointer** opens Hidden with keyboard navigation on the
+pointer’s display. It can replace an inline reveal. If Hidden is already open in the Bar,
+the shortcut closes it. The reveal lock still applies. The shortcut can’t open the Bar
+while **Always show hidden items** is in effect. Your display and placement settings stay
+unchanged. A Bartender 7 profile can bring this shortcut over if the keys are free.
 
 In Debug builds with the notch suite on, its own shortcuts are under **Settings → Notch → Shortcuts**. One opens
 or closes the notch tray, and each running module adds its own.
@@ -36,8 +43,8 @@ keyboard, so Esc goes to the app in front. Move the pointer away or click elsewh
 
 ## Shortcuts and Spotlight
 
-Before sharing your screen, check the [limits of Zen Mode](../FREQUENT_ISSUES.md#zen-mode-and-screen-sharing).
-Triggers can still switch profiles and run scripts.
+Zen Mode pauses the Triggers module. You can still apply a profile from Shortcuts and run
+its scripts. Before sharing your screen, check the [limits of Zen Mode](../FREQUENT_ISSUES.md#zen-mode-and-screen-sharing).
 
 Open the Shortcuts app, add an action, and search for "Rebrab". The same actions turn up in
 Spotlight.
@@ -58,7 +65,7 @@ Spotlight.
 | List Menu Bar Profiles | Returns your saved profiles, and which one is active |
 | Open Rebrab Settings | Opens Settings |
 
-While Zen Mode is on, these actions show nothing hidden. Show Hidden Menu Bar Items fails with "Zen Mode is on". The two
+While Zen Mode is on, the reveal actions can only hide items. Show Hidden Menu Bar Items fails with "Zen Mode is on". The two
 toggles only hide: one whose section is out hides it, and one whose section is hidden fails with that message. Reveal
 Menu Bar Item fails the same way, and so does Reveal Hidden Menu Bar Section unless Hidden is already out, when it does
 what it always does. Open Menu Bar Item opens only an item already on the bar in view (not in macOS's overflow), checked
@@ -105,9 +112,24 @@ Use Shortcuts or Spotlight if a phrase doesn't work.
 | "Open Wi-Fi in Rebrab" | Opens the item you name |
 | "Open Rebrab settings" | Opens Settings |
 
+## Startup profile
+
+With at least one saved profile, open **Settings → Profiles → Startup profile**. Choose a
+profile for the next launch or **None** to clear the choice. This setting stays on this Mac.
+
+Rebrab first handles any [Focus filter](#focus), including a Focus that ended while the app
+was closed. A profile assigned to the current Space takes priority over the display’s profile.
+The startup profile is the fallback when none of these selects a profile. If Rebrab can’t
+check Focus or rule out a matching assignment, it skips the fallback.
+
+If the selected profile was active when you quit, Rebrab normally keeps the layout you left.
+To restore that profile’s saved layout instead, select it in **Profiles** and turn on
+**Layout → Reapply the saved layout at startup**.
+
 ## Focus
 
-Rebrab adds a Focus filter called **Set Menu Bar Profile**.
+Rebrab adds a Focus filter called **Set Menu Bar Profile**. A macOS Focus by itself
+doesn’t turn on Zen Mode or pause triggers.
 1. Open **System Settings → Focus** and pick a Focus.
 2. Under **Focus Filters**, add **Set Menu Bar Profile**.
 

@@ -208,8 +208,9 @@ extension TriggerEnginePauseTests {
         #expect(pause.snapshot.desired.isEmpty && out.events.isEmpty)
     }
 
-    @Test("A post-condition presentation survives Focus only while retained", arguments: [RevealDuration.forever, .forTime(seconds: 30)])
-    func postCondition(_ duration: RevealDuration) throws {
+    @Test("A post-condition presentation survives Focus only while retained",
+          arguments: [RevealDuration.forever, .forTime(seconds: 30)], [false, true])
+    func postCondition(_ duration: RevealDuration, unknownOnReturn: Bool) throws {
         var rule = section
         rule.revealDuration = duration
         let (engine, pause, session) = try start([rule])
@@ -230,9 +231,9 @@ extension TriggerEnginePauseTests {
         engine.setZen(true, session: session)
         engine.setZen(false, session: session)
         #expect(engine.acknowledgeHolds(pause.snapshot.id, retained: [:]))
-        engine.sample(false)
+        engine.sample(unknownOnReturn ? nil : false)
         #expect(pause.snapshot.desired.isEmpty)
-        #expect(engine.status(of: rule) == .notMet)
+        #expect(engine.status(of: rule) == (unknownOnReturn ? .unknown : .notMet))
         #expect(out.events == ["+section"])
     }
 

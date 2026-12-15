@@ -20,19 +20,23 @@ public struct ProfileSwitch: Codable, Equatable, Sendable {
     public let profileName: String
     public let previousProfileID: UUID?
     public let previousProfileName: String?
+    /// Only Triggers supplies this. Every manual profile switch remains independent.
+    public let triggerEpoch: UUID?
 
     public init(
         switchID: UUID = UUID(),
         profileID: UUID,
         profileName: String,
         previousProfileID: UUID?,
-        previousProfileName: String?
+        previousProfileName: String?,
+        triggerEpoch: UUID? = nil
     ) {
         self.switchID = switchID
         self.profileID = profileID
         self.profileName = profileName
         self.previousProfileID = previousProfileID
         self.previousProfileName = previousProfileName
+        self.triggerEpoch = triggerEpoch
     }
 }
 

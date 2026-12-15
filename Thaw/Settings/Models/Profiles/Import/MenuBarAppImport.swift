@@ -60,6 +60,21 @@ nonisolated struct MenuBarAppImport {
         self.triggerDrafts = triggerDrafts
     }
 
+    /// Onboarding can import before the first launch decision. A matching binding would
+    /// apply the new layout as soon as access is granted and take over an existing binding.
+    /// Remove it before building both the preview and the bytes handed to the app.
+    mutating func leaveAutomaticSwitchingForReview() {
+        for index in bundle.entries.indices {
+            bundle.entries[index].applyShortcut = nil
+            bundle.entries[index].associatedDisplayUUID = nil
+            bundle.entries[index].associatedDisplayName = nil
+            bundle.entries[index].associatedSpaceKey = nil
+            bundle.entries[index].associatedSpaceName = nil
+        }
+        report.markNotApplied(where: { $0.activation == .association }, reason: .setAfterSetup)
+        report.markNotApplied(where: { $0.activation == .applyShortcut }, reason: .shortcutAfterSetup)
+    }
+
     /// The bundle as the profile import path reads it.
     func exportData() throws -> Data {
         let encoder = JSONEncoder()

@@ -8,55 +8,41 @@
 import Foundation
 import ThawModuleKit
 
-/// A Rebrab trigger made from a Bartender trigger: while an app runs, show
-/// some items. Its fields and their names match the Triggers module's stored
-/// trigger, so a draft encodes straight into that module's store.
-nonisolated struct Bartender7TriggerDraft: Codable, Equatable {
-    nonisolated struct Target: Codable, Equatable {
-        var id: String
-        var name: String
-    }
+typealias Bartender7TriggerDraft = ImportedTriggerDraft
 
-    var id = UUID()
-    var appBundleID: String
-    var appName: String
-    var targets: [Target]
-    /// Always false: imported triggers stay off until the person reviews them.
-    var isEnabled = false
-
-    /// Whether the Triggers module will take it in: the shared contract in ThawModuleKit.
-    var isWithinLimits: Bool {
-        ImportedTriggerDraftLimits.isWellFormed(appBundleID: appBundleID, appName: appName, items: targets.map { ($0.id, $0.name) })
-    }
-}
-
-/// Reads both of Bartender 7.2.1's trigger stores.
-///
-/// TriggerSettings holds the Bartender 5 and 6 style triggers, keyed by an
-/// identifier, each with a type list, a type-specific dictionary and the items
-/// to show. GoldenGateTriggerDocument holds the macOS 27 triggers as JSON with
-/// a schema version; each trigger has conditions, a way of combining them, and
-/// one action (show items, show an app, or switch to a preset).
+/// Reads older app-running rules and version 1 of the macOS 27 trigger document.
+/// Each accepted rule becomes one disabled draft. An unsupported condition or item rejects the whole rule.
 nonisolated struct Bartender7TriggerReader {
     private(set) var drafts: [Bartender7TriggerDraft] = []
     private(set) var report = Bartender7ImportReport()
 
-    let knownBundleIDs: Set<String>
-    let appName: (String) -> String
+    private let knownBundleIDs: Set<String>
+    private let appName: (String) -> String
+    private let profiles: [UUID: Profile]
+    private var signatures = Set<ImportedTriggerDraft.Signature>()
 
     /// The most triggers read from each store.
     static let maxTriggers = 200
 
-    init(knownBundleIDs: Set<String>, appName: @escaping (String) -> String) {
+    init(
+        knownBundleIDs: Set<String>,
+        appName: @escaping (String) -> String,
+        layouts: [Bartender7Layout] = [],
+        entries: [ProfileExportEntry] = []
+    ) {
         self.knownBundleIDs = knownBundleIDs
         self.appName = appName
+        // Only a unique preset among the layouts actually being imported has a destination.
+        let pairs = zip(layouts, entries).compactMap { layout, entry -> (UUID, Profile)? in
+            guard layout.format == .preset, let id = UUID(uuidString: layout.id) else { return nil }
+            return (id, entry.profile)
+        }
+        profiles = Dictionary(grouping: pairs, by: { $0.0 }).compactMapValues { $0.count == 1 ? $0.first?.1 : nil }
     }
 
     mutating func read(domain: [String: Any]) {
-        if let legacy = Bartender7Values.dictionary(domain["TriggerSettings"]) {
-            for key in legacy.keys.sorted().prefix(Self.maxTriggers) {
-                readLegacy(Bartender7Values.dictionary(legacy[key]) ?? [:], key: key)
-            }
+        if let value = domain["TriggerSettings"] {
+            readLegacyStore(value)
         }
         if let value = domain["GoldenGateTriggerDocument"] {
             readDocument(value)
@@ -65,131 +51,211 @@ nonisolated struct Bartender7TriggerReader {
 
     // MARK: Bartender 5 and 6 style
 
+    private mutating func readLegacyStore(_ value: Any) {
+        guard let legacy = Bartender7Values.dictionary(value), legacy.count <= Bartender7Values.maxListCount else {
+            report.notImported(.triggers, "TriggerSettings", reason: .unreadable)
+            return
+        }
+        for key in legacy.keys.sorted().prefix(Self.maxTriggers) {
+            readLegacy(Bartender7Values.dictionary(legacy[key]) ?? [:], key: key)
+        }
+        if legacy.count > Self.maxTriggers {
+            report.notImported(.triggers, "TriggerSettings", reason: .triggerLimit)
+        }
+    }
+
     private mutating func readLegacy(_ trigger: [String: Any], key: String) {
-        let name = Bartender7Values.string(trigger["name"]) ?? key
-        let types = Bartender7Values.strings(trigger["type"])
-        if Bartender7Values.string(trigger["profileToActivate"]) != nil {
+        let name = Self.name(trigger["name"]) ?? Self.name(key) ?? "Trigger"
+        if trigger["profileToActivate"] != nil {
             report.notImported(.triggers, name, reason: .triggerProfile)
             return
         }
-        let items = Bartender7Values.dictionary(trigger["menuBarItemsToActivate"]) ?? [:]
+        let types = (Bartender7Values.array(trigger["type"]) as? [String]) ?? []
         let specific = Bartender7Values.dictionary(trigger["triggerSpecificDict"]) ?? [:]
-        // This import converts only a trigger whose one condition is an app running. One that also checks
-        // the battery, or watches for the app being frontmost or quitting, is left to set up in Triggers.
-        guard types == [Self.legacyAppType], Self.legacyWatchesRunning(specific),
-              let bundleID = legacyAppBundleID(specific)
+        guard types == ["App"], specific.count <= ImportedTriggerDraftLimits.maximumConditions,
+              Self.legacyWatchesRunning(specific), let bundleID = legacyAppBundleID(specific)
         else {
-            report.notImported(.triggers, "\(name) (\(types.joined(separator: ", ")))", reason: .triggerKind)
+            let labels = types.prefix(4).compactMap { Self.name($0) }
+            report.notImported(.triggers, "\(name) (\(labels.joined(separator: ", ")))", reason: .triggerKind)
+            return
+        }
+        let items = Bartender7Values.dictionary(trigger["menuBarItemsToActivate"]) ?? [:]
+        guard items.count <= ImportedTriggerDraftLimits.maximumItems else {
+            report.notImported(.triggers, name, reason: .triggerShape)
             return
         }
         let targets = items.keys.sorted().compactMap { target(key: $0, name: Bartender7Values.string(items[$0])) }
-        addDraft(name: name, bundleID: bundleID, targets: targets)
+        addItems(name: name, combination: .all, conditions: [.appRunning(bundleID: bundleID, name: appName(bundleID))], targets: targets, count: items.count)
     }
 
-    /// The older stores' type name for an app trigger, by analogy with the
-    /// Battery, WiFi and Script names a real 7.2.1 file holds.
-    static let legacyAppType = "App"
-
-    /// The "when" choices that mean the app is running. Any other choice
-    /// (focused, quit, or one this importer doesn't know) is refused.
-    static let legacyRunningChoices: Set<String> = ["Running", "IsRunning", "Launched", "Open"]
-
-    /// True only when the trigger says when it fires and every such choice means running;
-    /// a trigger that doesn't say could be watching for anything.
+    /// A trigger that doesn't say when it fires could be watching for anything.
     private static func legacyWatchesRunning(_ specific: [String: Any]) -> Bool {
+        let running: Set<String> = ["Running", "IsRunning", "Launched", "Open"]
         let whenKeys = specific.keys.filter { $0.localizedCaseInsensitiveContains("when") }
         return !whenKeys.isEmpty && whenKeys.allSatisfy { key in
-            Bartender7Values.string(specific[key]).map(legacyRunningChoices.contains) ?? false
+            Bartender7Values.string(specific[key]).map(running.contains) ?? false
         }
     }
 
-    /// Bartender's app triggers name the app under a key mentioning the app or
-    /// bundle; only a well-formed bundle identifier counts.
     private func legacyAppBundleID(_ specific: [String: Any]) -> String? {
-        specific.keys.sorted().lazy
-            .filter { $0.localizedCaseInsensitiveContains("app") || $0.localizedCaseInsensitiveContains("bundle") }
+        let ids = specific.keys.filter { $0.localizedCaseInsensitiveContains("app") || $0.localizedCaseInsensitiveContains("bundle") }
             .compactMap { Bartender7Values.string(specific[$0]) }
-            .first(where: Bartender7Values.isBundleID)
+            .filter(Bartender7Values.isBundleID)
+        return Set(ids).count == 1 ? ids.first : nil
     }
 
     // MARK: macOS 27 style
 
     private mutating func readDocument(_ value: Any) {
         guard let document = Bartender7Values.dictionary(value),
+              Self.integer(document["schemaVersion"]) == 1,
               let triggers = Bartender7Values.array(document["triggers"])
         else {
             report.notImported(.triggers, "GoldenGateTriggerDocument", reason: .unreadable)
             return
         }
-        for case let trigger as [String: Any] in triggers.prefix(Self.maxTriggers) {
+        for raw in triggers.prefix(Self.maxTriggers) {
+            guard let trigger = raw as? [String: Any] else {
+                report.notImported(.triggers, "Trigger", reason: .unreadable)
+                continue
+            }
             readTrigger(trigger)
+        }
+        if triggers.count > Self.maxTriggers {
+            report.notImported(.triggers, "GoldenGateTriggerDocument", reason: .triggerLimit)
         }
     }
 
     private mutating func readTrigger(_ trigger: [String: Any]) {
-        let name = Bartender7Values.string(trigger["name"]) ?? "Trigger"
-        let action = Self.taggedCase(trigger["action"])
-        let rawConditions = Bartender7Values.array(trigger["conditions"]) ?? []
-        let conditions = rawConditions.compactMap {
-            Self.taggedCase(Bartender7Values.dictionary($0)?["configuration"])
-        }
-        guard let action, action.tag == "showItems" else {
-            let reason = action?.tag == "activateProfile" ? Bartender7ImportReason.triggerProfile : Bartender7ImportReason.triggerKind
-            report.notImported(.triggers, name, reason: reason)
-            return
-        }
-        let combination = Self.taggedCase(trigger["combination"])?.tag ?? Bartender7Values.string(trigger["combination"]) ?? "all"
-        let apps = conditions.filter { $0.tag == "appRunning" }
-            .compactMap { Bartender7Values.string($0.fields["bundleIdentifier"]) }
-            .filter(Bartender7Values.isBundleID)
-        // This import writes one app per trigger draft, so any-of becomes one draft per app, and all-of only one condition.
-        // A condition that doesn't parse counts against the trigger, so nothing is dropped unseen.
-        guard !apps.isEmpty, apps.count == rawConditions.count, apps.count == 1 || combination == "any" else {
+        let name = Self.name(trigger["name"]) ?? "Trigger"
+        guard let raw = trigger["conditions"] as? [Any], (1 ... ImportedTriggerDraftLimits.maximumConditions).contains(raw.count),
+              let combination = Self.combination(trigger["combination"], count: raw.count),
+              let action = Self.taggedCase(trigger["action"])
+        else {
             report.notImported(.triggers, name, reason: .triggerKind)
             return
         }
-        let targets = Bartender7Values.strings(action.fields["stableKeys"]).compactMap { target(key: $0, name: nil) }
-        for bundleID in apps {
-            addDraft(name: name, bundleID: bundleID, targets: targets)
+        let conditions = raw.compactMap(condition)
+        guard conditions.count == raw.count else {
+            report.notImported(.triggers, name, reason: .triggerKind)
+            return
+        }
+        switch action.tag {
+        case "showItems":
+            guard action.fields.count == 1, let rawKeys = action.fields["stableKeys"] as? [Any],
+                  rawKeys.count <= ImportedTriggerDraftLimits.maximumItems, let keys = rawKeys as? [String]
+            else {
+                report.notImported(.triggers, name, reason: .triggerShape)
+                return
+            }
+            let targets = keys.compactMap { target(key: $0, name: nil) }
+            addItems(name: name, combination: combination, conditions: conditions, targets: targets, count: keys.count)
+        case "activateProfile":
+            guard action.fields.count == 1, let id = action.fields["profileID"] as? String,
+                  let uuid = UUID(uuidString: id), let profile = profiles[uuid],
+                  let policy = Self.choice(trigger["restorationPolicy"]), ["restorePrevious", "keepApplied"].contains(policy)
+            else {
+                report.notImported(.triggers, name, reason: .triggerProfile)
+                return
+            }
+            // This is the export entry's temporary ID. The write replaces it with the actual saved profile's ID.
+            let action = ImportedTriggerDraft.Action.switchProfile(profileID: profile.id, name: profile.name, restorePrevious: policy == "restorePrevious")
+            addDraft(.init(combination: combination, conditions: conditions, action: action), name: name)
+        default:
+            report.notImported(.triggers, name, reason: .triggerKind)
         }
     }
 
-    /// Swift's coding of an enum case with values: one key naming the case,
-    /// holding the values by label. A bare string is a case without values.
+    private func condition(_ raw: Any) -> ImportedTriggerDraft.Condition? {
+        guard let fields = raw as? [String: Any], fields.count <= 2,
+              fields.keys.allSatisfy({ $0 == "id" || $0 == "configuration" }),
+              let config = Self.taggedCase(fields["configuration"])
+        else { return nil }
+        switch config.tag {
+        case "appRunning":
+            guard config.fields.count == 1, let id = config.fields["bundleIdentifier"] as? String,
+                  Bartender7Values.isBundleID(id)
+            else { return nil }
+            return .appRunning(bundleID: id, name: appName(id))
+        case "batteryLevel":
+            guard config.fields.count == 2, let percent = Self.integer(config.fields["percentage"]),
+                  (1 ... 99).contains(percent), let tag = Self.choice(config.fields["comparison"]),
+                  let comparison = ImportedTriggerDraft.Comparison(rawValue: tag)
+            else { return nil }
+            return .batteryLevel(comparison: comparison, percent: percent)
+        default: return nil
+        }
+    }
+
+    private static func integer(_ value: Any?) -> Int? {
+        guard let number = value as? NSNumber, CFGetTypeID(number) != CFBooleanGetTypeID() else { return nil }
+        return Bartender7Values.int(number)
+    }
+
+    private static func combination(_ value: Any?, count: Int) -> ImportedTriggerDraft.Combination? {
+        if value == nil, count == 1 { return .all }
+        guard let tag = choice(value) else { return nil }
+        return ImportedTriggerDraft.Combination(rawValue: tag)
+    }
+
+    private static func choice(_ value: Any?) -> String? {
+        guard let choice = taggedCase(value), choice.fields.isEmpty else { return nil }
+        return choice.tag
+    }
+
+    /// Swift's coding of an enum case with values, or a bare string for a case without values.
     static func taggedCase(_ value: Any?) -> (tag: String, fields: [String: Any])? {
         if let tag = Bartender7Values.string(value) {
             return (tag, [:])
         }
         guard let dictionary = Bartender7Values.dictionary(value), dictionary.count == 1,
-              let only = dictionary.first
+              let only = dictionary.first, let fields = only.value as? [String: Any]
         else { return nil }
-        return (only.key, Bartender7Values.dictionary(only.value) ?? [:])
+        return (only.key, fields)
     }
 
     // MARK: Drafts
 
+    private static func name(_ raw: Any?) -> String? {
+        guard let value = Bartender7Values.string(raw), ImportedTriggerDraftLimits.isName(value) else { return nil }
+        return value
+    }
+
     private func target(key: String, name: String?) -> Bartender7TriggerDraft.Target? {
+        guard key.unicodeScalars.count <= 512 else { return nil }
         let parsed = Bartender7ItemKey.parse(key, knownBundleIDs: knownBundleIDs)
         guard let identifier = parsed.rebrabIdentifier, case let .item(_, title) = parsed else { return nil }
         return Bartender7TriggerDraft.Target(id: identifier, name: name ?? title)
     }
 
-    private mutating func addDraft(name: String, bundleID: String, targets: [Bartender7TriggerDraft.Target]) {
-        var seen = Set<String>()
-        // Two Bartender names for one item would make the Rebrab trigger invalid.
-        let targets = targets.filter { seen.insert($0.id).inserted }
-        guard !targets.isEmpty else {
+    private mutating func addItems(
+        name: String,
+        combination: ImportedTriggerDraft.Combination,
+        conditions: [ImportedTriggerDraft.Condition],
+        targets: [Bartender7TriggerDraft.Target],
+        count: Int
+    ) {
+        guard !targets.isEmpty, targets.count == count else {
             report.notImported(.triggers, name, reason: .unnamedTriggerItems)
             return
         }
-        // One contract with the Triggers module, which takes in only drafts that pass it: whatever is imported here arrives.
-        let draft = Bartender7TriggerDraft(appBundleID: bundleID, appName: appName(bundleID), targets: targets)
+        // Two Bartender names can refer to the same Rebrab item.
+        var seen = Set<String>()
+        let unique = targets.filter { seen.insert($0.id).inserted }
+        addDraft(.init(combination: combination, conditions: conditions, action: .showItems(targets: unique)), name: name)
+    }
+
+    private mutating func addDraft(_ draft: Bartender7TriggerDraft, name: String) {
         guard draft.isWithinLimits else {
             report.notImported(.triggers, name, reason: .triggerShape)
             return
         }
         guard drafts.count < ImportedTriggerDraftLimits.maximumDrafts else {
             report.notImported(.triggers, name, reason: .triggerLimit)
+            return
+        }
+        guard signatures.insert(draft.signature).inserted else {
+            report.notImported(.triggers, name, reason: .duplicateTrigger)
             return
         }
         drafts.append(draft)

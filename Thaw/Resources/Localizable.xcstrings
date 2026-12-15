@@ -33944,6 +33944,9 @@
         }
       }
     },
+    "Assign a shortcut to apply this profile in Settings › Profiles after setup." : {
+
+    },
     "Assigns a profile to the Space you are currently on. Spaces have no system name, so each assignment is labeled by its Mission Control position at the time you made it. A Space assignment takes precedence over a display assignment; a Focus Filter still overrides both." : {
       "comment" : "Footer for the \"Per-Space Profiles\" section in the profile settings pane.",
       "extractionState" : "stale",
@@ -93637,6 +93640,9 @@
         }
       }
     },
+    "If this profile was active when you quit and is selected again at startup, restore its saved layout." : {
+
+    },
     "If you approve, the app is allowed permanently and can modify settings anytime without asking again." : {
       "comment" : "A step in the process of allowing an app.",
       "extractionState" : "stale",
@@ -130431,6 +130437,9 @@
     "Opens Layout in a window that stays on this menu bar while you work." : {
 
     },
+    "Opens Profiles in All Settings without applying a profile." : {
+
+    },
     "Opens What’s New the first time %@ starts after an update. You can still open it from %@’s menu or About." : {
       "localizations" : {
         "en" : {
@@ -140662,6 +140671,9 @@
         }
       }
     },
+    "Reapply the saved layout at startup" : {
+
+    },
     "Reapplying…" : {
       "localizations" : {
         "cs" : {
@@ -141336,7 +141348,19 @@
     "Rebrab couldn’t confirm the import. Check Settings › Profiles before importing again to avoid duplicates." : {
 
     },
+    "Rebrab couldn’t confirm the new profile IDs. Triggers that switch profiles were skipped." : {
+
+    },
     "Rebrab couldn’t confirm this change. Refresh Approved Apps to see where it stands." : {
+
+    },
+    "Rebrab couldn’t identify every item in this trigger. Choose the items in Settings › Triggers." : {
+
+    },
+    "Rebrab couldn’t import this combination of conditions and actions. Set it up in Settings › Triggers." : {
+
+    },
+    "Rebrab couldn’t match this preset switch to an imported profile and its restore setting. Set it up in Settings › Triggers." : {
 
     },
     "Rebrab couldn’t read the menu bar, so it couldn’t check that %lld items are shown again." : {
@@ -156726,6 +156750,12 @@
           }
         }
       }
+    },
+    "Review Profiles" : {
+
+    },
+    "Review Profiles opens All Settings. To use a profile, click Apply beside its name." : {
+
     },
     "Review the feature tour and permission setup again." : {
       "localizations" : {
@@ -173543,6 +173573,9 @@
         }
       }
     },
+    "Show or hide %@ Bar at the pointer" : {
+
+    },
     "Show or hide Always Hidden items" : {
 
     },
@@ -180483,6 +180516,9 @@
         }
       }
     },
+    "Startup profile" : {
+
+    },
     "Startup, language and icon" : {
       "localizations" : {
         "cs" : {
@@ -185827,6 +185863,9 @@
 
     },
     "Takes pictures of your Hidden and Always Hidden items that have none or a poor one. Hold Option to retake every picture. They may appear in the menu bar for a moment, and with the Native hiding method other icons can move." : {
+
+    },
+    "Takes that Space from any profile that has it now. A Space from another Mac never matches." : {
 
     },
     "Takes that Space from any profile that has it now; a Space from another Mac never matches" : {
@@ -196485,6 +196524,9 @@
     "This trigger has more items, or longer or stranger names, than Rebrab's Triggers accepts from an import; set it up in Rebrab's Triggers" : {
 
     },
+    "This trigger repeats another imported rule. Rebrab kept the first copy." : {
+
+    },
     "This update is ready to install. Use the update window to install it now or later." : {
       "localizations" : {
         "cs" : {
@@ -198546,6 +198588,9 @@
 
     },
     "To reorder items, choose the suggested layout file. This grants access to that file alone." : {
+
+    },
+    "To switch profiles automatically, choose a display or Space in Settings › Profiles after setup." : {
 
     },
     "To switch profiles with Focus modes, add %@ as a Focus Filter in System Settings %@ Focus %@ [Mode] %@ Focus Filters. When a Focus mode deactivates, the display profile is automatically restored." : {
@@ -209769,6 +209814,9 @@
         }
       }
     },
+    "Use this profile when no Focus, Space or display selects one." : {
+
+    },
     "Use your shortcut to show them again." : {
 
     },
@@ -210990,6 +211038,9 @@
 
     },
     "Wait before opening" : {
+
+    },
+    "Wait for this profile to finish applying before you delete it." : {
 
     },
     "Wait until the apps restart" : {

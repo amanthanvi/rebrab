@@ -75,6 +75,60 @@ struct ProfileImportOutcomeTests {
         return model
     }
 
+    @Test("The sheet resolves a switch only to the new saved profile, even when a name was already taken", arguments: [false, true])
+    func switchToImportedProfile(olderReply: Bool) throws {
+        try ProfileTestDirectory.withManager(seeding: ["Work"]) { manager, _ in
+            var domain = Bartender7Fixtures.presetDomain()
+            domain["GoldenGateTriggerDocument"] = Bartender7Fixtures.json(Bartender7Fixtures.triggerDocument)
+            domain["KeyboardShortcuts_golden-gate-profile-B0000000-0000-0000-0000-000000000002"] = nil
+            let result = try Bartender7Fixtures.makeImport(domain: domain).appImport(as: .bartender7)
+            var written = [Bartender7TriggerDraft]()
+            let model = ProfileImportModel(services: .init(
+                detect: { _ in .init() },
+                readInstalled: { _, _ in result },
+                readFile: { _, _, _ in throw MenuBarAppImportError.unreadable },
+                chooseFile: { _ in nil },
+                apply: { data, done in
+                    do {
+                        let saved = try manager.importProfile(fromContents: data)
+                        let reply = olderReply
+                            ? Data(#"{"added":2,"skippedShortcuts":0}"#.utf8)
+                            : try JSONEncoder().encode(saved)
+                        done(.reported(try JSONDecoder().decode(ProfileImportResult.self, from: reply)))
+                    } catch {
+                        Issue.record(error)
+                        done(.notStarted)
+                    }
+                },
+                writeTriggerDrafts: { drafts in
+                    written = drafts
+                    return .init(kept: drafts.count)
+                }
+            ))
+            model.receiveCurrentSetup(Bartender7ProfileTemplate.defaultBase)
+            model.chooseInstalled(.bartender7)
+            #expect(written.isEmpty)
+            model.apply()
+            let newWork = try #require(manager.profiles.last)
+            #expect(manager.profiles.map(\.name) == ["Work", "Home", "Work"])
+            #expect(newWork.id != result.bundle.entries.last?.profile.id)
+            #expect(written.allSatisfy { !$0.isEnabled })
+            guard case let .done(added, triggers, note) = model.stage else {
+                Issue.record("Expected a completion report")
+                return
+            }
+            #expect(added == 2)
+            if olderReply {
+                #expect(triggers == 3 && written.count == 3)
+                #expect(note?.contains("Triggers that switch profiles were skipped") == true)
+            } else {
+                #expect(triggers == 4 && written.count == 4)
+                #expect(written.last?.action == .switchProfile(profileID: newWork.id, name: "Work", restorePrevious: true))
+                #expect(note == nil)
+            }
+        }
+    }
+
     @Test("A shortcut claimed after preview stays with its owner and the sheet reports both shortcut and trigger warnings")
     func stalePreview() throws {
         try ProfileTestDirectory.withManager(seeding: []) { manager, _ in

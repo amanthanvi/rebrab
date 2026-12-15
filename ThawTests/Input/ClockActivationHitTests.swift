@@ -119,6 +119,26 @@ struct ClockActivationHitTests {
         #expect(hit?.bounds == CGRect(x: -100, y: -200, width: 100, height: 24))
     }
 
+    @Test("The top edge belongs to the local clock, even when its reported frame is inset")
+    func topEdgeUsesThisDisplaysClock() {
+        let wide = clock(bounds: CGRect(x: 1300, y: 6, width: 170, height: 24))
+        let narrow = clock(bounds: CGRect(x: -64, y: -197, width: 64, height: 18))
+        let target = CGPoint(x: -55, y: -200)
+        let hit = HIDEventManager.systemClockItem(at: target, in: [wide, narrow], menuBarBands: bands)
+        #expect(hit?.bounds == CGRect(x: -64, y: -200, width: 64, height: 24))
+        let primary = HIDEventManager.systemClockItem(at: CGPoint(x: 1300, y: 0), in: [narrow, wide], menuBarBands: bands)
+        #expect(primary?.bounds == CGRect(x: 1300, y: 0, width: 170, height: 40))
+    }
+
+    @Test("A wider clock on another screen cannot take a neighbor's top-edge click")
+    func noMirroredHitOutsideLocalClock() {
+        let wide = clock(bounds: CGRect(x: 1300, y: 6, width: 170, height: 24))
+        let narrow = clock(bounds: CGRect(x: -64, y: -197, width: 64, height: 18))
+        for point in [CGPoint(x: -65, y: -200), CGPoint(x: -65, y: -190), CGPoint(x: -55, y: -176)] {
+            #expect(HIDEventManager.systemClockItem(at: point, in: [wide, narrow], menuBarBands: bands) == nil)
+        }
+    }
+
     @Test("A parked clock cannot seed a mirrored hit target")
     func parkedClockIsIgnored() {
         let item = clock(bounds: CGRect(x: 1370, y: 1000, width: 100, height: 40))

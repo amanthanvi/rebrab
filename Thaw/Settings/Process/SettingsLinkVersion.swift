@@ -25,7 +25,8 @@ nonisolated enum SettingsLinkVersion {
 
     /// 1: the check itself (#428 PR 1b). 2: an import's contents go through the handoff directory and never inline (PR 3b).
     /// 3: manual updates, with no updater messages or update preference in onboarding.
-    static let current = 3
+    /// 4: saved import IDs, onboarding's Profiles destination, preview readiness, startup choice and its undo revision.
+    static let current = 4
 
     enum Reason: String, Equatable, Sendable {
         case missing = "link-version-missing"

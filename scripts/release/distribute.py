@@ -18,8 +18,8 @@ import time
 from audit import (ARCHIVE_METADATA, AX_FRAMEWORK, AX_MODULES, DISK_ID, ROOT, TEAM, ReleaseError, check_signature, check_ticket, require, run,
                    source_revision, verify_app, verify_disk)
 
-VERSION = "1.0.0"
-BUILD = "2"
+VERSION = "1.1.0"
+BUILD = "3"
 
 
 def signing_identity():

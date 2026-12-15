@@ -76,7 +76,7 @@ struct ControlItemImageSetTests {
         let section = MenuBarSection(name: .hidden)
         section.hide()
         section.toggle()
-        section.show(triggeredByHotkey: true)
+        section.show(triggeredByHotkey: .section)
         section.updateControlItemState()
         #expect(section.isHidden)
         #expect(section.desiredState == .hideSection)

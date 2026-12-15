@@ -46,6 +46,32 @@ struct ProfileSwitchRunnerTests {
         var runs: [(path: String, context: HookRunner.Context)] = []
     }
 
+    @Test("Zen cancels queued trigger hooks while a manual switch in the same queue still runs")
+    func zenProtectsManualHooks() async throws {
+        let recorder = Recorder()
+        let runner = ProfileSwitchRunner(configuration: { configuration() }) { hook, context in
+            if let hook { recorder.runs.append((hook.path, context)) }
+        }
+        let bridge = ScriptsHostEventBridge(runner: runner)
+        let host = HostIncarnation(pid: 100, startTime: 123, pidVersion: 1)
+        let manual = makeEvent()
+        let trigger = ProfileSwitch(
+            profileID: manual.profileID, profileName: "Trigger", previousProfileID: nil, previousProfileName: nil, triggerEpoch: UUID()
+        )
+        for (index, event) in [trigger, manual].enumerated() {
+            for (offset, phase) in [ProfileSwitch.Phase.willApply, .didApply].enumerated() {
+                let frame = ModuleHostEvent.profileSwitch(sequence: UInt64(2 * index + offset + 1), switchID: event.switchID, phase: phase, event: event)
+                let line = try #require(ModuleEventFraming.encode(frame))
+                let decoded = try #require(ModuleEventFraming.decodeHostEvent(from: line))
+                bridge.handle(decoded, from: host)
+            }
+        }
+        let invalidation = try #require(ModuleEventFraming.encode(ModuleHostEvent.invalidateTriggerHooks(sequence: 5)))
+        bridge.handle(try #require(ModuleEventFraming.decodeHostEvent(from: invalidation)), from: host)
+        await runner.handle(.willApply, makeEvent(profileName: "Next")).value
+        #expect(recorder.runs.map(\.context.profileName) == ["Work", "Work", "Work", "Work", "Next", "Next"])
+    }
+
     @Test("Before a switch the global script runs, then the profile's")
     func runsPreHooksInOrder() async {
         let event = makeEvent()

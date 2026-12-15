@@ -81,6 +81,17 @@ public enum AnchoredTeam {
 
     /// This process's own audit session ID from Mach TASK_AUDIT_TOKEN.
     public static func ownAuditSessionID() -> au_asid_t? {
+        ownToken().map(audit_token_to_asid)
+    }
+
+    /// The peer compares this to the host identity authenticated from the socket.
+    public static func ownHostIncarnation() -> HostIncarnation? {
+        guard let token = ownToken() else { return nil }
+        let pid = audit_token_to_pid(token)
+        return HostIncarnation(pid: pid, startTime: ModuleHostLink.Environment.processStartTime(pid), pidVersion: audit_token_to_pidversion(token))
+    }
+
+    private static func ownToken() -> audit_token_t? {
         var token = audit_token_t()
         var count = mach_msg_type_number_t(MemoryLayout<audit_token_t>.size / MemoryLayout<natural_t>.size)
         let result = withUnsafeMutablePointer(to: &token) { pointer in
@@ -89,7 +100,7 @@ public enum AnchoredTeam {
             }
         }
         guard result == KERN_SUCCESS else { return nil }
-        return audit_token_to_asid(token)
+        return token
     }
 
     /// Validates a running peer process from its 32-byte kernel audit token.

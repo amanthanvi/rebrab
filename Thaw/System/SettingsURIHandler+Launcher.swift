@@ -106,11 +106,15 @@ extension SettingsURIHandler {
                 requestId: requestId
             )
         }
+        let episode = trustedProfileEpisode(request.profileEpisode, sender: sender, builtInTrust: environment.trustsSender)
+        if let epoch = TriggerPauseHost.profileAdmission.epoch {
+            guard episode != nil, ProfileSwitchAnnouncer.acceptsTrigger(epoch) else { return nil }
+        }
         return await applyProfileResponse(
             identifier: identifier,
             environment: environment,
             requestId: requestId,
-            episode: trustedProfileEpisode(request.profileEpisode, sender: sender, builtInTrust: environment.trustsSender),
+            episode: episode,
             retryCompleted: { result in
                 deliverLauncherResponse(profileReply(result, requestId: requestId), for: request, requestId: requestId, recipient: sender)
             }

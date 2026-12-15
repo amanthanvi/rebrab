@@ -214,7 +214,7 @@ struct Bartender7EdgeCaseTests {
         ]
         var reader = Bartender7TriggerReader(knownBundleIDs: [], appName: { $0 })
         reader.read(domain: ["TriggerSettings": ["T1": trigger]])
-        #expect(reader.drafts.map(\.appBundleID) == ["com.apple.Music"])
+        #expect(reader.drafts.first?.conditions == [.appRunning(bundleID: "com.apple.Music", name: "com.apple.Music")])
     }
 
     // S8

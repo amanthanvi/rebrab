@@ -70,7 +70,7 @@ struct SettingsLinkHandoffTests {
     @Test("The child opens the directory its token names, from the parsed UUID, and nothing else")
     func childOpensWhatItsTokenNames() throws {
         let handoffs = SettingsLinkHandoffs(root: scratch.root)
-        let arguments = ["--settings", "Profiles", "--link-version", "3"] + handoffs.create(generation: 1)
+        let arguments = ["--settings", "Profiles", "--link-version", String(SettingsLinkVersion.current)] + handoffs.create(generation: 1)
         let host = try #require(handoffs.directory(generation: 1))
         let opened = try #require(SettingsLinkHandoffs.childDirectory(arguments: arguments, hostPID: getpid(), root: scratch.root))
         #expect(opened.identity == host.identity && !opened.ownsDirectory)
@@ -116,7 +116,7 @@ struct SettingsLinkHandoffTests {
         let host = host(child, tokens: [first, second], testing: testing)
         #expect(host.show(pane: "About", simpleMode: false))
         let arguments = try #require(child.launches.first).arguments
-        #expect(arguments == ["--settings", "About", "--link-version", "3", "--link-token", second.uuidString] + testing)
+        #expect(arguments == ["--settings", "About", "--link-version", String(SettingsLinkVersion.current), "--link-token", second.uuidString] + testing)
         #expect(host.currentImportHandoff?.token == second)
     }
 

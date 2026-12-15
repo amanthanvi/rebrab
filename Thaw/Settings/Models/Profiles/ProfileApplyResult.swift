@@ -22,6 +22,11 @@ nonisolated enum ProfileApplyOrigin: Equatable, Sendable {
 
     case manual(ManualEntry)
     case automatic(ProfileApplyEpisode.Key)
+
+    var isMaintenance: Bool {
+        guard case let .automatic(key) = self else { return false }
+        return key.source == .spacing || key.source == .settle
+    }
 }
 
 nonisolated struct ProfileSettingsOwnership: Codable, Equatable, Sendable {

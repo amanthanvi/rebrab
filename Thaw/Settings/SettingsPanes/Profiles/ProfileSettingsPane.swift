@@ -27,16 +27,22 @@ struct ProfileSettingsPane: View {
     @State private var profileToDelete: UUID?
     @State var errorMessage: String?
     @State var importNotice: String?
-    @State private var previewedProfile: Profile?
-    /// Computed with previewedProfile when the selection changes, so drawing
-    /// the page does not re-read the bar.
-    @State private var previewedDiff: ProfileLayoutDiff?
-    /// Until the first preview has come, which in the settings process the app sends.
-    @State private var awaitsPreview = true
+    @State private var previewRevision = 0
+    @State private var previewResponse: (request: PreviewRequest, value: ProfilePreview?)?
     @State private var selectedProfileID: UUID?
     /// The "Import from another menu bar app" sheet, while it is open.
     @State var appImport: ProfileImportModel?
     @FocusState private var isListFocused: Bool
+
+    /// Applying or updating the same profile also invalidates an outstanding preview.
+    private struct PreviewRequest: Equatable {
+        let id: UUID?
+        let revision: Int
+    }
+
+    private var previewRequest: PreviewRequest {
+        PreviewRequest(id: selectedProfile?.id, revision: previewRevision)
+    }
 
     /// The profile whose details show under the list: the one picked, else
     /// the active one, else the first.
@@ -48,6 +54,7 @@ struct ProfileSettingsPane: View {
     }
 
     var body: some View {
+        let request = previewRequest
         ThawForm {
             HeldLayoutElsewhereNotice()
             if let notice = profileManager.applyCoordinator.notice {
@@ -63,6 +70,9 @@ struct ProfileSettingsPane: View {
             } content: {
                 profileList
                 createProfileControls
+                if !profileManager.profiles.isEmpty {
+                    StartupProfilePicker(profileManager: profileManager, errorMessage: $errorMessage, remote: remote)
+                }
             } footer: {
                 if !profileManager.profiles.isEmpty {
                     Text(AutomationSummary.profileSwitching(AutomationSummary.assignments(of: profileManager.profiles)))
@@ -85,20 +95,19 @@ struct ProfileSettingsPane: View {
                     errorMessage: $errorMessage,
                     remote: remote
                 )
+                let received = previewResponse?.request == request
                 ProfileChangesSection(
-                    profile: previewedProfile,
-                    diff: previewedDiff,
-                    awaitsPreview: awaitsPreview,
+                    profile: received ? previewResponse?.value?.profile : nil,
+                    diff: received ? previewResponse?.value?.diff : nil,
+                    awaitsPreview: !received,
                     update: { updateProfile(id: selected.id, scope: $0) },
                     updateAll: updateConfigurationOnAllProfiles
                 )
             }
             ProfileConfirmationSection()
         }
-        .onChange(of: selectedProfile?.id, initial: true) { _, id in
-            if let id {
-                previewProfile(id: id)
-            }
+        .task(id: request) {
+            await previewProfile(request)
         }
         .sheet(item: $appImport) { model in
             ProfileImportSheet(model: model) { appImport = nil }
@@ -189,14 +198,6 @@ struct ProfileSettingsPane: View {
         )
     }
 
-    /// Reads the selected profile again after it or the bar changed, so its
-    /// "Applying this profile changes" section stays true.
-    private func refreshPreview() {
-        if let id = selectedProfile?.id {
-            previewProfile(id: id)
-        }
-    }
-
     // MARK: - Create Profile
 
     @ViewBuilder
@@ -244,14 +245,21 @@ struct ProfileSettingsPane: View {
         }
     }
 
-    private func previewProfile(id: UUID) {
-        runner.run(.preview(id: id)) { outcome in
-            awaitsPreview = false
-            // An answer from the app may arrive after another profile was picked. A profile that
-            // couldn't be read clears the one before it, so its changes don't show under this one.
-            guard id == selectedProfile?.id else { return }
-            previewedDiff = outcome?.preview?.diff
-            previewedProfile = outcome?.preview?.profile
+    private func previewProfile(_ request: PreviewRequest) async {
+        guard !Task.isCancelled, request == previewRequest else { return }
+        previewResponse = nil
+        guard let id = request.id else { return }
+        do {
+            let preview = try await runner.selectionPreview(id: id)
+            guard !Task.isCancelled, request == previewRequest else { return }
+            previewResponse = (request, preview)
+        } catch is CancellationError {
+            return
+        } catch {
+            guard !Task.isCancelled, request == previewRequest else { return }
+            previewResponse = (request, nil)
+            // The action that requested a refresh may already have a notice on screen.
+            if errorMessage == nil { errorMessage = error.localizedDescription }
         }
     }
 
@@ -275,7 +283,7 @@ struct ProfileSettingsPane: View {
     /// again, and what the action has to say.
     private func showResult(of outcome: ProfilePageOutcome?) {
         guard let outcome else { return }
-        refreshPreview()
+        previewRevision &+= 1
         if let notice = outcome.notice, outcome.applyNoticeID == nil {
             errorMessage = notice
         }

@@ -254,7 +254,7 @@ struct SectionOwnershipTests {
         let screen = try #require(NSScreen.main)
         // Always Hidden opens in the Rebrab Bar; the stub stands in for the panel, so nothing is shown.
         MenuBarSection.$rebrabBarForTesting.withValue({ _ in }) {
-            world.manager.section(withName: .alwaysHidden)?.presentInRebrabBar(on: screen, fit: RevealFit(prefersRebrabBar: true), triggeredByHotkey: false, in: world.manager)
+            world.manager.section(withName: .alwaysHidden)?.presentInRebrabBar(on: screen, fit: RevealFit(prefersRebrabBar: true), triggeredByHotkey: nil, in: world.manager)
         }
         #expect(world.holds.waitsBehindPanel, "displaced, so it waits")
         world.publish(nil)
@@ -360,7 +360,7 @@ struct SectionOwnershipTests {
         #expect(world.holdShows == 0 && !world.manager.holdOwnsHiddenReveal, "the person's")
         let screen = try #require(NSScreen.main)
         MenuBarSection.$rebrabBarForTesting.withValue({ _ in }) {
-            world.manager.section(withName: .alwaysHidden)?.presentInRebrabBar(on: screen, fit: RevealFit(prefersRebrabBar: true), triggeredByHotkey: false, in: world.manager)
+            world.manager.section(withName: .alwaysHidden)?.presentInRebrabBar(on: screen, fit: RevealFit(prefersRebrabBar: true), triggeredByHotkey: nil, in: world.manager)
         }
         #expect(world.holds.waitsBehindPanel, "displaced, so it waits")
         world.publish(nil)

@@ -31,14 +31,25 @@ public enum ThawCommands {
     }
 
     /// Switches to a saved profile; Rebrab answers by opening `<callbackScheme>://apply-profile?data=<json>`.
-    public static func applyProfile(profileID: UUID, callbackScheme: String, requestID: String, episodeGeneration: UUID? = nil) -> URL {
+    public static func applyProfile(profileID: UUID, callbackScheme: String, requestID: String, episodeGeneration: UUID? = nil, restoringRequest: UUID? = nil) -> URL {
         var parameters = [
             "profile-id": profileID.uuidString,
             "callback": "\(callbackScheme)://apply-profile",
             "requestId": requestID,
         ]
         parameters["profile-episode"] = episodeGeneration?.uuidString
+        parameters["trigger-restore-request"] = restoringRequest?.uuidString
         return url("apply-profile", parameters)
+    }
+
+    /// The authenticated socket reports the result. A callback URL could reopen a module that just quit.
+    static func restoreOnQuit(_ profileID: UUID, owner: UUID, request: UUID) -> URL {
+        url("apply-profile", [
+            "profile-id": profileID.uuidString,
+            "profile-episode": UUID().uuidString,
+            "requestId": request.uuidString,
+            "trigger-restore-request": owner.uuidString,
+        ])
     }
 
     /// Keeps the hidden section open until ``releaseHiddenSection()``.

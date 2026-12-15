@@ -83,17 +83,30 @@ nonisolated enum ThawProfileImporter {
         if let groups = layout.itemGroups?.groups.count, groups > 0 {
             report.imported(.groups, "\(name): \(groups) group(s)")
         }
-        if !entry.profile.hotkeys.isEmpty || entry.applyShortcut != nil {
+        if !entry.profile.hotkeys.isEmpty {
             report.imported(.hotkeys, "\(name): shortcuts")
+        }
+        if entry.applyShortcut != nil {
+            report.imported(.hotkeys, "\(name): apply shortcut", activation: .applyShortcut)
         }
         if let automation = entry.profile.automation, !automation.isEmpty {
             report.imported(.other, "\(name): scripts", note: "Switched off until you approve them")
         }
         if entry.associatedDisplayUUID != nil {
-            report.imported(.presets, "\(name): automatic display", note: "Applies by itself when Rebrab sees the same display, and takes that display from any profile that has it now")
+            report.imported(
+                .presets,
+                "\(name): automatic display",
+                note: "Applies by itself when Rebrab sees the same display, and takes that display from any profile that has it now",
+                activation: .association
+            )
         }
         if entry.associatedSpaceKey != nil {
-            report.imported(.presets, "\(name): automatic Space", note: "Takes that Space from any profile that has it now; a Space from another Mac never matches")
+            report.imported(
+                .presets,
+                "\(name): automatic Space",
+                note: "Takes that Space from any profile that has it now. A Space from another Mac never matches.",
+                activation: .association
+            )
         }
     }
 }

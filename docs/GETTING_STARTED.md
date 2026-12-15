@@ -5,8 +5,8 @@ for your chip and macOS version.
 
 ## 1. Install
 
-1. Look for `Rebrab-1.0.0.dmg` under **Assets** in the
-   [1.0.0 release](https://github.com/amanthanvi/rebrab-macos/releases/tag/v1.0.0). [Verify the download](VERIFYING_RELEASES.md)
+1. Look for `Rebrab-1.1.0.dmg` under **Assets** in the
+   [1.1.0 release](https://github.com/amanthanvi/rebrab-macos/releases/tag/v1.1.0). [Verify the download](VERIFYING_RELEASES.md)
    before opening it. You can also [build from source](DEVELOPMENT.md#setup).
 2. Open the disk image, drag **Rebrab** into **Applications**, then eject the disk image.
    Always run Rebrab from Applications. Standard hiding can hide Rebrab’s own icon if you run it
@@ -17,7 +17,9 @@ for your chip and macOS version.
 ## 2. Choose what to allow
 
 If Rebrab finds settings from another menu bar app, choose **Import…** to review them or
-**Not Now** to skip. Imported profiles wait in **Settings → Profiles** until you apply one.
+**Not Now** to skip. Setup saves imported profiles without applying them. It leaves their
+display, Space and profile-switching shortcut assignments empty. You can
+[review the import later](#using-imported-profiles).
 
 On the **Allow access** screen, grant **Accessibility** in System Settings, then return to
 Rebrab. It needs this permission to see, hide and show menu bar items.
@@ -28,7 +30,8 @@ Rebrab. It needs this permission to see, hide and show menu bar items.
   menu bar items and color sampling. Without it, Rebrab uses app icons.
 
 Click **Continue**. On the last page, choose whether to launch at login, then click
-**Open Settings**. You can review these permissions later in **Settings → Privacy**.
+**Open Settings**. If setup added profiles and Profiles is available, **Review Profiles**
+opens that page in All Settings. You can review permissions later in **Settings → Privacy**.
 [Permissions](PERMISSIONS.md) explains the other grants, including the separate file used for
 Per-app hiding.
 
@@ -43,6 +46,23 @@ Per-app hiding.
 
 To undo the change, drag the icon back to **Visible** in Layout. You can also set a
 [shortcut](SHORTCUTS.md) to show and hide items from the keyboard.
+
+## Using imported profiles
+
+In **Settings → Profiles**, select a profile to review its changes. Click **Apply** beside
+its name to use it now. Under **What switches to this profile**, you can assign a display,
+Space or shortcut. Shortcuts for individual actions and items can still come with the
+profile and take effect when you apply it. To use it when Rebrab opens, choose it as the
+[startup profile](SHORTCUTS.md#startup-profile).
+
+To import later, choose **Import from Another App…** on the same page. Check the preview.
+A Bartender 7 preset with one display assignment can take that display from an existing
+profile when imported here. The preview flags conflicts for the Bar at the pointer shortcut
+and for shortcuts that switch profiles.
+
+Rebrab adds supported Bartender triggers **switched off**. Review each rule in **Triggers**
+before enabling it. If the module is off, turn it on in **Settings → Modules** to see the
+drafts. [Import limits](URI_SCHEMES.md#trigger-drafts-from-an-import) explain which rules carry over.
 
 ## If something looks wrong
 

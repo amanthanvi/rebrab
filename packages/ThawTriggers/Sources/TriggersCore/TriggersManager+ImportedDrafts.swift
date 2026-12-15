@@ -22,8 +22,14 @@ extension TriggersManager {
         guard canEdit, let hostDefaults, let data = hostDefaults.data(forKey: key) else { return 0 }
         let reading = ImportedTriggerDrafts.triggers(from: data, adding: triggers)
         if !reading.added.isEmpty, !persist(triggers + reading.added) { return 0 }
-        if reading.deferredByCeiling == 0, hostDefaults.data(forKey: key) == data {
-            hostDefaults.removeObject(forKey: key)
+        // Once a row has been saved, deleting it must not let the next launch import it again.
+        if reading.deferred.isEmpty {
+            if hostDefaults.data(forKey: key) == data { hostDefaults.removeObject(forKey: key) }
+        } else if !reading.added.isEmpty,
+                  let remaining = try? JSONEncoder().encode(ImportedTriggerDraftBatch(rules: reading.deferred)),
+                  remaining.count <= ImportedTriggerDraftLimits.maximumBytes,
+                  hostDefaults.data(forKey: key) == data {
+            hostDefaults.set(remaining, forKey: key)
         }
         return reading.added.count
     }

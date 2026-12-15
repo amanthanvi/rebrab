@@ -109,8 +109,10 @@ struct SettingsSectionRenderTests {
         let general = appState.settings.general
         general.thawIcon = try #require(ControlItemImageSet.pickedSymbol("star.fill"))
         let page = page(ThawForm { ThawIconPicker(settings: general) }, appState: appState)
-        let texts = await shownTexts(page, containing: "Custom")
-        #expect(!texts.contains { $0.contains("dynamic appearance") }, "a symbol is always drawn in the bar's own color")
+        // A menu exposes its label, not the name of the selected symbol, as static text.
+        let label = String(localized: "\(Constants.displayName) icon")
+        try #require(await page.settle { page.texts().contains { $0.contains(label) } })
+        #expect(!page.texts().contains { $0.contains("dynamic appearance") }, "a symbol is always drawn in the bar's own color")
     }
 
     // MARK: Tools
@@ -168,9 +170,11 @@ struct SettingsSectionRenderTests {
         #expect(recorder.revealed == [zip, list])
 
         NotificationCenter.default.post(name: CaptureDiagnostics.didWriteSample, object: nil)
-        await page.settle {
-            (try? page.press("Show Capture Samples")) != nil && recorder.opened.contains(CaptureDiagnostics.sampleDirectory)
-        }
+        try #require(await page.settle {
+            let button = page.elements(role: .button, label: "Show Capture Samples").first
+            return (button?.value(forKey: "accessibilityEnabled") as? Bool) == true
+        })
+        try page.press("Show Capture Samples")
         #expect(recorder.opened.last == CaptureDiagnostics.sampleDirectory)
     }
 

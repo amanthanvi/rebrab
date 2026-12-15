@@ -33,6 +33,7 @@ nonisolated enum HotkeyAction: String, Codable, CaseIterable {
 
     case revealSystemMenuBar = "RevealSystemMenuBar"
     case enableThawBar = "EnableIceBar"
+    case toggleThawBarAtPointer = "ToggleThawBarAtPointer"
     case toggleApplicationMenus = "ToggleApplicationMenus"
     case toggleAutoRehide = "ToggleAutoRehide"
     case toggleZenMode = "ToggleZenMode"
@@ -65,6 +66,7 @@ nonisolated enum HotkeyAction: String, Codable, CaseIterable {
         case .showItemHints: "Open an item by letter"
         case .revealSystemMenuBar: "Reveal the menu bar"
         case .enableThawBar: "Turn \(Constants.displayName) Bar on or off"
+        case .toggleThawBarAtPointer: "Show or hide \(Constants.displayName) Bar at the pointer"
         case .toggleApplicationMenus: "Hide or show app menus"
         case .toggleAutoRehide: "Turn “Hide items again” on or off"
         case .toggleZenMode: "Toggle Zen Mode"
@@ -76,7 +78,7 @@ nonisolated enum HotkeyAction: String, Codable, CaseIterable {
     @MainActor
     func perform(appState: AppState) {
         switch self {
-        case .toggleHiddenSection:
+        case .toggleHiddenSection, .toggleThawBarAtPointer:
             performToggleHiddenSection(appState: appState)
         case .toggleAlwaysHiddenSection:
             guard
@@ -84,7 +86,7 @@ nonisolated enum HotkeyAction: String, Codable, CaseIterable {
             else {
                 return
             }
-            section.toggle(triggeredByHotkey: true)
+            section.toggle(triggeredByHotkey: .section)
             // Prevent the section from automatically rehiding after mouse movement.
             if !section.isHidden {
                 appState.menuBarManager.showOnHoverAllowed = false
@@ -159,9 +161,10 @@ nonisolated enum HotkeyAction: String, Codable, CaseIterable {
             onResolved?(false)
             return
         }
-        section.toggle(triggeredByHotkey: true, onResolved: onResolved)
+        let shortcut: SectionShortcut = self == .toggleThawBarAtPointer ? .barAtPointer : .section
+        section.toggle(triggeredByHotkey: shortcut, onResolved: onResolved)
         // Prevent the section from automatically rehiding after mouse movement.
-        if !section.isHidden {
+        if section.isPresented(for: shortcut) {
             appState.menuBarManager.showOnHoverAllowed = false
         }
     }

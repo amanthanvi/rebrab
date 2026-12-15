@@ -14,7 +14,7 @@ Rebrab is based on Thaw 3.0.0-alpha.15 (commit
 and has been modified from it. The modifications began on 2026-11-23. The
 main changes are a new name, icons and bundle identifiers, and the removal of
 Thaw's closed-source runtime component, whose role Rebrab's own code takes
-over. Rebrab 1.0.0 was prepared in December 2026. Its source distribution is a
+over. Rebrab 1.1.0 was prepared in December 2026. Its source distribution is a
 snapshot of the modified work. The license and upstream notices apply to
 the files in the snapshot, including files that retain their upstream names.
 
@@ -62,6 +62,18 @@ swift-subprocess source headers refer to a runtime exception. Its LICENSE file
 contains the Apache-2.0 terms, and its checkout has no separate exception text.
 The app's About window shows the bundled Acknowledgements document.
 
+Website and film
+----------------
+
+The illustrations, website icons and launch film, including the original
+instrumental "Slipstream", are Copyright (C) 2026 Rebrab contributors and
+released under GPL-3.0-only. The artwork, composition and rendering sources
+are in scripts/site. See site/README.md for build instructions.
+
+The website and film use Geist. Copyright 2024 The Geist Project Authors
+(https://github.com/vercel/geist-font). The font file is distributed under
+the SIL Open Font License, Version 1.1, reproduced in site/geist-OFL.txt.
+
 Notch suite
 -----------
 
@@ -69,7 +81,7 @@ The notch suite (ADR 0016) is Rebrab's own code, in packages/NotchCore,
 packages/NotchIsland, Thaw/Notch and one package per module:
 packages/NotchNowPlaying, NotchAudio, NotchWeather, NotchCalendar,
 NotchClipboard, NotchShelf and NotchAgents. These are experimental features
-in the source tree. The 1.0.0 disk image omits the MediaRemote adapter and
+in the source tree. The 1.1.0 disk image omits the MediaRemote adapter and
 agent hook executables. The modules are disabled in Release.
 
   NotchCore,       Rebrab's own (S1, S2): nothing from DynamicNotch or

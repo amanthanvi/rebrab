@@ -295,8 +295,8 @@ def verify_disk(disk, version, build, revision):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("artifact", type=Path, help="Rebrab.app or the stapled release disk image")
-    parser.add_argument("--version", default="1.0.0")
-    parser.add_argument("--build", default="2")
+    parser.add_argument("--version", default="1.1.0")
+    parser.add_argument("--build", default="3")
     parser.add_argument("--before-notary", action="store_true", help="audit the signed app before submission")
     parser.add_argument("--archive-input", action="store_true", help="inspect the private Xcode archive before staging")
     args = parser.parse_args()

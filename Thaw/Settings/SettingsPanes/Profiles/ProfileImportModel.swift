@@ -48,6 +48,7 @@ final class ProfileImportModel: Identifiable {
         /// Asks the person for a file of the source's kind; nil when they cancel.
         var chooseFile: @MainActor (MenuBarAppImportSource) -> URL?
         var apply: Apply
+        var isOnboarding = false
         /// Leaves the trigger drafts for the Triggers module, switched off, and says what it did. Called only once the
         /// profiles are added, or at once for an import that has only triggers.
         var writeTriggerDrafts: @MainActor ([Bartender7TriggerDraft]) -> ImportedTriggerDraftsWriter.WriteResult = { _ in .init() }
@@ -127,7 +128,8 @@ final class ProfileImportModel: Identifiable {
     private func attempt(_ source: MenuBarAppImportSource, _ read: () throws -> MenuBarAppImport) {
         errorMessage = nil
         do {
-            let result = try read()
+            var result = try read()
+            if services.isOnboarding { result.leaveAutomaticSwitchingForReview() }
             self.source = source
             self.result = result
             stage = .preview(MenuBarAppImportPreview(result))
@@ -151,8 +153,7 @@ final class ProfileImportModel: Identifiable {
         errorMessage = nil
         // An import with only triggers has no profile to add: its drafts are all there is to write.
         if preview.profileCount == 0 {
-            let written = services.writeTriggerDrafts(result.triggerDrafts)
-            stage = .done(profileCount: 0, triggerCount: written.kept, note: written.note)
+            stage = finishImport(result, imported: .init())
             return
         }
         let data: Data
@@ -176,18 +177,26 @@ final class ProfileImportModel: Identifiable {
             case let .reported(report):
                 imported = report
             }
-            var notes = [imported.note].compactMap { $0 }
-            var triggerCount = 0
-            if imported.stopped {
-                if !result.triggerDrafts.isEmpty {
-                    notes.append(String(localized: "No triggers were added."))
-                }
-            } else {
-                let written = services.writeTriggerDrafts(result.triggerDrafts)
-                triggerCount = written.kept
-                if let note = written.note { notes.append(note) }
-            }
-            stage = .done(profileCount: imported.added, triggerCount: triggerCount, note: notes.isEmpty ? nil : notes.joined(separator: "\n"))
+            stage = finishImport(result, imported: imported)
         }
+    }
+
+    private func finishImport(_ result: MenuBarAppImport, imported: ProfileImportResult) -> Stage {
+        var notes = [imported.note].compactMap { $0 }
+        var triggerCount = 0
+        if imported.stopped {
+            if !result.triggerDrafts.isEmpty {
+                notes.append(String(localized: "No triggers were added."))
+            }
+        } else {
+            let drafts = result.resolvedDrafts(profileIDs: imported.profileIDs, added: imported.added)
+            if drafts.count != result.triggerDrafts.count {
+                notes.append(String(localized: "Rebrab couldn’t confirm the new profile IDs. Triggers that switch profiles were skipped."))
+            }
+            let written = services.writeTriggerDrafts(drafts)
+            triggerCount = written.kept
+            if let note = written.note { notes.append(note) }
+        }
+        return .done(profileCount: imported.added, triggerCount: triggerCount, note: notes.isEmpty ? nil : notes.joined(separator: "\n"))
     }
 }

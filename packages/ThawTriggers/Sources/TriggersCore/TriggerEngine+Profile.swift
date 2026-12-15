@@ -165,21 +165,16 @@ extension TriggerEngine {
             return
         }
         if let winner = conditionWinner, winner.target == sent.request.profileID { conditionWasOverridden = false }
-        if fullyApplied {
-            profile = sent.candidate
-            // The host confirmed this session, so it is switched back from on exit even after a disconnect.
-            isCurrentSessionConfirmed = sent.candidate != nil
-        } else {
-            var session = sent.candidate
-            session?.settingsOnly = true
-            profile = session
-            isCurrentSessionConfirmed = session != nil && (pause == nil || !retryPending)
-            if session != nil, retryPending {
-                var provisional = sent
-                provisional.state = .provisional
-                pause?.provisionalOwner = provisional
-                if lastSent?.request == sent.request { lastSent = provisional }
-            }
+        var session = sent.candidate
+        if pause != nil { session?.confirmingRequest = sent.request.requestID }
+        if !fullyApplied { session?.settingsOnly = true }
+        profile = session
+        isCurrentSessionConfirmed = session != nil && (pause == nil || !retryPending)
+        if session != nil, retryPending {
+            var provisional = sent
+            provisional.state = .provisional
+            pause?.provisionalOwner = provisional
+            if lastSent?.request == sent.request { lastSent = provisional }
         }
     }
 
@@ -290,7 +285,7 @@ extension TriggerEngine {
             relinquishProfile()
         }
         if mayRestore, let back = session.restoreTo, back != effectiveProfileID {
-            requestProfile(back)
+            requestProfile(back, restoring: session)
         }
         onChange?()
         return true
@@ -315,15 +310,16 @@ extension TriggerEngine {
         isCurrentSessionConfirmed = false
     }
 
-    private func hasKnownCondition(_ id: UUID) -> Bool {
+    func hasKnownCondition(_ id: UUID) -> Bool {
         guard let trigger = triggers.first(where: { $0.id == id }), trigger.isEnabled else { return true }
         return trigger.condition.evaluate(in: environment, isActive: active.contains(id)) != .unknown
     }
 
-    func requestProfile(_ id: UUID, candidate: TriggerProfileSession? = nil) {
+    func requestProfile(_ id: UUID, candidate: TriggerProfileSession? = nil, restoring: TriggerProfileSession? = nil) {
         guard canAct, pause?.waitingForObservation != true, pause == nil || !awaitingProfileReport else { return }
+        guard pause == nil || restoring == nil || restoring?.confirmingRequest != nil else { return }
         cancelPendingProfile()
-        let request = TriggerProfileRequest(profileID: id, requestID: UUID(), episodeGeneration: UUID())
+        let request = TriggerProfileRequest(profileID: id, requestID: UUID(), episodeGeneration: UUID(), restoringRequest: restoring?.confirmingRequest)
         let cancel = clock.after(Self.confirmationWindow) { [weak self] in
             if self?.expected?.request == request { self?.expected = nil }
         }
@@ -346,7 +342,7 @@ extension TriggerEngine {
             isCurrentSessionConfirmed = false
             profile = nil
             if session.restores, !session.overridden, let back = session.restoreTo, back != effectiveProfileID {
-                requestProfile(back)
+                requestProfile(back, restoring: session)
             }
             return
         }
@@ -391,7 +387,7 @@ extension TriggerEngine {
         isCurrentSessionConfirmed = false
         profile = nil
         if session.restores, !session.overridden, let back = session.restoreTo, back != effectiveProfileID {
-            requestProfile(back)
+            requestProfile(back, restoring: session)
         }
     }
 }

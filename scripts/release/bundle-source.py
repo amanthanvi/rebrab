@@ -339,7 +339,7 @@ def bundle(repo, output, version, fetch=fetch_pin):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", required=True, type=Path, help="new .tar.gz archive file")
-    parser.add_argument("--version", default="1.0.0", help="release version (default: %(default)s)")
+    parser.add_argument("--version", default="1.1.0", help="release version (default: %(default)s)")
     args = parser.parse_args()
     repo = Path(__file__).resolve().parents[2]
     try:

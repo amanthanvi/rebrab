@@ -13,6 +13,8 @@ public struct TriggerProfileRequest: Equatable, Sendable {
     public let profileID: UUID
     public let requestID: UUID
     public let episodeGeneration: UUID
+    /// The switch being undone. A fresh activation or the explicit All Off choice has none.
+    public let restoringRequest: UUID?
 }
 
 /// What the engine asks of Rebrab, as closures so tests see each request.
@@ -107,6 +109,8 @@ public struct TriggerProfileSession: Codable, Equatable, Sendable {
     public var restoreRequestedAt: Date?
     /// A partial apply owns its settings for restore, but has no active profile to show.
     public var settingsOnly: Bool?
+    /// Only active in a synchronized engine. Never used to adopt a saved session.
+    var confirmingRequest: UUID?
 
     public init(owner: UUID, applied: UUID, restoreTo: UUID?, restores: Bool, overridden: Bool = false, restoreRequestedAt: Date? = nil) {
         self.owner = owner

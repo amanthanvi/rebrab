@@ -84,7 +84,7 @@ struct Bartender7TriggerLimitsTests {
         let draft = try #require(reader.drafts.first)
         #expect(draft.isWithinLimits)
         let wire = try JSONSerialization.jsonObject(with: JSONEncoder().encode(draft)) as? [String: Any]
-        #expect(Set(wire?.keys ?? [:].keys) == ["id", "appBundleID", "appName", "targets", "isEnabled"])
+        #expect(Set(wire?.keys ?? [:].keys) == ["id", "conditions", "combination", "action", "isEnabled"])
         #expect(wire?["isEnabled"] as? Bool == false)
     }
 

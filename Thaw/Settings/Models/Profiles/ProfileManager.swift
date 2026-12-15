@@ -151,14 +151,18 @@ final class ProfileManager {
     }
 
     /// Without a Focus profile, the current Space's profile wins over the display's.
-    func applyProfileForSpaceOrDisplay() async {
+    func applyProfileForSpaceOrDisplay(startupID: UUID? = nil) async {
         let place = place()
         reconcileDisplayEpisode(displayUUID: place.displayUUID)
         lastActiveSpaceKey = place.spaceKey
-        switch AutomaticProfileChoice.choose(spaceKey: place.spaceKey, spaceHasProfile: { profile(forSpaceKey: $0) != nil }, displayUUID: place.displayUUID) {
+        let display = place.displayUUID.flatMap { uuid in profiles.first { $0.associatedDisplayUUID == uuid } }
+        switch AutomaticProfileChoice.choose(spaceKey: place.spaceKey, spaceHasProfile: { profile(forSpaceKey: $0) != nil }, displayUUID: display?.associatedDisplayUUID) {
         case let .space(key): await applyProfileForSpace(key: key)
-        case let .display(uuid): await applyProfileForDisplay(uuid: uuid)
-        case .none: break
+        case let .display(uuid):
+            guard let display, display.id != activeProfileID, let appState else { return }
+            switchAutomatically(to: display, on: appState, trigger: uuid, source: .display, relaunchesApps: false)
+        case .none:
+            if let startupID { StartupProfile.apply(startupID, at: place, on: self) }
         }
     }
 
@@ -180,9 +184,9 @@ final class ProfileManager {
     }
 
     /// Throw manifest failures so profile edits cannot appear saved in the pane but disappear on relaunch.
-    func saveManifest() throws {
+    func saveManifest(_ staged: [ProfileMetadata]? = nil) throws {
         try requireWritableManifest()
-        let data = try encoder.encode(profiles)
+        let data = try encoder.encode(staged ?? profiles)
         try data.write(to: manifestURL, options: .atomic)
     }
 
@@ -226,11 +230,7 @@ final class ProfileManager {
     }
 
     func deleteProfile(id: UUID) throws {
-        try requireWritableManifest()
-        let url = profileURL(for: id)
-        try ProfileDeletion.removeFile(at: url, isListed: profiles.contains { $0.id == id })
-        profiles.removeAll { $0.id == id }
-        try saveManifest()
+        try ProfileDeletion.delete(id, from: self)
     }
 
     /// Undo restores the same identity and manifest position, not a copy.
@@ -245,28 +245,12 @@ final class ProfileManager {
         let data = try encoder.encode(profile)
         try data.write(to: profileURL(for: metadata.id), options: .atomic)
 
-        if let displayUUID = metadata.associatedDisplayUUID {
-            for i in profiles.indices where profiles[i].associatedDisplayUUID == displayUUID {
-                profiles[i].associatedDisplayUUID = nil
-                profiles[i].associatedDisplayName = nil
-            }
-        }
-        if let spaceKey = metadata.associatedSpaceKey {
-            for i in profiles.indices where profiles[i].associatedSpaceKey == spaceKey {
-                profiles[i].associatedSpaceKey = nil
-                profiles[i].associatedSpaceName = nil
-            }
-        }
-
-        if let existing = profiles.firstIndex(where: { $0.id == metadata.id }) {
-            profiles[existing] = metadata
-        } else {
-            profiles.insert(metadata, at: index.clamped(min: 0, max: profiles.count))
-        }
-        try saveManifest()
+        let restored = ProfileDeletion.restoring(metadata, at: index, in: profiles)
+        try saveManifest(restored)
+        profiles = restored
 
         if wasActive {
-            activeProfileID = metadata.id
+            selectWithoutApplying(metadata.id, origin: .undoRestore)
         }
     }
 
@@ -663,14 +647,6 @@ final class ProfileManager {
         guard !focusFilterActive else { return }
 
         await applyProfileForSpace(key: key)
-    }
-
-    /// Applies the profile associated with the given display UUID, if any.
-    private func applyProfileForDisplay(uuid: String) async {
-        // Profiles switch on their own only while they are on.
-        guard ProfilesFeature.isOnInDefaults else { return }
-        guard let meta = profiles.first(where: { $0.associatedDisplayUUID == uuid }), meta.id != activeProfileID, let appState else { return }
-        switchAutomatically(to: meta, on: appState, trigger: uuid, source: .display, relaunchesApps: false)
     }
 
     /// Applies the profile associated with the given Space key, if any.

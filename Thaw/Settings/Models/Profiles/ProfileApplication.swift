@@ -16,18 +16,6 @@ struct ProfileApplication {
     let manager: ProfileManager
     let appState: AppState
 
-    struct Options {
-        var previousProfileID: UUID?
-        var relaunchesApps = true
-        var spacingRelaunchApproved = false
-        var confirms = true
-        var origin: ProfileApplyOrigin = .manual(.menu)
-        var onSettingsApplied: ((ProfileApplyRequest) -> Void)?
-        var onReadableRetryCompletion: ((ProfileApplyResult) -> Void)?
-        /// False for a retry whose first attempt was admitted and announced the switch already (N6).
-        var announcesWillApply = true
-    }
-
     private enum Admission {
         case settingsOnly
         case arrangement(LayoutBackups.BackupLease, Arrangement)
@@ -75,7 +63,9 @@ struct ProfileApplication {
         if case let .automatic(key) = request.origin {
             let episodes = coordinator.episodes
             if start == .condition {
-                guard episodes.register(key, triggerRequestID: Self.triggerRequestID) else {
+                // A restore must never supersede a newer choice, even during its preflight.
+                guard options.isCurrent, key.source != .trigger || coordinator.allowsRestore(options.admission.restoreOwner),
+                      episodes.register(key, triggerRequestID: Self.triggerRequestID) else {
                     return Task { request.result(layout: .superseded) }
                 }
                 coordinator.discardReadableRetries { $0.source == key.source && $0 != key }
@@ -120,6 +110,7 @@ extension ProfileApplication {
         if coordinator.episodes.isWaitingForReadableSettle(key) {
             coordinator.retryAfterNextReadableSettle(key, result: result) { [weak manager, weak appState] in
                 guard let manager, let appState, ProfilesFeature.isOnInDefaults,
+                      options.startup?.isCurrent(on: manager) != false,
                       Self.conditionHolds(key.source, startingPlace: startingPlace, now: manager.place())
                 else { return false }
                 var retry = options
@@ -158,11 +149,7 @@ extension ProfileApplication {
         case .settingsOnly:
             lease = nil
         }
-        let featureAllowsApply = switch request.origin {
-        case .manual: true
-        case .automatic: ProfilesFeature.isOnInDefaults
-        }
-        guard featureAllowsApply, coordinator.admit(request) else {
+        guard allowsAdmission(options), coordinator.admit(request) else {
             if let lease { await LayoutBackups.BackupWriter.shared.release(lease) }
             return request.result(layout: .superseded)
         }
@@ -178,14 +165,14 @@ extension ProfileApplication {
         let settings = ProfileApplyResult.Settings.applied(notchWarnings: warnings)
         options.onSettingsApplied?(request)
         let completion = await finishLayout(profile, admission: admission, relaunch: relaunch, request: request)
-        return await complete(profile, request: request, event: event, layout: completion, settings: settings, lease: lease, confirms: confirms)
+        return await complete(profile, request: request, event: event, layout: completion, settings: settings, lease: lease, confirms: confirms, admission: options.admission)
     }
 
     /// What an admitted attempt does before its effects: a settings-only apply stops an in-flight swap, and the switch is
     /// announced, once per condition (N6).
     private func announceAdmitted(_ profile: Profile, admission: Admission, options: Options) -> ProfileSwitch {
         if case .settingsOnly = admission { appState.menuBarManager.stopSwap() }
-        let event = switchEvent(profile, previousID: options.previousProfileID ?? manager.activeProfileID)
+        let event = switchEvent(profile, previousID: options.previousProfileID ?? manager.activeProfileID, triggerEpoch: options.triggerEpoch)
         if options.announcesWillApply { ProfileSwitchAnnouncer.post(.willApply, event) }
         return event
     }
@@ -213,7 +200,8 @@ extension ProfileApplication {
         layout: (verdict: ProfileApplyResult.LayoutVerdict, correctedSpacers: Bool),
         settings: ProfileApplyResult.Settings,
         lease: LayoutBackups.BackupLease?,
-        confirms: Bool
+        confirms: Bool,
+        admission: TriggerPauseHost.Admission
     ) async -> ProfileApplyResult {
         guard !Task.isCancelled, coordinator.ownsEffects(request) else {
             if let lease { await LayoutBackups.BackupWriter.shared.release(lease) }
@@ -222,7 +210,7 @@ extension ProfileApplication {
         var result = request.result(settings: settings, layout: layout.verdict, backupURL: lease?.url)
         result.retryPending = isWaitingRetry(result)
         if result.fullyApplied { manager.activeProfileID = profile.id }
-        let tag = coordinator.episodes.triggerTag(for: result.origin)
+        let tag = admission.tag(coordinator.episodes.triggerTag(for: result.origin), for: ProfileSwitchAnnouncer.triggerConnectionID)
         ProfileSwitchConfirmation.complete(
             result, event: event, requested: confirms, spacersKeptVisible: layout.correctedSpacers, triggerRequestID: tag
         )
@@ -312,9 +300,9 @@ extension ProfileApplication {
         return (report.profileVerdict ?? .unverified(limits: []), !report.spacersKeptVisible.isEmpty)
     }
 
-    private func switchEvent(_ profile: Profile, previousID: UUID?) -> ProfileSwitch {
+    private func switchEvent(_ profile: Profile, previousID: UUID?, triggerEpoch: UUID?) -> ProfileSwitch {
         let previousName = manager.profiles.first { $0.id == previousID }?.name
-        return ProfileSwitch(profileID: profile.id, profileName: profile.name, previousProfileID: previousID, previousProfileName: previousName)
+        return ProfileSwitch(profileID: profile.id, profileName: profile.name, previousProfileID: previousID, previousProfileName: previousName, triggerEpoch: triggerEpoch)
     }
 
     private func publishNotice(

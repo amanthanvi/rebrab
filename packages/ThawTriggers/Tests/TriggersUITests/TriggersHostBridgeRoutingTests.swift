@@ -66,8 +66,10 @@ struct TriggersHostBridgeRoutingTests {
         private let suites: ScratchSuites
         private let root: URL
         private var revision: UInt64 = 0
+        private var ack: Data?
+        private(set) var token = UUID()
 
-        init(switchingTo work: UUID) throws {
+        init(switchingTo work: UUID, synchronized: Bool = false, restore: Bool = true) throws {
             let suites = ScratchSuites(prefix: "TriggersHostBridgeRouting")
             self.suites = suites
             manager = try TriggersManager(store: #require(suites.make()))
@@ -75,9 +77,17 @@ struct TriggersHostBridgeRoutingTests {
             try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
             let trigger = Trigger(
                 id: UUID(), condition: .batteryLevel(.init()),
-                actions: [.switchProfile(profileID: work, name: "Work", restorePrevious: true)]
+                actions: [.switchProfile(profileID: work, name: "Work", restorePrevious: restore)]
             )
             #expect(manager.save(trigger))
+            var sync: TriggersManager.SyncSender?
+            if synchronized {
+                sync = { [weak self] wire, first, second in
+                    guard let pending = wire.decodeSync(from: first, after: 0), let pair = pending.complete(with: second),
+                          let empty = try? TriggerHoldSnapshot([]) else { return }
+                    self?.ack = wire.encodeSyncAck(sequence: 5, revision: pending.revision, desired: pair.desired, retained: empty)
+                }
+            }
             manager.start(
                 sources: sources,
                 outputs: TriggerOutputs(
@@ -85,7 +95,8 @@ struct TriggersHostBridgeRoutingTests {
                     applyProfile: { [unowned self] in requests.append($0) }, itemIDs: { _ in [] }
                 ),
                 clock: clock.triggerClock,
-                awaitsProfileReport: true
+                awaitsProfileReport: true,
+                synchronize: sync
             )
             let randomHost = "com.example.test.\(UUID().uuidString)"
             bridge = delegate.wireHostIntegration(
@@ -99,12 +110,19 @@ struct TriggersHostBridgeRoutingTests {
             )
         }
 
+        func synchronize(_ host: HostIncarnation) throws {
+            let wire = try #require(TriggerPauseWire(role: .triggers, incarnation: UUID(), host: host, connectionID: UUID(), epoch: UUID()))
+            bridge.onPause?(.state(wire, zen: false))
+            bridge.onPause?(.acknowledgment(try #require(ack), after: 0))
+        }
+
         /// Rebrab reports a committed active profile, as its socket does.
         func committed(_ id: UUID?, _ origin: ActiveProfileOrigin, from host: HostIncarnation) {
             revision += 1
+            token = UUID()
             bridge.handle(
                 .activeProfileChanged(
-                    sequence: revision, revision: revision, activeProfileID: id, activeProfileName: nil, ownershipToken: UUID(), origin: origin
+                    sequence: revision, revision: revision, activeProfileID: id, activeProfileName: nil, ownershipToken: token, origin: origin
                 ),
                 from: host
             )
@@ -122,8 +140,9 @@ struct TriggersHostBridgeRoutingTests {
     }
 
     /// Home is in place, then the battery runs low and the trigger asks for Work.
-    private func start() throws -> (World, TriggerProfileRequest) {
-        let world = try World(switchingTo: work)
+    private func start(synchronized: Bool = false, restore: Bool = true) throws -> (World, TriggerProfileRequest) {
+        let world = try World(switchingTo: work, synchronized: synchronized, restore: restore)
+        if synchronized { try world.synchronize(host) }
         world.committed(home, .snapshot, from: host)
         world.battery(10)
         let request = try #require(world.requests.last)
@@ -168,5 +187,137 @@ struct TriggersHostBridgeRoutingTests {
         world.battery(80)
         world.clock.advance(by: 2)
         #expect(world.requests.last?.profileID == home, "Home comes back: nobody chose another profile")
+    }
+
+    @Test("Confirmed switches survive maintenance, including a settings-only reapply", arguments: [true, false])
+    func maintenance(complete: Bool) throws {
+        let (world, request) = try start(synchronized: true)
+        defer { world.tearDown() }
+        world.committed(work, .profileApply(requestID: request.requestID.uuidString), from: host)
+        let owner = try #require(world.manager.profileOverrideOwner)
+        world.committed(complete ? work : nil, .maintenance(attemptedProfileID: work), from: host)
+        #expect(world.manager.profileOverrideOwner == (complete ? owner : nil))
+        #expect(world.manager.currentProfileID == (complete ? work : nil))
+        world.battery(80)
+        world.clock.advance(by: 2)
+        #expect(world.requests.map(\.profileID) == [work, home])
+        #expect(request.restoringRequest == nil)
+        #expect(world.requests.last?.restoringRequest == request.requestID)
+    }
+
+    @Test("End Override carries the original request, even when the URL reply beats the socket event")
+    func endOverrideProof() throws {
+        let (world, request) = try start(synchronized: true)
+        defer { world.tearDown() }
+        try #require(world.manager.profileApplyFinished(.init(
+            requestID: request.requestID.uuidString, profileID: work,
+            episodeGeneration: request.episodeGeneration, outcome: .applied, settingsApplied: true, problem: nil
+        )))
+        let owner = try #require(world.manager.profileOverrideOwner)
+        world.manager.endProfileOverride(of: owner)
+        let restore = try #require(world.requests.last)
+        #expect(restore.profileID == home)
+        #expect(restore.restoringRequest == request.requestID)
+        let command = ThawCommands.applyProfile(
+            profileID: home, callbackScheme: "test", requestID: restore.requestID.uuidString,
+            episodeGeneration: restore.episodeGeneration, restoringRequest: restore.restoringRequest
+        )
+        let query = try #require(URLComponents(url: command, resolvingAgainstBaseURL: false)?.queryItems)
+        #expect(query.filter { $0.name == "trigger-restore-request" }.map(\.value) == [request.requestID.uuidString])
+    }
+
+    @Test("An independent pick of the same profile, unlike maintenance, always wins")
+    func userReapply() throws {
+        let (world, request) = try start(synchronized: true)
+        defer { world.tearDown() }
+        world.committed(work, .profileApply(requestID: request.requestID.uuidString), from: host)
+        world.committed(work, .profileApply(requestID: nil), from: host)
+        world.committed(work, .maintenance(attemptedProfileID: work), from: host)
+        #expect(world.manager.profileOverrideOwner == nil)
+        world.battery(80)
+        world.clock.advance(by: 2)
+        #expect(world.requests.map(\.profileID) == [work])
+    }
+
+    @Test("A standalone quit identifies its original switch and no callback that could reopen the module")
+    func confirmedQuit() throws {
+        let (world, request) = try start(synchronized: true)
+        defer { world.tearDown() }
+        world.committed(work, .profileApply(requestID: request.requestID.uuidString), from: host)
+        let old = world.token
+        world.committed(work, .maintenance(attemptedProfileID: work), from: host)
+        let wire = try #require(world.manager.currentWire)
+        let restore = try #require(world.manager.stopForQuit(on: world.bridge))
+        #expect(restore.wire == wire)
+        let items = try #require(URLComponents(url: restore.url, resolvingAgainstBaseURL: false)?.queryItems)
+        func value(_ key: String) -> String? { items.first { $0.name == key }?.value }
+        #expect(value("trigger-epoch") == wire.epoch.uuidString)
+        #expect(value("trigger-restore-request") == request.requestID.uuidString)
+        #expect(world.bridge.profileOwner?.token == world.token)
+        #expect(world.token != old)
+        #expect(value("profile-id") == home.uuidString)
+        #expect(value("requestId") != request.requestID.uuidString)
+        #expect(value("profile-episode") != nil)
+        #expect(value("callback") == nil)
+        #expect(world.sources.report == nil)
+        #expect(world.manager.currentWire == nil)
+        #expect(world.manager.stopForQuit(on: world.bridge) == nil)
+    }
+
+    enum Ineligible: CaseIterable {
+        case noRestore, noCommit, noReading, zen, disconnected, replacement, manual, independent, mixed, staleRequest, hostQuit
+    }
+
+    @Test("A departing module may not restore a profile it no longer owns", arguments: Ineligible.allCases)
+    func blockedQuit(_ reason: Ineligible) throws {
+        let (world, request) = try start(synchronized: true, restore: reason != .noRestore)
+        defer { world.tearDown() }
+        if reason != .noCommit {
+            world.committed(work, .profileApply(requestID: request.requestID.uuidString), from: host)
+        }
+        switch reason {
+        case .noRestore, .noCommit: break
+        case .noReading: world.sources.report? { $0.battery = .unknown }
+        case .zen:
+            let wire = try #require(world.manager.currentWire)
+            world.bridge.onPause?(.state(wire, zen: true))
+        case .disconnected: world.bridge.handleDisconnected(incarnation: host, didHearHostQuitting: false)
+        case .replacement:
+            try world.synchronize(host)
+            world.committed(work, .snapshot, from: host)
+        case .manual: world.committed(work, .profileApply(requestID: nil), from: host)
+        case .independent: world.committed(desk, .maintenance(attemptedProfileID: desk), from: host)
+        case .mixed: world.committed(nil, .maintenance(attemptedProfileID: work), from: host)
+        case .staleRequest: world.committed(work, .profileApply(requestID: UUID().uuidString), from: host)
+        case .hostQuit:
+            world.delegate.terminateForHostQuit = {}
+            world.bridge.handle(.hostQuitting(sequence: 9), from: host)
+        }
+        #expect(world.manager.stopForQuit(on: world.bridge) == nil)
+        #expect(world.requests.map(\.profileID) == [work])
+    }
+
+    enum End: CaseIterable { case hostQuits, epochLost, response, timeout }
+
+    @Test("A quit is bounded and answers exactly once, including during host shutdown", arguments: End.allCases)
+    func quitWait(_ end: End) throws {
+        let (world, request) = try start(synchronized: true)
+        defer { world.tearDown() }
+        world.committed(work, .profileApply(requestID: request.requestID.uuidString), from: host)
+        let restore = try #require(world.manager.stopForQuit(on: world.bridge))
+        let quit = TriggerQuit(clock: world.clock.triggerClock)
+        var sent: [URL] = []
+        var replies = 0
+        quit.begin(restore, isCurrent: { $0 == restore.wire && end != .epochLost }, send: { sent.append($0) }, reply: { replies += 1 })
+        if end == .hostQuits { quit.finish() }
+        world.clock.advance(by: 0.5)
+        let waiting = end == .response || end == .timeout
+        #expect(sent == (waiting ? [restore.url] : []))
+        #expect(quit.isPending == waiting)
+        if end == .response { quit.finish() }
+        world.clock.advance(by: 3)
+        #expect(!quit.isPending)
+        quit.finish()
+        #expect(replies == 1)
     }
 }

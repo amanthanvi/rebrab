@@ -32,6 +32,8 @@ final class SystemTriggerSources: TriggerSources {
     private var runningAppsObservation: NSKeyValueObservation?
     private var focusObservers: [() -> Void] = []
     private var clockTimer: Timer?
+    /// The socket queue can have learned of an EOF or a new Zen epoch before the main actor catches up.
+    var maySampleScripts: () -> Bool = { true }
     private var scriptTasks: [String: Task<Void, Never>] = [:]
     private let hostFocusNotifications: [Notification.Name]
     private lazy var devices = DeviceSources(report: { [weak self] change in self?.report?(change) }, spaces: ActiveSpaceWatcher(send: sendToHost))
@@ -289,7 +291,9 @@ final class SystemTriggerSources: TriggerSources {
         RunLoop.main.add(timer, forMode: .common)
         clockTimer = timer
     }
+}
 
+extension SystemTriggerSources {
     // MARK: Scripts
 
     private func configureScripts(_ scripts: [ScriptCondition]) {
@@ -302,9 +306,9 @@ final class SystemTriggerSources: TriggerSources {
         }
         for (key, script) in wanted where scriptTasks[key] == nil {
             scriptTasks[key] = Task { @MainActor [weak self] in
-                while !Task.isCancelled {
+                while !Task.isCancelled, self?.maySampleScripts() == true {
                     let reading = await ScriptRunner.run(script)
-                    guard !Task.isCancelled else { return }
+                    guard !Task.isCancelled, self?.maySampleScripts() == true else { return }
                     self?.report? { $0.scripts[key] = reading }
                     try? await Task.sleep(for: .seconds(script.clampedInterval))
                 }

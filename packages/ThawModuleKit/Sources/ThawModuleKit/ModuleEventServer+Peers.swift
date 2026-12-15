@@ -130,7 +130,7 @@ extension ModuleEventServer {
 
     func handleLineLocked(slotID: UUID, peer: AuthenticatedPeer, line: Data) -> Bool {
         dispatchPrecondition(condition: .onQueue(ioQueue))
-        guard let event = ModuleEventFraming.decodeClientEvent(from: line) else { return false }
+        let event = ModuleEventFraming.decodeClientEvent(from: line)
         if let slot = pending.removeValue(forKey: slotID) {
             slot.timeout.cancel()
             let accepted = slot.acceptedEpoch[peer.role, default: 0]
@@ -142,7 +142,8 @@ extension ModuleEventServer {
             else {
                 return false
             }
-            promoteAuthenticatedPeerLocked(peer: peer, connection: connection, incarnation: incarnation)
+            let pause = triggerChannel != nil && TriggerPauseWire.decodeReady(from: line, for: peer.role) == incarnation
+            promoteAuthenticatedPeerLocked(peer: peer, connection: connection, incarnation: incarnation, pause: pause)
             return true
         }
         guard let active = activePeers[peer.role] else { return false }
@@ -155,6 +156,8 @@ extension ModuleEventServer {
             return false
         }
         switch event {
+        case nil:
+            return receiveTriggerLine(line, peer: peer, connection: active.connection)
         case .ready:
             return true
         case let .cancelEpisode(episodeID):
@@ -168,7 +171,8 @@ extension ModuleEventServer {
     func promoteAuthenticatedPeerLocked(
         peer: AuthenticatedPeer,
         connection: ModuleEventConnection,
-        incarnation: UUID
+        incarnation: UUID,
+        pause: Bool = false
     ) {
         let key = PeerProcessKey(
             role: peer.role,
@@ -185,6 +189,13 @@ extension ModuleEventServer {
         )
         if let previous, previous.connection.id != connection.id {
             previous.connection.close()
+        }
+        if peer.role == .triggers {
+            let trigger = TriggerPeer(connectionID: connection.id, pid: key.pid, generation: peer.enrollmentGeneration, incarnation: incarnation)
+            currentTrigger.withLock { $0 = pause ? trigger : nil }
+            if let triggerChannel {
+                DispatchQueue.main.async { MainActor.assumeIsolated { triggerChannel.ready(pause ? trigger : nil) } }
+            }
         }
         let readyHandler = onPeerReady
         DispatchQueue.main.async { MainActor.assumeIsolated { readyHandler(peer.role, key, incarnation) } }
@@ -203,6 +214,7 @@ extension ModuleEventServer {
         )
         if let current = activePeers[peer.role], current.connection.id == connectionID {
             activePeers.removeValue(forKey: peer.role)
+            if peer.role == .triggers { currentTrigger.withLock { $0 = nil } }
             let disconnectHandler = onPeerDisconnected
             DispatchQueue.main.async { MainActor.assumeIsolated { disconnectHandler(peer.role, key) } }
         }

@@ -337,3 +337,14 @@ extension TriggerPauseWire {
         return remaining.isEmpty ? values : nil
     }
 }
+
+extension TriggerPauseWire {
+    /// The client checks the envelope on its socket queue. The manager then validates the acknowledgment
+    /// against the exact revision and hold set it sent, which can already have changed on the main actor.
+    func acknowledgmentSequence(_ line: Data, after last: UInt64) -> UInt64? {
+        guard let message = Self.read(line), let sequence = message.sequence, sequence > last,
+              let revision = message.revision, let holds = message.holds,
+              Self.matches(line, encodeHolds(revision: revision, holds: holds, sequence: sequence)) else { return nil }
+        return sequence
+    }
+}

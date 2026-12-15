@@ -40,9 +40,15 @@ struct AllTriggersSection: View {
                 .accessibilityLabel("Profile to switch to when all triggers are off")
             }
         } footer: {
-            Text(manager.areTriggersOn
-                ? "Switch every trigger off at once without removing any. The whole module can also be turned off in Modules."
-                : "Nothing is watched and no trigger acts. A profile a trigger switched is switched back, or the one chosen here is applied instead.")
+            if manager.isPausedForZen {
+                Text("Zen Mode pauses triggers. Profile changes you request here during the pause are skipped.")
+            } else if manager.waitingForHost {
+                Text("Waiting for Rebrab. Profile changes you request here while disconnected are skipped.")
+            } else if manager.areTriggersOn {
+                Text("Switch every trigger off at once without removing any. The whole module can also be turned off in Modules.")
+            } else {
+                Text("Triggers are off. When connected, turning them off restores the previous profile or applies your choice here. Skipped changes are never replayed.")
+            }
         }
     }
 }

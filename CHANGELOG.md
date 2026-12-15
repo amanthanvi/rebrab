@@ -3,6 +3,30 @@
 These notes ship in **What’s New**. See [Thaw’s history](https://github.com/thaw-app/Thaw/releases)
 for releases before the fork.
 
+## [1.1.0]
+
+**macOS 27.2 or later · Apple silicon · Build 3**
+
+You can now open the Rebrab Bar at your pointer, choose a startup profile and review more of your Bartender setup before applying it.
+
+### Menu bar and profiles
+
+- **Bring the Bar to your pointer.** Assign “Show or hide Rebrab Bar at the pointer” in Shortcuts. Press it again to close the row. Your usual reveal settings stay the same.
+- **Choose a startup profile.** In Profiles, choose the layout to use when no Focus, Space or display selects one. Leave it at None to keep the existing behavior.
+- **Pause triggers in Zen Mode.** Trigger holds end, script conditions stop sampling and new trigger actions wait for fresh readings after Zen. A switch already in progress can finish. Manual shortcuts, Focus and independent scripts still work.
+
+### Moving from another app
+
+- **Review profiles after setup.** Choose Review Profiles to see imported layouts. First-run import leaves automatic associations and profile shortcuts unassigned. Set them in Profiles once you’ve checked the layout.
+- **Import more Bartender 7 rules.** App and battery conditions can show items or switch profiles. Combined conditions stay together. Imported triggers start off. Rebrab skips scripts and reports rules it cannot match.
+- **Keep your shortcuts.** Rebrab recognizes Bartender 7’s pointer shortcut and reports conflicts with existing bindings. If you imported rules before, check for older separate rules before enabling a combined one.
+
+### Fixes and limits
+
+- **Clicks at the top edge** now reach the clock on displays with an inset clock frame.
+- **Switching managers** still requires quitting the other manager first. macOS controls visibility by app, so icons from one app can hide together.
+- **Updates are manual.** For a new version, open Releases on GitHub from About.
+
 ## [1.0.0]
 
 **macOS 27.2 or later · Apple silicon · Build 2**

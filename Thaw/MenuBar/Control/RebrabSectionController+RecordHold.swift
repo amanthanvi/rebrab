@@ -114,7 +114,7 @@ extension MenuBarManager {
     func setAsideHeldLayout(in folder: URL? = SetAsideCopy.directory()) throws -> URL? {
         guard let controller = sectionController as? RebrabSectionController, controller.isLayoutHeld else { return nil }
         let url = try controller.setAsideHeldRecord(in: folder)
-        appState?.profileManager.activeProfileID = nil
+        appState?.profileManager.selectWithoutApplying(nil, origin: .external)
         if let appState { NewIconSectionFollower.placeHeldArrivals(appState: appState) }
         newIconFollower.triage.layoutReleased()
         return url

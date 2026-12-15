@@ -82,14 +82,13 @@ nonisolated enum Bartender7Importer {
 
         let base = environment.base ?? Bartender7ProfileTemplate.defaultBase
         let settings = Bartender7Settings(domain: domain, general: base.generalSettings, advanced: base.advancedSettings)
-        let shortcuts = Bartender7Shortcuts(domain: domain, knownBundleIDs: known)
+        var shortcuts = Bartender7Shortcuts(domain: domain, knownBundleIDs: known)
+        shortcuts.checkPointerShortcut(over: base, saved: environment.savedShortcuts)
         let (styling, stylingReport) = Bartender7Styling.read(domain: domain)
-        var triggers = Bartender7TriggerReader(knownBundleIDs: known, appName: environment.appName)
-        triggers.read(domain: domain)
         let compatibility = Bartender7Compatibility(domain: domain, backups: compatibilityBackups)
         consumed.formUnion(settings.consumedKeys)
         consumed.formUnion(shortcuts.consumedKeys)
-        [settings.report, shortcuts.report, stylingReport, triggers.report].forEach { report.append(contentsOf: $0) }
+        [settings.report, shortcuts.report, stylingReport].forEach { report.append(contentsOf: $0) }
         if shortcuts.actions[Bartender7Shortcuts.showAllAction] != nil {
             report.imported(.hotkeys, "Always Hidden section", note: "Switched on so the Show all items shortcut has something to reveal")
         }
@@ -104,6 +103,12 @@ nonisolated enum Bartender7Importer {
         let template = Bartender7ProfileTemplate(base: base, settings: settings, shortcuts: shortcuts, appearance: appearance, screens: environment.screens)
         reportBarRestriction(settings.bar, base: base, screens: environment.screens, into: &report)
         let entries = profiles(for: layouts, template: template, known: known, saved: environment.savedShortcuts, report: &report)
+        if entries.isEmpty {
+            report.markNotApplied(where: { _ in true }, reason: .noSavedLayout)
+        }
+        var triggers = Bartender7TriggerReader(knownBundleIDs: known, appName: environment.appName, layouts: layouts, entries: entries)
+        triggers.read(domain: domain)
+        report.append(contentsOf: triggers.report)
         reportCompatibility(compatibility, into: &report)
         reportUnmatchedPresetShortcuts(shortcuts, layouts: layouts, into: &report)
         reportLeftovers(domain: domain, consumed: consumed, into: &report)
@@ -198,6 +203,10 @@ nonisolated enum Bartender7Importer {
         report: inout Bartender7ImportReport
     ) -> [ProfileExportEntry] {
         var claims = ProfileApplyShortcuts.Claims(saved: saved)
+        // A preset cannot also use an incoming action or item's key to switch profiles.
+        for combination in Array(template.shortcuts.actions.values) + template.shortcuts.items.values {
+            _ = claims.claim(combination)
+        }
         var refused = [String: ProfileApplyShortcuts.Refusal]()
         var kept = Set<String>()
         let entries = layouts.map { layout in

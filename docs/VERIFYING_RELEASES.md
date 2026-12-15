@@ -1,7 +1,7 @@
 # Verify a Rebrab download
 
-Get **Rebrab-1.0.0.dmg** and **SHA256SUMS** from the
-[1.0.0 release](https://github.com/amanthanvi/rebrab-macos/releases/tag/v1.0.0).
+Get **Rebrab-1.1.0.dmg** and **SHA256SUMS** from the
+[1.1.0 release](https://github.com/amanthanvi/rebrab-macos/releases/tag/v1.1.0).
 The app requires Apple silicon and macOS 27.2 or later. Leave Gatekeeper enabled.
 
 ## Check the file
@@ -11,8 +11,8 @@ either filename, use the correct files from the same release together in an empt
 
 ```sh
 cd ~/Downloads
-shasum -a 256 Rebrab-1.0.0.dmg
-grep '  Rebrab-1.0.0.dmg$' SHA256SUMS
+shasum -a 256 Rebrab-1.1.0.dmg
+grep '  Rebrab-1.1.0.dmg$' SHA256SUMS
 ```
 
 The two lines should be identical. A checksum detects a damaged or mixed-up file.
@@ -28,8 +28,8 @@ The expected Developer ID team is **3SW53F7NYJ**.
 ```sh
 codesign --verify --strict --verbose=2 \
   -R='anchor apple generic and certificate leaf[field.1.2.840.113635.100.6.1.13] exists and certificate leaf[subject.OU] = "3SW53F7NYJ"' \
-  Rebrab-1.0.0.dmg
-spctl --assess --type open --context context:primary-signature -v Rebrab-1.0.0.dmg
+  Rebrab-1.1.0.dmg
+spctl --assess --type open --context context:primary-signature -v Rebrab-1.1.0.dmg
 ```
 
 Expect a valid signature and an **accepted** assessment from **Notarized Developer ID**.
@@ -48,8 +48,8 @@ quarantine attributes or override macOS security settings.
 
 ## Match the source
 
-**Settings → About** shows the version, build and abbreviated commit. For 1.0.0,
-expect build **2**. Match the commit prefix against the release tag and the full
+**Settings → About** shows the version, build and abbreviated commit. For 1.1.0,
+expect build **3**. Match the commit prefix against the release tag and the full
 commit in the source archive’s `SOURCE-MANIFEST.json`. The commands below read
 the installed app’s metadata without launching it.
 

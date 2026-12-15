@@ -122,7 +122,7 @@ struct ThawBarPresentationTests {
         }
 
         func show(_ presentation: ThawBarPanel.Presentation = .section, shortcut: Bool = false) -> Bool {
-            panel.show(section: .hidden, on: screen, triggeredByHotkey: shortcut, presentation: presentation)
+            panel.show(section: .hidden, on: screen, triggeredByHotkey: shortcut ? .section : nil, presentation: presentation)
         }
 
         func postWindowDisplay(_ id: CGDirectDisplayID?) {

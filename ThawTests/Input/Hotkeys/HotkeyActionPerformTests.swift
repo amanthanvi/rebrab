@@ -43,4 +43,15 @@ struct HotkeyActionPerformTests {
         HotkeyAction.enableThawBar.perform(appState: appState)
         #expect(displays.configuration(forUUID: uuid).useThawBar == before)
     }
+
+    @Test("The pointer shortcut leaves the Bar closed when hiding is unavailable")
+    func pointerShortcutNeedsHiding() throws {
+        let appState = AppState()
+        let manager = appState.menuBarManager
+        let hidden = try #require(manager.section(withName: .hidden))
+        hidden.attachForTesting(appState)
+        try #require(hidden.isRevealUnavailable)
+        HotkeyAction.toggleThawBarAtPointer.perform(appState: appState)
+        #expect(manager.thawBarPanelIfCreated == nil && manager.showOnHoverAllowed)
+    }
 }

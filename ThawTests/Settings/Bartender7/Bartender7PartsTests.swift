@@ -35,6 +35,15 @@ struct Bartender7PartsTests {
         #expect(parsed.rebrabIdentifier == MenuBarItemTag.canonicalPersistentIdentifier(expected))
     }
 
+    @Test("Looking up apps refuses oversized, over-split and combining-scalar keys before allocating prefixes")
+    func lookupBounds() {
+        for raw in ["com.example" + String(repeating: "-", count: 40_000), "com.example" + String(repeating: "-a", count: 33),
+                    "com.example-Name" + String(repeating: "\u{0301}", count: 1_000)] {
+            #expect(Bartender7ItemKey.bundleIDCandidates(in: raw).isEmpty)
+        }
+        #expect(Bartender7ItemKey.bundleIDCandidates(in: "org.example.my-app-Name") == ["org.example.my", "org.example.my-app"])
+    }
+
     @Test("A hyphenated key splits after the longest known bundle identifier")
     func hyphenatedSplit() {
         #expect(Bartender7ItemKey.parse("com.example.my-app-Item-0", knownBundleIDs: ["com.example.my-app"])
@@ -61,31 +70,36 @@ struct Bartender7PartsTests {
 
     // MARK: Triggers
 
-    @Test("Only app-running triggers that show items carry over, and they arrive switched off")
+    @Test("App and battery rules arrive switched off, with any-of conditions together and duplicates reported")
     func triggers() throws {
         var domain = Bartender7Fixtures.simpleLayoutDomain()
         domain["GoldenGateTriggerDocument"] = Bartender7Fixtures.json(Bartender7Fixtures.triggerDocument)
         let result = try Bartender7Fixtures.makeImport(domain: domain)
         let sound = "com.apple.MenuBarAgent:com.apple.menuextra.sound"
 
-        #expect(result.triggers.map(\.appBundleID) == ["com.apple.Music", "com.apple.Music", "com.apple.Music", "com.apple.TV"])
+        try #require(result.triggers.count == 3)
         #expect(result.triggers.allSatisfy { !$0.isEnabled })
-        #expect(result.triggers[0].targets == [.init(id: sound, name: "Sound")])
-        #expect(result.triggers[1].targets == [.init(id: sound, name: "Sound")])
+        #expect(result.triggers[0].action == .showItems(targets: [.init(id: sound, name: "Sound")]))
+        #expect(result.triggers[1].combination == .any)
+        #expect(result.triggers[1].conditions == [
+            .appRunning(bundleID: "com.apple.Music", name: "Music"),
+            .appRunning(bundleID: "com.apple.TV", name: "TV"),
+        ])
+        #expect(result.triggers[2].conditions == [.batteryLevel(comparison: .below, percent: 20)])
 
         let report = result.report
         #expect(report.outcome(for: "Battery on half charge (Battery)") == .notImported(reason: Bartender7ImportReason.triggerKind))
         #expect(report.outcome(for: "Work preset at nine") == .notImported(reason: Bartender7ImportReason.triggerProfile))
-        #expect(report.outcome(for: "Low battery") == .notImported(reason: Bartender7ImportReason.triggerKind))
+        #expect(report.outcome(for: "Low battery") == .imported(note: Bartender7ImportReason.triggerReview))
         #expect(report.outcome(for: "Switch at work") == .notImported(reason: Bartender7ImportReason.triggerProfile))
-        #expect(report.outcome(for: "Sound with Music") == .imported(note: Bartender7ImportReason.triggerReview))
+        #expect(report.outcome(for: "Sound with Music") == .notImported(reason: .duplicateTrigger))
     }
 
     @Test("A trigger draft encodes with the Triggers module's field names")
     func triggerDraftShape() throws {
         let draft = Bartender7TriggerDraft(appBundleID: "com.apple.Music", appName: "Music", targets: [.init(id: "a:b", name: "B")])
         let object = try #require(JSONSerialization.jsonObject(with: JSONEncoder().encode(draft)) as? [String: Any])
-        #expect(Set(object.keys) == ["id", "appBundleID", "appName", "targets", "isEnabled"])
+        #expect(Set(object.keys) == ["id", "conditions", "combination", "action", "isEnabled"])
         #expect(object["isEnabled"] as? Bool == false)
     }
 
@@ -214,8 +228,8 @@ struct Bartender7PartsTests {
 
     // MARK: Review follow-ups
 
-    @Test("A cleared Bartender 7 shortcut wins over an older recorder's one, and the bar-at-pointer shortcut has no match")
-    func shortcutPrecedence() {
+    @Test("A cleared Hidden shortcut wins over its older recorder and the pointer shortcut imports separately")
+    func shortcutPrecedence() throws {
         let domain: [String: Any] = [
             "hotkey": ["keyCode": 3, "modifierFlags": 1 << 20],
             "KeyboardShortcuts_showHiddenItems": false,
@@ -224,8 +238,93 @@ struct Bartender7PartsTests {
         let shortcuts = Bartender7Shortcuts(domain: domain, knownBundleIDs: [])
         #expect(shortcuts.actions[HotkeyAction.toggleHiddenSection.rawValue] == nil)
         #expect(shortcuts.actions[HotkeyAction.enableThawBar.rawValue] == nil)
-        #expect(shortcuts.report.outcome(for: "KeyboardShortcuts_showBartenderBarAtMouse")
-            == .notImported(reason: Bartender7ImportReason.noEquivalent))
+        let data = try #require(shortcuts.actions[HotkeyAction.toggleThawBarAtPointer.rawValue])
+        let binding = try JSONDecoder().decode(KeyCombination.self, from: data)
+        #expect(binding.key.rawValue == 11 && binding.modifiers == .command)
+        #expect(shortcuts.report.outcome(for: "KeyboardShortcuts_showBartenderBarAtMouse")?.isImported == true)
+    }
+
+    @Test("Clearing the imported pointer shortcut preserves the persistent Bar toggle")
+    func clearPointerShortcut() throws {
+        let pointer = HotkeyAction.toggleThawBarAtPointer.rawValue
+        let display = HotkeyAction.enableThawBar.rawValue
+        var base = Bartender7ProfileTemplate.defaultBase
+        base.hotkeys = [pointer: Data("[3,8]".utf8), display: Data("[4,8]".utf8)]
+        var domain = Bartender7Fixtures.simpleLayoutDomain()
+        domain["KeyboardShortcuts_showBartenderBarAtMouse"] = false
+        let result = try Bartender7Fixtures.makeImport(domain: domain, environment: .init(base: base))
+        let profile = try #require(result.bundle.entries.first?.profile)
+        let merged = ProfileHotkeyMerge.merged(current: base.hotkeys, profile: profile.hotkeys, knownActions: profile.hotkeyActions)
+        #expect(merged[pointer] == nil && merged[display] == base.hotkeys[display])
+    }
+
+    @Test("An occupied pointer shortcut is reported and leaves the previous binding intact", arguments: HotkeyOwner.Kind.allCases)
+    func takenPointerShortcut(_ kind: HotkeyOwner.Kind) throws {
+        let key = "KeyboardShortcuts_showBartenderBarAtMouse"
+        var domain = Bartender7Fixtures.simpleLayoutDomain()
+        domain[key] = #"{"carbonKeyCode":11,"carbonModifiers":256}"#
+        let pointer = HotkeyAction.toggleThawBarAtPointer.rawValue
+        var base = Bartender7ProfileTemplate.defaultBase
+        base.hotkeys[pointer] = Data("[3,8]".utf8)
+        let holder = HotkeyOwner(kind: kind, id: "saved")
+        let binding = KeyCombination(key: .b, modifiers: .command)
+        let result = try Bartender7Fixtures.makeImport(domain: domain, environment: .init(base: base, savedShortcuts: [holder: binding]))
+        #expect(result.report.outcome(for: key) == .notImported(reason: .shortcutTaken))
+        #expect(result.bundle.entries.first?.profile.hotkeys[pointer] == base.hotkeys[pointer])
+    }
+
+    @Test("An incoming item changes key but still owns its old one when actions are registered")
+    func changingItemKeepsPriorClaim() throws {
+        let pointer = "KeyboardShortcuts_showBartenderBarAtMouse"
+        var domain = Bartender7Fixtures.simpleLayoutDomain()
+        domain[pointer] = #"{"carbonKeyCode":11,"carbonModifiers":256}"#
+        domain["KeyboardShortcuts_golden-gate-item-status:com.example.notes::Item-0"] = #"{"carbonKeyCode":38,"carbonModifiers":256}"#
+        let holder = HotkeyOwner(kind: .item, id: "com.example.notes:Item-0")
+        let binding = KeyCombination(key: .b, modifiers: .command)
+        let result = try Bartender7Fixtures.makeImport(domain: domain, environment: .init(savedShortcuts: [holder: binding]))
+        #expect(result.report.outcome(for: pointer) == .notImported(reason: .shortcutTaken))
+    }
+
+    @Test("A preset cannot consume an incoming item shortcut")
+    func itemPrecedesPreset() throws {
+        var domain = Bartender7Fixtures.presetDomain()
+        let item = "KeyboardShortcuts_golden-gate-item-status:com.example.notes::Item-0"
+        let preset = "KeyboardShortcuts_golden-gate-profile-B0000000-0000-0000-0000-000000000002"
+        domain[item] = domain[preset]
+        let result = try Bartender7Fixtures.makeImport(domain: domain)
+        #expect(result.report.outcome(for: item)?.isImported == true)
+        #expect(result.report.outcome(for: preset) == .notImported(reason: .shortcutTaken))
+        #expect(result.bundle.entries.allSatisfy { $0.applyShortcut == nil })
+    }
+
+    @Test("A trigger-only import never claims to install a missing profile's shortcuts")
+    func triggerOnlyHasNoShortcuts() throws {
+        let pointer = "KeyboardShortcuts_showBartenderBarAtMouse"
+        let result = try Bartender7Fixtures.makeImport(domain: [
+            "GoldenGateTriggerDocument": Bartender7Fixtures.json(Bartender7Fixtures.triggerDocument),
+            pointer: #"{"carbonKeyCode":11,"carbonModifiers":256}"#,
+        ])
+        #expect(result.bundle.entries.isEmpty && !result.triggers.isEmpty)
+        #expect(result.report.outcome(for: pointer) == .notImported(reason: .noSavedLayout))
+    }
+
+    @Test("A pointer shortcut cannot duplicate Hidden or a preset in the same import")
+    func importedPointerConflict() throws {
+        let pointerKey = "KeyboardShortcuts_showBartenderBarAtMouse"
+        let presetKey = "KeyboardShortcuts_golden-gate-profile-B0000000-0000-0000-0000-000000000002"
+        let hiddenKey = "KeyboardShortcuts_showHiddenItems"
+        let action = HotkeyAction.toggleThawBarAtPointer.rawValue
+        var domain = Bartender7Fixtures.presetDomain()
+        domain[pointerKey] = domain[presetKey]
+        let preset = try Bartender7Fixtures.makeImport(domain: domain)
+        #expect(preset.bundle.entries.allSatisfy { $0.profile.hotkeys[action] != nil && $0.applyShortcut == nil })
+        #expect(preset.report.outcome(for: presetKey) == .notImported(reason: .shortcutTaken))
+
+        domain[hiddenKey] = domain[pointerKey]
+        let hidden = try Bartender7Fixtures.makeImport(domain: domain)
+        #expect(hidden.report.outcome(for: pointerKey) == .notImported(reason: .shortcutTaken))
+        #expect(hidden.report.outcome(for: hiddenKey)?.isImported == true)
+        #expect(hidden.bundle.entries.allSatisfy { $0.profile.hotkeys[action] == nil })
     }
 
     @Test(
@@ -253,7 +352,11 @@ struct Bartender7PartsTests {
         reader.read(domain: ["TriggerSettings": triggers])
         #expect(reader.report.outcome(for: "App and battery (App, Battery)") == .notImported(reason: Bartender7ImportReason.triggerKind))
         #expect(reader.drafts.count == 1)
-        #expect(reader.drafts.first?.targets.count == 1)
+        guard case let .showItems(targets) = reader.drafts.first?.action else {
+            Issue.record("Expected a show-items rule")
+            return
+        }
+        #expect(targets.count == 1)
     }
 
     @Test("The top-level shape and pill keys shape an older style")

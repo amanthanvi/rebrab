@@ -22,9 +22,11 @@ private struct PermissionsFlowView: View {
         Group {
             switch stage {
             case let .onboarding(skipsAccessStep):
-                ThawOnboardingView(skipsAccessStep: skipsAccessStep, canImportOverDefaults: canImportOverDefaults) {
-                    appState.finishOnboarding()
-                }
+                ThawOnboardingView(
+                    skipsAccessStep: skipsAccessStep,
+                    canImportOverDefaults: canImportOverDefaults,
+                    onFinish: appState.finishOnboarding
+                )
             case .recovery:
                 ThawPermissionsView(
                     isStartupRecovery: isStartupRecovery,

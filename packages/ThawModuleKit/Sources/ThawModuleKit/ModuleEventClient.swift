@@ -42,17 +42,26 @@ public final class ModuleEventClient: @unchecked Sendable {
     // Mutated strictly on `@MainActor`.
     @MainActor private var appWatcher: RunningApplicationsWatcher?
 
+    public enum PauseEvent: Sendable {
+        case state(TriggerPauseWire, zen: Bool)
+        case acknowledgment(Data, after: UInt64)
+    }
+
+    private let pause = OSAllocatedUnfairLock<TriggerPauseWire?>(initialState: nil)
+    private let onPause: (@MainActor @Sendable (PauseEvent) -> Void)?
     private let onConnected: @MainActor @Sendable (HostIncarnation) -> Void
     private let onEvent: @MainActor @Sendable (ModuleHostEvent, HostIncarnation) -> Void
     private let onDisconnected: @MainActor @Sendable (HostIncarnation, Bool) -> Void
 
     public init(
         configuration: Configuration,
+        onPause: (@MainActor @Sendable (PauseEvent) -> Void)? = nil,
         onConnected: @escaping @MainActor @Sendable (HostIncarnation) -> Void = { _ in },
         onEvent: @escaping @MainActor @Sendable (ModuleHostEvent, HostIncarnation) -> Void = { _, _ in },
         onDisconnected: @escaping @MainActor @Sendable (HostIncarnation, Bool) -> Void = { _, _ in }
     ) {
         self.configuration = configuration
+        self.onPause = onPause
         self.onConnected = onConnected
         self.onEvent = onEvent
         self.onDisconnected = onDisconnected
@@ -166,7 +175,9 @@ public final class ModuleEventClient: @unchecked Sendable {
         }
         return nil
     }
+}
 
+extension ModuleEventClient {
     private func finishConnectAttemptLocked(
         connected: (fd: Int32, incarnation: HostIncarnation)?,
         hasLiveHost: Bool
@@ -215,8 +226,10 @@ public final class ModuleEventClient: @unchecked Sendable {
         acceptConfirmationTimer = confirmWork
         ioQueue.asyncAfter(deadline: .now() + configuration.acceptConfirmationSeconds, execute: confirmWork)
 
-        guard let readyData = ModuleEventFraming.encode(.ready(module: configuration.role, incarnation: clientIncarnation)),
-              conn.enqueue(readyData)
+        let ready = onPause != nil && configuration.role == .triggers
+            ? TriggerPauseWire.encodeReady(for: .triggers, incarnation: clientIncarnation)
+            : ModuleEventFraming.encode(.ready(module: configuration.role, incarnation: clientIncarnation))
+        guard let ready, conn.enqueue(ready)
         else {
             conn.close()
             return
@@ -227,10 +240,9 @@ public final class ModuleEventClient: @unchecked Sendable {
 
     private func handleHostLineLocked(_ line: Data, incarnation: HostIncarnation) -> Bool {
         dispatchPrecondition(condition: .onQueue(ioQueue))
-        guard activeIncarnation == incarnation,
-              let event = ModuleEventFraming.decodeHostEvent(from: line)
-        else {
-            return false
+        guard activeIncarnation == incarnation else { return false }
+        guard let event = ModuleEventFraming.decodeHostEvent(from: line) else {
+            return receivePause(line, host: incarnation)
         }
         if !connectionAccepted {
             connectionAccepted = true
@@ -243,6 +255,7 @@ public final class ModuleEventClient: @unchecked Sendable {
         }
         lastSequence = event.sequence
         if case .hostQuitting = event {
+            pause.withLock { $0 = nil }
             quittingIncarnations.insert(incarnation)
         }
         let eventHandler = onEvent
@@ -255,6 +268,7 @@ public final class ModuleEventClient: @unchecked Sendable {
         guard connection?.id == connectionID, activeIncarnation == incarnation else { return }
         acceptConfirmationTimer?.cancel()
         acceptConfirmationTimer = nil
+        pause.withLock { $0 = nil }
         connection = nil
         activeIncarnation = nil
         connectionAccepted = false
@@ -283,5 +297,53 @@ public final class ModuleEventClient: @unchecked Sendable {
         }
         retryTimer = work
         ioQueue.asyncAfter(deadline: .now() + delay, execute: work)
+    }
+}
+
+public extension ModuleEventClient {
+    /// Only the socket and epoch that received this state can accept the pair.
+    func sendSync(_ wire: TriggerPauseWire, desired: Data, eligibility: Data) {
+        ioQueue.async { [weak self] in
+            guard let self, self.isCurrent(wire), let connection = self.connection, connection.enqueue(desired) else { return }
+            _ = connection.enqueue(eligibility)
+        }
+    }
+
+    func isCurrent(_ wire: TriggerPauseWire) -> Bool {
+        pause.withLock { $0 == wire }
+    }
+
+    private func receivePause(_ line: Data, host: HostIncarnation) -> Bool {
+        guard configuration.role == .triggers, let onPause else { return false }
+        let event: PauseEvent
+        let next: TriggerPauseWire
+        if let wire = pause.withLock({ $0 }) {
+            if let change = wire.decodeEpoch(from: line, after: lastSequence) {
+                lastSequence = change.sequence
+                next = change.wire
+                event = .state(next, zen: change.zen)
+            } else if let sequence = wire.acknowledgmentSequence(line, after: lastSequence) {
+                next = wire
+                event = .acknowledgment(line, after: lastSequence)
+                lastSequence = sequence
+            } else {
+                return false
+            }
+        } else {
+            guard let hello = TriggerPauseWire.decodeHello(
+                from: line, for: .triggers, incarnation: clientIncarnation, host: host, after: lastSequence
+            ) else { return false }
+            lastSequence = hello.sequence
+            next = hello.wire
+            event = .state(next, zen: hello.zen)
+        }
+        pause.withLock { $0 = next }
+        DispatchQueue.main.async { [weak self] in
+            // Deliver state transitions in FIFO order with active-profile snapshots, even across a quick
+            // off/on cycle. Only a current acknowledgment can start sampling or produce new requests.
+            if case .acknowledgment = event, self?.isCurrent(next) != true { return }
+            MainActor.assumeIsolated { onPause(event) }
+        }
+        return true
     }
 }

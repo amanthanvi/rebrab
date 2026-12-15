@@ -89,6 +89,17 @@ nonisolated extension SearchIndex {
             property: nil
         ),
         SearchEntry(
+            id: "hotkeys.toggleThawBarAtPointer",
+            titleKey: "Show or hide \(Constants.displayName) Bar at the pointer",
+            titleText: "Show or hide \(Constants.displayName) Bar at the pointer",
+            descriptionText: nil,
+            pane: .hotkeys,
+            sectionKey: "\(Constants.displayName) Bar",
+            sectionText: "Rebrab Bar",
+            keywords: ["show", "hide", "toggle", "mouse", "cursor", "pointer", "hotkey", "shortcut"],
+            property: nil
+        ),
+        SearchEntry(
             id: "hotkeys.toggleApplicationMenus",
             title: "Hide or show app menus",
             descriptionText: nil,

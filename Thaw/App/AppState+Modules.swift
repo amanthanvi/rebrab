@@ -12,6 +12,7 @@ extension AppState {
     /// backlog enable state before `profileManager.performSetup` so startup switches never race
     /// ahead of the server.
     func startModuleEventChannel() {
+        ProfileSwitchAnnouncer.triggerMenuBar = menuBarManager
         ProfileSwitchAnnouncer.configureHost(moduleHost: moduleHost) { [weak self] in
             guard let manager = self?.profileManager, let activeID = manager.activeProfileID else {
                 return ProfileSwitchAnnouncer.ActiveProfileSnapshot(id: nil, name: nil)
@@ -21,6 +22,7 @@ extension AppState {
         }
         ProfileSwitchAnnouncer.triggersGone = { [weak self] in
             self?.profileManager.applyCoordinator.discardTriggerRetriesSilently()
+            self?.profileManager.applyCoordinator.endCondition(.trigger)
         }
         moduleHost.startEventServer()
     }

@@ -72,7 +72,7 @@ struct ThawBarShowWiringTests {
     @Test("A show opened without the keyboard doesn't inherit the keyboard session of the one it replaced")
     func aPointerShowEndsTheKeyboardSession() throws {
         try shown { panel, _, screen, keyAsks in
-            panel.show(section: .hidden, on: screen, triggeredByHotkey: true)
+            panel.show(section: .hidden, on: screen, triggeredByHotkey: .section)
             #expect(panel.keyboardFocus.isActive)
             // The shortcut show asks to be key (the keys themselves are never taken in a test).
             #expect(keyAsks.count == 1, "the shortcut show asked for the keys")
@@ -81,7 +81,7 @@ struct ThawBarShowWiringTests {
             // app that had them) and in again. The orders are recorded, not made.
             let orders = WindowTripwire.OriginalStub()
             let didShow = TripwireWitness.with({ $0.stub = orders }) {
-                panel.show(section: .hidden, on: screen, triggeredByHotkey: false)
+                panel.show(section: .hidden, on: screen, triggeredByHotkey: nil)
             }
             #expect(didShow)
             #expect(orders.calls.contains("orderOut"), "the replacement orders the panel out to give up the keys: \(orders.calls)")
@@ -93,11 +93,11 @@ struct ThawBarShowWiringTests {
             keyAsks.isKey = false
             let quiet = WindowTripwire.OriginalStub()
             let didShowAgain = TripwireWitness.with({ $0.stub = quiet }) {
-                panel.show(section: .hidden, on: screen, triggeredByHotkey: false)
+                panel.show(section: .hidden, on: screen, triggeredByHotkey: nil)
             }
             #expect(didShowAgain)
             #expect(!quiet.calls.contains("orderOut"), "a panel that holds no keys isn't ordered out")
-            panel.show(section: .hidden, on: screen, triggeredByHotkey: true)
+            panel.show(section: .hidden, on: screen, triggeredByHotkey: .section)
             #expect(panel.keyboardFocus.isActive, "a shortcut show begins one")
             #expect(keyAsks.count == 2)
         }

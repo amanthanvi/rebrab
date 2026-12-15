@@ -34,6 +34,8 @@ enum ProfilesLink {
         var undo: UUID?
         /// An explicit refusal from the importer means no profile was written. A link error cannot promise that.
         var importRefusal: String?
+        /// Keep this one preview failure typed so the page can wait for the first scan without matching translated text.
+        var previewNotSteady: Bool?
     }
 
     struct NoticeStatus: Codable {
@@ -99,7 +101,9 @@ enum ProfilesLink {
         case .apply:
             return try await remote.request(perform, action, patience: applyPatience)
         default:
-            return try await remote.request(perform, action)
+            let reply: Performed = try await remote.request(perform, action)
+            if reply.previewNotSteady == true { throw ProfileCaptureError.barUnreadable(.notSteady) }
+            return reply
         }
     }
 
@@ -181,7 +185,14 @@ final class ProfilesAppLink {
         }
         // An import's contents come only through the handoff directory, never inline.
         if case .importFile = action { throw SettingsRequestError.unreadable }
-        let done = try performer.perform(action)
+        let done: ProfilePagePerformer.Done
+        do {
+            done = try performer.perform(action)
+        } catch ProfileCaptureError.barUnreadable(.notSteady) {
+            guard case .preview = action else { throw ProfileCaptureError.barUnreadable(.notSteady) }
+            let pending = ProfilesLink.Performed(outcome: ProfilePageOutcome(), previewNotSteady: true)
+            return SettingsLinkPayload.encode(pending) ?? Data()
+        }
         var performed = ProfilesLink.Performed(outcome: done.outcome)
         if let step = done.undo {
             let name = UUID()

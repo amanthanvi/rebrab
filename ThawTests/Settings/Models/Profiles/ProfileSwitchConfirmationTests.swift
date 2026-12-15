@@ -79,6 +79,24 @@ struct ProfileSwitchConfirmationTests {
         #expect(Defaults.bool(forKey: .confirmProfileSwitches))
     }
 
+    @Test("A stale trigger completion reports the switch without naming the profile on screen")
+    func retiredTriggerDoesNotPresent() async throws {
+        let announce = ProfileSwitchConfirmation.announce
+        defer { ProfileSwitchConfirmation.announce = announce }
+        var events: [String] = []
+        ProfileSwitchConfirmation.announce = { events.append($0.profileName) }
+        let shown = try await confirmations(seeding: []) { _, _ in
+            let stale = ProfileSwitch(
+                profileID: UUID(), profileName: "Private", previousProfileID: nil, previousProfileName: nil, triggerEpoch: UUID()
+            )
+            let manual = ProfileSwitch(profileID: UUID(), profileName: "Manual", previousProfileID: nil, previousProfileName: nil)
+            ProfileSwitchConfirmation.switchFinished(stale, requested: true)
+            ProfileSwitchConfirmation.switchFinished(manual, requested: true)
+        }
+        #expect(events == ["Private", "Manual"])
+        #expect(shown == ["Manual"])
+    }
+
     @Test("A refused profile layout produces neither a finished hook nor an applied HUD")
     func refusedLayoutDoesNotAnnounceSuccess() {
         let request = ProfileApplyRequest(attemptID: UUID(), profileID: UUID(), origin: .manual(.menu))

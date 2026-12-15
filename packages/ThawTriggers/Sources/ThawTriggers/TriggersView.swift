@@ -133,7 +133,13 @@ private struct TriggerRow: View {
                     .foregroundStyle(ThawInk.supporting)
             }
             LabeledContent("Now") {
-                StatusBadge(status: status)
+                if trigger.isEnabled, manager.areTriggersOn, manager.isPausedForZen {
+                    Text("Paused for Zen Mode")
+                } else if trigger.isEnabled, manager.areTriggersOn, manager.waitingForHost {
+                    Text("Waiting for Rebrab")
+                } else {
+                    StatusBadge(status: status)
+                }
             }
             if trigger.condition.scripts.contains(where: { !$0.hasCurrentSelection }) {
                 Text("Script paused. Edit this trigger to choose the file again.")

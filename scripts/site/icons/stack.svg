@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" fill="#121212">
+  <!-- Copyright (C) 2026 Rebrab contributors. SPDX-License-Identifier: GPL-3.0-only -->
+  <style>@media (prefers-color-scheme: dark) { svg { fill: #fafafa } }</style>
+  <path d="M0 5.8 7.4 1a1.2 1.2 0 0 1 1.2 0L16 5.8l-7.6 4.8a.76.76 0 0 1-.8 0z"/>
+  <path d="m0 10.5 2.55-1.6 5.45 3.45 5.45-3.45 2.55 1.6-7.45 4.68a1 1 0 0 1-1.1 0Z" fill="#f65427"/>
+</svg>

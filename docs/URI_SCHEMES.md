@@ -29,12 +29,13 @@ The examples use `rebrab://`.
 
 ### During Zen Mode
 
-Zen Mode conceals items and sections held open by triggers. Triggers can still switch profiles
-and run scripts. See [Zen Mode and screen sharing](../FREQUENT_ISSUES.md#zen-mode-and-screen-sharing).
+Zen Mode [pauses Triggers](#how-zen-mode-pauses-triggers) and releases that module’s holds.
+Approved external apps can still use `apply-profile`, which can run profile scripts.
+See [Zen Mode and screen sharing](../FREQUENT_ISSUES.md#zen-mode-and-screen-sharing).
 
-While Zen Mode is on, nothing reveals unless you ask at the Mac: a hotkey, Rebrab's icon, Search opened from its hotkey
-or the icon, a group's folder, or the Rebrab Bar. Links any app can open, Control Center and Shortcuts can only hide or
-close: `toggle-hidden` and `toggle-always-hidden` hide what is out and otherwise do nothing, `search` and
+Rebrab’s own hotkeys, icon, Search, group folders and Bar still let you reveal items at
+the Mac. External reveal actions can only hide or close items during Zen Mode.
+`toggle-hidden` and `toggle-always-hidden` hide what is out and otherwise do nothing, `search` and
 `toggle-layout-editor` only close what is open, and `toggle-swap` only trades back. The log says "Zen is on". `toggle-zen-mode`,
 `toggle-application-menus`, `item-hints` (it labels only what is shown) and `open-settings` work as always. Hovering,
 scrolling, clicking and ⌘-dragging in the menu bar show nothing either; a click on empty bar space or a scroll down still
@@ -103,7 +104,7 @@ The [Info.plist](../Thaw/Resources/Info.plist) keys keep their upstream names.
 | Key                                   | Value                                 | Description                          |
 | ------------------------------------- | ------------------------------------- | ------------------------------------ |
 | `ThawRepositoryURL`                   | `https://github.com/amanthanvi/rebrab-macos`             | GitHub repository                    |
-| `ThawChangelogURL`                    | `https://raw.githubusercontent.com/amanthanvi/rebrab-macos/main/CHANGELOG.md` | Changelog reference. Rebrab 1.0.0 reads bundled notes locally. |
+| `ThawChangelogURL`                    | `https://raw.githubusercontent.com/amanthanvi/rebrab-macos/main/CHANGELOG.md` | Changelog reference. Rebrab 1.1.0 reads bundled notes locally. |
 | `ThawMenuBarItemSpacingExecutableURI` | `file:///usr/bin/env`                 | Executable path for spacing commands |
 
 ## System URLs
@@ -145,7 +146,7 @@ Read and write Rebrab settings via `rebrab://` URLs, gated by a security whiteli
 | `showAlwaysHiddenOnIconDoubleClick`       | Bool | Double-click the Rebrab icon to show always-hidden items (default: true) |
 | `useThawBarOnlyOnNotchedDisplay`          | Bool | New displays get the Bar only if notched       |
 | `showAppIconsInThawBar`                   | Bool | Show each item's app icon beside it in the Rebrab Bar (default: false) |
-| `thawBarLocationOnHotkey`                 | Bool | When opened by a shortcut: `true` is "Centered on the pointer", `false` is "Use Location" |
+| `thawBarLocationOnHotkey`                 | Bool | For a section shortcut, `true` means “Centered on the pointer” and `false` means “Use Location”. The dedicated [Bar at the pointer shortcut](SHORTCUTS.md#set-a-keyboard-shortcut) ignores this setting |
 | `lockThawBarPosition`                     | Bool | Keep the Rebrab Bar where it opens; `false` lets you drag it by its background (default: true) |
 | `openHiddenItemsInMenuBar`                | Bool | Show an item opened from the Rebrab Bar or search in the menu bar and open its menu under its icon |
 | `hideApplicationMenus`                    | Bool | Hide application menu titles                 |
@@ -171,8 +172,8 @@ Read and write Rebrab settings via `rebrab://` URLs, gated by a security whiteli
 | `enableRecordingWatch`                    | Bool | Show a short notice when the camera or microphone turns on |
 | `zenModeWhileRecording`                   | Bool | Turn on Zen Mode while any app uses the camera or microphone |
 | `autoZenWhileSharingScreen`               | Bool | Turn on Zen Mode for macOS Screen Sharing or mirrored displays |
-| `fetchReleaseNotes`                       | Bool | Reserved for automatic updates. Setting this key has no effect in Rebrab 1.0.0. |
-| `showReleaseNotesAfterUpdate`             | Bool | Reserved for automatic updates. Setting this key has no effect in Rebrab 1.0.0. |
+| `fetchReleaseNotes`                       | Bool | Reserved for automatic updates. Setting this key has no effect in Rebrab 1.1.0. |
+| `showReleaseNotesAfterUpdate`             | Bool | Reserved for automatic updates. Setting this key has no effect in Rebrab 1.1.0. |
 
 `useThawBarOnNotchOverflow` was removed: Rebrab always uses its Bar when items don't fit beside the notch, and a `set` of it is refused as an unknown key.
 
@@ -540,7 +541,9 @@ items read `hidden`. An item caught mid-move is listed once.
 }
 ```
 
-`activeProfileId` is omitted when no profile is active.
+`activeProfileId` is omitted when no profile is active. The [startup profile](SHORTCUTS.md#startup-profile)
+is a separate choice in Settings. The list reports the active profile, and `apply-profile`
+leaves the startup choice unchanged.
 
 `apply-profile`:
 
@@ -615,9 +618,11 @@ A callback is a response, not a command. Any app can open your callback URL, so 
 
 `rebrab://reveal-item` shows one hidden item without opening its section. Pass exactly one of `item-id` (an `id` from `list-items`) or `bundle` (an app with a single item). The item hides again on its own after a short delay, the same way an item opened from the Rebrab Bar does.
 
-With `hold=true` (only the literal `true` counts), the item stays shown until the same app sends `rebrab://release-item` with the same `item-id` or `bundle`. A bundle in `release-item` is matched against the items that app holds. Several apps can hold one item; it hides once the last of them releases it. Clicking the item, or Rebrab showing it for another reason, leaves it shown while it is held. Holds end when Rebrab quits, and a module's holds end when the module stops running. Removing the app in Privacy, turning off **Let apps change settings** or Reset All Settings ends its holds too. A hold shows the item as a reveal of its own, so its end leaves a reveal made by a click, Search or an icon change to run out on its own timer. The Triggers module uses this to show items while an app runs.
+With `hold=true` (only the literal `true` counts), the item stays shown until the same app sends `rebrab://release-item` with the same `item-id` or `bundle`. A bundle in `release-item` is matched against the items that app holds. Several apps can hold one item; it hides once the last of them releases it. Clicking the item, or Rebrab showing it for another reason, leaves it shown while it is held. Holds end when Rebrab quits, and a module's holds end when the module stops running. Removing the app in Privacy, turning off **Let apps change settings** or Reset All Settings ends its holds too. A hold shows the item as a reveal of its own, so its end leaves a reveal made by a click, Search or an icon change to run out on its own timer. The [Triggers module](#how-zen-mode-pauses-triggers) also uses this route, with extra checks.
 
-While Zen Mode is on, nothing is shown. A request without `hold=true` is turned away at once, with no dialog and no callback, and the log says `reason=zen-active`. A hold is kept but shows nothing until Zen Mode ends, and one that was showing its item when Zen began hides it then; the item comes back when Zen ends, while the hold lasts.
+During Zen Mode a request without `hold=true` is turned away at once, with no dialog or
+callback. The log says `reason=zen-active`. A hold from an approved external app stays
+registered but shows nothing. If the hold is still active when Zen ends, the item can return.
 
 Both URLs pass the same feature toggle and whitelist as the settings URLs, need macOS 27, and send no callback.
 
@@ -643,7 +648,32 @@ NSWorkspace.shared.open(URL(string: "rebrab://release-item?item-id=com.example.a
 
 `rebrab://reveal-section?section=hidden` shows the hidden section. With `hold=true` (only the literal `true` counts) it stays open until the same app sends `rebrab://release-section?section=hidden`, and the automatic rehide leaves it alone meanwhile. Several apps can hold it; it closes once the last one lets go. Only `hidden` is accepted for now.
 
-The hold applies only to the hidden section: the always-hidden section still closes as it would. Closing Always Hidden on the menu bar closes the hidden section with it, so when the automatic rehide closes it, the hold shows the hidden section again, unless you had closed the hidden section by hand before you opened Always Hidden, or the reveal lock refuses it. The same goes when Always Hidden closes because its unlock ran out, the screen locked, the Mac or its displays went to sleep, you switched users, or you turned on the reveal lock: unless you had closed the hidden section by hand before you opened Always Hidden, it comes back at once if it isn't locked, and stays closed, without asking, if it is. If you had the hidden section open before Always Hidden opened over it, it comes back as yours, so the last release leaves it open. Closing Always Hidden yourself closes both. A hold shows the section on the menu bar itself, even on a display set to use the Rebrab Bar or a bar too full for the items: the Rebrab Bar panel closes at the next click and leaves hidden apps hidden, so a hold there would hold nothing. It never hides the front app's menus to make room, since that would bring Rebrab to the front, so a menu-heavy app in front, or the notch, can still cover some held items. While Zen Mode is on the section stays hidden, whether the hold began before or during it, and a `reveal-section` request without `hold=true` is turned away at once, with no dialog, and the log says `reason=zen-active`. When Zen Mode ends, the section comes back through a hold only if one is active then; a Rebrab Bar panel showing a section before Zen comes back as that panel. A hold never fights you. The last release closes the section only if a hold opened it and nobody took it since: a section you had open, reopened or asked to show while held, or Always Hidden opened over it, stays open. While the Rebrab Bar shows Hidden or Always Hidden, or a folder is open, a hold waits behind it, shows nothing and doesn't keep the panel open; so does a held section that panel replaced on the menu bar, whoever opened it. When the panel closes on its own (its rehide, a click elsewhere, or a newer panel replacing it), the hold shows the section again, unless Zen Mode is on, the hold has ended or the reveal lock refuses it. If you close the section or that panel by hand (Esc, the toggle, its hotkey, Rebrab's icon, a click or scroll down on empty menu bar space, a second click on the folder's icon, or the Hide button in the hidden-items snippet), it stays closed until another hold begins. Removing the app in Privacy, turning off **Let apps change settings** or Reset All Settings ends its hold too. Holds end when Rebrab quits, and any sender's holds end when its app quits. The Triggers module uses this for its "show the hidden section" action. Both URLs pass the same feature toggle and whitelist as the settings URLs, and send no callback.
+A hold shows Hidden on the menu bar itself, including on a display set to use the Rebrab Bar.
+It leaves the front app’s menus in place. A wide menu or the notch can still cover held items.
+
+- **Always Hidden** still closes normally. If it closes automatically, Hidden can reopen
+  under the hold, unless you closed Hidden by hand beforehand or the reveal lock refuses
+  it. This includes closes when a grant expires, the Mac locks, sleeps or changes users,
+  a display sleeps, or you turn on the lock. A locked section stays closed without asking.
+  If Hidden was yours before Always Hidden opened, it remains yours when it returns.
+  Closing Always Hidden yourself closes both.
+- **Zen Mode** suspends an external app’s hold, including a hold requested during Zen.
+  A `reveal-section` without `hold=true` gets no dialog or callback. The log records
+  `reason=zen-active`. When Zen ends, only a current hold can reveal Hidden again.
+  Rebrab can also restore a section you had open in the Bar as a panel.
+  The [Triggers module](#how-zen-mode-pauses-triggers) releases its holds during Zen.
+- **A Bar panel or folder** takes priority. A hold waits behind it without keeping it open.
+  When the panel closes automatically, on an outside click or because a new panel replaces
+  it, the hold can reveal Hidden once the last panel closes, subject to Zen and the lock.
+- **Closing by hand** keeps Hidden closed until another hold begins. This includes Esc,
+  the toggle, its hotkey, Rebrab’s icon, a click or downward scroll on empty menu bar
+  space, a second click on a folder icon and the hidden-items snippet’s Hide button.
+- **The last release** closes only a section the hold opened. A section you opened,
+  reopened or asked to show while held stays open, as does Always Hidden opened over it.
+  Removing the sender in Privacy, turning off **Let apps change settings**, resetting all
+  settings or quitting either app ends the sender’s hold.
+
+Both URLs use the settings feature switch and approval list. Neither sends a callback.
 
 To hold the section open, send this from an approved app:
 
@@ -663,48 +693,78 @@ Rebrab no longer broadcasts profile switches, active-profile changes, or host-qu
 
 External tools or scripts that previously observed `<Rebrab's bundle ID>.module.profile.active` should migrate to the approval-gated `rebrab://list-profiles` route or the **List Menu Bar Profiles** App Intent. Under [ADR 0017](adr/0017-accept-a-same-user-writable-approval-list-gate-the-menu-bar-deputy-in-memory.md), the authenticated socket closes forged notifications from both sandboxed apps (which could post payload-free `hostQuitting` and readiness notices) and unsandboxed same-user apps (which could forge switch payloads and active-profile broadcasts), while same-user preference files remain writable by unsandboxed processes of the same user.
 
+### How Zen Mode pauses Triggers
+
+The bundled Triggers module waits for Rebrab to confirm the current Zen state and hold
+list over the authenticated socket. A disconnect or a change in Zen state invalidates
+old readings and requests. In Zen Mode the module stops checking conditions, including
+script conditions. Rebrab releases the module’s item and section holds and refuses new
+trigger requests. When the module resumes, it checks conditions again. Timed reveals
+keep their original deadlines.
+
+The module adds `trigger-epoch` to `apply-profile` and hold requests. It also sends
+`trigger-revision` for holds. Rebrab checks the sending process and the current connection
+after the usual sender checks. A new hold needs a matching, eligible entry in the current
+list and a successful reveal request. Synchronizing the list alone can only retain,
+shorten or release holds.
+
+Rebrab checks a trigger’s profile request again before applying it, including on a retry.
+A switch already applying can finish. The Scripts module cancels pending and running
+tasks for that trigger’s profile scripts, but it can’t undo work a script has done.
+Switches from other sources and their scripts are independent. A macOS Focus alone
+doesn’t pause Triggers.
+
+A switch back after a condition clears, **End Override** or a standalone Triggers quit
+includes `trigger-restore-request`, the ID of the confirmed switch it would undo. Rebrab
+binds that ID to the current selection and checks it again after preflight. A newer choice
+takes priority, even if you choose the same profile. Reapplying the same layout after a
+spacing change or a menu bar scan keeps the original override. Disconnecting the module
+ends its authority to restore. A new connection learns which profile is active.
+
 ### Trigger Drafts From an Import
 
-An import from another menu bar manager can make triggers: "show these items while this app runs". Rebrab writes them for
-the Triggers module to take in; the module is a separate process and only reads them. This is not a URL, and it takes no
-input from outside Rebrab, but it is a channel between two processes, so its checks are written down here. The limits
-live in one place, `ImportedTriggerDraftLimits` in ThawModuleKit, which Rebrab and the module both use.
+A Bartender import can add up to 50 triggers, **all switched off**. The preview lists
+unsupported rules and explains why Rebrab skipped them. Review the drafts in **Triggers**
+before enabling them. A draft waits if the module is off or can’t save its rules.
 
-- **The key.** `ImportedTriggerDraftsV1` in Rebrab's own defaults domain. Its value is `Data`: JSON
-  `{"version": 1, "rules": [...]}`. A rule has exactly `id` (a UUID), `appBundleID`, `appName`, `targets` (a list of
-  `{id, name}`, one per item) and `isEnabled`, the shape of the Triggers module's own app-running rule. The module's
-  decoder ignores `isEnabled`; the module forces it to `false` itself.
-- **The ping.** Rebrab posts a distributed notification named `<Rebrab bundle ID>.module.triggers.drafts`, with no
-  payload, after it wrote at least one draft. It means "look at the key", and nothing else. A build with another bundle
-  ID posts and hears another name. The module also reads the key at start-up, so a draft written while the module was off
-  or not yet running is found then.
-- **What each side checks.**
-  - Rebrab, when it reads the other app's file: at most 50 drafts from one import; at most 50 items in a draft; texts of
-    at most 300 Unicode scalars with no control, line-separator or bidi-override character; a bundle ID of at most 255
-    ASCII letters, digits, `.`, `-` and `_`, starting with a letter or digit; an item named as its app's bundle ID, a colon
-    and a title, with nothing around it. A trigger that fails is listed
-    as not imported, with the reason, in the preview.
-  - Rebrab, when it writes: the same checks again, dropping anything that fails; at most 50 drafts waiting in the key (a
-    new draft is dropped, counted, and the done page says so); and the encoded key within 256 KiB, trimming drafts from
-    the end and counting them. If the key it finds is larger than that, or not version 1, or not readable, Rebrab treats
-    it as empty and replaces it. A waiting draft that fails the checks is dropped; the rest are kept, switched off.
-  - The module, when it reads: the `Data` is loaded before its size is known, and a value over 256 KiB, or a version
-    other than 1, is ignored whole. A rule that doesn't decode or fails the checks is dropped alone. At most 50 are
-    taken in one pass. A draft whose app and items are those of a trigger already saved, or of one earlier in the same
-    key, is not added again. The list of saved triggers never grows past 200; drafts left out because it was full stay in
-    the key, and are taken in on a later read once there is room.
-- **Forcing off.** Every draft is saved switched off, whatever its `isEnabled` says, and a person turns it on in Rebrab's
-  Triggers. A key or a ping can add switched-off clutter up to those limits. It can't turn a trigger on, run a script,
-  apply a profile, show or move an item, or stop the module.
-- **Clearing.** The module clears the key once everything in it is saved or known as a repeat, and only if the key still
-  holds the bytes it read. A write that lands between that comparison and the clear is lost, which takes a second import
-  finishing in that instant. Keeping one key was chosen over a queue of keys for that reason; that second import is
-  repeated from the sheet.
-- **Forgery.** Any process running as the same person can write the key or post the ping. That is the same trust as
-  writing Rebrab's defaults directly, and the checks above are what bound it. The module shows the drafts as ordinary,
-  switched-off triggers, so nothing happens without the person turning one on.
-- **The wording.** The preview says of each: "Added switched off, for you to review in Rebrab's Triggers before turning it
-  on. While the Triggers module is off or can't read its triggers, it waits, and appears once it can."
+- Older rules can show items while one app is running. Bartender 7 rules can combine
+  up to 50 conditions using **all** or **any**. Each checks whether an app is running
+  or the battery level is above or below a threshold from 1% to 99%.
+- A rule can show up to 50 identified items or switch to one preset in the same import.
+  Rebrab keeps the choice to restore the previous profile or keep the new one. A preset
+  must match uniquely, and Rebrab must confirm the new profile IDs before queuing a
+  switch. A missing item or unsupported condition skips the whole rule.
+- Rebrab skips duplicate rules. The comparison uses conditions and action, including
+  the profile ID and restore choice. Names and item order don’t distinguish rules.
+
+#### How the module receives drafts
+
+Rebrab writes JSON data to `ImportedTriggerDraftsV1` in its own defaults domain.
+The key name stays the same. The current payload is `{"version": 2, "rules": [...]}`.
+Each rule has a UUID `id`, `combination`, `conditions`, one `action` and `isEnabled`.
+Both processes also read version 1 app-running rules with `appBundleID`, `appName`
+and `targets`. Both force every draft off regardless of its stored value.
+
+After adding drafts, Rebrab posts `<Rebrab bundle ID>.module.triggers.drafts` with no
+payload. The module checks the key on this notification and at launch. Any process
+running as the same user can write the key or post the notification. Neither can
+activate a draft through this channel. The format has no script action or condition.
+
+`ImportedTriggerDraftLimits` and `ImportedTriggerDraftBatch` in ThawModuleKit enforce
+the limits on both sides.
+
+- The reader loads the data before checking its size. It ignores batches over 256 KiB,
+  unreadable batches and unknown versions, then checks the first 50 records individually.
+  Malformed records are discarded. The writer trims new drafts from the end to fit and
+  reports dropped drafts.
+- Names and item IDs are limited to 300 Unicode scalars, excluding control, line separator
+  and direction-changing characters. Item IDs use `bundleID:title`. Bundle IDs start with
+  an ASCII letter or digit and use at most 255 ASCII letters, digits, dots, hyphens or
+  underscores.
+- Import stops adding to the module’s list at 200 saved triggers. Deferred drafts wait for
+  a later read. After saving, the module checks that the bytes are unchanged before
+  updating or clearing the key. A second import between that check and the write can be
+  lost. Repeat the missing import from the sheet.
 
 ### Telling Modules About Spaces
 

@@ -296,7 +296,7 @@ final class ThawBarPanel: NSPanel {
     func show(
         section: MenuBarSection.Name,
         on requestedScreen: NSScreen,
-        triggeredByHotkey: Bool = false,
+        triggeredByHotkey shortcut: SectionShortcut? = nil,
         presentation: Presentation = .section,
         folderMembers: [String]? = nil,
         openedFrom iconFrame: CGRect? = nil
@@ -324,7 +324,7 @@ final class ThawBarPanel: NSPanel {
         ) == .mousePointer
         openingPointerX = opensAtPointer ? pointerLocation()?.x : nil
 
-        hotkeyLocationOverride = triggeredByHotkey && appState.settings.thawBar.thawBarLocationOnHotkey
+        hotkeyLocationOverride = shortcut == .barAtPointer || (shortcut == .section && appState.settings.thawBar.thawBarLocationOnHotkey)
         // Probe once per open; the stale marker only suppresses repeated layout-pass lookups.
         staleAnchorWindowID = nil
 
@@ -332,7 +332,7 @@ final class ThawBarPanel: NSPanel {
             || appState.appearanceManager.configuration.resolvedThawBarAppearance.backgroundHasShadow
 
         appState.navigationState.beginThawBarPresentation()
-        settleKeyboard(triggeredByHotkey: triggeredByHotkey)
+        settleKeyboard(triggeredByHotkey: shortcut != nil)
         guard place(opening, section: section, appState: appState) else { return false }
 
         // Shortcut opens highlight the first item and take key focus without activating Thaw.

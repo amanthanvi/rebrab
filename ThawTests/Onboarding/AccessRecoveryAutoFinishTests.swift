@@ -212,17 +212,20 @@ struct AccessRecoveryAutoFinishTests {
         #expect(!OnboardingSequencer.Stage.none.requiresSetupFinish(replayRequested: false))
     }
 
-    @Test("Access lost before the host receives Finish leaves onboarding open and uncommitted until a retry")
-    func onboardingFinishRequiresCurrentAccess() {
+    @Test("Access lost before the host receives Finish leaves onboarding open and uncommitted until a retry",
+          arguments: [OnboardingDestination.profiles, .settings])
+    func onboardingFinishRequiresCurrentAccess(destination: OnboardingDestination) {
         let permissions = OnboardingPreview.permissions()
         defer { permissions.stopAllChecks() }
         let launches = AppState.LaunchRecord()
-        let request = OnboardingLink.Finish(completesWelcome: true)
+        let request = OnboardingLink.Finish(completesWelcome: true, destination: destination)
         AppPermissions.$forTesting.withValue(permissions) {
             AppState.$launchesForTesting.withValue(launches) {
                 let appState = AppState()
+                appState.navigationState.settingsNavigationIdentifier = .privacy
                 permissions.accessibility.adopt(true)
                 #expect(!appState.completeFinish(request).closesWindow)
+                #expect(appState.navigationState.settingsNavigationIdentifier == .privacy)
                 #expect(!Defaults.bool(forKey: .hasSeenOnboarding))
                 #expect(!Defaults.bool(forKey: .hasCompletedFirstLaunch))
                 #expect(Defaults.integer(forKey: .onboardingVersion) == 0)
@@ -231,6 +234,7 @@ struct AccessRecoveryAutoFinishTests {
 
                 permissions.accessibility.performRequest()
                 #expect(appState.completeFinish(request).closesWindow)
+                #expect(appState.navigationState.settingsNavigationIdentifier == (destination == .profiles ? .profiles : .privacy))
                 #expect(Defaults.bool(forKey: .hasSeenOnboarding))
                 #expect(Defaults.bool(forKey: .hasCompletedFirstLaunch))
                 #expect(launches.asked == [true])

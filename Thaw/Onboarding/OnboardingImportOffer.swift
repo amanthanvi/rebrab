@@ -13,6 +13,22 @@ import Foundation
 /// chosen. Nothing is applied, and the other app's settings are only read.
 @MainActor
 enum OnboardingImportOffer {
+    /// Closing the sheet after an unconfirmed write still ends the offer to avoid a duplicate import.
+    /// Only a confirmed profile count gives the last page something to review.
+    enum Outcome {
+        case pending
+        case finished
+        case profilesAdded
+
+        init(stage: ProfileImportModel.Stage) {
+            switch stage {
+            case let .done(count, _, _) where count > 0: self = .profilesAdded
+            case .done, .unconfirmed: self = .finished
+            default: self = .pending
+            }
+        }
+    }
+
     /// `-RebrabOnboardingImportFixture <file>` (Debug only): the offer finds that file as one app's settings and
     /// reads it instead of this Mac, so a test of the offer never reads a real setup. The app is Bartender 7 unless
     /// `-RebrabOnboardingImportFixtureSource <source>` names another (`bartender6`, `ice`, `thaw`).
@@ -67,6 +83,7 @@ enum OnboardingImportOffer {
         apply: @escaping ProfileImportModel.Apply
     ) -> ProfileImportModel.Services {
         var services = ProfileImportModel.Services.live(chooseFile: chooseFile, apply: apply)
+        services.isOnboarding = true
         guard let fixture = fixture(in: arguments, environment: environment) else { return services }
         services.detect = { source in
             var detection = MenuBarAppImportReader.Detection()

@@ -80,8 +80,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         Bridging.setConnectionProperty(true, forKey: "SetsCursorInBackground")
 
         #if DEBUG
-            // Don't perform setup if running as a preview.
-            if isRunningForPreviews {
+            // A drawing test host needs the real SwiftUI scenes and AppKit menu.
+            // It must not open onboarding or start the permission watcher, either
+            // of which can take keyboard focus before the first test runs.
+            if isRunningForPreviews || TestHosting.isActive(environment: ProcessInfo.processInfo.environment) {
                 return
             }
         #endif
@@ -212,7 +214,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         guard deputy?.isStillValid() != false else { return }
         work()
     }
+}
 
+extension AppDelegate {
     /// Runs a request that needs the Settings URI switch and an approved sender.
     func handleSettingsURL(_ url: URL, request: SettingsURIRequest, sender: SettingsURISender?, gate: SettingsURIHandler.EntryGate = .live) {
         // A built-in trusted sender works out of the box; everyone else needs the feature on.
@@ -237,7 +241,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let admission = SettingsURIHandler.admitAndDispatch(request, identity: identity, isZenModeActive: isZen, consent: consent) {
             SettingsURIHandler.admit(forDispatch: request, identity: identity, isZenModeActive: isZen, consent: $0)
         } dispatch: { deputy in
-            dispatchAuthorizedRoute(request.route, sender: identity, deputy: deputy)
+            dispatchAuthorizedRoute(request.route, sender: identity, deputy: deputy, url: url)
         }
         switch admission {
         case .run:
@@ -252,7 +256,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     /// Runs a route whose sender passed the whitelist check.
-    private func dispatchAuthorizedRoute(_ route: SettingsURIRoute, sender identity: SettingsURISender, deputy: DeputyAdmission?) {
+    private func dispatchAuthorizedRoute(_ route: SettingsURIRoute, sender identity: SettingsURISender, deputy: DeputyAdmission?, url: URL) {
+        guard let admission = ProfileSwitchAnnouncer.triggerAdmission(route, url: url, sender: identity) else { return }
         switch route {
         case let .set(key, value, displayUUID):
             handleSetRequest(key: key, value: value, displayUUID: displayUUID, sender: identity.bundleIdentifier)
@@ -262,8 +267,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             handleGetRequest(query, sender: identity)
         case .revealItem, .releaseItem, .revealSection, .releaseSection, .watchSpaces, .unwatchSpaces, .watchNowPlaying, .unwatchNowPlaying:
             handleHoldRoute(route, sender: identity) // the whole sender: Now Playing watches are keyed by its process
+            ProfileSwitchAnnouncer.didDispatchTrigger(admission)
         case let .launcher(operation, query):
-            handleLauncherRequest(LauncherURIRequest(operation: operation, query: query), sender: identity, deputy: deputy)
+            TriggerPauseHost.$profileAdmission.withValue(admission) {
+                handleLauncherRequest(LauncherURIRequest(operation: operation, query: query), sender: identity, deputy: deputy)
+            }
         case let .proxyPress(bundle):
             handleProxyPressRequest(bundle: bundle, sender: identity.bundleIdentifier, deputy: deputy)
         case .toggleThawBar, .searchPrefilled:

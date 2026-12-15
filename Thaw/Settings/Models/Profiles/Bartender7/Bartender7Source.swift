@@ -54,19 +54,22 @@ nonisolated enum Bartender7Source {
     @MainActor
     static func installedBundleIDs(namedIn domain: [String: Any], workspace: NSWorkspace = .shared) -> Set<String> {
         var candidates = Set<String>()
+        func collect(_ keys: some Sequence<String>) {
+            for key in keys {
+                guard candidates.count < Bartender7Values.maxListCount else { return }
+                let remaining = Bartender7Values.maxListCount - candidates.count
+                candidates.formUnion(Bartender7ItemKey.bundleIDCandidates(in: key).prefix(remaining))
+            }
+        }
         for profile in (Bartender7Values.dictionary(domain["ProfileSettings"]) ?? [:]).values.prefix(ProfileImportPolicy.maxEntries) {
             let stored = Bartender7Values.dictionary(profile) ?? [:]
             let groups = (Bartender7Values.dictionary(stored["subItemItems"]) ?? [:]).values.prefix(Bartender7Layout.maxGroups)
-            let keys = ["Show", "Hide", "AlwaysHide"].flatMap { Bartender7Values.strings(stored[$0]) } + groups.flatMap(Bartender7Values.strings)
-            for key in keys {
-                candidates.formUnion(Bartender7ItemKey.bundleIDCandidates(in: key))
-            }
+            for name in ["Show", "Hide", "AlwaysHide"] { collect(Bartender7Values.strings(stored[name])) }
+            for group in groups { collect(Bartender7Values.strings(group)) }
         }
         for trigger in (Bartender7Values.dictionary(domain["TriggerSettings"]) ?? [:]).values.prefix(Bartender7TriggerReader.maxTriggers) {
             let items = Bartender7Values.dictionary(Bartender7Values.dictionary(trigger)?["menuBarItemsToActivate"]) ?? [:]
-            for key in items.keys.prefix(Bartender7Values.maxListCount) {
-                candidates.formUnion(Bartender7ItemKey.bundleIDCandidates(in: key))
-            }
+            collect(items.keys.prefix(Bartender7Values.maxListCount))
         }
         return candidates.filter { workspace.urlForApplication(withBundleIdentifier: $0) != nil }
     }

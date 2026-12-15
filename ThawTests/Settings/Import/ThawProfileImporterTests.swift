@@ -76,13 +76,34 @@ struct ThawProfileImporterTests {
         let garbled = ProfileExportEntry(profile: Profile(name: "Garbled", content: Self.content()), applyShortcut: Data([1]))
         let saved = [HotkeyOwner(kind: .item, id: "com.example.app:Item"): held]
         let result = try ThawProfileImporter.makeImport(exportFile: Self.export([free, taken, null, garbled]), savedShortcuts: saved)
-        #expect(result.report.outcome(for: "Free: shortcuts")?.isImported == true)
+        #expect(result.report.outcome(for: "Free: apply shortcut")?.isImported == true)
         #expect(result.report.outcome(for: "Taken: apply shortcut") == .notImported(reason: Bartender7ImportReason.shortcutTaken))
         #expect(result.report.outcome(for: "Taken: shortcuts") == nil, "it had no other shortcut")
         for name in ["Null", "Garbled"] {
             #expect(result.report.outcome(for: "\(name): apply shortcut") == .notImported(reason: Bartender7ImportReason.shortcutUnreadable))
         }
         #expect(result.bundle.entries.map { $0.applyShortcut != nil } == [true, false, false, false])
+    }
+
+    @Test("First-run review omits active bindings in both the profile bytes and the report")
+    func reviewBeforeApplying() throws {
+        let shortcut = try JSONEncoder().encode(KeyCombination(key: KeyCode(rawValue: 0x6A), modifiers: [.command, .option]))
+        var entry = ProfileExportEntry(profile: Profile(name: "Desk", content: Self.content()), applyShortcut: shortcut)
+        entry.associatedDisplayUUID = "example"
+        entry.associatedDisplayName = "Monitor"
+        entry.associatedSpaceKey = "A"
+        entry.associatedSpaceName = "Desktop"
+        var candidate = try ThawProfileImporter.makeImport(exportFile: Self.export([entry]))
+        #expect(candidate.report.importedCount == 4)
+        candidate.leaveAutomaticSwitchingForReview()
+        let saved = try #require(candidate.bundle.entries.first)
+        #expect(saved.associatedDisplayUUID == nil && saved.associatedDisplayName == nil)
+        #expect(saved.associatedSpaceKey == nil && saved.associatedSpaceName == nil)
+        #expect(saved.applyShortcut == nil)
+        #expect(candidate.report.outcome(for: "Desk")?.isImported == true)
+        #expect(candidate.report.outcome(for: "Desk: automatic display") == .notImported(reason: .setAfterSetup))
+        #expect(candidate.report.outcome(for: "Desk: automatic Space") == .notImported(reason: .setAfterSetup))
+        #expect(candidate.report.outcome(for: "Desk: apply shortcut") == .notImported(reason: .shortcutAfterSetup))
     }
 
     @Test("Scripts are reported as coming in switched off")

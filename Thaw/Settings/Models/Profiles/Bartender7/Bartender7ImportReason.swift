@@ -27,6 +27,7 @@ nonisolated enum Bartender7ImportReason: CaseIterable {
     case shortcutUnknown
     case shortcutUnreadable
     case triggerKind
+    case duplicateTrigger
     case triggerProfile
     case triggerLimit
     case triggerShape
@@ -45,6 +46,8 @@ nonisolated enum Bartender7ImportReason: CaseIterable {
     case defaultPlacement
     case duplicateItem
     case undersizedGroup
+    case shortcutAfterSetup
+    case setAfterSetup
     case multipleDisplays
     case hideShownItems
     case rehideRule
@@ -103,8 +106,9 @@ nonisolated enum Bartender7ImportReason: CaseIterable {
         case .perPresetApprovals: "Per-preset Allow in the Menu Bar switches are not imported; Rebrab derives per-app hiding from sections"
         case .shortcutUnknown: "Rebrab does not recognize this Bartender shortcut"
         case .shortcutUnreadable: "The shortcut could not be read or uses a key Rebrab can't register"
-        case .triggerKind: "This import brings in only triggers that show items while an app runs; set this one up again in Rebrab's Triggers"
-        case .triggerProfile: "This import doesn't bring in triggers that switch presets; set this one up again in Rebrab's Triggers, which can switch profiles"
+        case .triggerKind: "Rebrab couldn’t import this combination of conditions and actions. Set it up in Settings › Triggers."
+        case .duplicateTrigger: "This trigger repeats another imported rule. Rebrab kept the first copy."
+        case .triggerProfile: "Rebrab couldn’t match this preset switch to an imported profile and its restore setting. Set it up in Settings › Triggers."
         case .triggerLimit: "Rebrab brings in at most 50 triggers from one import; set this one up in Rebrab's Triggers"
         case .triggerShape: "This trigger has more items, or longer or stranger names, than Rebrab's Triggers accepts from an import; set it up in Rebrab's Triggers"
         case .notRecognized: "Rebrab does not recognize this setting"
@@ -121,6 +125,8 @@ nonisolated enum Bartender7ImportReason: CaseIterable {
         case .defaultPlacement: "Rebrab places new items by its own default"
         case .duplicateItem: "Listed more than once; the first place is kept"
         case .undersizedGroup: "Rebrab groups need at least two items it can name"
+        case .shortcutAfterSetup: "Assign a shortcut to apply this profile in Settings › Profiles after setup."
+        case .setAfterSetup: "To switch profiles automatically, choose a display or Space in Settings › Profiles after setup."
         case .multipleDisplays: "A Rebrab profile follows one display; this preset follows several"
         case .hideShownItems: "This import skips Bartender’s rules for hiding Shown items to make room."
         case .rehideRule: "Rebrab rehides by its own rule; choose it in Settings"
@@ -137,7 +143,7 @@ nonisolated enum Bartender7ImportReason: CaseIterable {
         case .barAppearance: "Rebrab's bar has its own look and timing; set them in Settings"
         case .unnamedShortcutItem: "The shortcut's item could not be named"
         case .spaceStyle: "This import uses the style for new Spaces, or the first Space’s style if there’s no default."
-        case .unnamedTriggerItems: "None of the trigger's items could be named"
+        case .unnamedTriggerItems: "Rebrab couldn’t identify every item in this trigger. Choose the items in Settings › Triggers."
         case .iceLayout: "Ice does not save where items sit in its preferences; the profile keeps Rebrab's layout as it is"
         case .spacingRelaunchesApps: "Changing item spacing relaunches apps; set it in Rebrab's Settings"
         case .displayBarSettings: "Rebrab keeps per-display bar settings under this Mac's displays; set them in Settings"

@@ -51,6 +51,7 @@ extension MenuBarManager {
         zenRestore.begin(self, keepingOwed: zenRestoreWaitsForDrag)
         zenRestoreWaitsForDrag = false
         isZenModeActive = true
+        ProfileSwitchAnnouncer.zenChanged(in: self)
         // A Touch ID answer to a reveal asked for before now reveals nothing.
         revealGate.noteZenStarted()
         // A hover armed, a first click remembered and the click guard all stand down before they can reveal.
@@ -90,6 +91,7 @@ extension MenuBarManager {
     /// - Parameter dragging: whether a ⌘-drag is under way; the live flag unless a test gives it.
     func deactivateZenMode(dragging: Bool? = nil) {
         isZenModeActive = false
+        ProfileSwitchAnnouncer.zenChanged(in: self)
         showOnHoverAllowed = true
         if dragging ?? (appState?.hidEventManager.isDraggingMenuBarItem == true) {
             zenRestoreWaitsForDrag = true

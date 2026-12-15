@@ -39,6 +39,9 @@ public final class ScriptsHostEventBridge {
             },
             onEvent: { [weak self] event, incarnation in
                 self?.handle(event, from: incarnation)
+            },
+            onDisconnected: { [weak self] _, _ in
+                self?.runner.cancelTriggerHooks()
             }
         )
         self.client = client
@@ -46,6 +49,7 @@ public final class ScriptsHostEventBridge {
     }
 
     public func stop() {
+        runner.cancelTriggerHooks()
         client?.stop()
         client = nil
     }
@@ -67,13 +71,18 @@ public final class ScriptsHostEventBridge {
                 profileID: payload.profileID,
                 profileName: payload.profileName,
                 previousProfileID: payload.previousProfileID,
-                previousProfileName: payload.previousProfileName
+                previousProfileName: payload.previousProfileName,
+                triggerEpoch: payload.triggerEpoch
             )
             if phase == .willApply {
                 onWillApply()
             }
             return runner.handle(phase, bound)
+        case .invalidateTriggerHooks:
+            runner.cancelTriggerHooks()
+            return nil
         case .hostQuitting:
+            runner.cancelTriggerHooks()
             guard !isHostQuitting else { return nil }
             isHostQuitting = true
             quittingIncarnation = incarnation

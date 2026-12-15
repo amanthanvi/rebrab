@@ -21,6 +21,11 @@ public final class ThawItemSource {
 
     public init() {}
 
+    /// Forget replies already queued for an earlier connection or Zen state.
+    public func invalidateRequest() {
+        pendingRequestID = nil
+    }
+
     public func refresh() {
         let requestID = UUID().uuidString
         pendingRequestID = requestID

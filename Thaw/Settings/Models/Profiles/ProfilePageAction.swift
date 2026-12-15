@@ -36,6 +36,7 @@ enum ProfilePageAction: Codable {
 
 /// A change to what switches to a profile or how it keeps its layout, saved with the profile list.
 enum ProfileListEdit: Codable, Equatable {
+    case startup(UUID?)
     case display(uuid: String?, name: String?, profile: UUID)
     case space(key: String?, name: String?, profile: UUID)
     case layoutBehavior(keepsChanges: Bool?, reappliesAtLaunch: Bool?, profile: UUID)
@@ -43,6 +44,8 @@ enum ProfileListEdit: Codable, Equatable {
     /// Throws when the list could not be saved, so whoever asked can say so.
     func apply(to manager: ProfileManager) throws {
         switch self {
+        case let .startup(id):
+            return try StartupProfile.select(id, on: manager)
         case let .display(uuid, name, profile):
             manager.setAssociatedDisplay(uuid: uuid, displayName: name, forProfileID: profile)
         case let .space(key, name, profile):

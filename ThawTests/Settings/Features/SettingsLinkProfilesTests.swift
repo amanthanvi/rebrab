@@ -125,6 +125,16 @@ struct SettingsLinkProfilesTests {
             )
         }
 
+        func previewRunner(remote: Bool) -> ProfilePageRunner {
+            if remote { return runner }
+            return ProfilePageRunner(
+                performer: ProfilePagePerformer(profileManager: profiles, appState: appState),
+                remote: nil,
+                undoManager: nil,
+                errorMessage: errors.binding
+            )
+        }
+
         /// Runs one of the page's actions from the settings process and waits for what it left.
         func run(_ action: ProfilePageAction) async -> ProfilePageOutcome? {
             // One undo step for each action, as each click is in a window: the test never returns to the run loop between two.
@@ -271,6 +281,34 @@ struct SettingsLinkProfilesTests {
 
     // MARK: Actions
 
+    @Test("Settings chooses and clears a startup profile through the app without applying it")
+    func startupProfile() async throws {
+        try await withWorld(profiles: ["Home", "Work"]) { world in
+            try world.wire.send()
+            let picker = StartupProfilePicker(
+                profileManager: world.childProfiles,
+                errorMessage: world.errors.binding,
+                remote: world.wire.remote
+            )
+            #expect(picker.selection.wrappedValue == nil)
+            let work = world.profiles.profiles[1].id
+            picker.selection.wrappedValue = work
+            await waitUntil {
+                StartupProfile.selected(in: world.profiles.profiles)?.id == work
+            } tracking: {
+                _ = world.profiles.profiles
+            }
+            try world.wire.send()
+            #expect(picker.selection.wrappedValue == work)
+            #expect(world.profiles.activeProfileID == nil && world.profiles.layoutTask == nil)
+            #expect(await world.run(.edit(.startup(nil))) != nil)
+            try world.wire.send()
+            #expect(picker.selection.wrappedValue == nil)
+            #expect(await world.run(.edit(.startup(UUID()))) == nil)
+            #expect(world.errors.message != nil)
+        }
+    }
+
     @Test("Save Current runs in the app, and the settings process's Undo and Redo take the profile away and bring it back")
     func createsAndUndoes() async throws {
         try await withWorld { world in
@@ -370,6 +408,94 @@ struct SettingsLinkProfilesTests {
             ProfilePageRunner(performer: performer, remote: nil, undoManager: nil, errorMessage: here.binding).run(.update(id: missing, scope: .all))
             #expect(here.message != nil)
             #expect(world.errors.message == here.message, "the app's failure shows on the page in the words its own window shows")
+        }
+    }
+
+    @Test("The first profile previews as soon as the bar has a steady read, without a second selection", arguments: [false, true])
+    func previewWaitsForFirstRead(remote: Bool) async throws {
+        try await withWorld(profiles: ["Imported"]) { world in
+            let id = try #require(world.profiles.profiles.first?.id)
+            let runner = world.previewRunner(remote: remote)
+            let items = world.appState.itemManager
+            try await BarReadGate.$override.withValue(.init(trusted: true, steady: nil)) {
+                #expect(items.barReadability == .notSteady)
+                var delays = 0
+                let preview = try await runner.selectionPreview(id: id) { _ in
+                    delays += 1
+                    #expect(world.errors.message == nil)
+                    if delays == 3 {
+                        items.cacheCycleState.note(.init(read: .init(hasFreshKnownInventory: true)))
+                    }
+                }
+                #expect(delays == 3)
+                #expect(preview.profile.id == id)
+                #expect(world.profiles.activeProfileID == nil)
+                #expect(world.errors.message == nil)
+                #expect(world.wire.asked.count == (remote ? 4 : 0))
+            }
+        }
+    }
+
+    @Test("An unreadable bar exhausts only the preview retry budget. Apply preflight still fails at once", arguments: [false, true])
+    func previewGivesUp(remote: Bool) async throws {
+        try await withWorld(profiles: ["Imported"]) { world in
+            let id = try #require(world.profiles.profiles.first?.id)
+            let runner = world.previewRunner(remote: remote)
+            let failure = ProfileCaptureError.barUnreadable(.notSteady)
+            await BarReadGate.$override.withValue(.init(trusted: true, steady: false)) {
+                var delays = 0
+                await #expect(throws: failure) {
+                    try await runner.selectionPreview(id: id) { _ in delays += 1 }
+                }
+                #expect(delays == ProfilePageRunner.previewRetryDelays.count)
+                #expect(world.errors.message == nil)
+                let before = world.wire.asked.count
+                let outcome: ProfilePageOutcome? = await withCheckedContinuation { continuation in
+                    runner.run(.preview(id: id)) { continuation.resume(returning: $0) }
+                }
+                #expect(outcome == nil)
+                #expect(world.errors.message == failure.localizedDescription)
+                #expect(world.wire.asked.count == before + (remote ? 1 : 0))
+                #expect(world.profiles.activeProfileID == nil)
+            }
+        }
+    }
+
+    @Test("Denied access and missing profile files never enter the retry loop", arguments: [false, true])
+    func previewPermanentFailure(remote: Bool) async throws {
+        try await withWorld(profiles: ["Imported"]) { world in
+            let id = try #require(world.profiles.profiles.first?.id)
+            let runner = world.previewRunner(remote: remote)
+            await BarReadGate.$override.withValue(.init(trusted: false, steady: false)) {
+                for target in [id, UUID()] {
+                    do {
+                        _ = try await runner.selectionPreview(id: target) { _ in Issue.record("A permanent failure retried") }
+                        Issue.record("The preview should fail")
+                    } catch {
+                        let denied = ProfileCaptureError.barUnreadable(.untrusted).localizedDescription
+                        #expect((error.localizedDescription == denied) == (target == id))
+                    }
+                }
+                #expect(world.wire.asked.count == (remote ? 2 : 0))
+            }
+        }
+    }
+
+    @Test("Cancellation during a preview delay stops further reads and leaves no alert", arguments: [false, true])
+    func cancelsPreview(remote: Bool) async throws {
+        try await withWorld(profiles: ["Imported"]) { world in
+            let id = try #require(world.profiles.profiles.first?.id)
+            let runner = world.previewRunner(remote: remote)
+            await BarReadGate.$override.withValue(.init(trusted: true, steady: false)) {
+                let pending = Task {
+                    try await runner.selectionPreview(id: id) { _ in
+                        withUnsafeCurrentTask { $0?.cancel() }
+                    }
+                }
+                await #expect(throws: CancellationError.self) { try await pending.value }
+                #expect(world.wire.asked.count == (remote ? 1 : 0))
+                #expect(world.errors.message == nil)
+            }
         }
     }
 

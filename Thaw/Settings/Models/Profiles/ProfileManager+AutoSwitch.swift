@@ -10,7 +10,10 @@ import MenuBarModel
 
 extension ProfileManager {
     func profilesFeatureChanged() {
-        if !ProfilesFeature.isOnInDefaults { applyCoordinator.discardReadableRetries() }
+        if !ProfilesFeature.isOnInDefaults {
+            StartupProfile.cancelPending(on: self)
+            applyCoordinator.discardReadableRetries()
+        }
         rebuildProfileHotkeys()
     }
 
@@ -47,10 +50,18 @@ extension ProfileManager {
     func trySwitchAutomatically(
         to meta: ProfileMetadata, on appState: AppState, trigger: String, source: ProfileApplyEpisode.Source, relaunchesApps: Bool = true
     ) throws {
-        guard ProfilesFeature.isOnInDefaults, !keepsLiveLayoutAtLaunch(meta) else { return }
+        guard ProfilesFeature.isOnInDefaults else { return }
+        if source == .display || source == .space { StartupProfile.cancelPending(on: self) }
+        let fallback = source == .startup && trigger == StartupProfile.condition
+        let startup = fallback ? try StartupProfile.Snapshot(meta.id, from: self) : nil
+        guard !keepsLiveLayoutAtLaunch(meta) else { return }
+        let profile = try startup?.profile ?? loadProfile(id: meta.id)
         diagLog.info("Auto-switching to profile \(meta.name) for \(trigger)")
         let key = applyCoordinator.episodes.key(for: meta.id, source: source, condition: trigger)
-        try switchToProfile(id: meta.id, on: appState, relaunchesApps: relaunchesApps, origin: .automatic(key))
+        let options = ProfileApplication.Options(
+            relaunchesApps: relaunchesApps, confirms: source != .startup, origin: .automatic(key), startup: startup
+        )
+        _ = ProfileApplication(manager: self, appState: appState).start(profile, options: options)
         #if DEBUG
             Self.automaticSwitchRecorder?(meta.id, relaunchesApps)
         #endif

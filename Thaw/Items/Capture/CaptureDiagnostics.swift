@@ -66,7 +66,7 @@ nonisolated enum CaptureDiagnostics {
     /// Where sampled crops are written for a given process identifier: a folder in the temporary directory.
     static func sampleDirectory(forProcessIdentifier pid: pid_t) -> URL {
         FileManager.default.temporaryDirectory
-            .appendingPathComponent("\(sampleDirectoryPrefix)\(pid)")
+            .appendingPathComponent("\(sampleDirectoryPrefix)\(pid)", isDirectory: true)
     }
 
     /// Where sampled crops are written: a folder per process in the temporary folder.

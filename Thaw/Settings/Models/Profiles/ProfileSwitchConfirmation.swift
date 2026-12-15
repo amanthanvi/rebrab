@@ -63,7 +63,10 @@ enum ProfileSwitchConfirmation {
     ) {
         if result.settings.wereApplied {
             ProfileSwitchAnnouncer.postCommittedActive(
-                result.fullyApplied ? event : nil, attempted: event.profileID, triggerRequestID: triggerRequestID
+                result.fullyApplied ? event : nil,
+                attempted: event.profileID,
+                triggerRequestID: triggerRequestID,
+                maintenance: result.origin.isMaintenance
             )
         }
         guard result.fullyApplied else { return }
@@ -72,6 +75,8 @@ enum ProfileSwitchConfirmation {
 
     static func switchFinished(_ event: ProfileSwitch, requested: Bool, spacersKeptVisible: Bool = false) {
         announce(event)
+        // A switch already applying when Zen began can finish, but its profile name stays private.
+        if let epoch = event.triggerEpoch, !ProfileSwitchAnnouncer.acceptsTrigger(epoch) { return }
         guard confirmsNow(requested: requested) else { return }
         if spacersKeptVisible, !LayoutBackups.automatic, !externalRequest {
             presentWithSpacerNotice(event.profileName)

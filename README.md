@@ -2,13 +2,14 @@
 
 A free, open-source menu bar manager for Apple silicon Macs running **macOS 27.2 or later**.
 
-**[Download Rebrab 1.0.0](https://github.com/amanthanvi/rebrab-macos/releases/download/v1.0.0/Rebrab-1.0.0.dmg)** · [Website and demo](https://amanthanvi.github.io/rebrab-macos/) · [Release notes](CHANGELOG.md) · [Verify your download](docs/VERIFYING_RELEASES.md) · [Source with dependencies](https://github.com/amanthanvi/rebrab-macos/releases/download/v1.0.0/Rebrab-1.0.0-source.tar.gz)
+**[Download Rebrab 1.1.0](https://github.com/amanthanvi/rebrab-macos/releases/download/v1.1.0/Rebrab-1.1.0.dmg)** · [Website and demo](https://amanthanvi.github.io/rebrab-macos/) · [Release notes](CHANGELOG.md) · [Verify your download](docs/VERIFYING_RELEASES.md) · [Source with dependencies](https://github.com/amanthanvi/rebrab-macos/releases/download/v1.1.0/Rebrab-1.1.0-source.tar.gz)
 
 [![A sample Mac menu bar with eight hidden items revealed in a row below it](site/rebrab.jpg)](https://amanthanvi.github.io/rebrab-macos/)
 
 Keep the icons you use all day in **Visible**. Move occasional tools into **Hidden**, and put the
 rest in **Always Hidden**. Click Rebrab to bring the hidden row back, or type an app’s name
 in **Search**. When the menu bar runs out of space, the **Rebrab Bar** opens beneath it.
+[Watch the 26-second demo](https://amanthanvi.github.io/rebrab-macos/rebrab.mp4).
 
 ## Get started
 
@@ -23,10 +24,18 @@ Layout access is optional and lets Rebrab rearrange items. Screen Recording adds
 the actual menu bar items. Without it, Rebrab uses app icons. See [permissions](docs/PERMISSIONS.md)
 for the file pickers and optional features.
 
+## Switching from Bartender
+
+Quit Bartender first. During Rebrab setup, choose **Import…** and check the preview.
+**Review Profiles** shows the layouts you saved. Choose **Apply** when you’re ready.
+Imported triggers start off. You can assign your own profile shortcuts, displays and Spaces
+after setup. [See what carries over](docs/GETTING_STARTED.md#using-imported-profiles).
+
 ## Make it yours
 
-- Choose a shortcut, hover, click or scroll to reveal items. [Keyboard shortcuts](docs/SHORTCUTS.md)
-- Save profiles, import layouts from Bartender, Ice or SaneBar, and switch profiles with triggers.
+- Assign a [shortcut](docs/SHORTCUTS.md) to open the Rebrab Bar at your pointer.
+- Choose a startup profile and switch layouts by Focus, display or Space. You can import layouts from Ice and SaneBar too.
+- Set a trigger to show an icon when your battery runs low. Zen Mode pauses triggers.
 - Add widgets such as a memory graph or Wi-Fi indicator. Choose which readings and actions to use.
 - Try different layouts and recover an earlier one from a backup in Troubleshooting.
 

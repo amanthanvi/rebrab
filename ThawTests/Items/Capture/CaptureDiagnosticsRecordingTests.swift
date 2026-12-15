@@ -145,6 +145,8 @@ struct CaptureDiagnosticsRecordingTests {
     @Test("Samples go to a folder named for this process")
     func sampleDirectoryIsPerProcess() {
         let directory = CaptureDiagnostics.sampleDirectory
+        #expect(directory.hasDirectoryPath)
+        #expect(CaptureDiagnostics.validatedSampleDirectory(directory, requireExistingDirectory: false) == directory)
         #expect(directory.lastPathComponent == "ThawCaptureDiagnostics-\(ProcessInfo.processInfo.processIdentifier)")
         #expect(directory.deletingLastPathComponent().standardizedFileURL == FileManager.default.temporaryDirectory.standardizedFileURL)
     }

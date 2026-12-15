@@ -11,11 +11,11 @@ import Testing
 @testable import Thaw
 import ThawUI
 
-/// The Profiles page drawn off screen and worked through its own controls, against an AppState
-/// that is never started and profiles in a throwaway folder. Nothing here opens an alert, a
-/// panel or a menu: Delete, Import and Export are left alone because they do.
+/// The Profiles page drawn off screen with profiles in a throwaway folder. The page previews
+/// each selected profile against the bar. The unstarted AppState never reads it, so the tests
+/// give its empty cache a steady read for previews and saves.
 @MainActor
-@Suite("Profiles page actions", .serialized, .scratchDefaults)
+@Suite("Profiles page actions", .serialized, .scratchDefaults, .barReadable)
 struct ProfileSettingsPaneActionTests {
     private static let size = CGSize(width: 760, height: 2400)
 
@@ -398,7 +398,7 @@ struct ProfileSettingsPaneActionTests {
         try await withPage(seeding: ["Work"], prepare: { manager, _ in
             try Self.setSpacingOffset(5, ofFirstProfileIn: manager)
         }) { _, _, page in
-            await page.settle { page.texts().contains("What will change") }
+            try #require(await page.settle { page.texts().contains("What will change") })
             #expect(!page.texts().contains { $0.contains("quits and reopens") })
         }
     }

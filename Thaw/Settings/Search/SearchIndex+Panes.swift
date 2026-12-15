@@ -103,6 +103,15 @@ nonisolated extension SearchIndex {
             property: nil
         ),
         SearchEntry(
+            id: "profiles.startup",
+            title: "Startup profile",
+            descriptionText: String(localized: "Use this profile when no Focus, Space or display selects one."),
+            pane: .profiles,
+            section: "Profiles",
+            keywords: ["profile", "startup", "launch", "default", "login", "automatic"],
+            property: nil
+        ),
+        SearchEntry(
             id: "profiles.shortcuts",
             title: "Profile shortcuts",
             descriptionText: String(localized: "Apply a profile with a keyboard shortcut."),

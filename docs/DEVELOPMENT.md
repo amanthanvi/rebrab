@@ -188,7 +188,11 @@ Still shared on purpose between every build, signed or not:
 - the Focus helper's subsystem and client identifier (`com.amanthanvi.rebrab.extra.focus`);
 - the Focus Filter distributed notification names, the `CFBundleURLName` label and the file log folder `~/Library/Logs/Rebrab` (a test host logs to a temporary folder instead).
 
-Set `TEST_RUNNER_XCODE_RUNNING_FOR_PREVIEWS=1` for a Debug test run while another task or person has the live menu bar. The flag skips setup in Debug (`#if DEBUG` in `AppDelegate`). A Release test run does the full setup and needs the menu bar session lock.
+Set `TEST_RUNNER_XCODE_RUNNING_FOR_PREVIEWS=1` for a Debug test run while another task or
+person has the live menu bar. In Debug, `AppDelegate.applicationDidFinishLaunching` skips
+normal launch setup, onboarding and permission watching in every hosted test, including
+drawing tests. The flag also skips `.requiresDrawing` and `.requiresAppSetup` tests.
+A Release test run does the full setup and needs the menu bar session lock.
 
 The same flag keeps a hosted test's status items off the Mac's menu bar. A test that builds a control item, a spacer, a group folder or the Reduced Mode item gets a real `NSStatusItem`, but in a bar of the app's own ([OwnStatusBar](../Thaw/System/OwnStatusBar.swift)). MenuBarAgent still hosts the item as a scene, but its window is never on screen and the run adds nothing to the saved layout in `com.apple.MenuBar`. The app's one status-item scene, the uninserted `MenuBarExtra` in `WindowActionBridge`, isn't launched in a preview run at all (`AppScenes`). `OwnStatusBarTests` fails if any other code in `Thaw/` makes or removes a status item on `NSStatusBar.system`. A test that needs its item drawn on the real bar is `.requiresDrawing`, runs without the flag, and needs the menu bar session lock.
 
@@ -215,7 +219,13 @@ A window can't be seen when its alpha is 0 or its frame meets no screen's (`OffD
 
 A suite without `.scratchDefaults` that shows anything takes `.windowsOffDesktop` itself. Keep the scan in `ScratchDefaultsTrait`: it isolates `Defaults`, and it is also the scan. **Coverage:** In the original count, 378 of 1,002 `@Suite` declarations in `ThawTests` carried one of the two traits themselves. Nested suites inherit the traits, and the tripwire covers every test. The count is `@Suite` declarations whose argument list, read across lines, contains `.scratchDefaults` or `.windowsOffDesktop`, over `git ls-files 'ThawTests/**/*.swift'`; recount it when you add a suite that shows a window.
 
-**What a run without `TEST_RUNNER_XCODE_RUNNING_FOR_PREVIEWS=1` checks** (a Release test run or a `.requiresDrawing` run uses the live menu bar and needs the session lock): the app does its full setup there, so it has windows of its own and its status items are on the real bar. The tripwire still refuses inside a test, and the scan reports only windows that became visible during the test, which includes a status item a covered test puts on the real bar (inferred from the code, not run). It does not ask the window server about a status window after ordering it, and judges nothing outside a test.
+**Without the preview flag**, the Debug test host has real SwiftUI scenes and the AppKit
+main menu. This lets tests check drawing, accessibility and menu commands. A test can
+create status items on the real bar, so hold the menu bar session lock. The tripwire
+still checks calls inside tests. It skips calls outside tests and the immediate window
+server check after ordering a status window. The after-test scan checks only windows
+that became visible during the test. A successful drawing run leaves normal launch,
+onboarding and live menu bar behavior to be verified separately.
 
 A suite that still draws goes on `WindowTripwire.allowlist` with the issue that will treat it. The list may only shrink. A `withKnownIssue` is allowed only in a witness of the tripwire itself, and it carries a matcher on the tripwire's own text.
 

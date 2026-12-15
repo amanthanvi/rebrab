@@ -92,7 +92,7 @@ struct RevealLockTransitionTests {
         // Kept for the whole test: the reveal after the dialog runs on the section, held weakly, as the manager owns it.
         let hidden = section(.hidden)
         defer { withExtendedLifetime(hidden) { /* Held until the end. */ } }
-        hidden.toggle(triggeredByHotkey: true)
+        hidden.toggle(triggeredByHotkey: .section)
         // The hotkey shows Hidden inline, or in the Rebrab Bar where its items don't fit inline (as on a notched test host).
         let shownInBar = { panel.isVisible && panel.presentation == .section && panel.currentSection == .hidden }
         for _ in 0 ..< 60 where controller.shownSections.isEmpty && !shownInBar() {
@@ -101,6 +101,32 @@ struct RevealLockTransitionTests {
         #expect(script.asked == 2, "one dialog for the hotkey")
         #expect(controller.shownSections == [.hidden] || controller.shownSections.isEmpty && shownInBar())
         #expect(!gate.isLocked(.hidden))
+    }
+
+    @Test("The pointer shortcut waits for unlock, keeps its placement on retry and relocks on close")
+    func authenticatedPointerShortcut() async throws {
+        defer { panel.close() }
+        let manager = appState.menuBarManager
+        let hidden = try #require(manager.section(withName: .hidden))
+        hidden.attachForTesting(appState)
+        appState.settings.displaySettings.globalConfiguration = .defaultConfiguration.withUseThawBar(false)
+        appState.settings.thawBar.thawBarLocationOnHotkey = false
+        script.outcomes = [.dismissed, .granted]
+        func press() async -> Bool {
+            await withCheckedContinuation { continuation in
+                HotkeyAction.toggleThawBarAtPointer.performToggleHiddenSection(appState: appState) { continuation.resume(returning: $0) }
+            }
+        }
+        #expect(await !press())
+        #expect(script.asked == 1 && gate.isLocked(.hidden))
+        #expect(hidden.isHidden && !panel.isVisible && controller.shownSections.isEmpty)
+
+        #expect(await press())
+        #expect(script.asked == 2 && !gate.isLocked(.hidden))
+        #expect(panel.isVisible && panel.currentSection == .hidden && panel.keyboardFocus.isActive)
+        #expect(!manager.showOnHoverAllowed && controller.shownSections.isEmpty)
+        HotkeyAction.toggleThawBarAtPointer.perform(appState: appState)
+        #expect(hidden.isHidden && gate.isLocked(.hidden) && !panel.isVisible)
     }
 
     @Test("A folder replacing the section ends its rehide countdown and pointer monitor")
@@ -237,7 +263,7 @@ struct RevealLockTransitionTests {
         defer { panel.showing.environment.readSpace = { _ in 1 } }
 
         #expect(gate.isLocked(.hidden))
-        hidden.show(triggeredByHotkey: true, on: screen, origin: .request)
+        hidden.show(triggeredByHotkey: .section, on: screen, origin: .request)
         for _ in 0 ..< 60 where !attempted {
             try await Task.sleep(for: .milliseconds(50))
         }

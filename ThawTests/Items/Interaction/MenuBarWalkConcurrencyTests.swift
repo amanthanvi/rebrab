@@ -11,9 +11,16 @@ import Testing
 @testable import Thaw
 import ThawAXCore
 
-private nonisolated final class SlowWalkApp: NSRunningApplication, @unchecked Sendable {
-    override var processIdentifier: pid_t { 1_000_001 }
-    override var bundleIdentifier: String? { "com.example.walk.slow" }
+private nonisolated final class WalkFixtureApp: NSRunningApplication, @unchecked Sendable {
+    private let pid: pid_t
+
+    init(_ pid: pid_t) {
+        self.pid = pid
+        super.init()
+    }
+
+    override var processIdentifier: pid_t { pid }
+    override var bundleIdentifier: String? { "com.example.walk.\(pid)" }
     override var activationPolicy: NSApplication.ActivationPolicy { .regular }
 }
 
@@ -130,30 +137,32 @@ struct MenuBarWalkConcurrencyTests {
         #expect(snapshot.items.contains { $0.ownerPID == owner })
     }
 
-    @Test(
-        "A read of the known owners stays complete when an app launched since the last full walk",
-        .enabled(if: MenuBarWalkConcurrencyTests.slowOwner != nil, "needs two apps besides the test host")
-    )
-    func appLaunchedSinceDiscoveryDoesNotBlockKnownOwners() async throws {
-        let owner = try #require(Self.itemOwner).processIdentifier
-        let launched = try #require(Self.slowOwner).processIdentifier
+    @Test("A new app blocks moves but only a previously seen item can block owner freshness", arguments: [false, true])
+    func appLaunchedSinceDiscoveryDoesNotBlockKnownOwners(previouslySeen: Bool) async {
+        // The provider also merges drawn-only items. A live PID can bring a real icon
+        // into an otherwise synthetic discovery even when this reader returns no items.
+        let known = WalkFixtureApp(1_000_002)
+        let other = WalkFixtureApp(1_000_003)
+        let owner = known.processIdentifier
         func reader(_ apps: [NSRunningApplication]) -> Provider.WalkReader {
             Self.patientReader(apps: apps) { app in
-                app.processIdentifier == owner ? [Self.item(for: owner)] : []
+                [Self.item(for: app.processIdentifier, x: app.processIdentifier == owner ? 1200 : 1250)]
             }
         }
-        let apps = Self.sampledApps
-        let before = apps.filter { $0.processIdentifier != launched }
+        let apps = [known, other]
+        let before = previouslySeen ? apps : [known]
 
         let (_, state) = await Provider.enumerateMenuBarItemsResilient(
-            state: MenuBarScanState(), scope: .discovery, priorityPIDs: [], reader: reader(before)
+            state: Self.isolatedState(), scope: .discovery, priorityPIDs: [], reader: reader(before)
         )
         let (snapshot, _) = await Provider.enumerateMenuBarItemsResilient(
             state: state, scope: .requestedOwners, priorityPIDs: [owner], reader: reader(apps)
         )
 
-        #expect(!snapshot.hasFreshMoveInventory, "a move still waits for the new app")
-        #expect(snapshot.hasFreshOwnerInventory)
+        #expect(!snapshot.hasFreshMoveInventory, "a move still waits for the other app")
+        #expect(snapshot.hasFreshOwnerInventory == !previouslySeen)
+        #expect(snapshot.items.contains { $0.ownerPID == other.processIdentifier } == previouslySeen)
+        #expect(!snapshot.freshItems.contains { $0.ownerPID == other.processIdentifier })
         #expect(snapshot.freshItems.contains { $0.ownerPID == owner })
     }
 
@@ -211,7 +220,7 @@ struct MenuBarWalkConcurrencyTests {
 
     @Test("An app that misses its deadline is skipped and the walk reports itself incomplete")
     func slowAppTruncatesTheWalk() async throws {
-        let slow = SlowWalkApp()
+        let slow = WalkFixtureApp(1_000_001)
         let pid = slow.processIdentifier
         let gate = WalkGate(safety: 60)
         let log = WalkReadLog()

@@ -10,8 +10,41 @@ import Foundation
 /// The rules an apply decides by that need no apply to run: whether a retry's condition holds, whether the bar can be
 /// read, and whether a notice keeps its backup.
 extension ProfileApplication {
+    struct Options {
+        var previousProfileID: UUID?
+        var relaunchesApps = true
+        var spacingRelaunchApproved = false
+        var confirms = true
+        var origin: ProfileApplyOrigin = .manual(.menu)
+        var startup: StartupProfile.Snapshot?
+        var onSettingsApplied: ((ProfileApplyRequest) -> Void)?
+        var onReadableRetryCompletion: ((ProfileApplyResult) -> Void)?
+        /// False for a retry whose first attempt was admitted and announced the switch already (N6).
+        var announcesWillApply = true
+        /// Carried into a delayed readable-settle retry as well as the first attempt.
+        var admission = TriggerPauseHost.profileAdmission
+
+        var triggerEpoch: UUID? {
+            guard case let .automatic(key) = origin, key.source == .trigger else { return nil }
+            return admission.epoch
+        }
+
+        @MainActor var isCurrent: Bool {
+            guard let triggerEpoch else { return true }
+            return ProfileSwitchAnnouncer.acceptsTrigger(triggerEpoch)
+                && (admission.restoreOwner.map { ProfileSwitchAnnouncer.restoreOwner(for: $0.request) == $0 } ?? true)
+        }
+    }
+
+    /// Recheck the startup choice after any suspension, immediately before admission.
+    func allowsAdmission(_ options: Options) -> Bool {
+        if case .automatic = options.origin, !ProfilesFeature.isOnInDefaults { return false }
+        return options.isCurrent && options.startup?.isCurrent(on: manager) != false
+    }
+
     /// Whether a retry's own condition still holds at the settle. Only a Space's or a display's condition is part of the
-    /// place; every other source ends its own episode when its condition goes (A-B1), and a newer admission ends the
+    /// original place. A startup fallback checks today's bindings in StartupProfile.Snapshot. Every other source
+    /// ends its own episode when its condition goes (A-B1), and a newer admission ends the
     /// ones that yield to another profile (ProfileApplyCoordinator, B1).
     static func conditionHolds(
         _ source: ProfileApplyEpisode.Source,

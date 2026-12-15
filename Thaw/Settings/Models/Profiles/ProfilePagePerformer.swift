@@ -94,7 +94,7 @@ struct ProfilePagePerformer {
             return Done(undo: .delete(id: id), named: String(localized: "Add macOS Defaults Profile"))
         }
         let id = try profileManager.saveProfile(name: name, from: appState)
-        profileManager.activeProfileID = id
+        profileManager.selectWithoutApplying(id, origin: .create)
         return Done(undo: .delete(id: id), named: String(localized: "Create Profile"))
     }
 
@@ -181,12 +181,12 @@ struct ProfilePagePerformer {
         let wasActive = profileManager.activeProfileID == id
         try profileManager.deleteProfile(id: id)
         if wasActive {
-            profileManager.activeProfileID = nil
+            profileManager.selectWithoutApplying(nil, origin: .delete(deletedID: id))
             appState.itemManager.clearActiveProfileLayout()
         }
         guard let profile, let index, let metadata else { return Done() }
         return Done(
-            undo: .restore(profile: profile, metadata: metadata, at: index, wasActive: wasActive, shortcut: shortcut),
+            undo: .restore(profile: profile, metadata: metadata, at: index, wasActive: wasActive, shortcut: shortcut, choiceRevision: profileManager.launchGate.choiceRevision),
             named: String(localized: "Delete Profile")
         )
     }

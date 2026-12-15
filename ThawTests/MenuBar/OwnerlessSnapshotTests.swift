@@ -606,7 +606,12 @@ struct OwnerlessSnapshotTests {
             .compactMap { $0 as? URL }.filter { $0.pathExtension == "swift" }
         #expect(files.count > 100, "the app's sources were found")
         let call = try NSRegularExpression(pattern: #"\bsnapshot\(for: (?!appState\)|item[,)])"#)
-        let read = try NSRegularExpression(pattern: #"\.retained\b|RetainedSnapshots\.load\("#)
+        // This is the controller's stored dictionary. Calls such as TriggerHoldSnapshot.retained(...)
+        // are unrelated methods. A dictionary read (including a subscript) must still be caught.
+        let read = try NSRegularExpression(pattern: #"\.retained\b(?!\()|RetainedSnapshots\.load\("#)
+        for access in ["controller.retained", "controller.retained[id]", "RetainedSnapshots.load()"] {
+            #expect(read.firstMatch(in: access, range: NSRange(access.startIndex..., in: access)) != nil)
+        }
         var callers: Set<String> = [], readers: Set<String> = []
         for file in files {
             let source = try String(contentsOf: file, encoding: .utf8)

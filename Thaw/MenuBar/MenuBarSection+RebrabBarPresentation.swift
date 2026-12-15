@@ -9,13 +9,24 @@ import AppKit
 import MenuBarModel
 
 extension MenuBarSection {
+    var isPresentedInBar: Bool {
+        let presentedName = name == .alwaysHidden ? Name.alwaysHidden : Name.hidden
+        guard let panel = menuBarManager?.thawBarPanelIfCreated else { return false }
+        return panel.presentation == .section && panel.currentSection == presentedName
+    }
+
+    /// The pointer shortcut can replace an inline reveal. Other shortcuts close either presentation.
+    func isPresented(for shortcut: SectionShortcut?) -> Bool {
+        shortcut == .barAtPointer ? isPresentedInBar : !isHidden
+    }
+
     /// Opens the Rebrab Bar for the reveal, closing any section left revealed inline, which would stay expanded behind it.
     /// - Parameter restore: Zen's end restoring a panel (#416): fenced before any effect here, and at the panel's install
     ///   and order-front beside its own showing check.
     func presentInRebrabBar(
         on screen: NSScreen,
         fit: RevealFit,
-        triggeredByHotkey: Bool,
+        triggeredByHotkey: SectionShortcut?,
         in menuBarManager: MenuBarManager,
         restore: (@MainActor () -> Bool)? = nil
     ) {

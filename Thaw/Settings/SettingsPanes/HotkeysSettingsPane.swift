@@ -56,6 +56,7 @@ struct HotkeysSettingsPane: View {
                     hotkeyRecorder(forAction: .toggleLayoutEditor)
                 case .thawBar:
                     hotkeyRecorder(forAction: .enableThawBar)
+                    hotkeyRecorder(forAction: .toggleThawBarAtPointer)
                 case .profiles:
                     ForEach(appState.profileManager.profiles) { meta in
                         profileHotkeyRecorder(for: meta)

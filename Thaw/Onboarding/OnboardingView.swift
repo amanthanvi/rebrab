@@ -20,6 +20,12 @@ nonisolated enum OnboardingMode {
     }
 }
 
+/// Reviewing profiles opens the full settings window. Applying one remains a separate action.
+nonisolated enum OnboardingDestination: String, Codable, Sendable {
+    case settings
+    case profiles
+}
+
 /// Welcome, an optional import offer, access and how to use Rebrab. Importing adds profiles without applying them.
 struct ThawOnboardingView: View {
     enum Step {
@@ -32,11 +38,12 @@ struct ThawOnboardingView: View {
     @State private var step: Step
     /// The apps the offer names, found when the flow opens.
     @State private var importSources: [MenuBarAppImportSource]?
+    @State private var importOutcome = OnboardingImportOffer.Outcome.pending
 
     private let skipsAccessStep: Bool
     private let canImportOverDefaults: Bool
     private let detectImportSources: @MainActor () -> [MenuBarAppImportSource]
-    private let onFinish: () -> Void
+    private let onFinish: (OnboardingDestination) -> Void
 
     /// - Parameters:
     ///   - skipsAccessStep: Goes from the welcome straight to the last page when access is already granted.
@@ -49,7 +56,7 @@ struct ThawOnboardingView: View {
         canImportOverDefaults: Bool = false,
         startingStep: Step = .welcome,
         detectImportSources: @escaping @MainActor () -> [MenuBarAppImportSource] = ThawOnboardingView.importSourcesOnThisMac,
-        onFinish: @escaping () -> Void
+        onFinish: @escaping (OnboardingDestination) -> Void
     ) {
         self.skipsAccessStep = skipsAccessStep
         self.canImportOverDefaults = canImportOverDefaults
@@ -73,7 +80,8 @@ struct ThawOnboardingView: View {
                 })
                 .transition(.opacity)
             case .importOffer:
-                OnboardingImportView(sources: importSources ?? [], canImportOverDefaults: canImportOverDefaults) {
+                OnboardingImportView(sources: importSources ?? [], canImportOverDefaults: canImportOverDefaults) { outcome in
+                    importOutcome = outcome
                     step = OnboardingImportOffer.step(afterImportOffer: skipsAccessStep)
                 }
                 .transition(.opacity)
@@ -81,7 +89,7 @@ struct ThawOnboardingView: View {
                 ThawPermissionsView(mode: .onboarding) { step = .done }
                     .transition(.opacity)
             case .done:
-                OnboardingDoneView(onAccessLost: { step = .access }, onFinish: onFinish)
+                OnboardingDoneView(importOutcome: importOutcome, onAccessLost: { step = .access }, onFinish: onFinish)
                     .transition(.opacity)
             }
         }

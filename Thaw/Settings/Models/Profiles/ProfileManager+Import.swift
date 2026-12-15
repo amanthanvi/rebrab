@@ -11,6 +11,8 @@ import Foundation
 /// so the caller needs a report even if the next file or the profile list couldn't be saved.
 struct ProfileImportResult: Codable, Equatable {
     var added = 0
+    /// Fresh IDs in export order. Older settings replies omit this field.
+    var profileIDs: [UUID]?
     var skippedShortcuts = 0
     var profileFailure: String?
     var manifestFailure: String?
@@ -53,11 +55,12 @@ extension ProfileManager {
         if let appState { LayoutBackups.makeBefore(.beforeImport, appState: appState) }
 
         var staged = profiles
-        var result = ProfileImportResult()
+        var result = ProfileImportResult(profileIDs: [])
         for entry in bundle.entries {
             do {
                 let imported = try writeImportedProfile(entry, into: &staged)
                 result.added += 1
+                result.profileIDs?.append(imported)
                 if let shortcut = entry.applyShortcut, !ProfileApplyShortcuts().adopt(shortcut, for: imported) {
                     result.skippedShortcuts += 1
                 }

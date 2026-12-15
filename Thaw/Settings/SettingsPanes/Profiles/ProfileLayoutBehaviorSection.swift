@@ -27,8 +27,8 @@ struct ProfileLayoutBehaviorSection: View {
             }
             Toggle(isOn: reappliesAtLaunch) {
                 ThawRowLabel(
-                    "Apply again when \(Constants.displayName) starts",
-                    detail: "Puts this profile's saved layout back each time \(Constants.displayName) starts, instead of keeping the menu bar as you left it."
+                    "Reapply the saved layout at startup",
+                    detail: "If this profile was active when you quit and is selected again at startup, restore its saved layout."
                 )
             }
         }

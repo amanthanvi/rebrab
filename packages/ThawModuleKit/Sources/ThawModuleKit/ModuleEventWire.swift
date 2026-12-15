@@ -21,10 +21,12 @@ public struct HostIncarnation: Hashable, Sendable {
     }
 }
 
-/// Why Rebrab's active profile changed (frozen v:1 wire schema shared across PR 1b and PR 1c).
+/// Why Rebrab's active profile changed on the authenticated module channel.
 public enum ActiveProfileOrigin: Codable, Equatable, Sendable {
     case snapshot
     case profileApply(requestID: String?)
+    /// Reapplying after spacing or settling is distinct from choosing the same profile by hand.
+    case maintenance(attemptedProfileID: UUID)
     case create
     case delete(deletedID: UUID)
     case undoRestore
@@ -64,6 +66,7 @@ public enum ModuleHostEvent: Equatable, Sendable {
         profileID: UUID,
         status: TriggerApplyReceiptStatus
     )
+    case invalidateTriggerHooks(sequence: UInt64)
     case hostQuitting(sequence: UInt64)
 
     public var sequence: UInt64 {
@@ -71,7 +74,7 @@ public enum ModuleHostEvent: Equatable, Sendable {
         case let .profileSwitch(sequence, _, _, _): sequence
         case let .activeProfileChanged(sequence, _, _, _, _, _): sequence
         case let .applyReceipt(sequence, _, _, _, _, _): sequence
-        case let .hostQuitting(sequence): sequence
+        case let .invalidateTriggerHooks(sequence), let .hostQuitting(sequence): sequence
         }
     }
 }
@@ -145,7 +148,8 @@ public enum ModuleEventFraming {
                 profileID: raw.profileID,
                 profileName: truncateUTF8(raw.profileName),
                 previousProfileID: raw.previousProfileID,
-                previousProfileName: raw.previousProfileName.map { truncateUTF8($0) }
+                previousProfileName: raw.previousProfileName.map { truncateUTF8($0) },
+                triggerEpoch: raw.triggerEpoch
             )
             frame = HostWireFrame(
                 v: protocolVersion,
@@ -177,6 +181,8 @@ public enum ModuleEventFraming {
                 profileID: profileID,
                 status: status
             )
+        case let .invalidateTriggerHooks(sequence):
+            frame = HostWireFrame(v: protocolVersion, type: "invalidateTriggerHooks", sequence: sequence)
         case let .hostQuitting(sequence):
             frame = HostWireFrame(v: protocolVersion, type: "hostQuitting", sequence: sequence)
         }
@@ -242,6 +248,8 @@ public enum ModuleEventFraming {
                 profileID: profileID,
                 status: status
             )
+        case "invalidateTriggerHooks":
+            return .invalidateTriggerHooks(sequence: frame.sequence)
         case "hostQuitting":
             return .hostQuitting(sequence: frame.sequence)
         default:

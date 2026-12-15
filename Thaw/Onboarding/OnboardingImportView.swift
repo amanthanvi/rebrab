@@ -18,13 +18,12 @@ struct OnboardingImportView: View {
     /// The apps found, in the import sheet's order.
     let sources: [MenuBarAppImportSource]
     var canImportOverDefaults = false
-    let onContinue: () -> Void
+    let onContinue: (OnboardingImportOffer.Outcome) -> Void
     /// Set in the settings process, where the app adds the profiles.
     var remote: SettingsRemote? = .current
 
     @State private var importModel: ProfileImportModel?
-    /// An import finished, so the page only moves on.
-    @State private var hasImported = false
+    @State private var outcome = OnboardingImportOffer.Outcome.pending
 
     private var names: String {
         sources.map(\.displayName).formatted(.list(type: .and))
@@ -63,10 +62,10 @@ struct OnboardingImportView: View {
         } footer: {
             OnboardingQuitButton(help: "Quit \(Constants.displayName) without finishing setup")
             Spacer()
-            if hasImported {
-                OnboardingContinueButton(title: "Continue", action: onContinue)
+            if outcome != .pending {
+                OnboardingContinueButton(title: "Continue") { onContinue(outcome) }
             } else {
-                Button("Not Now", action: onContinue)
+                Button("Not Now") { onContinue(.pending) }
                     .help(Text("Continue without importing. You can import later in Settings › Profiles."))
                 OnboardingContinueButton(title: "Import…", action: openImport)
                     .accessibilityLabel(Text("Review what would be imported from \(names)"))
@@ -74,10 +73,7 @@ struct OnboardingImportView: View {
         }
         .sheet(item: $importModel) { model in
             ProfileImportSheet(model: model) {
-                switch model.stage {
-                case .done, .unconfirmed: hasImported = true
-                default: break
-                }
+                outcome = OnboardingImportOffer.Outcome(stage: model.stage)
                 importModel = nil
             }
         }
@@ -125,7 +121,7 @@ struct OnboardingImportView: View {
 
 #if DEBUG
     #Preview("Import offer") {
-        OnboardingImportView(sources: [.bartender7, .ice], onContinue: { /* Preview only. */ })
+        OnboardingImportView(sources: [.bartender7, .ice], onContinue: { _ in /* Preview only. */ })
             .environment(OnboardingPreview.appState())
             .onboardingPreviewFrame()
     }

@@ -450,6 +450,36 @@ These were concrete types and functions, not protocol requirements.
 
 `StoreWritePermit` and `RepairLane` carry the write hold (see [The one writer](#the-one-writer-adr-0014-writer)); `StoreWritePermit.unsequenced` is gone.
 
+### Profile selection and import
+
+`ProfileManager.applyStartupProfile` claims the launch once through `ProfileLaunchGate`.
+The Focus filter and any session ending at launch take precedence. Otherwise the current
+Space wins over the display. Only an unbound launch can reach `StartupProfile.apply`.
+An unreadable Focus, an unknown place with possible bindings, an ambiguous selection
+or an intervening switch prevents the fallback. Rebrab checks the profile file and ID
+even when the launch gate can keep the live layout. The fallback uses the ordinary
+automatic apply path without restarting apps. The per-profile reapply switch controls
+whether to restore the saved layout when that profile was active at quit.
+
+`StartupProfilePicker` saves a single choice in the local manifest. Choosing another
+profile, clearing the choice or deleting it invalidates a pending fallback. Deleting a
+profile already applying must wait. Undo respects a newer startup choice. Copies and
+exports omit the choice.
+
+Before preview and import during onboarding, `ProfileImportModel` removes display and
+Space associations and profile-switching shortcuts. Action and item bindings travel
+inside the profile. `OnboardingLink` rechecks access, Reduced Mode and Profiles before
+opening the review page. Reviewing never applies the profile. The regular Settings
+import can carry the associations and shortcuts supported by its source.
+
+`Bartender7TriggerReader` stages supported rules as disabled drafts. Switches need a
+unique imported preset and the fresh ID returned by the profile writer. A partial profile
+write queues no triggers. See [draft limits and handoff](URI_SCHEMES.md#trigger-drafts-from-an-import).
+`StartupProfileTests`, `OnboardingImportOfferTests`, `OnboardingOutcomeTests`,
+`Bartender7TriggerMigrationTests` and `ProfileImportOutcomeTests` cover these paths.
+Remaining live checks include a bound and unbound relaunch and the handoff from setup
+through review to an explicit apply.
+
 ## Requirements and their callers
 
 Generated from the protocol sources. "Called from" lists app files that call the requirement on a section controller, provider or store; files under `Thaw/MenuBar/Control/` and the two store wrappers are left out. A requirement with no app caller was used only by the closed package and is a candidate to drop.
@@ -832,6 +862,15 @@ Implementation: `RebrabSectionController`. 1 requirements.
   the bar. Clicking Rebrab's icon, hover, scroll and click reveals, auto-rehide,
   section hotkeys and the Clock bridge drive `show`/`hideRevealedSections`; each
   change installs a new assertion before invalidating the old one.
+- **Bar at the pointer.** `HotkeyAction.toggleThawBarAtPointer` passes
+  `SectionShortcut.barAtPointer` through `MenuBarSection.toggle` and any unlock retry.
+  It closes a Hidden section panel, but replaces an inline reveal with a panel.
+  An opening needs the Hidden toggle enabled and hiding available. After any unlock it
+  resolves the pointer’s display, opens the Bar with keyboard navigation and overrides
+  placement for this showing. A refused opening never falls back to an inline reveal.
+  Ordinary section shortcuts still follow the display and hotkey preferences.
+  `ThawBarPointerPlacementTests` and `RevealLockTransitionTests` cover the distinction.
+  A physical key press and moving between displays during unlock still need a live check.
 - **Per-app ("Native") hiding**, opt-in: the switch asks for Control Center's file
   when this build has no grant, then flips `trackedApplications` through the journal.
   Apps without an entry stay visible and are reported (`appsWithoutSystemSwitch`).
@@ -1348,6 +1387,51 @@ installs nothing, and one found stale as it arms closes only its panel, keeping 
 installation (`MenuBarManager.sectionControllerGeneration`, #480), which a later controller never shares even at a freed
 one's address. A Zen started during a drag's wait keeps the owed records only while nothing was opened since;
 otherwise what is open then replaces them whole, since the bar shows one thing at a time.
+
+### Triggers during Zen Mode
+
+`MenuBarManager` tells `ProfileSwitchAnnouncer` about each Zen transition. The
+authenticated Triggers socket gets a new epoch. Entering Zen or losing the connection
+ends that module’s holds, retires pending profile requests and asks Scripts to cancel
+trigger hooks. Other senders’ holds remain registered and suspended during Zen.
+The Triggers module stops condition sources, discards stale readings and waits for
+the host’s acknowledgment before sampling again. Resumed timed holds retain their
+original deadlines. A macOS Focus by itself leaves Triggers running.
+
+After the ordinary URI sender checks, `AppDelegate.dispatchAuthorizedRoute` calls
+`ProfileSwitchAnnouncer.triggerAdmission`. `TriggerPauseHost` verifies the Triggers
+process, connection and epoch. A hold also needs the current revision and an eligible,
+unexpired target. A socket update can only retain, shorten or release a hold. An
+addition still goes through the reveal route and is acknowledged only after the host
+finds the sender registered in `HeldItemReveals` or `HeldSectionReveals`.
+
+`ProfileApplication` rechecks the trigger epoch before admission, including for retries.
+An admitted apply can finish. A stale epoch suppresses the profile-name confirmation
+and further hooks. Cancellation can’t undo a script’s effects. Other switches can
+still run their scripts. `TriggerPauseHostTests`, `TriggerPauseChannelTests`,
+`TriggersPauseIntegrationTests`, `TriggerEnginePauseHoldTests`, `ProfileSwitchRunnerTests`
+and `ProfileSwitchConfirmationTests` cover these transitions.
+
+`TriggerProfileOwner` binds a switch back to the committed trigger request, including
+a settings-only outcome. A spacing or settle reapply preserves the owner of that same
+profile. A manual pick, create, delete, undo or other independent selection ends ownership.
+`ProfileApplyCoordinator` gives a newer preflight or admission priority over a restore.
+If an admitted switch finishes after reconnect, the replacement gets the selection
+without the old request tag. Zen on the same connection keeps the correlation.
+
+When Triggers quits on its own, `stopForQuit` stops sampling and keeps only a confirmed,
+active and restorable switch. `TriggerQuit` waits 300 ms for a simultaneous host quit,
+checks the original connection and epoch, and waits at most two seconds for an active
+profile event. The request omits the callback URL so it cannot reopen the module.
+Disabling the module revokes enrollment immediately. Neither a disconnected client nor
+a saved session can restore later. `TriggersHostBridgeRoutingTests` and
+`ProfileApplyRoundThreeTests` cover maintenance, manual choices and quit timing.
+
+A signed Debug run on 2026-12-15 used an app-running condition, a windowless test
+app and two profiles with no order or section changes. A fresh launch selected the
+saved startup profile. Zen blocked both activation and restoration until new readings.
+Quitting Triggers on its own restored the prior profile outside Zen and left the
+active profile in place during Zen. This check did not run scripts or move real icons.
 
 ### Reveal lock (M2 S8, MB-SEC-056)
 
@@ -1883,6 +1967,12 @@ source scan (`UnderTheNotchSourceScanTests`) holds its three files to that. Its 
   it exits or the unclaimed settle window ends.
 
 - **Active taps and Clock bridge (`HIDActiveTaps`, `NotificationCenterActivation`, `EventTap`):**
+  For Standard hiding, `HIDEventManager.systemClockItem` uses the local clock’s width
+  across the full height of the destination menu bar. It mirrors another display’s width
+  and right inset only if there is no local clock frame. The hit area is clipped to the
+  bar, so an oversized Accessibility frame cannot claim the app below. See
+  `ClockActivationHitTests`. Top-edge clicks on displays with different clock widths
+  still need a live check.
   `HIDActiveTaps.tap(_:)` checks `!isStoodDown && isTrusted()` before returning a cached tap, `EventTap.enable()`
   checks `admitsCreation` (zero TCC reads for passive `.listenOnly` mouse taps), `standDownActiveTaps` immediately
   cancels `notificationCenterActivation` (restoring concealment), marks any swallowed Clock press balance-only

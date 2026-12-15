@@ -35,12 +35,14 @@ nonisolated struct Bartender7Shortcuts {
     static let maxShortcuts = 500
     static let presetPrefix = "golden-gate-profile-"
     static let itemPrefix = "golden-gate-item-"
+    private static let pointerName = "showBartenderBarAtMouse"
 
     /// Bartender's names for its global shortcuts, and the raw value of the
     /// Rebrab HotkeyAction each becomes, which is how profiles key them.
     static let actionNames: [String: String] = [
         "showHiddenItems": "ToggleHiddenSection",
         "showAllItems": "ToggleAlwaysHiddenSection",
+        pointerName: HotkeyAction.toggleThawBarAtPointer.rawValue,
         "quickSearch": "SearchMenuBarItems",
         "hotkey": "ToggleHiddenSection",
         "hotkeyAllItems": "ToggleAlwaysHiddenSection",
@@ -54,9 +56,6 @@ nonisolated struct Bartender7Shortcuts {
     static let showAllAction = "ToggleAlwaysHiddenSection"
 
     static let unmatchedLegacyNames: Set<String> = ["hotkeyFullBar", "hotkeyKeyboardNav"]
-    /// Bartender shortcuts with no Rebrab action. Showing the bar once at the
-    /// pointer differs from Rebrab's bar shortcut, which switches the bar setting.
-    static let unmatchedNames: Set<String> = ["showBartenderBarAtMouse"]
     static let topShelfNames: Set<String> = ["toggleClipboard", "toggleFiles", "toggleTray"]
 
     init(domain: [String: Any], knownBundleIDs: Set<String>) {
@@ -76,6 +75,39 @@ nonisolated struct Bartender7Shortcuts {
         }
     }
 
+    func actionBindings(over base: ProfileContent) -> [String: Data] {
+        var bindings = base.hotkeys.merging(actions) { _, imported in imported }
+        clearedActions.forEach { bindings[$0] = nil }
+        return bindings
+    }
+
+    func itemBindings(over base: ProfileContent) -> [String: Data] {
+        (base.menuBarLayout.itemHotkeys ?? [:]).merging(items) { _, imported in imported }
+    }
+
+    /// Keep the user's binding when the pointer shortcut would collide with another action or item
+    /// the profile applies, or with a shortcut outside the profile.
+    mutating func checkPointerShortcut(over base: ProfileContent, saved: [HotkeyOwner: KeyCombination]) {
+        let action = HotkeyAction.toggleThawBarAtPointer.rawValue
+        guard let data = actions[action], let combination = try? HotkeyBindingStore.combination(from: data) else { return }
+        var bindings = saved
+        for (id, value) in actionBindings(over: base) {
+            bindings[HotkeyOwner(kind: .action, id: id)] = try? HotkeyBindingStore.combination(from: value)
+        }
+        for id in clearedActions {
+            bindings[HotkeyOwner(kind: .action, id: id)] = nil
+        }
+        for (id, value) in itemBindings(over: base) {
+            bindings[HotkeyOwner(kind: .item, id: id)] = try? HotkeyBindingStore.combination(from: value)
+        }
+        let owner = HotkeyOwner(kind: .action, id: action)
+        // Actions register before old item shortcuts are released, including items the import changes.
+        guard HotkeyConflicts.owner(holding: combination, otherThan: owner, in: saved) != nil
+            || HotkeyConflicts.owner(holding: combination, otherThan: owner, in: bindings) != nil else { return }
+        actions[action] = nil
+        report.markNotApplied(where: { $0.area == .hotkeys && $0.subject == Self.prefix + Self.pointerName }, reason: .shortcutTaken)
+    }
+
     private mutating func read(name: String, value: Any?, key: String, itemKeys: [String: String], knownBundleIDs: Set<String>) {
         consumedKeys.insert(key)
         // A cleared shortcut carries nothing over, and it overrides an older recorder's one.
@@ -85,10 +117,6 @@ nonisolated struct Bartender7Shortcuts {
                 clearedActions.insert(action)
                 report.imported(.hotkeys, key, note: "cleared")
             }
-            return
-        }
-        if Self.unmatchedNames.contains(name) {
-            report.notImported(.hotkeys, key, reason: .noEquivalent)
             return
         }
         if Self.topShelfNames.contains(name) {
@@ -105,7 +133,7 @@ nonisolated struct Bartender7Shortcuts {
             report.imported(.hotkeys, key, note: HotkeyAction(rawValue: action)?.title)
         } else if name.hasPrefix(Self.presetPrefix) {
             presets[String(name.dropFirst(Self.presetPrefix.count))] = data
-            report.imported(.hotkeys, key, note: "preset shortcut")
+            report.imported(.hotkeys, key, note: "preset shortcut", activation: .applyShortcut)
         } else if name.hasPrefix(Self.itemPrefix) {
             readItem(name: name, data: data, key: key, itemKey: itemKeys[name], knownBundleIDs: knownBundleIDs)
         } else {

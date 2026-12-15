@@ -1,6 +1,6 @@
 # What Rebrab sends over the network
 
-Rebrab collects no analytics or usage data. Rebrab 1.0.0 uses [manual updates](VERSIONS.md)
+Rebrab collects no analytics or usage data. Rebrab 1.1.0 uses [manual updates](VERSIONS.md)
 and reads What’s New from the app bundle. It doesn’t contact an update server or download
 release notes.
 

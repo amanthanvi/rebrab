@@ -101,6 +101,56 @@ struct OnboardingImportOfferTests {
         #expect(!missing.detect(.bartender7).canReadInstalled, "a fixture that isn't there offers nothing")
     }
 
+    @Test("A matching display or Space cannot activate a profile imported during onboarding", arguments: [false, true])
+    func reviewBeforeApplying(file: Bool) async throws {
+        var candidate = try Bartender7Fixtures.makeImport(domain: Bartender7Fixtures.presetDomain()).appImport(as: .bartender7)
+        let display = try #require(candidate.bundle.entries.last?.associatedDisplayUUID)
+        candidate.bundle.entries[0].associatedSpaceKey = "space-A"
+        candidate.bundle.entries[0].associatedSpaceName = "Work"
+        try #require(candidate.bundle.entries[1].applyShortcut != nil)
+        var bytes: Data?
+        var services = OnboardingImportOffer.services(
+            arguments: [], environment: [:], chooseFile: { _ in URL(filePath: "/fixture") },
+            apply: { data, done in
+                bytes = data
+                done(.reported(.init(added: 2)))
+            }
+        )
+        services.readInstalled = { _, _ in candidate }
+        services.readFile = { _, _, _ in candidate }
+        services.writeTriggerDrafts = { _ in .init() }
+        let model = ProfileImportModel(services: services)
+        model.receiveCurrentSetup(Bartender7ProfileTemplate.defaultBase)
+        if file { model.chooseFile(for: .bartender7) } else { model.chooseInstalled(.bartender7) }
+        guard case let .preview(preview) = model.stage else {
+            Issue.record("Expected a reviewable import")
+            return
+        }
+        #expect(preview.profiles.count == 2 && !preview.profiles.contains(where: \.followsDisplay))
+        #expect(preview.groups.flatMap(\.notImported).contains { $0.outcome == .notImported(reason: .setAfterSetup) })
+        #expect(preview.groups.flatMap(\.notImported).contains { $0.outcome == .notImported(reason: .shortcutAfterSetup) })
+        #expect(MenuBarAppImportPreview(candidate).profiles.last?.followsDisplay == true)
+        model.apply()
+
+        let directory = try ProfileTestDirectory.make(seeding: [])
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let writer = ProfileManager(profilesDirectory: directory)
+        let data = try #require(bytes)
+        let payload = try ThawProfileImporter.decoder().decode(ProfileExportBundle.self, from: data)
+        #expect(payload.entries.allSatisfy { $0.applyShortcut == nil })
+        let imported = try writer.importProfile(fromContents: data)
+        #expect(imported.added == 2)
+        let launch = try ProfileManagerFocusRestoreTests.Harness(seeding: [], directory: directory, launching: true)
+        launch.displayUUID = display
+        #expect(launch.manager.profiles.count == 2)
+        #expect(launch.manager.profiles.allSatisfy { $0.associatedDisplayUUID == nil && $0.associatedSpaceKey == nil })
+        await ProfileManager.$automaticSwitchRecorder.withValue({ launch.switches.append(($0, $1)) }) {
+            await launch.manager.applyStartupProfile()
+            await launch.settle()
+        }
+        #expect(launch.manager.activeProfileID == nil && launch.switches.isEmpty)
+    }
+
     @Test("Import previews the first app over defaults before access, without adding a profile")
     func previewsFirst() throws {
         var applied = 0
@@ -135,6 +185,19 @@ struct OnboardingImportOfferTests {
         }
         #expect(preview.source == .bartender7)
         #expect(applied == 0, "previewing adds no profile")
+        #expect(OnboardingImportOffer.Outcome(stage: model.stage) == .pending)
+        model.apply()
+        #expect(applied == 1)
+        #expect(OnboardingImportOffer.Outcome(stage: model.stage) == .profilesAdded)
+    }
+
+    @Test("Only a confirmed profile write offers review, including a partial import")
+    func confirmedProfiles() {
+        typealias Outcome = OnboardingImportOffer.Outcome
+        #expect(Outcome(stage: .choosing) == .pending)
+        #expect(Outcome(stage: .unconfirmed) == .finished)
+        #expect(Outcome(stage: .done(profileCount: 0, triggerCount: 1)) == .finished)
+        #expect(Outcome(stage: .done(profileCount: 1, note: "Partial import")) == .profilesAdded)
     }
 
     enum RepeatWelcome: Sendable {
@@ -183,7 +246,7 @@ struct OnboardingImportOfferTests {
     func offerDraws() throws {
         var continued = false
         let size = CGSize(width: ThawOnboardingWindowMetrics.width, height: 640)
-        let page = OnboardingImportView(sources: [.bartender7, .ice], onContinue: { continued = true }, remote: nil)
+        let page = OnboardingImportView(sources: [.bartender7, .ice], onContinue: { _ in continued = true }, remote: nil)
             .environment(AppState())
             .frame(width: size.width, height: size.height)
         let render = OffscreenRender(AnyView(page), size: size)

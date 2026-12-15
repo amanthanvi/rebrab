@@ -34,11 +34,16 @@ struct ImportedTriggerDraftsWriterTests {
     private func waiting() throws -> [[String: Any]] {
         let data = try #require(Defaults.data(forKey: .importedTriggerDrafts))
         let object = try #require(try JSONSerialization.jsonObject(with: data) as? [String: Any])
-        #expect(object["version"] as? Int == 1)
+        #expect(object["version"] as? Int == 2)
         return try #require(object["rules"] as? [[String: Any]])
     }
 
-    private func plant(_ rules: [Bartender7TriggerDraft], version: Int = 1) throws {
+    private func appID(_ rule: [String: Any]) -> String? {
+        let conditions = rule["conditions"] as? [[String: [String: Any]]]
+        return conditions?.first?["appRunning"]?["bundleID"] as? String
+    }
+
+    private func plant(_ rules: [Bartender7TriggerDraft], version: Int = 2) throws {
         let object: [String: Any] = ["version": version, "rules": try rules.map {
             try JSONSerialization.jsonObject(with: JSONEncoder().encode($0))
         }]
@@ -63,8 +68,9 @@ struct ImportedTriggerDraftsWriterTests {
         let rules = try waiting()
         #expect(rules.count == 2)
         #expect(rules.allSatisfy { $0["isEnabled"] as? Bool == false })
-        #expect(rules.first?["appBundleID"] as? String == "com.example.a")
-        let targets = try #require(rules.first?["targets"] as? [[String: String]])
+        #expect(rules.map(appID) == ["com.example.a", "com.example.b"])
+        let action = try #require(rules.first?["action"] as? [String: [String: Any]])
+        let targets = try #require(action["showItems"]?["targets"] as? [[String: String]])
         #expect(targets == [["id": "com.example.h:One", "name": "com.example.h:One"]])
         #expect(pings.names.map(\.rawValue) == ["com.example.rebrab.test.module.triggers.drafts"])
     }
@@ -74,23 +80,46 @@ struct ImportedTriggerDraftsWriterTests {
         let id = UUID()
         _ = write([draft("com.example.a", ["com.example.h:One"], id: id)])
         let rule = try #require(try waiting().first)
-        #expect(Set(rule.keys) == ["id", "appBundleID", "appName", "targets", "isEnabled"])
+        #expect(Set(rule.keys) == ["id", "conditions", "combination", "action", "isEnabled"])
         #expect(UUID(uuidString: rule["id"] as? String ?? "") == id)
-        #expect(rule["appName"] as? String == "com.example.a")
-        let target = try #require((rule["targets"] as? [[String: Any]])?.first)
+        #expect(appID(rule) == "com.example.a")
+        #expect(rule["combination"] as? String == "all")
+        let action = try #require(rule["action"] as? [String: [String: Any]])
+        let target = try #require((action["showItems"]?["targets"] as? [[String: Any]])?.first)
         #expect(Set(target.keys) == ["id", "name"])
     }
 
     @Test("What Rebrab writes passes the contract the module holds it to")
     func writtenDraftsPassTheContract() throws {
         _ = write([draft("com.example.a", ["com.example.h:One", "com.example.h:Two"])])
-        for rule in try waiting() {
-            let targets = try #require(rule["targets"] as? [[String: String]])
-            #expect(ImportedTriggerDraftLimits.isWellFormed(
-                appBundleID: try #require(rule["appBundleID"] as? String), appName: try #require(rule["appName"] as? String),
-                items: targets.map { ($0["id"] ?? "", $0["name"] ?? "") }
-            ))
-        }
+        let rules = ImportedTriggerDraftBatch.read(Defaults.data(forKey: .importedTriggerDrafts))
+        #expect(rules.count == 1)
+        #expect(rules.allSatisfy { $0.isWithinLimits })
+    }
+
+    @Test("A previous build’s pending rules survive a new import, with duplicate and enabled rules handled as before")
+    func appendsToLegacy() throws {
+        let legacyID = UUID()
+        let old: [String: Any] = [
+            "id": legacyID.uuidString, "appBundleID": "com.example.app", "appName": "Old", "isEnabled": true,
+            "targets": [["id": "com.example.h:One", "name": "One"]],
+        ]
+        let data = try JSONSerialization.data(withJSONObject: ["version": 1, "rules": [old]] as [String: Any])
+        Defaults.set(data, forKey: .importedTriggerDrafts)
+        let id = UUID()
+        let action = ImportedTriggerDraft.Action.switchProfile(profileID: id, name: "Work", restorePrevious: true)
+        var battery = ImportedTriggerDraft(conditions: [.batteryLevel(comparison: .below, percent: 20)], action: action)
+        battery.isEnabled = true
+        var again = battery
+        again.id = UUID()
+        let written = write([draft("com.example.app", ["com.example.h:One"]), battery, again])
+        #expect(written == .init(kept: 1, alreadyWaiting: 2))
+        let waiting = try waiting()
+        #expect(waiting.count == 2)
+        #expect(waiting.first?["id"] as? String == legacyID.uuidString)
+        #expect(waiting.allSatisfy { $0["isEnabled"] as? Bool == false })
+        let records = ImportedTriggerDraftBatch.read(Defaults.data(forKey: .importedTriggerDrafts))
+        #expect(records.last?.action == action)
     }
 
     @Test("Nothing to write writes nothing and pings no one")
@@ -110,7 +139,7 @@ struct ImportedTriggerDraftsWriterTests {
         let new = draft("com.example.d", ["com.example.h:Four"])
         let pings = Pings()
         #expect(write([again, sameID, new], pings: pings) == .init(kept: 1, alreadyWaiting: 2, droppedForLimit: 0, keyIsFull: false))
-        #expect(try waiting().map { $0["appBundleID"] as? String } == ["com.example.a", "com.example.d"])
+        #expect(try waiting().map(appID) == ["com.example.a", "com.example.d"])
         #expect(write([again], pings: pings) == .init(kept: 0, alreadyWaiting: 1, droppedForLimit: 0, keyIsFull: false))
         #expect(pings.names.count == 1, "A write that kept nothing pings no one")
     }
@@ -141,7 +170,7 @@ struct ImportedTriggerDraftsWriterTests {
         let badID = draft("bad id", ["com.example.h:One"])
         let ok = draft("com.example.ok", ["com.example.h:Ok"])
         #expect(write([tooMany, badID, ok]) == .init(kept: 1, alreadyWaiting: 0, droppedForLimit: 2, keyIsFull: false))
-        #expect(try waiting().map { $0["appBundleID"] as? String } == ["com.example.ok"])
+        #expect(try waiting().map(appID) == ["com.example.ok"])
     }
 
     @Test("A key that would pass the size the module reads is trimmed from the end, and what was trimmed is counted")
@@ -161,12 +190,12 @@ struct ImportedTriggerDraftsWriterTests {
 
     // MARK: Reading what is already there
 
-    /// A key that is valid JSON of version 1, padded to exactly `size` bytes, holding one planted draft.
+    /// A key that is valid JSON of version 2, padded to exactly `size` bytes, holding one planted draft.
     private func plantPadded(size: Int) throws {
         func encoded(padding: Int) throws -> Data {
             let rule = try JSONSerialization.jsonObject(with: JSONEncoder().encode(draft("com.example.planted", ["com.example.h:Planted"])))
             return try JSONSerialization.data(
-                withJSONObject: ["version": 1, "rules": [rule], "padding": String(repeating: "x", count: padding)] as [String: Any]
+                withJSONObject: ["version": 2, "rules": [rule], "padding": String(repeating: "x", count: padding)] as [String: Any]
             )
         }
         let empty = try encoded(padding: 0)
@@ -179,17 +208,17 @@ struct ImportedTriggerDraftsWriterTests {
     func oversizedKeyIsReplaced() throws {
         try plantPadded(size: ImportedTriggerDraftLimits.maximumBytes + 1)
         #expect(write([draft("com.example.a", ["com.example.h:One"])]).kept == 1)
-        #expect(try waiting().map { $0["appBundleID"] as? String } == ["com.example.a"])
+        #expect(try waiting().map(appID) == ["com.example.a"])
         try plantPadded(size: ImportedTriggerDraftLimits.maximumBytes)
         #expect(write([draft("com.example.b", ["com.example.h:Two"])]).kept == 1)
-        #expect(try waiting().map { $0["appBundleID"] as? String } == ["com.example.planted", "com.example.b"])
+        #expect(try waiting().map(appID) == ["com.example.planted", "com.example.b"])
     }
 
     @Test("A key of another version counts as empty and is replaced")
     func otherVersionIsReplaced() throws {
-        try plant([draft("com.example.planted", ["com.example.h:Planted"])], version: 2)
+        try plant([draft("com.example.planted", ["com.example.h:Planted"])], version: 3)
         #expect(write([draft("com.example.a", ["com.example.h:One"])]).kept == 1)
-        #expect(try waiting().map { $0["appBundleID"] as? String } == ["com.example.a"])
+        #expect(try waiting().map(appID) == ["com.example.a"])
     }
 
     @Test("A key that is not readable is replaced by the new drafts, not added to")
@@ -212,7 +241,7 @@ struct ImportedTriggerDraftsWriterTests {
         Defaults.set(try JSONSerialization.data(withJSONObject: object), forKey: .importedTriggerDrafts)
         #expect(write([draft("com.example.new", ["com.example.h:New"])]).kept == 1)
         let rules = try waiting()
-        #expect(rules.map { $0["appBundleID"] as? String } == ["com.example.good", "com.example.also", "com.example.new"])
+        #expect(rules.map(appID) == ["com.example.good", "com.example.also", "com.example.new"])
         #expect(rules.allSatisfy { $0["isEnabled"] as? Bool == false })
     }
 

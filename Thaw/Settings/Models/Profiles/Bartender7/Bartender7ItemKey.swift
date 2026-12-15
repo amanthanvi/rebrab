@@ -71,7 +71,7 @@ nonisolated enum Bartender7ItemKey: Equatable {
     /// key splits, because bundle identifiers and autosave names may both hold hyphens.
     static func parse(_ raw: String, knownBundleIDs: Set<String>) -> Self {
         let key = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !key.isEmpty, key.count <= 512 else { return .unreadable }
+        guard !key.isEmpty, key.unicodeScalars.prefix(513).count <= 512 else { return .unreadable }
         if key.hasPrefix(bartenderBundlePrefix) {
             return parseBartenderOwned(key)
         }
@@ -150,9 +150,15 @@ nonisolated enum Bartender7ItemKey: Equatable {
     /// Every way an older-family key could split into a bundle identifier,
     /// shortest first: each prefix that ends before a hyphen and holds a dot.
     static func bundleIDCandidates(in key: String) -> [String] {
-        key.indices.filter { key[$0] == "-" }
-            .map { String(key[..<$0]) }
-            .filter { $0.contains(".") && !$0.hasPrefix(bartenderBundlePrefix) && !$0.hasPrefix("special.") }
+        // The installed-app lookup runs before parse. Bound work here too, before copying prefixes.
+        guard key.unicodeScalars.prefix(513).count <= 512, !key.hasPrefix(bartenderBundlePrefix),
+              !key.hasPrefix("special."), !key.contains(":") else { return [] }
+        let splits = key.indices.filter { key[$0] == "-" }
+        guard splits.count <= 32 else { return [] }
+        return splits.compactMap { index in
+            let prefix = String(key[..<index])
+            return Bartender7Values.isBundleID(prefix) ? prefix : nil
+        }
     }
 
     private static func named(_ namespace: String, _ title: String) -> Self {

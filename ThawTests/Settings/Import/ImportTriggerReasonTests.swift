@@ -19,12 +19,12 @@ struct ImportTriggerReasonTests {
         var domain = Bartender7Fixtures.simpleLayoutDomain()
         domain["GoldenGateTriggerDocument"] = Bartender7Fixtures.json(Bartender7Fixtures.triggerDocument)
         let report = try Bartender7Fixtures.makeImport(domain: domain).report
-        let notConverted = "This import brings in only triggers that show items while an app runs; set this one up again in Rebrab's Triggers"
-        let switchesPreset = "This import doesn't bring in triggers that switch presets; set this one up again in Rebrab's Triggers, which can switch profiles"
+        let notConverted = "Rebrab couldn’t import this combination of conditions and actions. Set it up in Settings › Triggers."
+        let switchesPreset = "Rebrab couldn’t match this preset switch to an imported profile and its restore setting. Set it up in Settings › Triggers."
         #expect(Bartender7ImportReason.triggerKind.localized.key == notConverted)
         #expect(Bartender7ImportReason.triggerProfile.localized.key == switchesPreset)
         #expect(report.outcome(for: "Battery on half charge (Battery)") == .notImported(reason: .triggerKind))
-        #expect(report.outcome(for: "Low battery") == .notImported(reason: .triggerKind))
+        #expect(report.outcome(for: "Low battery")?.isImported == true)
         #expect(report.outcome(for: "Work preset at nine") == .notImported(reason: .triggerProfile))
         #expect(report.outcome(for: "Switch at work") == .notImported(reason: .triggerProfile))
     }

@@ -260,7 +260,7 @@ struct ProfileImportFlowTests {
         recorder.applyResult = true
         model.apply()
         #expect(recorder.writtenDrafts.count == 1)
-        #expect(recorder.writtenDrafts.first?.map(\.appBundleID) == ["com.example.visible"])
+        #expect(recorder.writtenDrafts.first?.first?.conditions == [.appRunning(bundleID: "com.example.visible", name: "visible")])
         #expect(recorder.writtenDrafts.first?.allSatisfy { !$0.isEnabled } == true)
     }
 
@@ -355,7 +355,7 @@ struct ProfileImportFlowTests {
         let result = try Bartender6Importer.makeImport(domain: domain, environment: ImportFixtures.environment)
         #expect(result.report.outcome(for: "launchAtLogin.isEnabled") == .notImported(reason: Bartender7ImportReason.notInProfiles))
         #expect(result.report.outcome(for: "When the app runs") == .imported(note: Bartender7ImportReason.triggerReview))
-        #expect(result.triggerDrafts.map(\.appBundleID) == ["com.example.visible"])
+        #expect(result.triggerDrafts.first?.conditions == [.appRunning(bundleID: "com.example.visible", name: "visible")])
     }
 }
 

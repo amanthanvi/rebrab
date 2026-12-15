@@ -214,6 +214,72 @@ struct ProfileApplyRoundThreeTests {
         await setup.manager.applyCoordinator.dismissNotice(for: result.attemptID)
     }
 
+    @Test("A trigger restore arriving during the manual choice’s backup cannot cancel that choice")
+    func restoreDuringManualPreflight() async throws {
+        let setup = try Setup()
+        defer { setup.cleanUp() }
+        let work = UUID()
+        let owner = try #require(TriggerProfileOwner(
+            previous: nil, activeID: work, token: UUID(), origin: .profileApply(requestID: UUID().uuidString)
+        ))
+        let coordinator = setup.manager.applyCoordinator
+        let restore = Profile(name: "Home", content: setup.profile.content)
+        let key = ProfileApplyEpisode.Key(profileID: restore.id, source: .trigger, conditionGeneration: UUID())
+        var input = ProfileApplication.TestInput.admitting(backupsIn: setup.backups)
+        let answers = Recorded<ProfileApplyResult>()
+        input.beforeBackup = {
+            #expect(!coordinator.allowsRestore(owner))
+            let options = ProfileApplication.Options(origin: .automatic(key), admission: .init(restoreOwner: owner))
+            let attempt = ProfileApplication(manager: setup.manager, appState: setup.world.appState)
+            let result = await ProfileApplication.$testInput.withValue(nil) {
+                await attempt.start(restore, options: options).value
+            }
+            answers.values.append(result)
+        }
+        let manual = await ProfileApplication.$testInput.withValue(input) {
+            await setup.apply(origin: .manual(.profilesPage))
+        }
+        #expect(answers.values.count == 1)
+        #expect(answers.values.first?.layout == .superseded)
+        #expect(manual.fullyApplied && setup.manager.activeProfileID == setup.profile.id)
+    }
+
+    @Test("Spacing and settle name a maintenance reapply, even if only its settings took effect",
+          arguments: [ProfileApplyEpisode.Source.spacing, .settle], [true, false])
+    func maintenanceOrigin(_ source: ProfileApplyEpisode.Source, complete: Bool) async throws {
+        let setup = try Setup()
+        defer { setup.cleanUp() }
+        let events = Recorded<ModuleHostEvent>()
+        let deliver = ProfileSwitchAnnouncer.deliverEvent
+        defer { ProfileSwitchAnnouncer.deliverEvent = deliver }
+        ProfileSwitchAnnouncer.deliverEvent = { _, event in events.values.append(event) }
+        let key = ProfileApplyEpisode.Key(profileID: setup.profile.id, source: source, conditionGeneration: UUID())
+        setup.manager.activeProfileID = setup.profile.id
+        let verdict: ProfileApplyResult.LayoutVerdict = complete ? .applied(limits: []) : .unverified(limits: [])
+        let result = await ProfileApplication.$testInput.withValue(.admitting(backupsIn: setup.backups, verdict: verdict)) {
+            await setup.apply(origin: .automatic(key))
+        }
+        #expect(result.fullyApplied == complete)
+        #expect(result.settings.wereApplied)
+        #expect(Self.origins(in: events.values) == [.maintenance(attemptedProfileID: setup.profile.id)])
+        if !complete { await setup.manager.applyCoordinator.dismissNotice(for: result.attemptID) }
+    }
+
+    @Test("Changing the selection without applying it also tells Triggers")
+    func selectionWithoutApply() throws {
+        let setup = try Setup()
+        defer { setup.cleanUp() }
+        let id = setup.profile.id
+        let events = Recorded<ModuleHostEvent>()
+        let deliver = ProfileSwitchAnnouncer.deliverEvent
+        defer { ProfileSwitchAnnouncer.deliverEvent = deliver }
+        ProfileSwitchAnnouncer.deliverEvent = { _, event in events.values.append(event) }
+        setup.manager.selectWithoutApplying(id, origin: .create)
+        setup.manager.selectWithoutApplying(nil, origin: .delete(deletedID: id))
+        setup.manager.selectWithoutApplying(id, origin: .undoRestore)
+        #expect(Self.origins(in: events.values) == [.create, .delete(deletedID: id), .undoRestore])
+    }
+
     @Test("A trigger's apply with no request ID on record is still tagged, with its condition, so Triggers never takes it for yours")
     func triggerCommitIsAlwaysTagged() async throws {
         let setup = try Setup()
