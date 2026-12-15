@@ -1,0 +1,163 @@
+//
+//  WeatherCode.swift
+//  Project: Rebrab
+//
+//  Copyright (C) 2026 Rebrab contributors
+//  Licensed under the GNU GPLv3
+
+import Foundation
+
+/// The kinds of precipitation a forecast-based alert is about. They are not official warnings.
+public enum WeatherAlertCategory: String, CaseIterable, Codable, Sendable, Identifiable {
+    case rain
+    case snow
+    case ice
+
+    public var id: String { rawValue }
+
+    public var title: String {
+        switch self {
+        case .rain: "Rain"
+        case .snow: "Snow"
+        case .ice: "Icy conditions"
+        }
+    }
+}
+
+/// What a weather code says about precipitation. Unknown never counts as dry.
+public enum WeatherPrecipitation: Equatable, Sendable {
+    case unknown
+    case none
+    case category(WeatherAlertCategory)
+}
+
+/// The WMO weather codes Open-Meteo reports (https://open-meteo.com/en/docs). A code outside this list is not one of these,
+/// and reads as unknown weather, never as a dry one.
+public enum WeatherCode: Int, CaseIterable, Sendable {
+    case clearSky = 0
+    case mainlyClear = 1
+    case partlyCloudy = 2
+    case overcast = 3
+    case fog = 45
+    case rimeFog = 48
+    case lightDrizzle = 51
+    case moderateDrizzle = 53
+    case denseDrizzle = 55
+    case lightFreezingDrizzle = 56
+    case denseFreezingDrizzle = 57
+    case slightRain = 61
+    case moderateRain = 63
+    case heavyRain = 65
+    case lightFreezingRain = 66
+    case heavyFreezingRain = 67
+    case slightSnow = 71
+    case moderateSnow = 73
+    case heavySnow = 75
+    case snowGrains = 77
+    case slightRainShowers = 80
+    case moderateRainShowers = 81
+    case violentRainShowers = 82
+    case slightSnowShowers = 85
+    case heavySnowShowers = 86
+    case thunderstorm = 95
+    case thunderstormSlightHail = 96
+    case thunderstormHeavyHail = 99
+
+    /// Ice covers freezing precipitation, rime fog and hail (which an alert calls hail, not ice). A plain thunderstorm doesn't
+    /// say which kind of precipitation it brings; it is counted as rain, the likeliest.
+    public var precipitation: WeatherPrecipitation {
+        switch self {
+        case .clearSky, .mainlyClear, .partlyCloudy, .overcast, .fog:
+            .none
+        case .lightDrizzle, .moderateDrizzle, .denseDrizzle, .slightRain, .moderateRain, .heavyRain,
+             .slightRainShowers, .moderateRainShowers, .violentRainShowers:
+            .category(.rain)
+        case .slightSnow, .moderateSnow, .heavySnow, .snowGrains, .slightSnowShowers, .heavySnowShowers:
+            .category(.snow)
+        case .rimeFog, .lightFreezingDrizzle, .denseFreezingDrizzle, .lightFreezingRain, .heavyFreezingRain,
+             .thunderstormSlightHail, .thunderstormHeavyHail:
+            .category(.ice)
+        case .thunderstorm:
+            .category(.rain)
+        }
+    }
+
+    /// Whether this is hail, which an alert names as such.
+    public var isHail: Bool {
+        self == .thunderstormSlightHail || self == .thunderstormHeavyHail
+    }
+
+    public var title: String {
+        switch self {
+        case .clearSky: "Clear"
+        case .mainlyClear: "Mostly clear"
+        case .partlyCloudy: "Partly cloudy"
+        case .overcast: "Overcast"
+        case .fog: "Fog"
+        case .rimeFog: "Freezing fog"
+        case .lightDrizzle: "Light drizzle"
+        case .moderateDrizzle: "Drizzle"
+        case .denseDrizzle: "Heavy drizzle"
+        case .lightFreezingDrizzle: "Light freezing drizzle"
+        case .denseFreezingDrizzle: "Freezing drizzle"
+        case .slightRain: "Light rain"
+        case .moderateRain: "Rain"
+        case .heavyRain: "Heavy rain"
+        case .lightFreezingRain: "Light freezing rain"
+        case .heavyFreezingRain: "Freezing rain"
+        case .slightSnow: "Light snow"
+        case .moderateSnow: "Snow"
+        case .heavySnow: "Heavy snow"
+        case .snowGrains: "Snow grains"
+        case .slightRainShowers: "Light showers"
+        case .moderateRainShowers: "Showers"
+        case .violentRainShowers: "Heavy showers"
+        case .slightSnowShowers: "Light snow showers"
+        case .heavySnowShowers: "Heavy snow showers"
+        case .thunderstorm: "Thunderstorm"
+        case .thunderstormSlightHail: "Thunderstorm with hail"
+        case .thunderstormHeavyHail: "Thunderstorm with heavy hail"
+        }
+    }
+
+    /// An SF Symbol for the code, by day or by night.
+    public func symbol(isDay: Bool) -> String {
+        switch self {
+        case .clearSky, .mainlyClear, .partlyCloudy: skySymbol(isDay: isDay)
+        case .overcast: "cloud.fill"
+        case .fog, .rimeFog: "cloud.fog.fill"
+        case .lightDrizzle, .moderateDrizzle, .denseDrizzle: "cloud.drizzle.fill"
+        case .lightFreezingDrizzle, .denseFreezingDrizzle, .lightFreezingRain, .heavyFreezingRain: "cloud.sleet.fill"
+        case .slightRain, .moderateRain, .slightRainShowers, .moderateRainShowers: "cloud.rain.fill"
+        case .heavyRain, .violentRainShowers: "cloud.heavyrain.fill"
+        case .slightSnow, .moderateSnow, .heavySnow, .snowGrains, .slightSnowShowers, .heavySnowShowers: "cloud.snow.fill"
+        case .thunderstorm: "cloud.bolt.fill"
+        case .thunderstormSlightHail, .thunderstormHeavyHail: "cloud.bolt.rain.fill"
+        }
+    }
+
+    private func skySymbol(isDay: Bool) -> String {
+        switch (self, isDay) {
+        case (.clearSky, true), (.mainlyClear, true): "sun.max.fill"
+        case (.clearSky, false): "moon.stars.fill"
+        case (.mainlyClear, false): "moon.fill"
+        case (_, true): "cloud.sun.fill"
+        case (_, false): "cloud.moon.fill"
+        }
+    }
+}
+
+extension WeatherCode? {
+    /// A missing or unknown code is unknown weather: not dry, and not a category.
+    var precipitation: WeatherPrecipitation {
+        self?.precipitation ?? .unknown
+    }
+
+    var title: String {
+        self?.title ?? "Unknown"
+    }
+
+    func symbol(isDay: Bool) -> String {
+        self?.symbol(isDay: isDay) ?? "questionmark.circle"
+    }
+}

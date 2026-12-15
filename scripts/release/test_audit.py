@@ -1,0 +1,187 @@
+# Copyright (C) 2026 Rebrab contributors. SPDX-License-Identifier: GPL-3.0-only
+"""Offline tests for the safeguards that run before and after signing."""
+
+from pathlib import Path
+import plistlib
+import tempfile
+import unittest
+from unittest.mock import patch
+
+import audit
+import distribute
+
+
+def release_info():
+    return {
+        "CFBundleIdentifier": audit.APP_ID, "CFBundleShortVersionString": "1.0.0",
+        "CFBundleVersion": "2", "LSMinimumSystemVersion": "27.2", "GitCommitSHA": "abc123abc123",
+        "CFBundleExecutable": "Rebrab", "LSUIElement": True, "RebrabAppGroup": audit.GROUP,
+        "CFBundleURLTypes": [{"CFBundleURLSchemes": ["rebrab"]}],
+        "NSBluetoothAlwaysUsageDescription": "Trigger choice",
+        "NSAppleEventsUsageDescription": "A selected widget action",
+        "NSLocalNetworkUsageDescription": "A selected web request",
+        "ThawRepositoryURL": "https://github.com/amanthanvi/rebrab-macos",
+    }
+
+
+class AuditTests(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.root = Path(folder.name).resolve()
+        self.app = self.root / "Rebrab.app"
+        self.app.mkdir(mode=0o755)
+
+    def test_dirty_or_unrelated_revision(self):
+        def check(info):
+            return audit.check_version(info, "1.0.0", "2", "abc123abc123" + "0" * 28)
+        self.assertEqual(check(release_info()), audit.APP_ID)
+        for key, value in [
+            ("GitCommitSHA", "abc123abc123-dirty"), ("GitCommitSHA", "a"),
+            ("NSCalendarsFullAccessUsageDescription", "Development only"),
+            ("NSBluetoothAlwaysUsageDescription", "$(UNSET)"),
+            ("GitCommitSHA", "abc123abc124"), ("CFBundleVersion", "1"),
+            ("CFBundleIdentifier", audit.APP_ID + "-test"), ("LSMinimumSystemVersion", "27.0"),
+            ("RebrabAppGroup", audit.GROUP + ".dev"), ("SUFeedURL", "https://example.com"),
+            ("CFBundleURLTypes", [{"CFBundleURLSchemes": ["rebrab", "rebrab-test"]}]),
+        ]:
+            with self.subTest(key=key), self.assertRaises(audit.ReleaseError):
+                check({**release_info(), key: value})
+
+    def test_untracked_source_stops_packaging(self):
+        with patch.object(audit, "git", return_value="?? unknown.swift"), self.assertRaises(audit.ReleaseError):
+            audit.source_revision()
+
+    def test_least_privilege(self):
+        audit.check_entitlements("RebrabAXHelper", {})
+        audit.check_entitlements(audit.APP_ID + ".module.triggers",
+                                 {"com.apple.security.personal-information.location": True})
+        for value in ({"com.apple.security.get-task-allow": True}, {"com.apple.security.cs.disable-library-validation": True}):
+            with self.assertRaises(audit.ReleaseError):
+                audit.check_entitlements("RebrabAXHelper", value)
+        with self.assertRaises(audit.ReleaseError):
+            audit.check_entitlements(audit.APP_ID, {})
+
+    def test_nested_ids_and_timestamp_checked(self):
+        desc = (f"Identifier=RebrabAXHelper\nTeamIdentifier={audit.TEAM}\n"
+                "Authority=Developer ID Application: Example\nTimestamp=now\nCodeDirectory flags=0x10000(runtime)\n")
+        with patch.object(audit, "run", side_effect=[b"", desc.encode(), plistlib.dumps({}), b"arm64\n"]) as calls:
+            self.assertEqual(audit.check_signature(Path("helper")), "RebrabAXHelper")
+            self.assertIn("=" + audit.REQUIREMENT, calls.call_args_list[0].args)
+        for rejected in (desc.replace(audit.TEAM, "OTHER"), desc.replace("Timestamp=", "SignedTime="),
+                         desc.replace("runtime", "adhoc"), desc.replace("Developer ID", "Apple Development")):
+            with self.subTest(description=rejected), patch.object(audit, "run", side_effect=[b"", rejected.encode()]):
+                with self.assertRaises(audit.ReleaseError):
+                    audit.check_signature(Path("helper"))
+
+    def test_modes_and_macho_inventory(self):
+        path = self.app / "file"
+        path.write_bytes(b"data")
+        path.chmod(0o644)
+        self.assertFalse(audit.check_file(path, self.app))
+        path.chmod(0o755)
+        with self.assertRaises(audit.ReleaseError):
+            audit.check_file(path, self.app)
+        path.write_bytes(bytes.fromhex("cffaedfe") + b"code")
+        self.assertTrue(audit.check_file(path, self.app))
+        path.chmod(0o644)
+        with self.assertRaises(audit.ReleaseError):
+            audit.check_file(path, self.app)
+
+    def test_private_path_detection(self):
+        path = self.app / "icon"
+        for value in [str(Path.home()), str(audit.ROOT), "/var/folders/example", "/Library/Developer/Xcode/DerivedData/app"]:
+            path.write_bytes(b"prefix\0" + value.encode() + b"/test")
+            path.chmod(0o644)
+            with self.assertRaises(audit.ReleaseError):
+                audit.check_file(path, self.app)
+
+    def test_symlink_boundaries(self):
+        target = self.app / "resource"
+        target.touch()
+        outside = self.root / "outside"
+        outside.touch()
+        link = self.app / "link"
+        for destination in (target, "../outside", "nonexistent", "link"):
+            link.symlink_to(destination)
+            with self.assertRaises(audit.ReleaseError):
+                audit.check_file(link, self.app)
+            link.unlink()
+        link.symlink_to(target.name)
+        self.assertFalse(audit.check_file(link, self.app))
+
+    def make_framework(self):
+        (self.app / "Contents/Helpers").mkdir(parents=True)
+        (self.app / "Contents/Helpers/rebrab-agent-hook").touch()
+        (self.app / "Contents/Frameworks/MediaRemoteAdapter.framework").mkdir(parents=True)
+        modules = self.app / audit.AX_MODULES
+        (modules / "ThawAXCore.swiftmodule").mkdir(parents=True)
+        (self.app / audit.AX_FRAMEWORK / "Modules").symlink_to("Versions/A/Modules")
+        for name in audit.ARCHIVE_METADATA:
+            file = self.app / name
+            file.write_bytes(b"module metadata")
+            file.chmod(0o644)
+            self.assertFalse(audit.check_file(file, self.app, archived=True))
+            with self.assertRaises(audit.ReleaseError):
+                audit.check_file(file, self.app)
+        return modules
+
+    def test_strip_staged_compiler_metadata_and_sign_inside_out(self):
+        modules = self.make_framework()
+        with patch.object(distribute, "run") as sign:
+            distribute.prepare_distribution(self.app, "certificate")
+            self.assertEqual([call.args[-1] for call in sign.call_args_list],
+                             [self.app / audit.AX_FRAMEWORK, self.app])
+        self.assertFalse(modules.exists())
+        self.assertFalse((self.app / "Contents/Helpers/rebrab-agent-hook").exists())
+        self.assertFalse((self.app / "Contents/Frameworks/MediaRemoteAdapter.framework").exists())
+        self.assertFalse((self.app / audit.AX_FRAMEWORK / "Modules").is_symlink())
+
+    def test_unknown_metadata_prevents_signing(self):
+        modules = self.make_framework()
+        (modules / "unexpected").touch()
+        with patch.object(distribute, "run") as sign, self.assertRaises(audit.ReleaseError):
+            distribute.prepare_distribution(self.app, "certificate")
+        sign.assert_not_called()
+        self.assertTrue(all((self.app / path).is_file() for path in audit.ARCHIVE_METADATA))
+
+    def test_removed_and_external_libraries_cannot_be_linked(self):
+        image = self.app / "Contents/MacOS/Rebrab"
+        for dependency in ("@rpath/MediaRemoteAdapter.framework/Versions/A/MediaRemoteAdapter",
+                           "@rpath/../../unreviewed", "/tmp/dylib"):
+            with patch.object(audit, "run", return_value=f"Rebrab:\n\t{dependency} (compatibility version 1)\n".encode()):
+                with self.assertRaises(audit.ReleaseError):
+                    audit.check_linkage(self.app, {image: audit.APP_ID})
+
+    def test_require_explicit_notary_acceptance(self):
+        distribute.check_acceptance(b'{"status":"Accepted"}')
+        for data in (b'{"status":"In Progress"}', b'{"status":"Invalid"}', b'{}', b'null', b"INVALID"):
+            with self.assertRaises(audit.ReleaseError):
+                distribute.check_acceptance(data)
+
+    def test_disk_detaches_even_when_app_audit_fails(self):
+        disk = self.root / "release.dmg"
+        disk.touch()
+        commands = []
+
+        def run(label, *args, **kwargs):
+            commands.append(label)
+            if label == "Mount distribution disk":
+                self.assertTrue({"-nobrowse", "-readonly", "-noautoopen"} <= set(args))
+                mount = args[-2]
+                (mount / "Applications").symlink_to("/Applications")
+                (mount / "Rebrab.app").mkdir()
+            elif label == "Detach distribution disk":
+                (args[-1] / "Applications").unlink()
+                (args[-1] / "Rebrab.app").rmdir()
+            return b""
+
+        with patch.object(audit, "check_signature", return_value=audit.DISK_ID), patch.object(audit, "run", run), \
+                patch.object(audit, "verify_app", side_effect=audit.ReleaseError("refused")), \
+                self.assertRaisesRegex(audit.ReleaseError, "refused"):
+            audit.verify_disk(disk, "1.0.0", "2", "0" * 40)
+        self.assertEqual(commands[-1], "Detach distribution disk")
+
+
+if __name__ == "__main__":
+    unittest.main()

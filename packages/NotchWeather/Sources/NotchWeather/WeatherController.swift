@@ -1,0 +1,327 @@
+//
+//  WeatherController.swift
+//  Project: Rebrab
+//
+//  Copyright (C) 2026 Rebrab contributors
+//  Licensed under the GNU GPLv3
+
+import Foundation
+import NotchCoreUI
+import Observation
+
+/// What Weather knows and does (S5): the place, its report, the refresh timer, the forecast-based alerts and the ear.
+///
+/// It asks for nothing until it is started, and requests only through the data source, which makes none while Rebrab's network
+/// switch is off. One timer sets the next refresh (30 minutes, or a backoff after a failure), and a wake, a change of place or
+/// the network switch coming on refresh at once, so nothing loops.
+@MainActor
+@Observable
+public final class WeatherController {
+    /// How long a good report stands before it is read again.
+    nonisolated static let refreshInterval: TimeInterval = 30 * 60
+    /// How old a report may be after a wake before it is read again.
+    nonisolated static let wakeStaleness: TimeInterval = 10 * 60
+    /// The shortest wait before a failed read is tried again, doubling up to the refresh interval.
+    nonisolated static let retryFloor: TimeInterval = 5 * 60
+    /// How long a person can press Refresh again.
+    nonisolated static let manualRefreshSpacing: TimeInterval = 60
+    /// The least time between two city searches.
+    nonisolated static let searchSpacing: TimeInterval = 1
+    /// How soon a read that failed right after a wake is tried once more.
+    nonisolated static let wakeRetry: TimeInterval = 30
+    /// How old a report may be and still be in the ear: after this the ear stops showing a forecast that isn't being kept current.
+    nonisolated static let staleAfter: TimeInterval = 2 * 3600
+
+    public internal(set) var settings = WeatherSettings()
+    public internal(set) var status: WeatherStatus = .needsPlace
+    /// The report for the place now showing, as last read.
+    public internal(set) var report: WeatherReport?
+    /// The alerts the banner is about, all of one reading together.
+    public internal(set) var alerts: [WeatherAlert] = []
+    public internal(set) var searchResults: [WeatherPlace] = []
+    public internal(set) var searchState: WeatherSearchState = .idle
+    public internal(set) var locationNotes: [WeatherSlot: WeatherLocationNote] = [:]
+
+    @ObservationIgnored let services: WeatherServices
+    @ObservationIgnored let saveSetting: @MainActor (WeatherSettings, WeatherSetting) -> Void
+    /// One alert engine per place, so showing the other place and coming back doesn't repeat what was said.
+    @ObservationIgnored var engines: [String: WeatherAlertEngine] = [:]
+    @ObservationIgnored private var cancelTimer: (() -> Void)?
+    @ObservationIgnored private var fetchTask: Task<Void, Never>?
+    @ObservationIgnored var searchTask: Task<Void, Never>?
+    @ObservationIgnored var locationTasks: [WeatherSlot: Task<Void, Never>] = [:]
+    @ObservationIgnored private(set) var isRunning = false
+    @ObservationIgnored private var hasConditions = false
+    @ObservationIgnored private var failures = 0
+    /// Whether the read now loading, or the last one made, was the Mac's first after a wake, which gets one quick retry if it
+    /// fails. Set by each refresh for its own read.
+    @ObservationIgnored private var readFromWake = false
+    /// Whether the timer now set is a wake's read held back by the minute: it reads with the wake's mark.
+    @ObservationIgnored private var timerFromWake = false
+    /// When a search request last went out: searches are at least `searchSpacing` apart.
+    @ObservationIgnored var lastSearchAt: Date?
+    @ObservationIgnored var reports: [String: WeatherReport] = [:]
+    /// When a request was last made, failed ones included: the spacing of a minute counts from it.
+    @ObservationIgnored private var lastRequestAt: Date?
+    /// How many timers were set, and the delay of the one now set (nil when none is), for tests.
+    @ObservationIgnored private(set) var timersSet = 0
+    @ObservationIgnored private(set) var timerDelay: TimeInterval?
+
+    init(
+        services: WeatherServices,
+        settings: WeatherSettings = WeatherSettings(),
+        save: @escaping @MainActor (WeatherSettings, WeatherSetting) -> Void = { _, _ in /* Tests keep nothing. */ }
+    ) {
+        self.services = services
+        self.settings = settings
+        saveSetting = save
+    }
+
+    // MARK: Running
+
+    public func start() {
+        guard !isRunning else { return }
+        isRunning = true
+        refresh()
+    }
+
+    public func stop() {
+        isRunning = false
+        cancelTimerNow()
+        fetchTask?.cancel()
+        searchTask?.cancel()
+        locationTasks.values.forEach { $0.cancel() }
+        fetchTask = nil
+        searchTask = nil
+        locationTasks.removeAll()
+        endConditions()
+        if !alerts.isEmpty { services.end(WeatherActivity.alert) }
+        alerts = []
+    }
+
+    func endConditions() {
+        guard hasConditions else { return }
+        hasConditions = false
+        services.end(WeatherActivity.conditions)
+    }
+
+    /// Reads the place again now, or says why it can't be: no place, Location off for "My location", or the network switch is off.
+    /// Nothing is requested in any of those cases.
+    /// `fromWake` marks the read this call starts as the Mac's first after waking: if it fails it is tried again soon, before
+    /// the backoff applies. The mark belongs to that read alone and is dropped by whatever refreshes next, request or not.
+    func refresh(fromWake: Bool = false) {
+        guard isRunning else { return }
+        readFromWake = fromWake
+        fetchTask?.cancel()
+        fetchTask = nil
+        cancelTimerNow()
+        endConditionsIfStale()
+        guard let place = settings.activePlace else {
+            report = nil
+            status = .needsPlace
+            endConditions()
+            return
+        }
+        if let blocked = reasonNotToRequest(for: place) {
+            status = blocked
+            endConditions()
+            return
+        }
+        status = .loading
+        let now = services.clock()
+        lastRequestAt = now
+        fetchTask = Task { @MainActor [weak self, source = services.source] in
+            do {
+                let report = try await source.forecast(for: place.coordinate, now: now)
+                guard !Task.isCancelled else { return }
+                self?.received(report, for: place)
+            } catch is CancellationError {
+                // Cancelled by a refresh, a place change or a stop: nothing to say. A cancellation nobody asked for is a failure.
+                if !Task.isCancelled { self?.failed(.unreachable, for: place) }
+            } catch let failure as WeatherFailure {
+                guard !Task.isCancelled else { return }
+                self?.failed(failure, for: place)
+            } catch {
+                guard !Task.isCancelled else { return }
+                self?.failed(.unreachable, for: place)
+            }
+        }
+    }
+
+    /// Why nothing may be requested for the place now, or nil when something may. A stored current location is only a snapshot of
+    /// where the Mac was: with Location off it isn't sent. The network switch off is the other reason.
+    func reasonNotToRequest(for place: WeatherPlace) -> WeatherStatus? {
+        if place.isCurrentLocation, services.permissionStatus(.location) != .granted { return .locationOff }
+        return services.source.isAvailable ? nil : .networkOff
+    }
+
+    /// Reads again unless a request was made less than a minute ago, failed ones included. The Refresh button and a flip between
+    /// Home and Away come through here, so neither can be pressed into a loop; what is waiting is read when the minute is up.
+    func refreshRespectingSpacing(placeChanged: Bool = false, fromWake: Bool = false) {
+        guard isRunning else { return }
+        // Nothing to request (no place, Location off, the switch off): say so at once, whatever the spacing.
+        guard let place = settings.activePlace, reasonNotToRequest(for: place) == nil, let last = lastRequestAt else {
+            refresh(fromWake: fromWake)
+            return
+        }
+        // A clock set back makes the elapsed time negative: the wait never exceeds the spacing.
+        let wait = min(Self.manualRefreshSpacing, Self.manualRefreshSpacing - services.clock().timeIntervalSince(last))
+        guard wait > 0 else {
+            refresh(fromWake: fromWake)
+            return
+        }
+        endConditionsIfStale()
+        // A request still loading for the same place finishes; a different place's is dropped.
+        if !placeChanged, fetchTask != nil { return }
+        fetchTask?.cancel()
+        fetchTask = nil
+        // The place now showing says what it has: its cached report, or that it is on its way. Not what the last place's read said.
+        if placeChanged { status = report == nil ? .loading : .ready }
+        // A wake's read held back by the minute keeps its mark, whoever asked for the wait.
+        arm(wait, fromWake: fromWake || timerFromWake)
+    }
+
+    /// The Mac woke: a report older than ten minutes is read again, since the timer slept through its time, and so is one that
+    /// failed, within a minute of the last request. Nothing is started while a request is already loading.
+    public func didWake() {
+        guard isRunning, settings.activePlace != nil else { return }
+        // The network may not be back the moment the Mac wakes: the first read after it that fails is tried once more soon,
+        // before the backoff applies. A read already loading is that read.
+        failures = 0
+        guard fetchTask == nil else {
+            readFromWake = true
+            return
+        }
+        if let report, services.clock().timeIntervalSince(report.fetchedAt) < Self.wakeStaleness, status == .ready { return }
+        refreshRespectingSpacing(fromWake: true)
+    }
+
+    /// Rebrab's network switch may have changed: stop at once when it went off, and read again when it came on.
+    public func networkSwitchMayHaveChanged() {
+        guard isRunning else { return }
+        let available = services.source.isAvailable
+        if !available, status != .networkOff {
+            fetchTask?.cancel()
+            fetchTask = nil
+            searchTask?.cancel()
+            if searchState == .searching { searchState = .failed(.networkOff) }
+            cancelTimerNow()
+            if settings.activePlace != nil { enterNetworkOff() }
+        } else if available, status == .networkOff {
+            refresh()
+        }
+    }
+
+    /// The Refresh button: no more than once a minute, counted from the last request.
+    public func refreshByRequest() {
+        refreshRespectingSpacing()
+    }
+
+    private func enterNetworkOff() {
+        status = .networkOff
+        // A forecast with no way to keep it current isn't shown in the ear as if it were.
+        endConditions()
+    }
+
+    // MARK: Results
+
+    private func received(_ report: WeatherReport, for place: WeatherPlace) {
+        guard isRunning, !Task.isCancelled, place == settings.activePlace else { return }
+        fetchTask = nil
+        failures = 0
+        reports[place.id] = report
+        self.report = report
+        status = .ready
+        let now = services.clock()
+        var engine = engines[place.id] ?? WeatherAlertEngine()
+        let raised = engine.evaluate(report, now: now, policy: settings.alertPolicy)
+        engines[place.id] = engine
+        if !raised.isEmpty { raise(raised, now: now) }
+        publishConditions(report)
+        arm(Self.refreshInterval)
+    }
+
+    private func failed(_ failure: WeatherFailure, for place: WeatherPlace) {
+        guard isRunning, place == settings.activePlace else { return }
+        fetchTask = nil
+        if failure == .networkOff {
+            enterNetworkOff()
+            return
+        }
+        status = .failed(failure)
+        services.log(.info, "refresh failed: \(failure)")
+        endConditionsIfStale()
+        if readFromWake {
+            arm(Self.wakeRetry)
+            return
+        }
+        failures += 1
+        arm(min(Self.retryFloor * pow(2, Double(failures - 1)), Self.refreshInterval))
+    }
+
+    /// The ear stops showing a forecast once it is two hours old, however the reads are going.
+    private func endConditionsIfStale() {
+        guard let report, services.clock().timeIntervalSince(report.fetchedAt) >= Self.staleAfter else { return }
+        endConditions()
+    }
+
+    /// One banner for the reading, however many alerts it has.
+    private func raise(_ raised: [WeatherAlert], now: Date) {
+        alerts = raised
+        services.publish(Activity(
+            id: services.activityID(WeatherActivity.alert),
+            priority: 10,
+            interruption: .active,
+            lanes: [.overlay],
+            createdAt: now,
+            expiresAt: now.addingTimeInterval(settings.alertBannerSeconds)
+        ))
+    }
+
+    func publishConditions(_ report: WeatherReport) {
+        hasConditions = true
+        services.publish(Activity(
+            id: services.activityID(WeatherActivity.conditions),
+            priority: 0,
+            interruption: .passive,
+            lanes: [.trailing],
+            createdAt: report.fetchedAt
+        ))
+    }
+
+    private func arm(_ requested: TimeInterval, fromWake: Bool = false) {
+        cancelTimerNow()
+        timerFromWake = fromWake
+        var delay = requested
+        var endsEarOnly = false
+        // While the ear shows the report, the timer also wakes up for the moment it goes stale; that wake only ends the ear.
+        if hasConditions, let report {
+            let untilStale = report.fetchedAt.addingTimeInterval(Self.staleAfter).timeIntervalSince(services.clock())
+            if untilStale > 0, untilStale < requested {
+                delay = untilStale
+                endsEarOnly = true
+            }
+        }
+        timersSet += 1
+        timerDelay = delay
+        let remaining = requested - delay
+        cancelTimer = services.fireAfter(delay) { [weak self] in
+            self?.timerDelay = nil
+            self?.cancelTimer = nil
+            if endsEarOnly {
+                // No request: the schedule stays the one NETWORK.md states.
+                self?.endConditions()
+                self?.arm(remaining, fromWake: fromWake)
+            } else {
+                self?.refresh(fromWake: fromWake)
+            }
+        }
+    }
+
+    private func cancelTimerNow() {
+        cancelTimer?()
+        cancelTimer = nil
+        timerDelay = nil
+        timerFromWake = false
+    }
+}

@@ -1,0 +1,33 @@
+#!/bin/sh
+set -eu
+
+# Installs the SwiftLint version pinned in .swiftlint-version from the
+# official release artifact bundle, for anything that runs xcodebuild
+# and therefore the project's lint build phase.
+
+ROOT=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)
+IFS= read -r VERSION < "$ROOT/.swiftlint-version"
+TARGET=${1:-"$HOME/.local/bin"}
+
+[ "$(uname -s)" = Darwin ] || {
+    echo "error: this installer supports macOS runners; download manually on $(uname -s)." >&2
+    exit 1
+}
+
+TMP=$(mktemp -d)
+trap 'rm -rf "$TMP"' EXIT
+curl --proto "=https" --proto-redir "=https" -fsSL --retry 3 -o "$TMP/bundle.zip" \
+    "https://github.com/realm/SwiftLint/releases/download/$VERSION/SwiftLintBinary.artifactbundle.zip"
+# SHA-256 of the upstream SwiftLint 0.65.1 release artifact. Verify before extracting or executing.
+expected=c3a1d77647ca18c1b7e9be7dbc6cd4490d26422f28814b76370244ff61970869
+(cd "$TMP" && printf '%s  bundle.zip\n' "$expected" | shasum -a 256 -c -)
+unzip -q "$TMP/bundle.zip" -d "$TMP"
+
+mkdir -p "$TARGET"
+install -m 0755 "$TMP/SwiftLintBinary.artifactbundle/macos/swiftlint" "$TARGET/swiftlint"
+INSTALLED=$("$TARGET/swiftlint" version)
+[ "$INSTALLED" = "$VERSION" ] || {
+    echo "error: installed SwiftLint $INSTALLED does not match the pinned $VERSION." >&2
+    exit 1
+}
+echo "SwiftLint $INSTALLED installed in $TARGET"

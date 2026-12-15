@@ -1,0 +1,405 @@
+{
+ "agentPID": 1130,
+ "barFrame": [
+  [
+   0,
+   0
+  ],
+  [
+   1728,
+   24
+  ]
+ ],
+ "items": [
+  {
+   "kind": "statusItem",
+   "frame": [
+    [
+     1035,
+     0
+    ],
+    [
+     46,
+     24
+    ]
+   ],
+   "ownerPID": 3833,
+   "bundleID": "com.example.app16",
+   "bundlePath": "/Applications/App16.app",
+   "executableName": "App16",
+   "childIndex": 0
+  },
+  {
+   "kind": "statusItem",
+   "frame": [
+    [
+     1036,
+     0
+    ],
+    [
+     45,
+     24
+    ]
+   ],
+   "ownerPID": 49225,
+   "bundleID": "com.example.app12",
+   "bundlePath": "/Applications/App12.app",
+   "executableName": "App12",
+   "childIndex": 1
+  },
+  {
+   "kind": "statusItem",
+   "frame": [
+    [
+     1039,
+     0
+    ],
+    [
+     42,
+     24
+    ]
+   ],
+   "ownerPID": 4077,
+   "bundleID": "com.example.meters",
+   "bundlePath": "/Applications/Meters.app",
+   "executableName": "Meters",
+   "childIndex": 2
+  },
+  {
+   "kind": "statusItem",
+   "frame": [
+    [
+     1041,
+     0
+    ],
+    [
+     40,
+     24
+    ]
+   ],
+   "ownerPID": 86208,
+   "bundleID": "com.example.app11",
+   "bundlePath": "/Applications/App11.app",
+   "executableName": "App11",
+   "childIndex": 3
+  },
+  {
+   "kind": "statusItem",
+   "frame": [
+    [
+     1043,
+     0
+    ],
+    [
+     38,
+     24
+    ]
+   ],
+   "ownerPID": 35651,
+   "bundleID": "com.example.app22",
+   "bundlePath": "/Applications/App22.app",
+   "executableName": "App22",
+   "childIndex": 4
+  },
+  {
+   "kind": "statusItem",
+   "frame": [
+    [
+     1043,
+     0
+    ],
+    [
+     38,
+     24
+    ]
+   ],
+   "ownerPID": 30802,
+   "bundleID": "com.example.helperlauncher",
+   "bundlePath": "/Library/Application Support/Example/HelperLauncher.app",
+   "executableName": "HelperLauncher",
+   "identifier": "Example-MenuBar-Item",
+   "childIndex": 5
+  },
+  {
+   "kind": "statusItem",
+   "frame": [
+    [
+     1047,
+     0
+    ],
+    [
+     34,
+     24
+    ]
+   ],
+   "ownerPID": 74797,
+   "bundleID": "com.example.app13",
+   "bundlePath": "/Applications/Setapp/App13.app",
+   "executableName": "App13",
+   "childIndex": 6
+  },
+  {
+   "kind": "statusItem",
+   "frame": [
+    [
+     1049,
+     0
+    ],
+    [
+     32,
+     24
+    ]
+   ],
+   "ownerPID": 31676,
+   "bundleID": "com.example.app10",
+   "bundlePath": "/Applications/App10.app",
+   "executableName": "App10",
+   "childIndex": 7
+  },
+  {
+   "kind": "liveActivity",
+   "frame": [
+    [
+     985,
+     0
+    ],
+    [
+     64,
+     24
+    ]
+   ],
+   "ownerPID": 1130,
+   "identifier": "live-activity-pill-example",
+   "label": "Example",
+   "childIndex": 8
+  },
+  {
+   "kind": "systemItem",
+   "frame": [
+    [
+     1435,
+     0
+    ],
+    [
+     26,
+     24
+    ]
+   ],
+   "ownerPID": 1130,
+   "identifier": "com.apple.menuextra.battery",
+   "label": "Battery",
+   "childIndex": 9
+  },
+  {
+   "kind": "systemItem",
+   "frame": [
+    [
+     1397,
+     0
+    ],
+    [
+     22,
+     24
+    ]
+   ],
+   "ownerPID": 1130,
+   "identifier": "com.apple.menuextra.wifi",
+   "label": "Wi-Fi",
+   "childIndex": 10
+  },
+  {
+   "kind": "systemItem",
+   "frame": [
+    [
+     1515,
+     0
+    ],
+    [
+     26,
+     24
+    ]
+   ],
+   "ownerPID": 1130,
+   "identifier": "com.apple.menuextra.controlcenter",
+   "label": "Control Center",
+   "childIndex": 11
+  },
+  {
+   "kind": "systemItem",
+   "frame": [
+    [
+     1477,
+     0
+    ],
+    [
+     22,
+     24
+    ]
+   ],
+   "ownerPID": 1130,
+   "identifier": "com.apple.menuextra.focusmode",
+   "label": "Focus",
+   "childIndex": 12
+  },
+  {
+   "kind": "systemItem",
+   "frame": [
+    [
+     1557,
+     0
+    ],
+    [
+     151,
+     24
+    ]
+   ],
+   "ownerPID": 1130,
+   "identifier": "com.apple.menuextra.clock",
+   "label": "Clock",
+   "childIndex": 13
+  },
+  {
+   "kind": "statusItem",
+   "frame": [
+    [
+     1089,
+     0
+    ],
+    [
+     47,
+     24
+    ]
+   ],
+   "ownerPID": 4077,
+   "bundleID": "com.example.meters",
+   "bundlePath": "/Applications/Meters.app",
+   "executableName": "Meters",
+   "childIndex": 14
+  },
+  {
+   "kind": "statusItem",
+   "frame": [
+    [
+     1136,
+     0
+    ],
+    [
+     47,
+     24
+    ]
+   ],
+   "ownerPID": 4077,
+   "bundleID": "com.example.meters",
+   "bundlePath": "/Applications/Meters.app",
+   "executableName": "Meters",
+   "childIndex": 15
+  },
+  {
+   "kind": "statusItem",
+   "frame": [
+    [
+     1183,
+     0
+    ],
+    [
+     47,
+     24
+    ]
+   ],
+   "ownerPID": 4077,
+   "bundleID": "com.example.meters",
+   "bundlePath": "/Applications/Meters.app",
+   "executableName": "Meters",
+   "childIndex": 16
+  },
+  {
+   "kind": "statusItem",
+   "frame": [
+    [
+     1230,
+     0
+    ],
+    [
+     47,
+     24
+    ]
+   ],
+   "ownerPID": 4077,
+   "bundleID": "com.example.meters",
+   "bundlePath": "/Applications/Meters.app",
+   "executableName": "Meters",
+   "childIndex": 17
+  },
+  {
+   "kind": "statusItem",
+   "frame": [
+    [
+     1277,
+     0
+    ],
+    [
+     42,
+     24
+    ]
+   ],
+   "ownerPID": 4077,
+   "bundleID": "com.example.meters",
+   "bundlePath": "/Applications/Meters.app",
+   "executableName": "Meters",
+   "childIndex": 18
+  },
+  {
+   "kind": "statusItem",
+   "frame": [
+    [
+     1319,
+     0
+    ],
+    [
+     38,
+     24
+    ]
+   ],
+   "ownerPID": 51632,
+   "bundleID": "com.example.assistant",
+   "bundlePath": "/Applications/Assistant.app",
+   "executableName": "Assistant",
+   "childIndex": 19
+  },
+  {
+   "kind": "statusItem",
+   "frame": [
+    [
+     1357,
+     0
+    ],
+    [
+     32,
+     24
+    ]
+   ],
+   "ownerPID": 42390,
+   "bundleID": "com.example.dictation",
+   "bundlePath": "/Applications/Dictation.app",
+   "executableName": "Dictation",
+   "childIndex": 20
+  },
+  {
+   "kind": "overflowIndicator",
+   "frame": [
+    [
+     1064,
+     0
+    ],
+    [
+     18,
+     24
+    ]
+   ],
+   "ownerPID": 1130,
+   "identifier": "menu-bar-overflow-indicator",
+   "label": "Show Hidden Menu Bar Items",
+   "childIndex": 21
+  }
+ ]
+}

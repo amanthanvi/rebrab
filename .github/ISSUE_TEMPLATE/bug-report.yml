@@ -1,0 +1,52 @@
+name: Bug report
+description: Something in Rebrab doesn't work as it should.
+labels:
+  - bug
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Check [Frequent issues](https://github.com/amanthanvi/rebrab-macos/blob/main/FREQUENT_ISSUES.md) first.
+        **Issues are public.** For a security or privacy vulnerability, use the [private reporting instructions](https://github.com/amanthanvi/rebrab-macos/blob/main/SECURITY.md).
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened
+      description: What you expected and what Rebrab did instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1.
+        2.
+        3.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Rebrab version
+      description: Copy the version and build from Settings → About. For a local build, include the commit if known.
+    validations:
+      required: true
+  - type: input
+    id: macos
+    attributes:
+      label: macOS version
+      description: See Apple menu → About This Mac.
+      placeholder: macOS 27.2
+    validations:
+      required: true
+  - type: textarea
+    id: setup
+    attributes:
+      label: Relevant settings and displays
+      description: For menu bar issues, include the hiding method, number of displays, any notch and whether macOS auto-hides the menu bar.
+  - type: textarea
+    id: logs
+    attributes:
+      label: Redacted log excerpt or screenshot
+      description: Optional. Diagnostics can include app names, menu bar pictures, paths and private text. Share only the relevant excerpt after reviewing it. Keep raw archives private.

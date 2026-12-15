@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <!-- Hardened runtime blocks Location Services without this. Rebrab asks for the permission itself, only when a trigger needs it. -->
+  <key>com.apple.security.personal-information.location</key><true/>
+  <!-- Not here: com.apple.security.device.bluetooth. It is an App Sandbox entitlement, and this module is not
+       sandboxed, so macOS gates Bluetooth by the Privacy permission and the usage string in Info.plist alone. -->
+  <!-- Not here: com.apple.developer.usernotifications.communication, the Communication Notifications
+       capability that Apple's forums tie to Focus status. It is a restricted entitlement, and a Developer ID
+       binary that carries it without a provisioning profile is killed at launch (checked on this Mac with a
+       test binary), so adding it would stop the module from starting. -->
+</dict>
+</plist>

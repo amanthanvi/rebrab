@@ -1,0 +1,55 @@
+//
+//  FocusStandInNoticeTests.swift
+//  Project: Thaw
+//
+//  Copyright (Thaw) © 2026 Toni Förster
+//  Licensed under the GNU GPLv3
+
+import SwiftUI
+import Testing
+@testable import Thaw
+
+/// macOS hides Focus while items are hidden, and the stand-in that brings it back was off by default.
+@MainActor
+@Suite("Focus stand-in notice", .serialized, .scratchDefaults)
+struct FocusStandInNoticeTests {
+    @Test("The notice shows only when Control Center shows Focus and Rebrab doesn't replace it")
+    func showsWhenFocusIsMissing() {
+        #expect(FocusStandInNotice.shows(focusShownInControlCenter: true, focusReplaced: false))
+        #expect(!FocusStandInNotice.shows(focusShownInControlCenter: true, focusReplaced: true))
+        #expect(!FocusStandInNotice.shows(focusShownInControlCenter: false, focusReplaced: false))
+    }
+
+    @Test("Turning it on replaces Focus alone and keeps the other modules as they were")
+    func turnsOnFocusOnly() {
+        var off = ControlCenterReplacements(modules: false)
+        FocusStandInNotice.replaceFocus(in: &off)
+        #expect(off.isReplaced(.focus))
+        #expect(!off.isReplaced(.airDrop) && !off.isReplaced(.nowPlaying) && !off.isReplaced(.userSwitcher))
+
+        var someOn = ControlCenterReplacements(modules: true, skipped: [.focus, .userSwitcher])
+        FocusStandInNotice.replaceFocus(in: &someOn)
+        #expect(someOn.isReplaced(.focus) && someOn.isReplaced(.airDrop) && !someOn.isReplaced(.userSwitcher))
+    }
+
+    @Test("Draws when Focus is missing, nothing otherwise, and its button turns the stand-in on", .requiresDrawing)
+    func drawsAndActs() async throws {
+        let appState = AppState()
+        let settings = appState.settings.layout
+        settings.controlCenterReplacements = ControlCenterReplacements(modules: false)
+        let size = CGSize(width: 480, height: 80)
+        let shown = OffscreenRender(FocusStandInNotice(settings: settings, focusShownInControlCenter: true).frame(width: size.width), size: size)
+        let hidden = OffscreenRender(FocusStandInNotice(settings: settings, focusShownInControlCenter: false).frame(width: size.width), size: size)
+        let hiddenPixels = try hidden.pixels()
+        await shown.settle { (try? shown.pixels()) != hiddenPixels }
+        #expect(try shown.pixels() != hiddenPixels)
+        #expect(!hiddenPixels.hasInk, "no Focus preference, no notice")
+
+        FocusStandInNotice.replaceFocus(in: &settings.controlCenterReplacements)
+        #expect(settings.controlCenterReplacements.isReplaced(.focus))
+        var asked: String?
+        #expect(FocusStandInNotice.focusShownInControlCenter { asked = $0; return true })
+        #expect(asked?.contains("focusmode") == true)
+        #expect(!FocusStandInNotice.focusShownInControlCenter { _ in false })
+    }
+}

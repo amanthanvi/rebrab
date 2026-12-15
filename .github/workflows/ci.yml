@@ -1,0 +1,175 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  license:
+    name: License
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Check license
+        run: ./scripts/check-license.sh
+
+      - name: Test the license gate
+        run: bash scripts/tests/test-license-gate.sh
+
+      - name: Check the release website
+        run: python3 scripts/check-site.py
+
+      - name: Check notices and test the release tools
+        run: |
+          python3 scripts/check-bundled-notices.py
+          python3 scripts/tests/test-bundled-notices.py
+          python3 -B -m unittest discover -s scripts/release -p "test_*.py"
+
+      - name: Check the vendored MediaRemote adapter against its pin
+        run: sh scripts/check-mediaremote-adapter.sh --upstream
+
+  build-and-test:
+    name: ${{ matrix.name }}
+    runs-on: xcode-27
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Debug build and tests
+            configuration: Debug
+            action: test
+          - name: Unsigned Release build
+            configuration: Release
+            action: build
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
+      CONFIGURATION: ${{ matrix.configuration }}
+      XCODE_ACTION: ${{ matrix.action }}
+      # The Debug job runs SwiftLint separately.
+      THAW_SKIP_XCODE_LINT: "1"
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Check the SDK and record the runner's macOS
+        run: |
+          if [[ $(xcrun --sdk macosx --show-sdk-version) != 27.2 ]]; then
+            echo "::error::Xcode with the macOS 27.2 SDK is required."
+            exit 1
+          fi
+          xcrun swift --version
+          sw_vers
+          version=$(sw_vers -productVersion)
+          IFS=. read -r major minor _ <<< "$version"
+          if (( major < 27 || (major == 27 && ${minor:-0} < 2) )); then
+            echo "::notice::The runner uses macOS $version. Signed builds require macOS 27.2 or later."
+          fi
+
+      - name: Install SwiftLint
+        if: matrix.configuration == 'Debug'
+        run: |
+          sh scripts/install-swiftlint.sh "$RUNNER_TEMP/bin"
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+
+      - name: Lint
+        if: matrix.configuration == 'Debug'
+        run: sh scripts/lint.sh --strict
+
+      - name: Check build identity
+        if: matrix.configuration == 'Debug'
+        run: |
+          sh scripts/check-build-identity.sh
+          bash scripts/tests/test-control-command-names.sh
+
+      - name: Test development scripts
+        if: matrix.configuration == 'Debug'
+        run: |
+          bash scripts/tests/test-devrun-help.sh
+          bash scripts/tests/test-devrun-output.sh
+          bash scripts/tests/test-dev-safety.sh
+          bash scripts/tests/test-native-visibility-recovery-model.sh
+          bash scripts/tests/test-windowserver-paired.sh
+          bash scripts/tests/test-string-catalog.sh
+          bash scripts/tests/test-swiftlint-baseline.sh
+
+      - name: Check the string catalog
+        if: matrix.configuration == 'Debug'
+        run: sh scripts/check-string-catalog.sh
+
+      # -scmProvider system uses the git command line instead of Xcode's built-in
+      # source control, and netrc keeps SwiftPM from asking the keychain for
+      # credentials when resolving dependencies.
+      # A clone from GitHub sometimes fails once on a hosted runner; retry before failing.
+      - name: Resolve packages
+        run: |
+          for attempt in 1 2 3; do
+            xcodebuild -quiet -resolvePackageDependencies \
+              -project Thaw.xcodeproj -scheme Thaw \
+              -scmProvider system -packageAuthorizationProvider netrc \
+              -onlyUsePackageVersionsFromResolvedFile -skipPackageUpdates \
+              -derivedDataPath "$RUNNER_TEMP/DerivedData" && exit 0
+            echo "::warning::resolving packages failed (attempt $attempt of 3)"
+            if [ "$attempt" -lt 3 ]; then sleep $((attempt * 15)); fi
+          done
+          exit 1
+
+      - name: Build with signing disabled
+        timeout-minutes: 80
+        env:
+          # The Debug test host skips menu bar setup. The Release job only builds.
+          TEST_RUNNER_XCODE_RUNNING_FOR_PREVIEWS: "1"
+        run: |
+          options=()
+          if [[ "$XCODE_ACTION" == test ]]; then
+            options+=(-parallel-testing-enabled NO)
+          fi
+          xcodebuild "$XCODE_ACTION" -quiet -hideShellScriptEnvironment \
+            -project Thaw.xcodeproj -scheme Thaw -configuration "$CONFIGURATION" \
+            -destination 'platform=macOS,arch=arm64' \
+            -scmProvider system -packageAuthorizationProvider netrc \
+            -onlyUsePackageVersionsFromResolvedFile -skipPackageUpdates \
+            -derivedDataPath "$RUNNER_TEMP/DerivedData" \
+            "${options[@]}" CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY=''
+
+      - name: Check the string catalog against the build
+        run: python3 scripts/string-catalog.py check-build "$RUNNER_TEMP/DerivedData"
+
+      - name: Check bundled license and notices
+        run: python3 scripts/check-bundled-notices.py "$RUNNER_TEMP/DerivedData/Build/Products/$CONFIGURATION/Rebrab Test.app"
+
+      # The adapter tests in NotchNowPlaying use the framework from the Debug build.
+      - name: Run package tests
+        if: matrix.configuration == 'Debug'
+        env:
+          REBRAB_ADAPTER_FRAMEWORK: ${{ runner.temp }}/DerivedData/Build/Products/Debug/MediaRemoteAdapter.framework
+        run: sh scripts/test-packages.sh
+
+      - name: Confirm SwiftPM lockfiles stayed unchanged
+        run: |
+          if ! git diff --quiet HEAD -- ':(glob)**/Package.resolved'; then
+            echo "::error::SwiftPM changed checked-in lockfiles during CI."
+            git diff --name-only HEAD -- ':(glob)**/Package.resolved'
+            exit 1
+          fi

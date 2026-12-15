@@ -1,0 +1,135 @@
+//
+//  MenuBarVisibilityTests.swift
+//  Project: Thaw
+//
+//  Copyright (Thaw) © 2026 Toni Förster
+//  Licensed under the GNU GPLv3
+//
+
+import AppKit
+import CoreGraphics
+import MenuBarModel
+import Testing
+@testable import Thaw
+
+/// A fullscreen app hides only its own display's bar, so a click there must
+/// not count as a menu bar click because another display's bar is showing.
+struct MenuBarVisibilityTests {
+    private let left = CGRect(x: 0, y: 0, width: 2048, height: 1152)
+    private let right = CGRect(x: 2048, y: 0, width: 2048, height: 1152)
+
+    private func bar(on display: CGRect) -> CGRect {
+        CGRect(x: display.minX, y: display.minY, width: display.width, height: 30)
+    }
+
+    @Test("Another display's bar does not make this display's bar visible")
+    func otherDisplaysBarDoesNotCount() {
+        #expect(!NSScreen.hasMenuBar(among: [bar(on: right)], on: left))
+    }
+
+    @Test("This display's bar counts")
+    func ownBarCounts() {
+        #expect(NSScreen.hasMenuBar(among: [bar(on: right), bar(on: left)], on: left))
+    }
+
+    @Test("No bar on screen means none is visible")
+    func noBar() {
+        #expect(!NSScreen.hasMenuBar(among: [], on: left))
+    }
+
+    @Test("A bar that won't report its frame still counts")
+    func unknownFrameCounts() {
+        #expect(NSScreen.hasMenuBar(among: [nil], on: left))
+    }
+
+    @Test("A bar window on the display and none on screen is positive evidence the bar is hidden")
+    func hiddenOnlyOnEvidence() {
+        #expect(NSScreen.barDrawn(allBarFrames: [bar(on: left)], onScreenBarFrames: [], on: left) == false)
+        #expect(NSScreen.barDrawn(allBarFrames: [bar(on: left)], onScreenBarFrames: [bar(on: left)], on: left) == true)
+        #expect(NSScreen.barDrawn(allBarFrames: [bar(on: left), bar(on: right)], onScreenBarFrames: [bar(on: right)], on: left) == false)
+    }
+
+    @Test("A display with no bar window, or an unreadable list, is unknown, never hidden")
+    func unknownWithoutABarWindow() {
+        // Displays have separate Spaces off: one bar, on the other display.
+        #expect(NSScreen.barDrawn(allBarFrames: [bar(on: right)], onScreenBarFrames: [bar(on: right)], on: left) == nil)
+        // The window list couldn't be read.
+        #expect(NSScreen.barDrawn(allBarFrames: [], onScreenBarFrames: [], on: left) == nil)
+    }
+
+    @Test("An auto-hidden bar that has slid above the display is hidden, not unknown, whether or not the window list calls it on screen")
+    func slidAboveTheDisplay() {
+        let slid = CGRect(x: left.minX, y: left.minY - 33, width: left.width, height: 33)
+        #expect(NSScreen.barDrawn(allBarFrames: [slid], onScreenBarFrames: [], on: left) == false)
+        #expect(NSScreen.barDrawn(allBarFrames: [slid], onScreenBarFrames: [slid], on: left) == false, "on screen but off the display")
+        // A display below another: its bar slides up into the other's bottom edge, and still belongs to it by horizontal overlap.
+        let lower = CGRect(x: 0, y: 1152, width: 2048, height: 1152)
+        let slidLower = CGRect(x: 0, y: 1152 - 33, width: 2048, height: 33)
+        #expect(NSScreen.barDrawn(allBarFrames: [slidLower], onScreenBarFrames: [], on: lower) == false)
+        // A window far above, or beside the display, is not its own.
+        let farAbove = CGRect(x: 0, y: -400, width: 2048, height: 33)
+        #expect(NSScreen.barDrawn(allBarFrames: [farAbove], onScreenBarFrames: [], on: left) == nil)
+        #expect(NSScreen.barDrawn(allBarFrames: [slid], onScreenBarFrames: [], on: right) == nil)
+    }
+
+    @Test("Two displays stacked, both bars hidden: each display's own slid bar is its own, and the upper display isn't given the lower one's")
+    func stackedBothHidden() {
+        let upper = CGRect(x: 0, y: 0, width: 2048, height: 1152)
+        let lower = CGRect(x: 0, y: 1152, width: 2048, height: 1152)
+        let slidUpper = CGRect(x: 0, y: -33, width: 2048, height: 33)
+        let slidLower = CGRect(x: 0, y: 1152 - 33, width: 2048, height: 33)
+        // The lower bar's midpoint is inside the upper display, which must not make the upper bar look drawn.
+        #expect(upper.contains(CGPoint(x: slidLower.midX, y: slidLower.midY)))
+        for onScreen in [[CGRect?](), [slidUpper, slidLower]] {
+            #expect(NSScreen.barDrawn(allBarFrames: [slidUpper, slidLower], onScreenBarFrames: onScreen, on: upper) == false)
+            #expect(NSScreen.barDrawn(allBarFrames: [slidUpper, slidLower], onScreenBarFrames: onScreen, on: lower) == false)
+        }
+        // Only the lower bar slid, the upper shown: the upper is drawn, the lower is hidden.
+        let shownUpper = CGRect(x: 0, y: 0, width: 2048, height: 33)
+        #expect(NSScreen.barDrawn(allBarFrames: [shownUpper, slidLower], onScreenBarFrames: [shownUpper, slidLower], on: upper) == true)
+        #expect(NSScreen.barDrawn(allBarFrames: [shownUpper, slidLower], onScreenBarFrames: [shownUpper, slidLower], on: lower) == false)
+    }
+
+    @Test("Two displays stacked with Displays have separate Spaces off: the one bar is on the lower display, hidden, and the upper has none")
+    func stackedOneBar() {
+        let upper = CGRect(x: 0, y: 0, width: 2048, height: 1152)
+        let lower = CGRect(x: 0, y: 1152, width: 2048, height: 1152)
+        let slidLower = CGRect(x: 0, y: 1152 - 33, width: 2048, height: 33)
+        #expect(NSScreen.barDrawn(allBarFrames: [slidLower], onScreenBarFrames: [], on: lower) == false)
+        #expect(NSScreen.barDrawn(allBarFrames: [slidLower], onScreenBarFrames: [], on: upper) == nil, "no bar of its own: unknown, never hidden")
+        #expect(NSScreen.barDrawn(allBarFrames: [slidLower], onScreenBarFrames: [slidLower], on: upper) == nil)
+        // The same bar shown.
+        let shownLower = CGRect(x: 0, y: 1152, width: 2048, height: 33)
+        #expect(NSScreen.barDrawn(allBarFrames: [shownLower], onScreenBarFrames: [shownLower], on: lower) == true)
+        #expect(NSScreen.barDrawn(allBarFrames: [shownLower], onScreenBarFrames: [shownLower], on: upper) == nil)
+    }
+
+    @Test("An on-screen list that couldn't be read says nothing: unknown, never hidden")
+    func unreadableOnScreenList() {
+        let shown = CGRect(x: 0, y: 0, width: 2048, height: 33)
+        #expect(NSScreen.barDrawn(allBarFrames: [shown], onScreenBarFrames: [], onScreenListIsReadable: false, on: left) == nil)
+        #expect(NSScreen.barDrawn(allBarFrames: [shown], onScreenBarFrames: [], onScreenListIsReadable: true, on: left) == false)
+        #expect(NSScreen.barDrawn(allBarFrames: [shown], onScreenBarFrames: [shown], onScreenListIsReadable: true, on: left) == true)
+    }
+
+    @Test("A bar window that won't report its frame is no evidence of a bar here, but an on-screen one still counts")
+    func unreadableFrames() {
+        #expect(NSScreen.barDrawn(allBarFrames: [nil], onScreenBarFrames: [], on: left) == nil)
+        #expect(NSScreen.barDrawn(allBarFrames: [nil], onScreenBarFrames: [nil], on: left) == nil)
+        #expect(NSScreen.barDrawn(allBarFrames: [bar(on: left)], onScreenBarFrames: [nil], on: left) == true)
+    }
+
+    @Test("The top band is as tall as the bar, from the top edge")
+    func topBand() {
+        #expect(SystemMenuBarVisibility.isInTopBand(pointerY: 1152, displayMaxY: 1152, barHeight: 37))
+        #expect(SystemMenuBarVisibility.isInTopBand(pointerY: 1115, displayMaxY: 1152, barHeight: 37))
+        #expect(!SystemMenuBarVisibility.isInTopBand(pointerY: 1100, displayMaxY: 1152, barHeight: 37))
+    }
+
+    @Test("Every bar on screen belongs to some live display")
+    @MainActor
+    func liveBarsBelongToADisplay() {
+        let anyBarOnScreen = !Bridging.getMenuBarWindowList(option: [.onScreen]).isEmpty
+        #expect(!anyBarOnScreen || NSScreen.screens.contains { $0.isSystemMenuBarVisible() })
+    }
+}

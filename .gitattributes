@@ -1,0 +1,4 @@
+*.rtf linguist-vendored
+*.xcstrings linguist-language=JSON
+# This corpus entry exercises leading and trailing whitespace verbatim.
+packages/Fuzzing/Corpus/NowPlayingReport/seed-spaced whitespace=-trailing-space

@@ -1,0 +1,36 @@
+# ungive/mediaremote-adapter, vendored as source (ADR 0016 §4). BSD-3-Clause.
+# scripts/check-mediaremote-adapter.sh checks the files against this list, and
+# with --upstream against a fresh fetch of the pinned commit.
+repository https://github.com/ungive/mediaremote-adapter.git
+tag v0.8.0
+commit 65714990277cb4d0415ebaf7fff6be3229362b28
+# Each line: the git blob ID at that commit and the path under mediaremote-adapter/.
+# A file Rebrab changed (its header says how) adds "modified" and the blob ID of
+# Rebrab's version, so any other edit fails the check.
+blob e70a4bdf39b326f5703845e747cb777fbc44b355	LICENSE
+blob cd76fd6e088f4f86ab2a0a8b03b1bbd88a9d9862	bin/mediaremote-adapter.pl
+blob c90321c8564ecb1cb2de88521dcf0649ee159cd1	include/MediaRemoteAdapter.h
+blob 721e8f8f97222b481d8295864c968c665b98b020	src/adapter/env.h
+blob 581538151b0e88bcd7fc946277819e5e75aeac3f	src/adapter/env.m
+blob a23886caae598d5aee296ddf18698d3de3ff6c87	src/adapter/get.h
+blob 9be5e22c0cb6341eb51c2eae4a58e387d415708b	src/adapter/get.m
+blob 27e340885c28f401bc1eb98f3cbaf65b3958f864	src/adapter/globals.h
+blob 7f3b26261b613bbd59b173aa79d506fc0e011a5e	src/adapter/globals.m
+blob 74e3b781517ca16baf8fdbbb51dfca1bdc2cb809	src/adapter/keys.h
+blob 1160434c8d524755a6ec053c39af13f13c0d8665	src/adapter/keys.m
+blob 5f93d4774c6129134965216fcec87e8e337ebf16	src/adapter/now_playing.h
+blob 39e68c617af05825db8ba550ba5dbc44f6f92c50	src/adapter/now_playing.m
+blob d225656a2d6903c05cfdfa9e60291247145b3342	src/adapter/repeat.m
+blob 6161e5c18e2007b8f96330fa67a48d6b56a727b8	src/adapter/seek.m
+blob 2534dc02191c793fdd384a4c410bc20bde72dd36	src/adapter/send.m
+blob 2afe8587d809ae814694aa35e702c06252e7e183	src/adapter/shuffle.m
+blob d9e44dad1800c38dfcfa8440cb99e8be7553bd28	src/adapter/speed.m
+blob 58deff6ab45285d308ac61543ba600b70569d35a	src/adapter/stream.m	modified eacf90fa07cfbcb541b18e507c76e6970c176c72
+blob 636a7d78fa4f7b384c1a45b0cadb6e91c54a68a7	src/adapter/test.m
+blob 515248b7f612806510252425e0a3b8449fff5e7c	src/private/MediaRemote.h
+blob 7d72dbcd54007f087973ca00908e2f49c345e1b4	src/private/MediaRemote.m
+blob 4f636e6b4a8b7e07394b6c72e94495a98a0bf23b	src/test/NowPlayingTest.h
+blob 79795c8bc51c5b4a9125ce16cced552fcbe1b12e	src/utility/Debounce.h
+blob 31c41f9faff20d59b064c3379914643065d9287e	src/utility/Debounce.m
+blob d0a6e5f2288e40e52561ce2df4db391289e8d38b	src/utility/helpers.h
+blob b787c9c4e2adb1516874a9a191b62786322e1c78	src/utility/helpers.m

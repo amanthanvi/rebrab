@@ -1,0 +1,41 @@
+//
+//  MenuBarSection+RebrabBarPresentation.swift
+//  Project: Rebrab
+//
+//  Copyright (C) 2026 Rebrab contributors
+//  Licensed under the GNU GPLv3
+
+import AppKit
+import MenuBarModel
+
+extension MenuBarSection {
+    /// Opens the Rebrab Bar for the reveal, closing any section left revealed inline, which would stay expanded behind it.
+    /// - Parameter restore: Zen's end restoring a panel (#416): fenced before any effect here, and at the panel's install
+    ///   and order-front beside its own showing check.
+    func presentInRebrabBar(
+        on screen: NSScreen,
+        fit: RevealFit,
+        triggeredByHotkey: Bool,
+        in menuBarManager: MenuBarManager,
+        restore: (@MainActor () -> Bool)? = nil
+    ) {
+        guard restore?() != false else { return }
+        if !fit.prefersRebrabBar { diagLog.info("show(\(name.logString)): the items do not fit inline; using the Rebrab Bar") }
+        // A held inline Hidden this panel displaces, whoever opened it, waits behind it and comes back when it closes (#416).
+        if menuBarManager.sectionController.revealedSection == .hidden { HeldSectionReveals.current?.waitBehindPanel() }
+        if menuBarManager.sectionController.revealedSection != nil { menuBarManager.sectionController.hideRevealedSections() }
+        for section in menuBarManager.sections {
+            section.desiredState = section.name == .visible ? .showSection : .hideSection
+            section.updateControlItemState(for: nil)
+        }
+        #if DEBUG
+            if let present = Self.rebrabBarForTesting { return present(name) }
+        #endif
+        let panel = menuBarManager.thawBarPanel
+        panel.showing.restoreRemainsCurrent = restore
+        defer { panel.showing.restoreRemainsCurrent = nil }
+        if panel.show(section: name == .alwaysHidden ? .alwaysHidden : .hidden, on: screen, triggeredByHotkey: triggeredByHotkey) {
+            menuBarManager.rehideController?.revealed(name)
+        }
+    }
+}

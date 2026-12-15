@@ -1,0 +1,134 @@
+Rebrab — Copyright (C) 2026 Rebrab contributors
+
+Rebrab is free software: you can redistribute it and/or modify it under the
+terms of the GNU General Public License as published by the Free Software
+Foundation, version 3 of the License only (GPL-3.0-only). It is distributed
+WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+FITNESS FOR A PARTICULAR PURPOSE. See the LICENSE file for the full terms.
+
+Rebrab is a modified version of Thaw
+------------------------------------
+
+Rebrab is based on Thaw 3.0.0-alpha.15 (commit
+50b2558d8dd4228422916601b4365bc033aa4990), https://github.com/thaw-app/Thaw,
+and has been modified from it. The modifications began on 2026-11-23. The
+main changes are a new name, icons and bundle identifiers, and the removal of
+Thaw's closed-source runtime component, whose role Rebrab's own code takes
+over. Rebrab 1.0.0 was prepared in December 2026. Its source distribution is a
+snapshot of the modified work. The license and upstream notices apply to
+the files in the snapshot, including files that retain their upstream names.
+
+  Thaw - A powerful menu bar manager for macOS
+  Copyright (C) 2024 Jordan Baird (Ice)
+  Copyright (C) 2026 Toni Förster (Thaw)
+  Licensed under the GNU General Public License, version 3.
+
+Thaw has its origins in Ice by Jordan Baird, https://github.com/jordanbaird/Ice,
+licensed under the GNU General Public License, version 3.
+
+Thaw's translations are contributed by the volunteers listed in CREDITS.md.
+
+Parts of Thaw's live system readings (CPU, Wi-Fi, battery) and its multi-item
+status bar publishing pattern are adapted from Barometer by mackid1993,
+https://github.com/mackid1993/Barometer, licensed under the GNU General Public
+License, version 3, and used with permission.
+
+The copyright and license headers in files inherited from Thaw are kept as
+they are.
+
+ThawUI
+------
+
+Rebrab's settings interface uses ThawUI 1.5.3, https://github.com/thaw-app/ThawUI,
+a GPL-3.0 Swift package by the Thaw contributors, as a pinned dependency.
+
+Thaw/UI/RebrabHUD.swift is a modified copy of Sources/ThawUI/ThawHUD.swift from
+ThawUI 1.5.2, Copyright (Thaw) (C) 2026 Toni Förster, licensed under the GNU
+General Public License, version 3. It was changed on 2026-11-23 so that only its
+own show() sizes the HUD's panel: the hosting view sits inside a plain view, and
+the panel's frame is in whole points.
+
+Thaw/UI/ThawUI/TogglePills.swift adapts the ThawUI toggle control for
+keyboard and assistive technology access. See its header for attribution.
+
+Other dependencies
+------------------
+
+Rebrab links third-party Swift packages, including swift-algorithms,
+swift-async-algorithms, swift-collections,
+swift-numerics and swift-system (Apache-2.0 with the Swift runtime exception),
+swift-subprocess (Apache-2.0) and CompactSlider (MIT). The pinned
+swift-subprocess source headers refer to a runtime exception. Its LICENSE file
+contains the Apache-2.0 terms, and its checkout has no separate exception text.
+The app's About window shows the bundled Acknowledgements document.
+
+Notch suite
+-----------
+
+The notch suite (ADR 0016) is Rebrab's own code, in packages/NotchCore,
+packages/NotchIsland, Thaw/Notch and one package per module:
+packages/NotchNowPlaying, NotchAudio, NotchWeather, NotchCalendar,
+NotchClipboard, NotchShelf and NotchAgents. These are experimental features
+in the source tree. The 1.0.0 disk image omits the MediaRemote adapter and
+agent hook executables. The modules are disabled in Release.
+
+  NotchCore,       Rebrab's own (S1, S2): nothing from DynamicNotch or
+  NotchIsland      BoringNotch
+  NotchNowPlaying  ungive/mediaremote-adapter v0.8.0 (BSD-3-Clause), below.
+                   Its own code (S3) is Rebrab's: nothing was ported from
+                   BoringNotch or DynamicNotch
+  NotchAudio       Rebrab's own CoreAudio code (S4): nothing from Atoll,
+                   DynamicNotch or BoringNotch. The HUDs, AirPods, Bluetooth
+                   devices and the Mac's battery (S10) are Rebrab's own too:
+                   BoringNotch's observers/MediaKeyInterceptor.swift and
+                   DynamicNotch's Features/HUD/Services/SystemMediaKeyTap.swift
+                   were consulted, not ported, so no text of theirs is carried
+  NotchWeather     Rebrab's own Open-Meteo client; forecast data from
+                   Open-Meteo under CC BY 4.0, credited in the app
+  NotchCalendar    Rebrab's own EventKit code (S6); nothing from Calendr,
+                   BoringNotch or DynamicNotch, so no MIT text is carried. The
+                   Join-link extraction (`JoinLinkExtractor`: the event's URL,
+                   then its location, then its notes, with the system's link
+                   detector) follows Atoll's `extractConferenceURL` and
+                   `extractURLFromText` in
+                   DynamicIsland/Providers/CalendarServiceProviding.swift
+                   (lines 300-351), commit c0dbaee2fc, Copyright (C) 2024-2026
+                   Atoll Contributors, https://github.com/Ebullioscopic/Atoll
+                   (the file notes that it began in the
+                   boring.notch project), GPL-3.0-or-later, used under v3,
+                   compatible with Rebrab's GPL-3.0-only. The Join-link safety
+                   check is the legacy Rebrab `CalendarJoinURL` (tag
+                   legacy-apache-2026-11, relicensed by its owner), which had
+                   no host list. The list of video-call hosts is Atoll's
+                   without BlueJeans (retired) and with three more
+                   (zoomgov.com, teams.live.com, gotomeet.me).
+                   Modified for Rebrab, 2026-11: a link is accepted by
+                   `CalendarJoinURL` (https only, a listed host matched whole
+                   or as a subdomain, a plain path of the right shape) instead
+                   of Atoll's `host.contains(...)`, and the text searched is
+                   capped at 64 KB and prefiltered before the link detector
+  NotchClipboard   Rebrab's placeholder for clipboard integration
+  NotchShelf       Rebrab's own (S7): nothing from BoringNotch or NotchDrop,
+                   so no MIT text is carried
+  NotchAgents      Rebrab's placeholder for agent integration
+
+Of the code from other projects, the MediaRemote adapter (vendored below)
+has landed, and the Join-link extraction of NotchCalendar follows Atoll as
+noted above:
+
+  mediaremote-adapter v0.8.0, https://github.com/ungive/mediaremote-adapter,
+  commit 65714990277cb4d0415ebaf7fff6be3229362b28
+  Copyright (c) 2025, Jonas van den Berg and contributors
+  BSD-3-Clause. Its framework sources, header, Perl script and license are
+  vendored in packages/NotchNowPlaying/Adapter/mediaremote-adapter. The
+  license text is its LICENSE file there; the built framework carries it in
+  its Resources, and About › Acknowledgements shows it. Modified for Rebrab:
+  src/adapter/stream.m exits its stream loop when stdin reaches EOF.
+  packages/NotchNowPlaying/Adapter/UPSTREAM pins every vendored file to its
+  upstream blob, and stream.m to Rebrab's version as well;
+  scripts/check-mediaremote-adapter.sh, which CI runs, fails on any other
+  file or change in that folder.
+
+Earlier versions of this repository (tag legacy-apache-2026-11) were released
+by their owner under the Apache License, Version 2.0, and are relicensed under
+GPL-3.0-only from this point on.

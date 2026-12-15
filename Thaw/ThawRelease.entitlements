@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!-- The host and its sandboxed Control Center extension share state. -->
+	<key>com.apple.security.application-groups</key>
+	<array>
+		<string>$(REBRAB_APP_GROUP)</string>
+	</array>
+	<!-- Selected preference files and user-requested actions. The unreleased
+	     notch suite's Location and Calendar entitlements stay in Debug. -->
+	<key>com.apple.security.files.bookmarks.app-scope</key>
+	<true/>
+	<key>com.apple.security.automation.apple-events</key>
+	<true/>
+</dict>
+</plist>

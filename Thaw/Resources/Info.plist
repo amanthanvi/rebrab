@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleURLName</key>
+			<string>com.amanthanvi.rebrab</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>$(REBRAB_URL_SCHEME)</string>
+			</array>
+		</dict>
+	</array>
+	<key>NSAppleEventsUsageDescription</key>
+	<string>Rebrab can send commands to Music and Spotify for media controls, to Finder and System Events for widget actions, and to apps you choose through scripts or triggers.</string>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>Rebrab reaches a device on your own network only when you turn on web requests for widgets and give a widget that device's address.</string>
+	<key>LSEnvironment</key>
+	<dict>
+		<key>MallocSpaceEfficient</key>
+		<string>1</string>
+	</dict>
+	<key>NSBluetoothAlwaysUsageDescription</key>
+	<string>$(REBRAB_BLUETOOTH_USAGE)</string>
+	<key>RebrabAppGroup</key>
+	<string>$(REBRAB_APP_GROUP)</string>
+	<key>ThawMenuBarItemSpacingExecutableURI</key>
+	<string>file:///usr/bin/env</string>
+	<key>ThawRepositoryURL</key>
+	<string>https://github.com/amanthanvi/rebrab-macos</string>
+	<key>ThawSkyLightFrameworkPath</key>
+	<string>/System/Library/PrivateFrameworks/SkyLight.framework/SkyLight</string>
+	<key>UTExportedTypeDeclarations</key>
+	<array>
+		<dict>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>public.data</string>
+			</array>
+			<key>UTTypeDescription</key>
+			<string>Menu bar items in Layout</string>
+			<key>UTTypeIdentifier</key>
+			<string>$(PRODUCT_BUNDLE_IDENTIFIER).layout-bar-selection</string>
+		</dict>
+	</array>
+</dict>
+</plist>

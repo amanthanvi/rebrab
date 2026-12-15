@@ -1,0 +1,67 @@
+# macOS
+.DS_Store
+.AppleDouble
+.LSOverride
+
+# Swift Package Manager and build output
+.build/
+/.build-*/
+.build-benchmark
+.swiftpm/
+.swiftpm-overrides/**
+packages/ThawCtl/.build/
+node_modules/
+
+# Xcode
+DerivedData/
+build/
+*.xcarchive
+*.dSYM
+*.dSYM.zip
+*.ipa
+*.xcuserstate
+xcuserdata/
+*.xccheckout
+*.xcscmblueprint
+xcode-skills
+.dd/
+
+# Profiling and local logs
+default.profraw
+*.profraw
+.local-logs/
+.tmp-badge-preview/
+.attic/
+
+# Editors and agent tooling
+.codex-home
+.cursorrules
+.idea/
+.vscode/
+.lefthook.yml
+
+# Local configuration and credentials
+/Config/Local.xcconfig
+.env
+.env.*
+!.env.example
+*.p12
+*.cer
+*.key
+*.provisionprofile
+*.mobileprovision
+
+# Generated release output
+/artifacts/
+/dist/
+
+# Reference clones are not vendored.
+/references/
+
+# Local planning notes and audit reports stay out of git.
+/plans/
+/advisor-plans/
+/anti-slop/
+
+# Python bytecode from scripts
+__pycache__/
