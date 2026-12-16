@@ -14,8 +14,10 @@ import sys
 import tempfile
 import time
 
-from audit import (ARCHIVE_METADATA, AX_FRAMEWORK, AX_MODULES, DISK_ID, ROOT, TEAM, ReleaseError, check_signature, check_ticket, require, run,
-                   source_revision, verify_app, verify_disk)
+from audit import (
+    DISK_ID, HELPER_FRAMEWORKS, MODULE_FILES, ROOT, TEAM, ReleaseError, check_compiler_modules,
+    check_signature, check_ticket, require, run, source_revision, verify_app, verify_disk,
+)
 
 VERSION = "1.2.0"
 BUILD = "6"
@@ -66,38 +68,26 @@ def checksum(path):
     return digest.hexdigest()
 
 
-def strip_compiler_metadata(app):
-    """Remove only Xcode's known Swift module from a verified staging copy."""
-    framework = app / AX_FRAMEWORK
-    modules = app / AX_MODULES
-    link = framework / "Modules"
-    if not modules.exists() and not link.is_symlink():
-        return False
-    require(modules.is_dir() and not modules.is_symlink() and link.is_symlink()
-            and link.resolve() == modules.resolve(), "Unexpected framework layout.")
-    for path in modules.rglob("*"):
-        require(not path.is_symlink(), "Unexpected module symlink.")
-        if path.is_dir():
-            require(path == modules / "ThawAXCore.swiftmodule", "Unexpected module directory.")
-        else:
-            require(path.relative_to(app).as_posix() in ARCHIVE_METADATA, "Unexpected module content.")
-    for name in ARCHIVE_METADATA:
-        (app / name).unlink(missing_ok=True)
-    (modules / "ThawAXCore.swiftmodule").rmdir()
-    modules.rmdir()
-    link.unlink()
-    return True
-
-
 def prepare_distribution(app, identity):
-    """Keep the signed helpers and re-sign the staged app after removing compiler metadata."""
-    framework = app / AX_FRAMEWORK
+    """Strip only the verified compiler files, then sign from the inside out."""
     adapter = app / "Contents/Frameworks/MediaRemoteAdapter.framework"
     hook = app / "Contents/Helpers/rebrab-agent-hook"
     require(adapter.is_dir() and not adapter.is_symlink() and hook.is_file() and not hook.is_symlink(),
             "Missing or unexpected media adapter or agent helper.")
-    changed = strip_compiler_metadata(app)
-    for bundle in ([framework, app] if changed else [app]):
+    check_compiler_modules(app, archived=True)
+    frameworks = []
+    for name, _ in HELPER_FRAMEWORKS.values():
+        framework = app / "Contents/Frameworks" / (name + ".framework")
+        modules = framework / "Versions/A/Modules"
+        module = modules / (name + ".swiftmodule")
+        for filename in MODULE_FILES:
+            (module / filename).unlink()
+        module.rmdir()
+        modules.rmdir()
+        (framework / "Modules").unlink()
+        frameworks.append(framework)
+    check_compiler_modules(app, archived=False)
+    for bundle in [*frameworks, app]:
         run("Re-sign staged bundle", "codesign", "--force", "--sign", identity, "--options", "runtime",
             "--timestamp", "--preserve-metadata=identifier,entitlements,requirements", bundle)
 

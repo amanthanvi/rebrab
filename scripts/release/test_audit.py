@@ -116,13 +116,18 @@ class AuditTests(unittest.TestCase):
         link.symlink_to(target.name)
         self.assertFalse(audit.check_file(link, self.app))
 
-    def make_framework(self):
+    def make_frameworks(self):
         (self.app / "Contents/Helpers").mkdir(parents=True)
         (self.app / "Contents/Helpers/rebrab-agent-hook").touch()
         (self.app / "Contents/Frameworks/MediaRemoteAdapter.framework").mkdir(parents=True)
-        modules = self.app / audit.AX_MODULES
-        (modules / "ThawAXCore.swiftmodule").mkdir(parents=True)
-        (self.app / audit.AX_FRAMEWORK / "Modules").symlink_to("Versions/A/Modules")
+        self.assertEqual(len(audit.ARCHIVE_METADATA), 6)
+        frameworks = []
+        for name in ("ThawAXCore", "AgentHookProtocol"):
+            framework = self.app / "Contents/Frameworks" / (name + ".framework")
+            frameworks.append(framework)
+            (framework / "Versions/A/Modules" / (name + ".swiftmodule")).mkdir(parents=True)
+            (framework / "Versions/Current").symlink_to("A")
+            (framework / "Modules").symlink_to("Versions/Current/Modules")
         for name in audit.ARCHIVE_METADATA:
             file = self.app / name
             file.write_bytes(b"module metadata")
@@ -130,18 +135,79 @@ class AuditTests(unittest.TestCase):
             self.assertFalse(audit.check_file(file, self.app, archived=True))
             with self.assertRaises(audit.ReleaseError):
                 audit.check_file(file, self.app)
-        return modules
+        audit.check_compiler_modules(self.app, archived=True)
+        with self.assertRaises(audit.ReleaseError):
+            audit.check_compiler_modules(self.app, archived=False)
+        return frameworks
 
     def test_strip_staged_compiler_metadata_and_sign_inside_out(self):
-        modules = self.make_framework()
+        frameworks = self.make_frameworks()
         with patch.object(distribute, "run") as sign:
             distribute.prepare_distribution(self.app, "certificate")
-            self.assertEqual([call.args[-1] for call in sign.call_args_list],
-                             [self.app / audit.AX_FRAMEWORK, self.app])
-        self.assertFalse(modules.exists())
+            self.assertEqual([call.args[-1] for call in sign.call_args_list], [*frameworks, self.app])
+            for call in sign.call_args_list:
+                self.assertIn("runtime", call.args)
+                self.assertIn("--timestamp", call.args)
+                self.assertIn("--preserve-metadata=identifier,entitlements,requirements", call.args)
+        for framework in frameworks:
+            self.assertFalse((framework / "Versions/A/Modules").exists())
+            self.assertFalse((framework / "Modules").is_symlink())
         self.assertTrue((self.app / "Contents/Helpers/rebrab-agent-hook").is_file())
         self.assertTrue((self.app / "Contents/Frameworks/MediaRemoteAdapter.framework").is_dir())
-        self.assertFalse((self.app / audit.AX_FRAMEWORK / "Modules").is_symlink())
+        audit.check_compiler_modules(self.app, archived=False)
+
+    def test_module_metadata_cannot_be_executable_missing_or_redirected(self):
+        frameworks = self.make_frameworks()
+        file = frameworks[-1] / "Versions/A/Modules/AgentHookProtocol.swiftmodule/arm64-apple-macos.abi.json"
+        for action in ("executable", "missing", "redirected"):
+            with self.subTest(action=action), patch.object(distribute, "run") as sign:
+                if action == "executable":
+                    file.chmod(0o755)
+                elif action == "missing":
+                    file.unlink()
+                else:
+                    file.symlink_to("arm64-apple-macos.swiftdoc")
+                with self.assertRaises(audit.ReleaseError):
+                    distribute.prepare_distribution(self.app, "certificate")
+                sign.assert_not_called()
+                self.assertTrue((frameworks[0] / "Modules").is_dir())
+
+    def test_module_parent_must_be_the_reviewed_directory(self):
+        framework = self.make_frameworks()[-1]
+        original = framework / "Versions/A"
+        outside = self.root / "unrelated"
+        original.rename(outside)
+        original.symlink_to(outside)
+        with patch.object(distribute, "run") as sign, self.assertRaises(audit.ReleaseError):
+            distribute.prepare_distribution(self.app, "certificate")
+        sign.assert_not_called()
+        self.assertEqual(len(list((outside / "Modules/AgentHookProtocol.swiftmodule").iterdir())), 3)
+
+    def test_other_compiler_files_never_enter_the_archive(self):
+        for extension in ("swiftmodule", "swiftdoc", "abi.json", "swiftinterface"):
+            path = self.app / ("extra." + extension)
+            path.write_bytes(b"metadata")
+            path.chmod(0o644)
+            with self.subTest(extension=extension), self.assertRaises(audit.ReleaseError):
+                audit.check_file(path, self.app, archived=True)
+
+    def test_directly_invoked_helpers_find_their_own_frameworks(self):
+        for helper, (name, identifier) in audit.HELPER_FRAMEWORKS.items():
+            path = self.app / "Contents/Helpers" / helper
+            relative = f"{name}.framework/Versions/A/{name}"
+            binary = self.app / "Contents/Frameworks" / relative
+            images = {path: helper, binary: identifier}
+            listing = f"helper:\n\t@rpath/{relative} (compatibility version 1)\n".encode()
+            valid = b"cmd LC_RPATH\n cmdsize 48\n path @executable_path/../Frameworks (offset 12)\n"
+            with patch.object(audit, "run", side_effect=[listing, valid, b"framework:\n"]):
+                audit.check_linkage(self.app, images)
+            for commands in (b"", valid.replace(b"../Frameworks", b"../../Frameworks"), valid + valid):
+                with self.subTest(helper=helper, commands=commands), \
+                        patch.object(audit, "run", side_effect=[listing, commands]), \
+                        self.assertRaisesRegex(audit.ReleaseError, "search path"):
+                    audit.check_linkage(self.app, images)
+            with patch.object(audit, "run", return_value=listing), self.assertRaises(audit.ReleaseError):
+                audit.check_linkage(self.app, {path: helper, binary: "unreviewed"})
 
     def test_only_the_reviewed_adapter_and_dictionary_can_ship(self):
         script = self.app / audit.EXECUTABLE_RESOURCE
@@ -165,7 +231,7 @@ class AuditTests(unittest.TestCase):
             resource.write_bytes(original)
 
     def test_unknown_metadata_prevents_signing(self):
-        modules = self.make_framework()
+        modules = self.make_frameworks()[-1] / "Versions/A/Modules"
         (modules / "unexpected").touch()
         with patch.object(distribute, "run") as sign, self.assertRaises(audit.ReleaseError):
             distribute.prepare_distribution(self.app, "certificate")

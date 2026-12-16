@@ -44,9 +44,11 @@ licenses and notes against the checkout, rejects unexpected build paths and meta
 compares the app and XPC service's Git stamps with HEAD. The original archive stays intact.
 
 The packaging command [bundles source](SOURCE_DISTRIBUTION.md), verifies a copy of the app,
-removes Xcode’s compiler-only ThawAXCore module, and re-signs ThawAXCore and the app
-from the inside out. It keeps the signed MediaRemote adapter and agent hook. The audit
-checks both helpers, linked libraries, notices and the absence of compiler metadata.
+and checks the exact compiler file inventory and symlink layout of ThawAXCore and
+AgentHookProtocol. It removes their Swift modules from the copy, then re-signs both
+frameworks before signing the app. The signed MediaRemote adapter and standalone helpers
+stay intact. Both the archive and staged app must let each helper load its own framework
+when launched directly. The distribution audit rejects leftover compiler metadata.
 The script submits a zipped copy, staples the accepted ticket to the app and runs Gatekeeper and
 `syspolicy_check distribution`. It creates a compressed read-only disk with an Applications link,
 signs and notarizes that disk separately, validates its ticket and checksum, and mounts it

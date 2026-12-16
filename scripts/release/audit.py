@@ -31,12 +31,17 @@ BUNDLE_IDS = {
     *(APP_ID + ".extra." + role for role in EXTRAS),
     *(APP_ID + ".module." + module for module in MODULES),
 }
-HELPERS = {"RebrabAXHelper", "rebrab-agent-hook"}
+HELPER_FRAMEWORKS = {
+    "RebrabAXHelper": ("ThawAXCore", "thawax.ThawAXCore"),
+    "rebrab-agent-hook": ("AgentHookProtocol", "notchagents.AgentHookProtocol"),
+}
+HELPERS = set(HELPER_FRAMEWORKS)
 FRAMEWORKS = {
     APP_ID + ".MediaRemoteAdapter",
     "compactslider.CompactSlider", "menubarmodel.MenuBarModel",
-    "swift-subprocess.Subprocess", "thawax.ThawAXCore", "thawconcurrency.ThawConcurrency",
+    "swift-subprocess.Subprocess", "thawconcurrency.ThawConcurrency",
     "thawmodulekit.ThawModuleKit", "thawui.ThawUI",
+    *(identifier for _, identifier in HELPER_FRAMEWORKS.values()),
 }
 # Signature identifiers of every embedded image, including the two frameworks in the XPC service.
 EXPECTED_CODE = Counter(BUNDLE_IDS | HELPERS | FRAMEWORKS)
@@ -158,14 +163,37 @@ def check_signature(path, is_disk=False):
 
 EXECUTABLE_RESOURCE = "Contents/Frameworks/MediaRemoteAdapter.framework/Versions/A/Resources/mediaremote-adapter.pl"
 DISK_ID = APP_ID + ".dmg"
-AX_FRAMEWORK = "Contents/Frameworks/ThawAXCore.framework"
-AX_MODULES = AX_FRAMEWORK + "/Versions/A/Modules"
-# Xcode's implicit package framework embeds the compiler's module in the private archive.
-# It is the only development payload allowed in the input to the staging step.
+MODULE_FILES = {"arm64-apple-macos." + extension for extension in ("swiftmodule", "swiftdoc", "abi.json")}
+# Only Xcode's two implicit helper frameworks can carry compiler files into staging.
 ARCHIVE_METADATA = {
-    AX_MODULES + "/ThawAXCore.swiftmodule/arm64-apple-macos." + extension
-    for extension in ("swiftmodule", "swiftdoc", "abi.json")
+    f"Contents/Frameworks/{name}.framework/Versions/A/Modules/{name}.swiftmodule/{file}"
+    for name, _ in HELPER_FRAMEWORKS.values() for file in MODULE_FILES
 }
+
+
+def check_compiler_modules(app, *, archived):
+    """Validate both framework trees before removing anything from a staging copy."""
+    for name, _ in HELPER_FRAMEWORKS.values():
+        framework = app / "Contents/Frameworks" / (name + ".framework")
+        versions = framework / "Versions"
+        current = versions / "Current"
+        modules = versions / "A/Modules"
+        link = framework / "Modules"
+        require(all(p.is_dir() and not p.is_symlink() for p in
+                    (app / "Contents", framework.parent, framework, versions, versions / "A"))
+                and current.is_symlink() and os.readlink(current) == "A", "Unexpected framework layout.")
+        if not archived:
+            require(not any(p.is_symlink() or p.exists() for p in (link, modules)),
+                    "Private module directory in the distribution.")
+            continue
+        require(link.is_symlink() and os.readlink(link) == "Versions/Current/Modules"
+                and modules.is_dir() and not modules.is_symlink(), "Unexpected module layout.")
+        module = modules / (name + ".swiftmodule")
+        require(set(modules.iterdir()) == {module} and module.is_dir() and not module.is_symlink()
+                and {p.name for p in module.iterdir()} == MODULE_FILES, "Unexpected module inventory.")
+        for path in module.iterdir():
+            require(path.is_file() and not path.is_symlink() and stat.S_IMODE(path.stat().st_mode) == 0o644,
+                    "Unexpected compiler metadata.")
 
 
 def check_file(path, app, *, archived=False):
@@ -188,7 +216,7 @@ def check_file(path, app, *, archived=False):
         require(stat.S_IMODE(mode) == 0o644, "Executable compiler metadata.")
         return False
     require(relative not in ARCHIVE_METADATA, "Private compiler metadata in the distribution.")
-    require(path.suffix not in {".swiftmodule", ".swiftdoc", ".swiftinterface", ".dSYM", ".map"},
+    require(not path.name.endswith((".swiftmodule", ".swiftdoc", ".swiftinterface", ".dSYM", ".map", ".abi.json")),
             "Development metadata in the app.")
     sensitive = [b"/.t3/worktrees/", b"/var/folders/", b"/Library/Developer/Xcode/DerivedData/",
                  os.fsencode(Path.home()), os.fsencode(ROOT)]
@@ -204,6 +232,14 @@ def check_linkage(app, images):
     """Every non-system load command in this distribution refers to a checked framework."""
     for image in images:
         listing = run("Read linked libraries", "otool", "-L", image).decode()
+        if image.parent == app / "Contents/Helpers" and image.name in HELPER_FRAMEWORKS:
+            name, identifier = HELPER_FRAMEWORKS[image.name]
+            relative = f"{name}.framework/Versions/A/{name}"
+            require(images.get(app / "Contents/Frameworks" / relative) == identifier
+                    and f"@rpath/{relative}" in listing.split(), f"Wrong helper dependency for {image.name}")
+            commands = run("Read helper load commands", "otool", "-l", image).decode()
+            paths = re.findall(r"\bcmd LC_RPATH\s+cmdsize \d+\s+path (\S+)", commands)
+            require(paths == ["@executable_path/../Frameworks"], f"Wrong framework search path for {image.name}")
         for line in listing.splitlines()[1:]:
             install_name = line.split(" (compatibility version", 1)[0].strip()
             if install_name.startswith(("/usr/lib/", "/System/Library/")):
@@ -242,6 +278,7 @@ def verify_app(app, version, build, revision, notarized, *, archived=False):
     run("Deep app signature verification", "codesign", "--verify", "--deep", "--strict", app)
     run("Bundled notices and changelog", sys.executable, "-B", ROOT / "scripts/check-bundled-notices.py", app)
     run("Packaged translations", sys.executable, "-B", ROOT / "scripts/check-localizations.py", app)
+    check_compiler_modules(app, archived=archived)
     images = {}
     bundles = {}
     for path in [app, *sorted(app.rglob("*"))]:
@@ -257,8 +294,7 @@ def verify_app(app, version, build, revision, notarized, *, archived=False):
             require(executable_path not in bundles, "Duplicate executable.")
             bundles[executable_path] = identifier
     require(Counter(images.values()) == EXPECTED_CODE, "Embedded code inventory differs from the reviewed list.")
-    if not archived:
-        check_linkage(app, images)
+    check_linkage(app, images)
     require(Counter(bundles.values()) == Counter(BUNDLE_IDS), "App or service inventory differs from the reviewed list.")
     for executable, identifier in bundles.items():
         require(images.get(executable) == identifier, "Bundle and signature identifiers disagree.")

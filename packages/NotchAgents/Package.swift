@@ -32,7 +32,11 @@ let package = Package(
         .executableTarget(
             name: "RebrabAgentHook",
             dependencies: ["AgentHookProtocol"],
-            swiftSettings: [.swiftLanguageMode(.v6)]
+            swiftSettings: [.swiftLanguageMode(.v6)],
+            // Agents launch the embedded helper directly. Xcode puts its shared protocol in Contents/Frameworks.
+            linkerSettings: [
+                .unsafeFlags(["-Xlinker", "-rpath", "-Xlinker", "@executable_path/../Frameworks"]),
+            ]
         ),
         .testTarget(
             name: "NotchAgentsTests",
