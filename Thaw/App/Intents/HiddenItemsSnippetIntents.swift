@@ -133,6 +133,8 @@ struct HiddenMenuBarItemsSnippetView: View {
 /// Presentation, button actions, and reloads rerun the snippet; only button intents mutate state.
 /// Spotlight runs intents in the main app process, so AppState needs no XPC bridge.
 struct HiddenMenuBarItemsSnippet: SnippetIntent {
+    static var authenticationPolicy: IntentAuthenticationPolicy { .requiresAuthentication }
+
     static nonisolated(unsafe) var title: LocalizedStringResource = "Hidden Menu Bar Items"
 
     /// Cap the card height; the count line covers remaining items.
@@ -203,6 +205,8 @@ struct HiddenMenuBarItemsSnippet: SnippetIntent {
 /// Asking what is hidden presents the snippet without changing the hidden section.
 /// Only this intent is discoverable; button intents stay out of the Shortcuts action list.
 struct ShowHiddenItemsIntent: AppIntent {
+    static var authenticationPolicy: IntentAuthenticationPolicy { .requiresAuthentication }
+
     static nonisolated(unsafe) var title: LocalizedStringResource = "Show Hidden Menu Bar Items"
     static nonisolated(unsafe) var description: IntentDescription? = IntentDescription(
         "List the menu bar items Rebrab is currently hiding, and reveal any of them.",
@@ -220,6 +224,8 @@ struct ShowHiddenItemsIntent: AppIntent {
 /// Uses the rebrab://reveal-item path to reveal in place without a synthetic drag or whole-section flash, then conceal after a menu-aware delay.
 /// Do not click: the menu could open behind Spotlight; this is also the macOS 27 Thaw Bar click fallback.
 struct RevealMenuBarItemIntent: AppIntent {
+    static var authenticationPolicy: IntentAuthenticationPolicy { .requiresAuthentication }
+
     static nonisolated(unsafe) var title: LocalizedStringResource = "Reveal Menu Bar Item"
     /// Hidden from Shortcuts: its parameter is an opaque item identifier that
     /// only the snippet knows how to supply.
@@ -269,6 +275,8 @@ struct RevealMenuBarItemIntent: AppIntent {
 
 /// Reveals the whole hidden section, as the chevron does.
 struct RevealHiddenSectionIntent: AppIntent {
+    static var authenticationPolicy: IntentAuthenticationPolicy { .requiresAuthentication }
+
     static nonisolated(unsafe) var title: LocalizedStringResource = "Reveal Hidden Menu Bar Section"
     static var isDiscoverable: Bool {
         false
@@ -295,6 +303,8 @@ struct RevealHiddenSectionIntent: AppIntent {
 }
 
 struct ConcealHiddenSectionIntent: AppIntent {
+    static var authenticationPolicy: IntentAuthenticationPolicy { .requiresAuthentication }
+
     static nonisolated(unsafe) var title: LocalizedStringResource = "Hide Menu Bar Section"
     static var isDiscoverable: Bool {
         false

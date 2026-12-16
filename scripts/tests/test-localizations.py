@@ -18,6 +18,65 @@ def unit(value):
     return {"stringUnit": {"value": value, "state": "translated"}}
 
 
+class IntentMetadataTests(unittest.TestCase):
+    def setUp(self):
+        self.rows = {key: {"localizations": {"en": {"stringSet": {"values": [key, "Second phrase"]}}}}
+                     for key in audit["SHORTCUTS"].values()}
+        self.expected = audit["shortcut_phrases"](self.rows)
+        self.registrations = [{"actionIdentifier": name, "phraseTemplates": [{"key": v} for v in values]}
+                              for name, values in self.expected.items()]
+        self.actions = {
+            name: {"isDiscoverable": name not in audit["SNIPPET_ACTIONS"], "authenticationPolicy": 1}
+            for name in set(self.expected) | audit["EXTRA_ACTIONS"] | audit["SNIPPET_ACTIONS"]
+        }
+        self.actions["ThawFocusFilter"] = {"isDiscoverable": True,
+                                           "parameters": [{"name": "profile"}, {"name": "quietsNotch"}]}
+
+    def check(self):
+        audit["check_intents"]({"actions": self.actions, "autoShortcuts": self.registrations}, self.expected)
+
+    def test_release_focus_switch(self):
+        self.check()
+        self.actions["ThawFocusFilter"]["parameters"].pop()
+        with self.assertRaisesRegex(Invalid, "Focus filter"):
+            self.check()
+
+    def test_stale_catalog(self):
+        self.rows[next(iter(self.rows))]["extractionState"] = "stale"
+        with self.assertRaisesRegex(Invalid, "catalog entries"):
+            audit["shortcut_phrases"](self.rows)
+
+    def test_missing_and_duplicate_shortcut(self):
+        self.registrations.pop()
+        with self.assertRaisesRegex(Invalid, "App Shortcut"):
+            self.check()
+        self.registrations.append(self.registrations[0])
+        with self.assertRaisesRegex(Invalid, "App Shortcut"):
+            self.check()
+
+    def test_swapped_or_stale_phrase(self):
+        first, second = self.registrations[:2]
+        first["phraseTemplates"] = second["phraseTemplates"]
+        with self.assertRaisesRegex(Invalid, "misassigned Siri"):
+            self.check()
+        first["phraseTemplates"] = [{"key": self.expected[first["actionIdentifier"]][0]}]
+        with self.assertRaisesRegex(Invalid, "Stale"):
+            self.check()
+
+    def test_authentication_and_discovery(self):
+        for name in ("ListMenuBarProfilesIntent", "ShowMenuBarItemIntent", "RevealMenuBarItemIntent"):
+            with self.subTest(name=name):
+                action = self.actions[name]
+                action["authenticationPolicy"] = 0
+                with self.assertRaisesRegex(Invalid, "authentication"):
+                    self.check()
+                action["authenticationPolicy"] = 1
+                action["isDiscoverable"] = not action["isDiscoverable"]
+                with self.assertRaisesRegex(Invalid, "discoverability"):
+                    self.check()
+                action["isDiscoverable"] = not action["isDiscoverable"]
+
+
 class LocalizationTests(unittest.TestCase):
     def setUp(self):
         folder = tempfile.TemporaryDirectory()

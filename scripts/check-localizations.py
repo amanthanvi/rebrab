@@ -19,6 +19,23 @@ LANGUAGES = ("de", "es", "fr", "ja", "pt-BR", "zh-Hans")
 MODULES = {"automation": "Scripts", "widgets": "Widgets", "triggers": "Triggers"}
 FORMAT = re.compile(r"%(?:(\d+)\$)?[-+#0]*\d*(?:\.\d+)?((?:hh|h|ll|l|q|z|t|j|L)?[@dDiuUxXoOfFeEgGcCsSaAp]|%)")
 PARAMETER = re.compile(r"\$\{\w+\}")
+# The first English phrase keys each shortcut's localized string set. Checking
+# the binding too catches two otherwise valid phrases assigned to the wrong action.
+SHORTCUTS = {
+    "ShowHiddenItemsIntent": "Show hidden menu bar items in ${applicationName}",
+    "ApplyProfileIntent": "Apply ${profile} profile in ${applicationName}",
+    "ToggleHiddenSectionIntent": "Toggle hidden menu bar items in ${applicationName}",
+    "ToggleSwapIntent": "Swap menu bar items in ${applicationName}",
+    "ToggleZenModeIntent": "Toggle zen mode in ${applicationName}",
+    "ActivateMenuBarItemIntent": "Open ${item} in ${applicationName}",
+    "ShowMenuBarItemIntent": "Show ${item} with ${applicationName}",
+    "ListMenuBarItemsIntent": "List menu bar items in ${applicationName}",
+    "ListMenuBarProfilesIntent": "List my profiles in ${applicationName}",
+    "OpenThawSettingsIntent": "Open ${applicationName} settings",
+}
+EXTRA_ACTIONS = {"ToggleAlwaysHiddenSectionIntent", "ToggleApplicationMenusIntent"}
+SNIPPET_ACTIONS = {"HiddenMenuBarItemsSnippet", "RevealHiddenSectionIntent",
+                   "ConcealHiddenSectionIntent", "RevealMenuBarItemIntent"}
 
 
 class Invalid(ValueError):
@@ -104,6 +121,36 @@ def check_phrases(source, row, table, key, label):
             require(table.get(f"#!SET#!_{key}[{index}]") == localized, f"{label} stale Siri phrase")
 
 
+def shortcut_phrases(rows):
+    active = {key: row["localizations"]["en"]["stringSet"]["values"]
+              for key, row in rows.items() if row.get("extractionState") != "stale"}
+    require(active.keys() == set(SHORTCUTS.values()), "Unexpected App Shortcuts catalog entries")
+    require(all(values and values[0] == key for key, values in active.items()), "Invalid Siri phrase key")
+    return {name: active[key] for name, key in SHORTCUTS.items()}
+
+
+def check_intents(data, expected):
+    """Read the actions macOS sees. Catalog compilation alone misses Release-only omissions."""
+    actions = data["actions"]
+    focus = actions.get("ThawFocusFilter", {})
+    parameters = [p["name"] for p in focus.get("parameters", [])]
+    require(focus.get("isDiscoverable") is True and sorted(parameters) == ["profile", "quietsNotch"],
+            "Missing or incomplete Focus filter")
+    registrations = data["autoShortcuts"]
+    identifiers = [entry["actionIdentifier"] for entry in registrations]
+    require(sorted(identifiers) == sorted(expected), "Missing, duplicate or unexpected App Shortcut")
+    for entry in registrations:
+        name = entry["actionIdentifier"]
+        actual = [template["key"] for template in entry["phraseTemplates"]]
+        require(actual == expected[name], f"Stale or misassigned Siri phrases for {name}")
+    for name in sorted(set(expected) | EXTRA_ACTIONS | SNIPPET_ACTIONS):
+        action = actions.get(name, {})
+        require(action.get("isDiscoverable") is (name not in SNIPPET_ACTIONS),
+                f"Missing action or wrong discoverability for {name}")
+        # Xcode's extracted value for IntentAuthenticationPolicy.requiresAuthentication.
+        require(action.get("authenticationPolicy") == 1, f"Missing authentication policy for {name}")
+
+
 @lru_cache(maxsize=None)
 def strings(path):
     source = json.loads(path.read_text(encoding="utf-8"))
@@ -153,6 +200,11 @@ def check_catalog(path, contents):
 
 def check(app=None):
     base = app / "Contents" if app else None
+    phrases = shortcut_phrases(strings(ROOT / "Thaw/Resources/AppShortcuts.xcstrings"))
+    if base:
+        metadata = base / "Resources/Metadata.appintents/extract.actionsdata"
+        require(metadata.is_file() and not metadata.is_symlink(), "Missing or linked App Intents metadata")
+        check_intents(json.loads(metadata.read_bytes()), phrases)
     modules = ROOT / "targets/Modules"
     sources = [(ROOT / "Thaw/Resources", base, ("Localizable", "InfoPlist", "AppShortcuts")),
                (ROOT / "targets/ThawControls", base / "PlugIns/ThawControls.appex/Contents" if base else None,
@@ -170,7 +222,7 @@ def check(app=None):
         for name in names:
             check_catalog(directory / (name + ".xcstrings"), contents)
     print(f"Verified {len(LANGUAGES)} languages in {strings.cache_info().currsize} catalogs"
-          + (f" and {len(sources)} bundles." if app else "."))
+          + (f" and {len(sources)} bundles, {len(phrases)} App Shortcuts and the Focus filter." if app else "."))
 
 
 if __name__ == "__main__":

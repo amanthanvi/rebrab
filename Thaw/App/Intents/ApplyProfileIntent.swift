@@ -84,6 +84,8 @@ enum ThawIntentError: Swift.Error, CustomLocalizedStringResourceConvertible {
 
 /// Awaits the profile's layout task so the next Shortcuts action does not run while items are moving.
 struct ApplyProfileIntent: AppIntent {
+    static var authenticationPolicy: IntentAuthenticationPolicy { .requiresAuthentication }
+
     // AppIntent reflects these mutable static properties off-actor; set them once and never reassign.
     static nonisolated(unsafe) var title: LocalizedStringResource = "Apply Menu Bar Profile"
     static nonisolated(unsafe) var description: IntentDescription? = IntentDescription(

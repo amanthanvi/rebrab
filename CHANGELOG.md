@@ -24,7 +24,8 @@ You can now make room on a crowded display, move spacers between sections and op
 - **Drop a file on the notch.** Shelf also accepts drops on the floating capsule. Open Files to drag a file out or send it with AirDrop.
 - **Get a heads-up about rain.** Weather can send forecast alerts to Notification Center. The optional alerts omit your location.
 - **Run a rule from Quick Search.** Match an icon against a saved image or show your VPN when you join a network outside your usual list.
-- **Show an item without opening its menu.** Use Show Menu Bar Item in Shortcuts. AppleScript can also list items, open a menu or apply a profile. Access to other apps’ items requires approval.
+- **Quiet the notch during a Focus.** In System Settings → Focus, add Rebrab’s filter to allow only urgent activities. You can also switch profiles.
+- **Show an item without opening its menu.** Use Show Menu Bar Item in Shortcuts. On an unlocked Mac you can also list items and profiles. AppleScript can list items, open a menu or apply a profile after approval.
 - **Give a widget a one-click action.** Right-click for the full menu. Widgets can also show weather, graphics usage or the current track.
 
 ### Settings and updates

@@ -70,6 +70,8 @@ struct ListMenuBarItemsIntent: AppIntent {
         categoryName: "Menu Bar"
     )
 
+    static var authenticationPolicy: IntentAuthenticationPolicy { .requiresAuthentication }
+
     @Parameter(title: "Section", description: "Only this section's items. Leave it empty for every section.")
     var section: MenuBarSectionAppEnum?
 

@@ -71,6 +71,21 @@ struct FocusFilterIntentTests {
         #expect(String(localized: ProfileEntity.typeDisplayRepresentation.name) == "Menu Bar Profile")
     }
 
+    @Test("Quieting the notch works with or without a profile")
+    func quietSummary() throws {
+        let filter = ThawFocusFilter()
+        filter.quietsNotch = true
+        #expect(filter.profile == nil)
+        let quiet = try #require(filter.displayRepresentation.subtitle)
+        #expect(String(localized: quiet) == "Notch quieted")
+        filter.profile = ProfileEntity(id: UUID().uuidString, name: "Design")
+        let combined = try #require(filter.displayRepresentation.subtitle)
+        #expect(String(localized: combined) == "Design · Notch quieted")
+        filter.quietsNotch = false
+        let profile = try #require(filter.displayRepresentation.subtitle)
+        #expect(String(localized: profile) == "Profile: Design")
+    }
+
     @Test("The filter names the chosen profile, or says none is chosen")
     func filterSummary() throws {
         let filter = ThawFocusFilter()

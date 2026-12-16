@@ -76,6 +76,142 @@
         }
       }
     },
+    "List menu bar items in ${applicationName}" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "de" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Liste die Menüleisten-Einträge in ${applicationName} auf",
+              "Zeige mir mit ${applicationName} die Einträge in der Menüleiste"
+            ]
+          }
+        },
+        "en" : {
+          "stringSet" : {
+            "state" : "new",
+            "values" : [
+              "List menu bar items in ${applicationName}",
+              "Get menu bar items with ${applicationName}"
+            ]
+          }
+        },
+        "es" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Enumera los elementos de la barra de menús en ${applicationName}",
+              "Obtén los elementos de la barra de menús con ${applicationName}"
+            ]
+          }
+        },
+        "fr" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Liste les éléments de la barre des menus dans ${applicationName}",
+              "Affiche les éléments de la barre des menus avec ${applicationName}"
+            ]
+          }
+        },
+        "ja" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "${applicationName}でメニューバー項目を一覧表示して",
+              "${applicationName}でメニューバー項目を取得して"
+            ]
+          }
+        },
+        "pt-BR" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Liste os itens da barra de menus no ${applicationName}",
+              "Obtenha os itens da barra de menus com o ${applicationName}"
+            ]
+          }
+        },
+        "zh-Hans" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "在${applicationName}中列出菜单栏项目",
+              "用${applicationName}获取菜单栏项目"
+            ]
+          }
+        }
+      }
+    },
+    "List my profiles in ${applicationName}" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "de" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Liste meine Profile in ${applicationName} auf",
+              "Zeige meine Profile in ${applicationName}"
+            ]
+          }
+        },
+        "en" : {
+          "stringSet" : {
+            "state" : "new",
+            "values" : [
+              "List my profiles in ${applicationName}",
+              "Show my ${applicationName} profiles"
+            ]
+          }
+        },
+        "es" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Enumera mis perfiles en ${applicationName}",
+              "Muéstrame mis perfiles de ${applicationName}"
+            ]
+          }
+        },
+        "fr" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Liste mes profils dans ${applicationName}",
+              "Montre-moi mes profils ${applicationName}"
+            ]
+          }
+        },
+        "ja" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "${applicationName}でプロファイルを一覧表示して",
+              "${applicationName}のプロファイルを見せて"
+            ]
+          }
+        },
+        "pt-BR" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Liste meus perfis no ${applicationName}",
+              "Mostre meus perfis do ${applicationName}"
+            ]
+          }
+        },
+        "zh-Hans" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "在${applicationName}中列出我的配置",
+              "显示我的${applicationName}配置"
+            ]
+          }
+        }
+      }
+    },
     "Open ${applicationName} settings" : {
       "extractionState" : "extracted_with_value",
       "localizations" : {
@@ -207,6 +343,74 @@
             "values" : [
               "用${applicationName}打开${item}",
               "用${applicationName}打开菜单栏项目${item}"
+            ]
+          }
+        }
+      }
+    },
+    "Show ${item} with ${applicationName}" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "de" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Zeige ${item} mit ${applicationName}",
+              "Blende ${item} in ${applicationName} ein"
+            ]
+          }
+        },
+        "en" : {
+          "stringSet" : {
+            "state" : "new",
+            "values" : [
+              "Show ${item} with ${applicationName}",
+              "Reveal ${item} in ${applicationName}"
+            ]
+          }
+        },
+        "es" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Muestra ${item} con ${applicationName}",
+              "Haz visible ${item} en ${applicationName}"
+            ]
+          }
+        },
+        "fr" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Affiche ${item} avec ${applicationName}",
+              "Montre-moi ${item} dans ${applicationName}"
+            ]
+          }
+        },
+        "ja" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "${applicationName}で${item}を表示して",
+              "${applicationName}で${item}を見せて"
+            ]
+          }
+        },
+        "pt-BR" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Mostre ${item} com o ${applicationName}",
+              "Revele ${item} no ${applicationName}"
+            ]
+          }
+        },
+        "zh-Hans" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "用${applicationName}显示${item}",
+              "在${applicationName}中显示${item}"
             ]
           }
         }

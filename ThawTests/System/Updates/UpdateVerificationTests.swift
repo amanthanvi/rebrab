@@ -180,9 +180,13 @@ struct UpdateVerificationTests {
         #expect(throws: UpdateFailure.verification) { try UpdateVerifier.payload(at: mount) }
         try manager.createSymbolicLink(atPath: link.path, withDestinationPath: "/Applications")
         #expect(try UpdateVerifier.payload(at: mount).path == app.path)
-        func write(_ id: String = "com.amanthanvi.rebrab", minimum: String = "27.2", executable: String = "Rebrab") throws {
+        // The SDK and the OS hosting these unsigned tests can have different versions.
+        // Keep identity failures independent of compatibility on every runner.
+        let host = ProcessInfo.processInfo.operatingSystemVersion
+        let hostVersion = "\(host.majorVersion).\(host.minorVersion).\(host.patchVersion)"
+        func write(_ id: String = "com.amanthanvi.rebrab", minimum: String? = nil, executable: String = "Rebrab") throws {
             let info: [String: Any] = [
-                "CFBundleIdentifier": id, "CFBundleShortVersionString": "1.2.0", "LSMinimumSystemVersion": minimum,
+                "CFBundleIdentifier": id, "CFBundleShortVersionString": "1.2.0", "LSMinimumSystemVersion": minimum ?? hostVersion,
                 "CFBundleExecutable": executable, "CFBundlePackageType": "APPL", "LSUIElement": true,
                 "RebrabAppGroup": "3SW53F7NYJ.com.amanthanvi.rebrab", "ThawRepositoryURL": "https://github.com/amanthanvi/rebrab",
             ]
@@ -196,7 +200,14 @@ struct UpdateVerificationTests {
         #expect(throws: UpdateFailure.verification) { try UpdateVerifier.checkBundle(app, version: "1.2.0", digest: "test") }
         try write(executable: "Rebrab Dev")
         #expect(throws: UpdateFailure.verification) { try UpdateVerifier.checkBundle(app, version: "1.2.0", digest: "test") }
-        for value in ["99.0", "27.2.x", "unknown"] {
+        try write(minimum: "27.2")
+        if (host.majorVersion, host.minorVersion) >= (27, 2) {
+            try UpdateVerifier.checkBundle(app, version: "1.2.0", digest: "test")
+        } else {
+            #expect(throws: UpdateFailure.verification) { try UpdateVerifier.checkBundle(app, version: "1.2.0", digest: "test") }
+        }
+        let nextPatch = "\(host.majorVersion).\(host.minorVersion).\(host.patchVersion + 1)"
+        for value in [nextPatch, "99.0", "27.2.x", "unknown"] {
             try write(minimum: value)
             #expect(throws: UpdateFailure.verification) { try UpdateVerifier.checkBundle(app, version: "1.2.0", digest: "test") }
         }

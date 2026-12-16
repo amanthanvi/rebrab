@@ -1521,6 +1521,14 @@ without a press. A list requires its own approval. Scripts identify the signed s
 and unlocked session before dispatch. A request cannot write an arbitrary layout
 key or silently change a privacy option. The URL routes retain independent approval.
 
+The twelve interactive Shortcuts actions and four snippet intents require device
+authentication. The system Focus filter independently accepts an optional profile
+and **Quiet the notch** (off by default). `NotchFocusQuiet` reads the active
+filter from macOS. A notification only schedules a fresh read. `ThawIntentTests`,
+`FocusFilterIntentTests` and `NotchFocusQuietTests` cover the app behavior.
+`scripts/check-localizations.py` checks the compiled Focus parameters, action
+policies and all ten App Shortcut registrations against their localized phrases.
+
 A manual rule in Search needs a current invitation on the authenticated Triggers
 connection. It starts the actions without the initial delay. The host sends the
 current menu bar display width and serves bounded image requests only while needed.

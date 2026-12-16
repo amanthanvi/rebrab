@@ -10,9 +10,9 @@
 // Thin clients like rebrabctl: perform() forwards to HotkeyAction. An
 // intent needing more than one line of dispatch belongs in HotkeyAction first.
 //
-// Parameterized intents live in ApplyProfileIntent.swift and
-// HiddenItemsSnippetIntents.swift. ThawShortcuts below registers all of them,
-// so the ten-shortcut budget is visible in one place.
+// Interactive actions require an unlocked device, including the buttons in a
+// hidden-items result. The system Focus filter is independent. ThawShortcuts
+// below keeps the ten spoken actions together.
 
 import AppIntents
 import AppKit
@@ -34,6 +34,8 @@ enum IntentAppState {
 // MARK: - Actions
 
 struct ToggleHiddenSectionIntent: AppIntent {
+    static var authenticationPolicy: IntentAuthenticationPolicy { .requiresAuthentication }
+
     static nonisolated(unsafe) var title: LocalizedStringResource = "Toggle Hidden Menu Bar Items"
     static nonisolated(unsafe) var description: IntentDescription? = IntentDescription(
         "Show or hide the Hidden section of the menu bar.",
@@ -54,6 +56,8 @@ struct ToggleHiddenSectionIntent: AppIntent {
 }
 
 struct ToggleAlwaysHiddenSectionIntent: AppIntent {
+    static var authenticationPolicy: IntentAuthenticationPolicy { .requiresAuthentication }
+
     static nonisolated(unsafe) var title: LocalizedStringResource = "Toggle Always Hidden Menu Bar Items"
     static nonisolated(unsafe) var description: IntentDescription? = IntentDescription(
         "Show or hide the Always Hidden section of the menu bar.",
@@ -74,6 +78,8 @@ struct ToggleAlwaysHiddenSectionIntent: AppIntent {
 }
 
 struct ToggleSwapIntent: AppIntent {
+    static var authenticationPolicy: IntentAuthenticationPolicy { .requiresAuthentication }
+
     static nonisolated(unsafe) var title: LocalizedStringResource = "Swap Shown and Hidden Items"
     static nonisolated(unsafe) var description: IntentDescription? = IntentDescription(
         "Trade the shown and hidden menu bar items, or trade them back.",
@@ -92,6 +98,8 @@ struct ToggleSwapIntent: AppIntent {
 }
 
 struct ToggleZenModeIntent: AppIntent {
+    static var authenticationPolicy: IntentAuthenticationPolicy { .requiresAuthentication }
+
     static nonisolated(unsafe) var title: LocalizedStringResource = "Toggle Zen Mode"
     static nonisolated(unsafe) var description: IntentDescription? = IntentDescription(
         "Hide every managed menu bar item until toggled again.",
@@ -110,6 +118,8 @@ struct ToggleZenModeIntent: AppIntent {
 }
 
 struct ToggleApplicationMenusIntent: AppIntent {
+    static var authenticationPolicy: IntentAuthenticationPolicy { .requiresAuthentication }
+
     static nonisolated(unsafe) var title: LocalizedStringResource = "Toggle Application Menus"
     static nonisolated(unsafe) var description: IntentDescription? = IntentDescription(
         "Show or hide the frontmost application's menus.",
@@ -125,6 +135,8 @@ struct ToggleApplicationMenusIntent: AppIntent {
 }
 
 struct OpenThawSettingsIntent: AppIntent {
+    static var authenticationPolicy: IntentAuthenticationPolicy { .requiresAuthentication }
+
     static nonisolated(unsafe) var title: LocalizedStringResource = "Open Rebrab Settings"
     static nonisolated(unsafe) var description: IntentDescription? = IntentDescription(
         "Open the Rebrab settings window.",
@@ -140,7 +152,7 @@ struct OpenThawSettingsIntent: AppIntent {
 
 // MARK: - Shortcut phrases
 
-/// The App Shortcuts Thaw publishes to Siri, Spotlight and the Shortcuts app.
+/// The App Shortcuts Rebrab publishes to Siri, Spotlight and the Shortcuts app.
 ///
 /// Only spoken-worthy actions get one; each costs Spotlight and Siri space.
 /// Siri matches literally, hence several phrasings. A phrase without
@@ -232,6 +244,44 @@ struct ThawShortcuts: AppShortcutsProvider {
                     )
                 }
             )
+        )
+        AppShortcut(
+            intent: ShowMenuBarItemIntent(),
+            phrases: [
+                "Show \(\.$item) with \(.applicationName)",
+                "Reveal \(\.$item) in \(.applicationName)",
+            ],
+            shortTitle: "Show Menu Bar Item",
+            systemImageName: "menubar.rectangle",
+            parameterPresentation: ParameterPresentation(
+                for: \.$item,
+                summary: Summary("Show \(\.$item)"),
+                optionsCollections: {
+                    OptionsCollection(
+                        MenuBarItemEntityQuery(),
+                        title: "Menu Bar Items",
+                        systemImageName: "menubar.rectangle"
+                    )
+                }
+            )
+        )
+        AppShortcut(
+            intent: ListMenuBarItemsIntent(),
+            phrases: [
+                "List menu bar items in \(.applicationName)",
+                "Get menu bar items with \(.applicationName)",
+            ],
+            shortTitle: "List Menu Bar Items",
+            systemImageName: "list.bullet"
+        )
+        AppShortcut(
+            intent: ListMenuBarProfilesIntent(),
+            phrases: [
+                "List my profiles in \(.applicationName)",
+                "Show my \(.applicationName) profiles",
+            ],
+            shortTitle: "List Menu Bar Profiles",
+            systemImageName: "square.stack.3d.up"
         )
         AppShortcut(
             intent: OpenThawSettingsIntent(),

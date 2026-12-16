@@ -223,9 +223,12 @@ struct ThawIntentTests {
         #expect(String(localized: entity.displayRepresentation.title) == "Clock")
     }
 
-    @Test("Rebrab publishes seven App Shortcuts")
+    @Test("Rebrab publishes ten App Shortcuts with authenticated inventory and show actions")
     func shortcutsList() {
-        #expect(ThawShortcuts.appShortcuts.count == 7)
+        #expect(ThawShortcuts.appShortcuts.count == 10)
+        #expect(ListMenuBarItemsIntent.authenticationPolicy == .requiresAuthentication)
+        #expect(ListMenuBarProfilesIntent.authenticationPolicy == .requiresAuthentication)
+        #expect(ShowMenuBarItemIntent.authenticationPolicy == .requiresAuthentication)
         #expect(ThawShortcuts.shortcutTileColor == .blue)
     }
 

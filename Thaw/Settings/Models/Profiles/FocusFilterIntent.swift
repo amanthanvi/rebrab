@@ -78,45 +78,32 @@ struct ProfileEntityQuery: EntityQuery {
     }
 }
 
-/// Focus Filter that applies a Thaw profile when a Focus mode activates.
-/// Appears in System Settings → Focus → [mode] → Focus Filters → Add "Thaw".
+/// A Focus can request a profile, quiet the notch, or do both independently.
 struct ThawFocusFilter: SetFocusFilterIntent {
     // AppIntent requires nonisolated mutable static vars for title and
     // description. Both are never reassigned, so there is nothing to race on.
     static nonisolated(unsafe) var title: LocalizedStringResource = "Set Menu Bar Profile"
-    #if DEBUG
-        static nonisolated(unsafe) var description: IntentDescription? = IntentDescription(
-            "Apply a Rebrab menu bar profile, quiet the notch, or both, while this Focus is on.",
-            categoryName: "Profiles"
-        )
-    #else
-        static nonisolated(unsafe) var description: IntentDescription? = IntentDescription(
-            "Apply a Rebrab menu bar profile while this Focus is on.",
-            categoryName: "Profiles"
-        )
-    #endif
+    static nonisolated(unsafe) var description: IntentDescription? = IntentDescription(
+        "Apply a Rebrab menu bar profile, quiet the notch, or both, while this Focus is on.",
+        categoryName: "Profiles"
+    )
 
     var displayRepresentation: DisplayRepresentation {
-        DisplayRepresentation(
-            title: "Set Menu Bar Profile",
-            subtitle: LocalizedStringResource(stringLiteral: [
-                profile.map { "Profile: \($0.name)" } ?? "No profile selected",
-                quietsNotch ? "Notch quieted" : nil,
-            ].compactMap(\.self).joined(separator: ", "))
-        )
+        let subtitle: LocalizedStringResource = switch (profile, quietsNotch) {
+        case let (.some(profile), true): "\(profile.name) · Notch quieted"
+        case let (.some(profile), false): "Profile: \(profile.name)"
+        case (nil, true): "Notch quieted"
+        case (nil, false): "No profile selected"
+        }
+        return DisplayRepresentation(title: "Set Menu Bar Profile", subtitle: subtitle)
     }
 
     @Parameter(title: "Profile")
     var profile: ProfileEntity?
 
-    // App Intents extracts parameters at build time, before the module registry can filter them.
-    #if DEBUG
-        /// The suite reads the switch from the system's Focus filter state (`NotchFocusQuiet`).
-        @Parameter(title: "Quiet the notch", description: "Only urgent notch activities show while this Focus is on.", default: false)
-        var quietsNotch: Bool
-    #else
-        var quietsNotch: Bool { false }
-    #endif
+    /// The suite reads the switch from the system's Focus filter state when enabled.
+    @Parameter(title: "Quiet the notch", description: "Only urgent notch activities show while this Focus is on.", default: false)
+    var quietsNotch: Bool
 
     @MainActor
     func perform() async throws -> some IntentResult {

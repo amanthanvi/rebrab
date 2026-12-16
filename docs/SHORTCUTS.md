@@ -120,7 +120,8 @@ or click elsewhere to close it.
 ## Shortcuts and Spotlight
 
 Open the Shortcuts app, add an action and search for “Rebrab”. You can also
-find Rebrab actions in Spotlight.
+find Rebrab actions in Spotlight. Unlock your Mac to run these actions or use
+the buttons in a result.
 
 | Action | What it does |
 | --- | --- |
@@ -190,7 +191,7 @@ Before sharing your screen, check the [limits of Zen Mode](../FREQUENT_ISSUES.md
 
 ### Ask Siri
 
-Rebrab registers phrases for seven actions. On macOS 27,
+Rebrab registers phrases for ten actions. On macOS 27,
 [Siri may not run a menu bar app’s actions by voice](../FREQUENT_ISSUES.md#siri-and-voice).
 Use Shortcuts or Spotlight if a phrase doesn’t work.
 
@@ -201,6 +202,9 @@ Use Shortcuts or Spotlight if a phrase doesn’t work.
 | “Swap the menu bar with Rebrab” | Swaps shown and hidden items |
 | “Toggle zen mode in Rebrab” | Turns Zen Mode on or off |
 | “Switch Rebrab to Work” | Applies a profile named Work |
+| “List my profiles in Rebrab” | Returns your saved profiles |
+| “List menu bar items in Rebrab” | Returns items you’ve allowed Shortcuts to read |
+| “Show Wi-Fi with Rebrab” | Reveals the Wi-Fi item without clicking it |
 | “Open Wi-Fi in Rebrab” | Clicks the Wi-Fi item |
 | “Open Rebrab settings” | Opens Settings |
 
@@ -226,10 +230,15 @@ Rebrab adds a Focus filter called **Set Menu Bar Profile**. A macOS Focus alone
 doesn’t turn on Zen Mode or pause Triggers.
 
 1. Open **System Settings → Focus** and pick a Focus.
-2. Under **Focus Filters**, add **Set Menu Bar Profile** and choose a profile.
+2. Under **Focus Filters**, add Rebrab’s **Set Menu Bar Profile** filter.
+3. Choose a profile, turn on **Quiet the notch**, or do both.
 
-Rebrab switches to that profile when the Focus starts. When it ends, Rebrab
-uses the first applicable rule.
+**Quiet the notch** is off by default. With it on, only urgent activities appear
+in the notch or floating capsule during this Focus. Leave **Profile** empty to
+quiet the notch without switching layouts.
+
+If you chose a profile, Rebrab switches to it when the Focus starts. When it
+ends, Rebrab uses the first applicable rule.
 
 1. Keep any profile you selected or created during the Focus. This includes
    switches by shortcut, menu, link, script or trigger.

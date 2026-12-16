@@ -67,6 +67,10 @@ offers **Relaunch Rebrab**.
 
 ### Menu Bar Access for Shortcuts
 
+Rebrab’s interactive Shortcuts actions require an unlocked Mac. This also applies
+to buttons in a Shortcuts result. The [Focus filter](SHORTCUTS.md#focus) runs
+separately when macOS changes Focus.
+
 **List Menu Bar Items** uses Rebrab’s Accessibility access to read item names, which may
 contain private information such as a meeting title. **Allow** grants access to every
 shortcut during the session, including shortcuts launched by another app using the

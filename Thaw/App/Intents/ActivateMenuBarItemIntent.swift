@@ -82,6 +82,8 @@ struct MenuBarItemEntityQuery: EntityQuery {
 /// Opens a specific menu bar item's menu, revealing it first if it is hidden.
 /// This is the automation counterpart of a per-item hotkey.
 struct ActivateMenuBarItemIntent: AppIntent {
+    static var authenticationPolicy: IntentAuthenticationPolicy { .requiresAuthentication }
+
     static nonisolated(unsafe) var title: LocalizedStringResource = "Open Menu Bar Item"
     static nonisolated(unsafe) var description: IntentDescription? = IntentDescription(
         "Open a menu bar item's menu, revealing it first if it is hidden.",
