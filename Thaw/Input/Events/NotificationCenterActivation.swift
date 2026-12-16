@@ -27,7 +27,7 @@ final class NotificationCenterActivation {
     enum Outcome: Equatable {
         case panelOpened
         case panelClosed
-        /// The release ran to its bound with no panel, as an abandoned press also does.
+        /// The release ran to its bound with no panel.
         case panelNeverOpened
         /// A close gesture left the panel up until the bound.
         case panelDidNotClose
@@ -45,7 +45,7 @@ final class NotificationCenterActivation {
     private var restorationPause: (Duration) async throws -> Void = { try await Task.sleep(for: $0) }
 
     /// How long a release must be held before the replayed activation posts,
-    /// counted from lease acquisition (the physical press when prepared at mouse-down).
+    /// counted from lease acquisition, never from the physical mouse-down.
     static let minimumReleaseAge = Duration.milliseconds(60)
 
     /// How often the restore task checks for the panel; every tick of lag
@@ -63,11 +63,11 @@ final class NotificationCenterActivation {
     /// finishes before the bar returns.
     static let dismissGrace = Duration.milliseconds(120)
 
-    /// Hidden default that turns the bridge off. Clock clicks and the shortcut then
+    /// Local privacy preference that turns the bridge off. Clock clicks and the shortcut then
     /// go to macOS untouched, which cannot open the panel while items are hidden.
     nonisolated static let bridgeDisabledKey = Defaults.Key.disableNotificationCenterBridge.rawValue
 
-    nonisolated static func isBridgeEnabled(in defaults: UserDefaults = .standard) -> Bool {
+    nonisolated static func isBridgeEnabled(in defaults: UserDefaults = Defaults.store) -> Bool {
         !defaults.bool(forKey: bridgeDisabledKey)
     }
 
@@ -121,8 +121,8 @@ final class NotificationCenterActivation {
         startIfNeeded()
     }
 
-    /// Acquires the release lease at mouse-down so mouse-up needs no added settle.
-    /// A press that never completes restores itself at the usual bound.
+    /// Acquires the release lease after a completed click. The settle period runs
+    /// alongside the queue wait. An interrupted activation still restores at the bound.
     func prepareLease(
         begin: @escaping () -> Lease,
         restore: @escaping () -> Void
@@ -184,6 +184,7 @@ final class NotificationCenterActivation {
     func replay(
         begin: () -> Lease,
         restore: @escaping () -> Void,
+        ready: () -> Bool = { true },
         send: () -> Bool,
         pause: @escaping (Duration) async throws -> Void = { try await Task.sleep(for: $0) }
     ) async {
@@ -205,8 +206,15 @@ final class NotificationCenterActivation {
         do {
             let panelWasPresentingAtStart = panelPresenting()
             try await waitForMinimumReleaseAge(acquired: acquired, pause: pause)
+            // The section controller can still be finishing a previous pass. Give it
+            // a bounded chance to release, then abandon any obsolete activation.
+            for _ in 0 ..< 10 {
+                try Task.checkCancellation()
+                if ready() { break }
+                try await pause(Self.pollInterval)
+            }
             try Task.checkCancellation()
-            guard send() else {
+            guard ready(), send() else {
                 restoreAssertion()
                 return
             }
@@ -228,8 +236,7 @@ final class NotificationCenterActivation {
             // Shorter settles were never shown safe for input-tap readiness.
             try await pause(.milliseconds(60))
         } else if let acquiredAt = leaseAcquiredAt {
-            // Prepared at mouse-down: wait out the rest of the minimum age,
-            // usually zero after a human click.
+            // The caller may have prepared the lease before queueing this activation.
             let remaining = Self.minimumReleaseAge - acquiredAt.duration(to: now())
             if remaining > .zero {
                 try await pause(remaining)
@@ -240,6 +247,8 @@ final class NotificationCenterActivation {
     private func scheduleRestoration(panelWasPresentingAtStart: Bool) {
         let pause = restorationPause
         let presenting = panelPresenting
+        let now = now
+        let deadline = now() + Self.presentationTimeout
         restoreSlot.replace { [weak self] ticket in
             // Opening: wait for the panel, then grace the slide-out. Closing:
             // restore as soon as it clears. Both are bounded by the timeout.
@@ -252,7 +261,7 @@ final class NotificationCenterActivation {
                     outcome = waitingForDismissal ? .panelClosed : .panelOpened
                     break
                 }
-                guard waited < Self.presentationTimeout else {
+                guard waited < Self.presentationTimeout, now() < deadline else {
                     outcome = waitingForDismissal ? .panelDidNotClose : .panelNeverOpened
                     break
                 }

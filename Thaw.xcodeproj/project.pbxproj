@@ -984,8 +984,8 @@
 				"CODE_SIGN_IDENTITY[sdk=macosx*]" = "Developer ID Application";
 				CODE_SIGN_IDENTITY = "Developer ID Application";
 				ENABLE_HARDENED_RUNTIME = YES;
-				MARKETING_VERSION = 1.1.0;
-				CURRENT_PROJECT_VERSION = 5;
+				MARKETING_VERSION = 1.2.0;
+				CURRENT_PROJECT_VERSION = 6;
 			};
 			name = Debug;
 		};
@@ -1066,8 +1066,8 @@
 				"CODE_SIGN_IDENTITY[sdk=macosx*]" = "Developer ID Application";
 				CODE_SIGN_IDENTITY = "Developer ID Application";
 				ENABLE_HARDENED_RUNTIME = YES;
-				MARKETING_VERSION = 1.1.0;
-				CURRENT_PROJECT_VERSION = 5;
+				MARKETING_VERSION = 1.2.0;
+				CURRENT_PROJECT_VERSION = 6;
 			};
 			name = Release;
 		};
@@ -1089,7 +1089,7 @@
 				ENABLE_USER_SELECTED_FILES = readwrite;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = Thaw/Resources/Info.plist;
-				INFOPLIST_KEY_NSCalendarsFullAccessUsageDescription = "Rebrab needs full access to your calendars, because write-only access returns no events. It reads them to show your next events, the meeting in progress, a warning before an event starts and Join links in the notch, only when Calendar is switched on. It never changes or deletes an event.";
+				INFOPLIST_KEY_NSCalendarsFullAccessUsageDescription = "Calendar in the notch reads your events to show upcoming meetings, reminders and Join links. macOS requires full access to read calendars. Rebrab never edits events.";
 				INFOPLIST_KEY_NSLocationUsageDescription = "Rebrab shows the weather where you are in the notch, only when Weather is set to Use my location.";
 				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "Rebrab shows the weather where you are in the notch, only when Weather is set to Use my location.";
 				REBRAB_BLUETOOTH_USAGE = "Rebrab sees which of your paired Bluetooth devices are connected, only for triggers you add that depend on one, and shows when your AirPods or other Bluetooth devices connect or disconnect, only when you switch that on in the notch.";
@@ -1131,7 +1131,10 @@
 				ENABLE_USER_SELECTED_FILES = readwrite;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = Thaw/Resources/Info.plist;
-				REBRAB_BLUETOOTH_USAGE = "Rebrab checks which paired Bluetooth devices are connected only for triggers you set up for those devices.";
+				INFOPLIST_KEY_NSCalendarsFullAccessUsageDescription = "Calendar in the notch reads your events to show upcoming meetings, reminders and Join links. macOS requires full access to read calendars. Rebrab never edits events.";
+				INFOPLIST_KEY_NSLocationUsageDescription = "Rebrab shows the weather where you are in the notch, only when Weather is set to Use my location.";
+				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "Rebrab shows the weather where you are in the notch, only when Weather is set to Use my location.";
+				REBRAB_BLUETOOTH_USAGE = "Rebrab sees which of your paired Bluetooth devices are connected, only for triggers you add that depend on one, and shows when your AirPods or other Bluetooth devices connect or disconnect, only when you switch that on in the notch.";
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.utilities";
 				INFOPLIST_KEY_LSUIElement = YES;
 				LD_RUNPATH_SEARCH_PATHS = (

@@ -11,20 +11,20 @@
         },
         "de" : {
           "stringUnit" : {
-            "state" : "new",
-            "value" : "Active"
+            "state" : "translated",
+            "value" : "Aktiv"
           }
         },
         "es" : {
           "stringUnit" : {
-            "state" : "new",
-            "value" : "Active"
+            "state" : "translated",
+            "value" : "Activo"
           }
         },
         "fr" : {
           "stringUnit" : {
-            "state" : "new",
-            "value" : "Active"
+            "state" : "translated",
+            "value" : "Actif"
           }
         },
         "hu" : {
@@ -47,8 +47,8 @@
         },
         "ja" : {
           "stringUnit" : {
-            "state" : "new",
-            "value" : "Active"
+            "state" : "translated",
+            "value" : "アクティブ"
           }
         },
         "ko" : {
@@ -71,8 +71,8 @@
         },
         "pt-BR" : {
           "stringUnit" : {
-            "state" : "new",
-            "value" : "Active"
+            "state" : "translated",
+            "value" : "Ativo"
           }
         },
         "ru" : {
@@ -107,8 +107,8 @@
         },
         "zh-Hans" : {
           "stringUnit" : {
-            "state" : "new",
-            "value" : "Active"
+            "state" : "translated",
+            "value" : "已启用"
           }
         },
         "zh-Hant" : {
@@ -129,20 +129,20 @@
         },
         "de" : {
           "stringUnit" : {
-            "state" : "new",
-            "value" : "Enter or leave Zen Mode, which hides the menu bar entirely."
+            "state" : "translated",
+            "value" : "Aktiviert oder deaktiviert den Zen-Modus, der die Menüleiste vollständig ausblendet."
           }
         },
         "es" : {
           "stringUnit" : {
-            "state" : "new",
-            "value" : "Enter or leave Zen Mode, which hides the menu bar entirely."
+            "state" : "translated",
+            "value" : "Entra en el modo zen, que oculta toda la barra de menús, o sal de él."
           }
         },
         "fr" : {
           "stringUnit" : {
-            "state" : "new",
-            "value" : "Enter or leave Zen Mode, which hides the menu bar entirely."
+            "state" : "translated",
+            "value" : "Activer ou désactiver le mode Zen, qui masque entièrement la barre des menus."
           }
         },
         "hu" : {
@@ -165,8 +165,8 @@
         },
         "ja" : {
           "stringUnit" : {
-            "state" : "new",
-            "value" : "Enter or leave Zen Mode, which hides the menu bar entirely."
+            "state" : "translated",
+            "value" : "メニューバー全体を隠すZenモードを開始または終了します。"
           }
         },
         "ko" : {
@@ -189,8 +189,8 @@
         },
         "pt-BR" : {
           "stringUnit" : {
-            "state" : "new",
-            "value" : "Enter or leave Zen Mode, which hides the menu bar entirely."
+            "state" : "translated",
+            "value" : "Entre ou saia do Modo Zen, que oculta a barra de menus por completo."
           }
         },
         "ru" : {
@@ -225,8 +225,8 @@
         },
         "zh-Hans" : {
           "stringUnit" : {
-            "state" : "new",
-            "value" : "Enter or leave Zen Mode, which hides the menu bar entirely."
+            "state" : "translated",
+            "value" : "进入或退出禅模式。禅模式会完全隐藏菜单栏。"
           }
         },
         "zh-Hant" : {
@@ -261,7 +261,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Masqué"
+            "value" : "Masqués"
           }
         },
         "hu" : {
@@ -498,7 +498,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Off"
+            "value" : "Désactivé"
           }
         },
         "hu" : {
@@ -546,7 +546,7 @@
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Desligada"
+            "value" : "Desativado"
           }
         },
         "ru" : {
@@ -582,7 +582,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "停用"
+            "value" : "关闭"
           }
         },
         "zh-Hant" : {
@@ -603,20 +603,20 @@
         },
         "de" : {
           "stringUnit" : {
-            "state" : "new",
-            "value" : "On"
+            "state" : "translated",
+            "value" : "Ein"
           }
         },
         "es" : {
           "stringUnit" : {
-            "state" : "new",
-            "value" : "On"
+            "state" : "translated",
+            "value" : "Activado"
           }
         },
         "fr" : {
           "stringUnit" : {
-            "state" : "new",
-            "value" : "On"
+            "state" : "translated",
+            "value" : "Activé"
           }
         },
         "hu" : {
@@ -639,8 +639,8 @@
         },
         "ja" : {
           "stringUnit" : {
-            "state" : "new",
-            "value" : "On"
+            "state" : "translated",
+            "value" : "オン"
           }
         },
         "ko" : {
@@ -663,8 +663,8 @@
         },
         "pt-BR" : {
           "stringUnit" : {
-            "state" : "new",
-            "value" : "On"
+            "state" : "translated",
+            "value" : "Ativado"
           }
         },
         "ru" : {
@@ -699,8 +699,8 @@
         },
         "zh-Hans" : {
           "stringUnit" : {
-            "state" : "new",
-            "value" : "On"
+            "state" : "translated",
+            "value" : "开启"
           }
         },
         "zh-Hant" : {
@@ -721,20 +721,20 @@
         },
         "de" : {
           "stringUnit" : {
-            "state" : "new",
-            "value" : "Reveal Hidden Items"
+            "state" : "translated",
+            "value" : "Versteckte Einträge einblenden"
           }
         },
         "es" : {
           "stringUnit" : {
-            "state" : "new",
-            "value" : "Reveal Hidden Items"
+            "state" : "translated",
+            "value" : "Mostrar temporalmente los elementos ocultos"
           }
         },
         "fr" : {
           "stringUnit" : {
-            "state" : "new",
-            "value" : "Reveal Hidden Items"
+            "state" : "translated",
+            "value" : "Dévoiler les éléments masqués"
           }
         },
         "hu" : {
@@ -757,8 +757,8 @@
         },
         "ja" : {
           "stringUnit" : {
-            "state" : "new",
-            "value" : "Reveal Hidden Items"
+            "state" : "translated",
+            "value" : "非表示の項目を一時表示"
           }
         },
         "ko" : {
@@ -781,8 +781,8 @@
         },
         "pt-BR" : {
           "stringUnit" : {
-            "state" : "new",
-            "value" : "Reveal Hidden Items"
+            "state" : "translated",
+            "value" : "Revelar Itens Ocultos"
           }
         },
         "ru" : {
@@ -817,8 +817,8 @@
         },
         "zh-Hans" : {
           "stringUnit" : {
-            "state" : "new",
-            "value" : "Reveal Hidden Items"
+            "state" : "translated",
+            "value" : "展开隐藏的项目"
           }
         },
         "zh-Hant" : {
@@ -839,20 +839,20 @@
         },
         "de" : {
           "stringUnit" : {
-            "state" : "new",
-            "value" : "Revealed"
+            "state" : "translated",
+            "value" : "Eingeblendet"
           }
         },
         "es" : {
           "stringUnit" : {
-            "state" : "new",
-            "value" : "Revealed"
+            "state" : "translated",
+            "value" : "Visible temporalmente"
           }
         },
         "fr" : {
           "stringUnit" : {
-            "state" : "new",
-            "value" : "Revealed"
+            "state" : "translated",
+            "value" : "Dévoilés"
           }
         },
         "hu" : {
@@ -875,8 +875,8 @@
         },
         "ja" : {
           "stringUnit" : {
-            "state" : "new",
-            "value" : "Revealed"
+            "state" : "translated",
+            "value" : "一時表示中"
           }
         },
         "ko" : {
@@ -899,8 +899,8 @@
         },
         "pt-BR" : {
           "stringUnit" : {
-            "state" : "new",
-            "value" : "Revealed"
+            "state" : "translated",
+            "value" : "Revelados"
           }
         },
         "ru" : {
@@ -935,8 +935,8 @@
         },
         "zh-Hans" : {
           "stringUnit" : {
-            "state" : "new",
-            "value" : "Revealed"
+            "state" : "translated",
+            "value" : "已展开"
           }
         },
         "zh-Hant" : {
@@ -957,20 +957,20 @@
         },
         "de" : {
           "stringUnit" : {
-            "state" : "new",
-            "value" : "Show or hide the hidden section of Rebrab's menu bar."
+            "state" : "translated",
+            "value" : "Den versteckten Bereich der Menüleiste von Rebrab ein- oder ausblenden."
           }
         },
         "es" : {
           "stringUnit" : {
-            "state" : "new",
-            "value" : "Show or hide the hidden section of Rebrab's menu bar."
+            "state" : "translated",
+            "value" : "Muestra u oculta la sección oculta de la barra de menús de Rebrab."
           }
         },
         "fr" : {
           "stringUnit" : {
-            "state" : "new",
-            "value" : "Show or hide the hidden section of Rebrab's menu bar."
+            "state" : "translated",
+            "value" : "Afficher ou masquer la section « Masqués » de la barre des menus de Rebrab."
           }
         },
         "hu" : {
@@ -993,8 +993,8 @@
         },
         "ja" : {
           "stringUnit" : {
-            "state" : "new",
-            "value" : "Show or hide the hidden section of Rebrab's menu bar."
+            "state" : "translated",
+            "value" : "Rebrab のメニューバーの「非表示」セクションの表示を切り替えます。"
           }
         },
         "ko" : {
@@ -1017,8 +1017,8 @@
         },
         "pt-BR" : {
           "stringUnit" : {
-            "state" : "new",
-            "value" : "Show or hide the hidden section of Rebrab's menu bar."
+            "state" : "translated",
+            "value" : "Mostra ou oculta a seção Ocultos da barra de menus do Rebrab."
           }
         },
         "ru" : {
@@ -1053,8 +1053,8 @@
         },
         "zh-Hans" : {
           "stringUnit" : {
-            "state" : "new",
-            "value" : "Show or hide the hidden section of Rebrab's menu bar."
+            "state" : "translated",
+            "value" : "显示或隐藏 Rebrab 菜单栏的“隐藏”区域。"
           }
         },
         "zh-Hant" : {
@@ -1075,20 +1075,20 @@
         },
         "de" : {
           "stringUnit" : {
-            "state" : "new",
-            "value" : "Shown"
+            "state" : "translated",
+            "value" : "Sichtbar"
           }
         },
         "es" : {
           "stringUnit" : {
-            "state" : "new",
-            "value" : "Shown"
+            "state" : "translated",
+            "value" : "Visible"
           }
         },
         "fr" : {
           "stringUnit" : {
-            "state" : "new",
-            "value" : "Shown"
+            "state" : "translated",
+            "value" : "Affichés"
           }
         },
         "hu" : {
@@ -1111,8 +1111,8 @@
         },
         "ja" : {
           "stringUnit" : {
-            "state" : "new",
-            "value" : "Shown"
+            "state" : "translated",
+            "value" : "表示"
           }
         },
         "ko" : {
@@ -1135,8 +1135,8 @@
         },
         "pt-BR" : {
           "stringUnit" : {
-            "state" : "new",
-            "value" : "Shown"
+            "state" : "translated",
+            "value" : "Visíveis"
           }
         },
         "ru" : {
@@ -1171,8 +1171,8 @@
         },
         "zh-Hans" : {
           "stringUnit" : {
-            "state" : "new",
-            "value" : "Shown"
+            "state" : "translated",
+            "value" : "显示"
           }
         },
         "zh-Hant" : {
@@ -1193,20 +1193,20 @@
         },
         "de" : {
           "stringUnit" : {
-            "state" : "new",
-            "value" : "Toggle Zen Mode"
+            "state" : "translated",
+            "value" : "Zen-Modus umschalten"
           }
         },
         "es" : {
           "stringUnit" : {
-            "state" : "new",
-            "value" : "Toggle Zen Mode"
+            "state" : "translated",
+            "value" : "Activar o desactivar el modo zen"
           }
         },
         "fr" : {
           "stringUnit" : {
-            "state" : "new",
-            "value" : "Toggle Zen Mode"
+            "state" : "translated",
+            "value" : "Activer ou désactiver le mode Zen"
           }
         },
         "hu" : {
@@ -1230,7 +1230,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Zenモードの切り替え"
+            "value" : "Zenモードを切り替え"
           }
         },
         "ko" : {
@@ -1253,8 +1253,8 @@
         },
         "pt-BR" : {
           "stringUnit" : {
-            "state" : "new",
-            "value" : "Toggle Zen Mode"
+            "state" : "translated",
+            "value" : "Ativar ou Desativar o Modo Zen"
           }
         },
         "ru" : {

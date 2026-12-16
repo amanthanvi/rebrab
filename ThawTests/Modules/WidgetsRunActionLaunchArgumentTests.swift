@@ -48,8 +48,8 @@ struct WidgetsRunActionLaunchArgumentTests {
         @Test("The background module launch carries the extra arguments")
         func launchCarriesThem() {
             let configuration = ModuleHost.launchConfiguration(extraArguments: [Self.name, Self.value])
-            #expect(configuration.arguments == [Self.name, Self.value])
-            #expect(ModuleHost.launchConfiguration().arguments.isEmpty)
+            #expect(configuration.arguments == [Self.name, Self.value] + HelperLanguage.arguments())
+            #expect(ModuleHost.launchConfiguration().arguments == HelperLanguage.arguments())
         }
 
         private static func moduleBundle(identifier: String) throws -> URL {

@@ -26,6 +26,8 @@ public final class IslandController {
     public var onExcludedRectsChange: (([CGRect]) -> Void)?
     /// Called after any Island's state changes, for diagnostics.
     public var onStateChange: ((CGDirectDisplayID, IslandState) -> Void)?
+    /// A page can change without the tray closing. A display transition also invalidates visibility.
+    public var onVisibleContentChange: (() -> Void)?
 
     public var traySettings: TrayMachine.Settings {
         didSet {
@@ -35,7 +37,7 @@ public final class IslandController {
         }
     }
 
-    /// Whether a running module takes files or URLs dropped on the notch; a drag opens the
+    /// Whether a running module takes files dropped on the notch; a drag opens the
     /// tray only then.
     public var acceptsDrops: () -> Bool = { false }
 
@@ -313,8 +315,10 @@ public final class IslandController {
         let anyOpen = units.values.contains { $0.machine.isOpen }
         if anyOpen, escapeMonitors.isEmpty {
             if let local = NSEvent.addLocalMonitorForEvents(matching: .keyDown, handler: { [weak self] event in
-                guard event.keyCode == 53, let self else { return event }
-                return escapePressed(event)
+                guard let self else { return event }
+                if event.keyCode == 53 { return escapePressed(event) }
+                noteKeyboardInput(in: event.window)
+                return event
             }) {
                 escapeMonitors.append(local)
             }

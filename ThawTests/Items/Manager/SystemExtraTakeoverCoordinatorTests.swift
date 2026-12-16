@@ -193,6 +193,27 @@ struct ModuleStandInCoordinatorTests {
         #expect(rig.sections.writes.suffix(2) == [.section(.hidden, original), .order([original], .hidden)])
     }
 
+    @Test("Per-app leaves originals alone even with replacement choices saved")
+    func perAppStopsStandInsAndDoesNotReplaceOriginals() async throws {
+        let rig = rig()
+        rig.settings.enableNativeAppHiding = true
+        let original = TakeoverRig.moduleID(TakeoverRig.focus)
+        rig.sections.sectionAssignment[original] = .hidden
+        rig.start()
+        await rig.drain()
+        #expect(rig.fake.opens.isEmpty)
+        #expect(rig.sections.writes.isEmpty)
+
+        rig.settings.enableNativeAppHiding = false
+        await settle { rig.fake.startedProcesses.count == 1 }
+        let process = try #require(rig.fake.startedProcesses.only)
+        rig.settings.enableNativeAppHiding = true
+        await settle { process.terminateCalls > 0 }
+        #expect(rig.settings.enableModuleStandIns)
+        #expect(rig.launcher.placed.isEmpty)
+        #expect(rig.coordinator.replacedOriginalIdentifiers.isEmpty)
+    }
+
     @Test("A running module stand-in names its original as replaced, and a stopped one does not")
     func runningStandInReplacesItsOriginal() async throws {
         let rig = rig()

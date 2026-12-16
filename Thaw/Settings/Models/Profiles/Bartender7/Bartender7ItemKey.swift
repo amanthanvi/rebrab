@@ -72,7 +72,7 @@ nonisolated enum Bartender7ItemKey: Equatable {
     static func parse(_ raw: String, knownBundleIDs: Set<String>) -> Self {
         let key = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !key.isEmpty, key.unicodeScalars.prefix(513).count <= 512 else { return .unreadable }
-        if key.hasPrefix(bartenderBundlePrefix) {
+        if key.hasPrefix(bartenderBundlePrefix) || key.hasPrefix("special.GapItem") || key.hasPrefix("special.SubItem") {
             return parseBartenderOwned(key)
         }
         if key.hasPrefix("special.") {

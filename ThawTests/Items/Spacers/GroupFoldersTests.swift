@@ -105,9 +105,48 @@ struct GroupFoldersTests {
         #expect(!folders.iconContainsPointer())
     }
 
+    @Test("Ending folder observation releases the group manager even without another change")
+    func releasesObservation() async throws {
+        weak var target: MenuBarItemGroupManager?
+        do {
+            let manager = MenuBarItemGroupManager(scratch: .empty)
+            target = manager
+            let folders = GroupFolders(iconDirectory: FileManager.default.temporaryDirectory.appending(path: UUID().uuidString), groupManager: manager)
+            folders.startReconciling()
+            await Task.yield()
+            withExtendedLifetime(folders) {}
+        }
+        let released = try await eventually { target == nil }
+        #expect(released)
+    }
+
+    @Test("Dissolving a folder with its icon already withdrawn clears only that folder's publication flags")
+    func removedWhileWithdrawn() {
+        let removed = UUID()
+        let kept = UUID()
+        let name = GroupFolders.autosaveName(for: removed)
+        let other = GroupFolders.autosaveName(for: kept)
+        Defaults.store.set([removed.uuidString, kept.uuidString], forKey: Self.foldersKey)
+        ControlItemDefaults[.visible, name] = true
+        ControlItemDefaults[.visibleCC, name] = true
+        ControlItemDefaults[.preferredPosition, name] = CGFloat(43)
+        ControlItemDefaults[.visible, other] = true
+        ControlItemDefaults[.visibleCC, other] = true
+
+        GroupFolders().markFolder(removed, false)
+        #expect(ControlItemDefaults[.visible, name] == nil)
+        #expect(ControlItemDefaults[.visibleCC, name] == nil)
+        #expect(ControlItemDefaults[.preferredPosition, name] == CGFloat(43))
+        #expect(ControlItemDefaults[.visible, other] == true)
+        #expect(ControlItemDefaults[.visibleCC, other] == true)
+    }
+
     @Test("Setup drops folders whose group is gone, with their styles and icon labels")
     func setupPrunesStaleFolders() async throws {
         let stale = UUID()
+        let name = GroupFolders.autosaveName(for: stale)
+        ControlItemDefaults[.visible, name] = true
+        ControlItemDefaults[.visibleCC, name] = true
         Defaults.store.set([stale.uuidString], forKey: Self.foldersKey)
         Defaults.store.set([stale.uuidString: ["symbol": "star"]], forKey: Self.stylesKey)
         Defaults.store.set([GroupFolders.autosavePrefix + stale.uuidString: "Old"], forKey: GroupFolders.labelsKey)
@@ -123,6 +162,8 @@ struct GroupFoldersTests {
             _ = folders.isFolder(.user(stale))
         }
 
+        #expect(ControlItemDefaults[.visible, name] == nil)
+        #expect(ControlItemDefaults[.visibleCC, name] == nil)
         #expect(Defaults.store.stringArray(forKey: Self.foldersKey) == [])
         #expect((Defaults.store.dictionary(forKey: Self.stylesKey) as? [String: [String: String]])?.isEmpty == true)
         #expect((Defaults.store.dictionary(forKey: GroupFolders.labelsKey) as? [String: String])?.isEmpty == true)
@@ -146,6 +187,7 @@ struct GroupFoldersTests {
         }
         let styles = [folder.uuidString: ["image": savedName]]
         let labels = [GroupFolders.autosavePrefix + folder.uuidString: "Old"]
+        ControlItemDefaults[.visible, GroupFolders.autosaveName(for: folder)] = true
         Defaults.store.set(storedGroups as Any? ?? "not data", forKey: Defaults.Key.menuBarItemGroups.rawValue)
         Defaults.store.set([folder.uuidString], forKey: Self.foldersKey)
         Defaults.store.set(styles, forKey: Self.stylesKey)
@@ -160,6 +202,7 @@ struct GroupFoldersTests {
         await Task.yield()
 
         #expect(folders.isFolder(.user(folder)))
+        #expect(ControlItemDefaults[.visible, GroupFolders.autosaveName(for: folder)] == true)
         #expect(Defaults.store.stringArray(forKey: Self.foldersKey) == [folder.uuidString])
         #expect(Defaults.store.dictionary(forKey: Self.stylesKey) as? [String: [String: String]] == styles)
         #expect(Defaults.store.dictionary(forKey: GroupFolders.labelsKey) as? [String: String] == labels)

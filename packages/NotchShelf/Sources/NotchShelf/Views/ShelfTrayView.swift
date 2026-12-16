@@ -6,6 +6,7 @@
 //  Licensed under the GNU GPLv3
 
 import AppKit
+import NotchCoreUI
 import SwiftUI
 
 /// Whether a drag the page would take is over it.
@@ -14,6 +15,8 @@ import SwiftUI
 final class ShelfDropState {
     var isTargeted = false
     var isAirDropTargeted = false
+    /// Only tiles on this particular screen can hand the keyboard to one another.
+    let tiles = NSHashTable<ShelfTileView>.weakObjects()
 }
 
 /// The shelf's tray page, its drop window: the files on the shelf, and the whole page as a drop
@@ -24,9 +27,13 @@ struct ShelfTrayView: View {
     @State private var drop = ShelfDropState()
 
     var body: some View {
+        if !model.isStopped { page }
+    }
+
+    private var page: some View {
         ZStack {
             ShelfDropArea(model: model, state: drop)
-            VStack(spacing: 10) {
+            VStack(spacing: 6) {
                 if model.items.isEmpty {
                     Label("Drop files here to keep them close", systemImage: "tray.and.arrow.down")
                         .font(.callout)
@@ -43,16 +50,23 @@ struct ShelfTrayView: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
                 HStack {
-                    Text(retentionNote)
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
-                        .allowsHitTesting(false)
+                    if let issue = model.issue {
+                        Label(issue.message, systemImage: "exclamationmark.triangle")
+                            .foregroundStyle(.orange)
+                        Button("Dismiss") { model.issue = nil }
+                    } else {
+                        Text(retentionNote)
+                            .foregroundStyle(.secondary)
+                            .allowsHitTesting(false)
+                    }
                     Spacer()
                     if model.showsAirDrop {
-                        ShelfAirDropTarget(state: drop)
+                        ShelfAirDropTarget(model: model, state: drop)
                             .frame(width: 112, height: 26)
                     }
                 }
+                .font(.caption2)
+                .lineLimit(2)
             }
         }
         .overlay {
@@ -95,11 +109,14 @@ private struct ShelfTile: NSViewRepresentable {
     let model: ShelfModel
     let state: ShelfDropState
 
-    func makeNSView(context _: Context) -> ShelfTileView {
-        ShelfTileView(item: item, model: model, handler: .shelf(model, state: state))
+    func makeNSView(context: Context) -> ShelfTileView {
+        let view = ShelfTileView(item: item, model: model, handler: .shelf(model, state: state), page: state)
+        view.interaction = context.environment.notchTrayInteraction
+        return view
     }
 
-    func updateNSView(_ view: ShelfTileView, context _: Context) {
+    func updateNSView(_ view: ShelfTileView, context: Context) {
+        view.interaction = context.environment.notchTrayInteraction
         view.update(item: item)
     }
 }
@@ -107,18 +124,12 @@ private struct ShelfTile: NSViewRepresentable {
 /// The AirDrop target: files dropped on it open the AirDrop window (NS-SHELF-006). It takes files
 /// on disk only, never a shelf tile, so sending a file never takes it off the shelf.
 private struct ShelfAirDropTarget: NSViewRepresentable {
+    let model: ShelfModel
     let state: ShelfDropState
 
     func makeNSView(context _: Context) -> NSView {
-        let handler = ShelfDropHandler()
-        handler.takesPromises = false
-        handler.onFiles = { urls in
-            ShelfSharing.airDrop(urls)
-            return true
-        }
-        handler.onTargeted = { state.isAirDropTargeted = $0 }
         let size = CGSize(width: 112, height: 26)
-        let view = ShelfDropTargetView(handler: handler, frame: CGRect(origin: .zero, size: size))
+        let view = ShelfDropTargetView(handler: .airDrop(model, state: state), frame: CGRect(origin: .zero, size: size))
         let label = NSHostingView(rootView: AirDropLabel(state: state))
         label.sizingOptions = []
         // Kept at the target's bounds by ShelfDropTargetView.layout().
@@ -146,14 +157,21 @@ private struct AirDropLabel: View {
 
 extension ShelfDropHandler {
     /// The shelf's own handler: files become bookmarks, promises are received into the folder.
-    static func shelf(_ model: ShelfModel, state: ShelfDropState) -> ShelfDropHandler {
+    static func shelf(_ model: ShelfModel, state: ShelfDropState? = nil) -> ShelfDropHandler {
         let handler = ShelfDropHandler()
+        handler.isActive = { [weak model] in model?.isStopped == false }
         handler.onFiles = { [weak model] urls in (model?.add(fileURLs: urls) ?? 0) > 0 }
-        handler.onPromises = { [weak model] receivers in
-            model?.receive(receivers)
-            return model != nil
-        }
-        handler.onTargeted = { state.isTargeted = $0 }
+        handler.onPromises = { [weak model] in model?.receive($0) == true }
+        handler.onTargeted = { state?.isTargeted = $0 }
+        return handler
+    }
+
+    static func airDrop(_ model: ShelfModel, state: ShelfDropState) -> ShelfDropHandler {
+        let handler = ShelfDropHandler()
+        handler.isActive = { [weak model] in model?.isStopped == false && model?.showsAirDrop == true }
+        handler.takesPromises = false
+        handler.onFiles = { [weak model] in model?.showsAirDrop == true && model?.sendWithAirDrop($0) == true }
+        handler.onTargeted = { state.isAirDropTargeted = $0 }
         return handler
     }
 }

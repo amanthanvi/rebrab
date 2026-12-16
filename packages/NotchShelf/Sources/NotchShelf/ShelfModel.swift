@@ -22,33 +22,52 @@ public final class ShelfModel {
     }
 
     public private(set) var contents: ShelfContents
+    private var currentRetention: ShelfRetention
     public var retention: ShelfRetention {
-        didSet {
-            defaults.set(retention.rawValue, forKey: Key.retention)
+        get { currentRetention }
+        set {
+            guard !isStopped else { return }
+            currentRetention = newValue
+            defaults.set(newValue.rawValue, forKey: Key.retention)
             expire()
         }
     }
 
     /// Whether the tray shows an AirDrop target (NS-SHELF-006).
     public var showsAirDrop: Bool {
-        didSet { defaults.set(showsAirDrop, forKey: Key.showsAirDrop) }
+        get { airDropEnabled }
+        set {
+            guard !isStopped else { return }
+            airDropEnabled = newValue
+            defaults.set(newValue, forKey: Key.showsAirDrop)
+        }
     }
 
+    private var airDropEnabled: Bool
+    private(set) var isStopped = false
+    var issue: ShelfIssue?
+    @ObservationIgnored let services: ShelfFileServices
     @ObservationIgnored let storage: ShelfStorage
     @ObservationIgnored private let defaults: NotchDefaults
     @ObservationIgnored private let now: () -> Date
     @ObservationIgnored let log: (NotchLogLevel, String) -> Void
     @ObservationIgnored private var expiryTask: Task<Void, Never>?
-    @ObservationIgnored private(set) var isStopped = false
 
-    init(defaults: NotchDefaults, storage: ShelfStorage, now: @escaping () -> Date, log: @escaping (NotchLogLevel, String) -> Void) {
+    init(
+        defaults: NotchDefaults,
+        storage: ShelfStorage,
+        now: @escaping () -> Date,
+        log: @escaping (NotchLogLevel, String) -> Void,
+        services: ShelfFileServices = ShelfFileServices()
+    ) {
         self.defaults = defaults
         self.storage = storage
         self.now = now
         self.log = log
+        self.services = services
         contents = ShelfContents.decoded(defaults.data(forKey: Key.contents))
-        retention = defaults.string(forKey: Key.retention).flatMap(ShelfRetention.init(rawValue:)) ?? .default
-        showsAirDrop = defaults.bool(forKey: Key.showsAirDrop, default: true)
+        currentRetention = defaults.string(forKey: Key.retention).flatMap(ShelfRetention.init(rawValue:)) ?? .default
+        airDropEnabled = defaults.bool(forKey: Key.showsAirDrop, default: true)
     }
 
     public var items: [ShelfItem] {
@@ -64,6 +83,7 @@ public final class ShelfModel {
     /// since its volume may come back. Fresh bookmarks are saved for files that moved, and
     /// promise folders nothing refers to are deleted.
     func load() {
+        guard !isStopped else { return }
         expire()
         let items = contents.items
         let storage = storage
@@ -112,8 +132,11 @@ public final class ShelfModel {
 
     /// Stops the timer. A promise that finishes after this deletes what it wrote.
     func stop() {
+        guard !isStopped else { return }
         isStopped = true
+        issue = nil
         loadTask?.cancel()
+        addTask?.cancel()
         expiryTask?.cancel()
         expiryTask = nil
         ShelfQuickLook.shared.close()
@@ -130,6 +153,7 @@ public final class ShelfModel {
     /// once it's done. Adds run in order, each seeing the tiles the one before it left.
     @discardableResult
     public func add(fileURLs urls: [URL]) -> Int {
+        guard !isStopped else { return 0 }
         var taken: [(url: URL, source: ShelfItem.Source)] = []
         for url in urls where url.isFileURL {
             do {
@@ -143,7 +167,7 @@ public final class ShelfModel {
         let storage = storage
         addTask = Task { [weak self] in
             await previous?.value
-            guard let bookmarks = self?.contents.items.filter({ !$0.isOwnedCopy }) else { return }
+            guard self?.isStopped == false, let bookmarks = self?.contents.items.filter({ !$0.isOwnedCopy }) else { return }
             let urls = taken.map(\.url)
             let paths = await Task.detached(priority: .userInitiated) {
                 ShelfAddMatch(bookmarks: bookmarks, newFiles: urls, storage: storage)
@@ -174,14 +198,14 @@ public final class ShelfModel {
     /// Adds a promised file once its app has written it into the Shelf folder.
     @discardableResult
     public func addReceivedPromise(_ file: URL, contentHash: String? = nil) -> Bool {
-        guard let path = storage.storedPath(of: file), let entry = storage.ownedEntry(at: path) else { return false }
+        guard !isStopped, let path = storage.storedPath(of: file), let entry = storage.ownedEntry(at: path) else { return false }
         return addReceivedPromise(entry, contentHash: contentHash)
     }
 
     /// A copy whose contents match one already on the Shelf refreshes that tile.
     @discardableResult
     func addReceivedPromise(_ entry: ShelfEntry, contentHash: String?) -> Bool {
-        guard let path = storage.storedPath(of: entry.url), entry.stillExists else { return false }
+        guard !isStopped, let path = storage.storedPath(of: entry.url), entry.stillExists else { return false }
         if let contentHash, let existing = contents.items.first(where: { $0.isOwnedCopy && $0.contentHash == contentHash }) {
             if existing.source != .stored(path) { ShelfTransfer.delete(entry) }
             refresh(existing.id)
@@ -207,24 +231,6 @@ public final class ShelfModel {
         drop(id)
     }
 
-    /// A drop of a file from disk out of the shelf succeeded: the item leaves. Its original was
-    /// only copied.
-    public func removeAfterDragOut(_ id: UUID) {
-        guard let item = contents.items.first(where: { $0.id == id }), !item.isOwnedCopy else { return }
-        drop(id)
-    }
-
-    /// The provider owns its delegate and reservation until AppKit requests the copy or lets go.
-    func copyProvider(for id: UUID) -> NSFilePromiseProvider? {
-        guard !isStopped, let item = contents.items.first(where: { $0.id == id }),
-              let transfer = storage.protectCopy(item), let source = transfer.source else { return nil }
-        let promise = ShelfCopyPromise(source: source, name: item.name, reservation: transfer) { [weak self] succeeded in
-            guard succeeded, let self, !isStopped else { return }
-            drop(id)
-        }
-        return promise.provider()
-    }
-
     public func removeAll() {
         for item in contents.items {
             drop(item.id)
@@ -233,14 +239,25 @@ public final class ShelfModel {
 
     // MARK: Using
 
+    /// A retained view can outlive a tile or even the whole session. Only the current record
+    /// may supply a file, including after a bookmark refresh under the same ID.
+    func currentItem(_ id: UUID) -> ShelfItem? {
+        guard !isStopped else { return nil }
+        return items.first { $0.id == id }
+    }
+
     /// The item's file without changing the shelf, for drawing it.
     public func peekURL(for item: ShelfItem) -> URL? {
-        storage.resolve(item)?.url
+        currentItem(item.id).flatMap { storage.resolve($0)?.url }
     }
 
     /// The item's file, its bookmark refreshed if it went stale; nil when the file is gone.
     public func url(for item: ShelfItem) -> URL? {
-        guard let resolved = storage.resolve(item) else { return nil }
+        guard let item = currentItem(item.id) else { return nil }
+        guard let resolved = storage.resolve(item) else {
+            issue = .file
+            return nil
+        }
         if let refreshed = resolved.refreshed, let index = contents.items.firstIndex(where: { $0.id == item.id }) {
             var items = contents.items
             items[index].source = refreshed
@@ -248,11 +265,6 @@ public final class ShelfModel {
             save()
         }
         return resolved.url
-    }
-
-    /// Opens the item's file in its default app (NS-SHELF-007).
-    public func open(_ item: ShelfItem) {
-        _ = storage.withAccess(to: item) { NSWorkspace.shared.open($0) }
     }
 
     // MARK: Private
@@ -267,6 +279,7 @@ public final class ShelfModel {
     }
 
     private func drop(_ id: UUID) {
+        guard !isStopped else { return }
         var updated = contents
         guard let item = updated.remove(id) else { return }
         contents = updated

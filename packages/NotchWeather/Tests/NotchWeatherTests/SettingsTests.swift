@@ -28,6 +28,7 @@ struct SettingsTests {
         written.showsCloudCover = true
         written.showsMoon = false
         written.alertsIce = false
+        written.postsForecastNotifications = true
         written.alertBannerSeconds = 5
         for setting in WeatherSetting.allCases { written.save(setting, to: recorder.context.defaults) }
         let read = WeatherSettings(reading: recorder.context.defaults)
@@ -43,6 +44,8 @@ struct SettingsTests {
         let read = WeatherSettings(reading: recorder.context.defaults)
         #expect(read.home == nil && read.away == nil)
         #expect(read.activePlace == nil)
+        #expect(!read.postsForecastNotifications)
+        #expect(!WeatherModule.profileKeys.contains(WeatherSetting.postsForecastNotifications.rawValue))
         #expect(read.showsFeelsLike && read.showsHumidity && read.showsWind && !read.showsPressure)
         #expect(read.alertPolicy == WeatherAlertPolicy())
     }
@@ -89,7 +92,8 @@ struct StoredSpellingTests {
     func pinned() {
         #expect(WeatherSetting.allCases.map(\.rawValue) == [
             "unit", "home", "away", "activeSlot", "showsFeelsLike", "showsHumidity", "showsPrecipitationChance", "showsUV", "showsWind",
-            "showsPressure", "showsCloudCover", "showsMoon", "showsSun", "alertsRain", "alertsSnow", "alertsIce", "alertBannerSeconds",
+            "showsPressure", "showsCloudCover", "showsMoon", "showsSun", "alertsRain", "alertsSnow", "alertsIce",
+            "postsForecastNotifications", "alertBannerSeconds",
         ])
         #expect(WeatherUnit.allCases.map(\.rawValue) == ["celsius", "fahrenheit"])
         #expect(WeatherSlot.allCases.map(\.rawValue) == ["home", "away"])

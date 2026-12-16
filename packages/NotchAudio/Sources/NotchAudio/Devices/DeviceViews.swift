@@ -17,7 +17,11 @@ struct DeviceBannerView: View {
         if let banner = model.banners[key] {
             HStack(spacing: 8) {
                 Image(systemName: symbol(banner.content))
-                Text(text(banner.content)).lineLimit(1)
+                let label = Self.label(banner.content)
+                Text(label.title).lineLimit(1).truncationMode(.middle)
+                if let levels = label.levels {
+                    Text(levels).lineLimit(1).monospacedDigit().layoutPriority(1)
+                }
             }
             .foregroundStyle(.white)
             .accessibilityElement(children: .combine)
@@ -27,38 +31,36 @@ struct DeviceBannerView: View {
     private func symbol(_ content: DeviceBanner.Content) -> String {
         switch content {
         case let .connected(_, kind, _), let .disconnected(_, kind):
-            kind.isAudioAccessory ? "airpods" : "dot.radiowaves.left.and.right"
+            switch kind {
+            case .airPods: "airpods"
+            case .beats: "headphones"
+            case .generic: "dot.radiowaves.left.and.right"
+            }
         case .pluggedIn: "powerplug.fill"
+        case .charging: "bolt.fill"
         case .charged: "battery.100percent.bolt"
         case .deviceLow, .macLow: "battery.25percent"
         }
     }
 
-    private func text(_ content: DeviceBanner.Content) -> String {
+    static func label(_ content: DeviceBanner.Content) -> (title: String, levels: String?) {
         switch content {
         case let .connected(name, kind, levels):
-            let who = name ?? Self.fallbackName(kind)
-            guard let levels, let summary = Self.summary(levels) else { return String(localized: "\(who) connected") }
-            return String(localized: "\(who) connected, \(summary)")
+            (String(localized: "\(name ?? kind.fallbackName) connected"), levels.flatMap(summary))
         case let .disconnected(name, kind):
-            return String(localized: "\(name ?? Self.fallbackName(kind)) disconnected")
+            (String(localized: "\(name ?? kind.fallbackName) disconnected"), nil)
         case let .pluggedIn(level):
-            return String(localized: "Plugged in, \(level)%")
+            (String(localized: "Plugged in, \(level)%"), nil)
+        case let .charging(level):
+            (String(localized: "Charging, \(level)%"), nil)
         case .charged:
-            return String(localized: "Charged")
-        case let .deviceLow(name, components):
-            let parts = components.map { low in low.component.map { "\($0) \(low.level)%" } ?? "\(low.level)%" }.joined(separator: ", ")
-            return String(localized: "\(name ?? String(localized: "AirPods")) battery low: \(parts)")
+            (String(localized: "Charged"), nil)
+        case let .deviceLow(name, components, _):
+            (String(localized: "\(name) battery low"), components.map { low in
+                low.component.map { String(localized: "\($0) \(low.level)%") } ?? String(localized: "\(low.level)%")
+            }.joined(separator: ", "))
         case let .macLow(level):
-            return String(localized: "Battery low, \(level)%")
-        }
-    }
-
-    static func fallbackName(_ kind: DeviceKind) -> String {
-        switch kind {
-        case .airPods: String(localized: "AirPods")
-        case .beats: String(localized: "Beats")
-        case .generic: String(localized: "A Bluetooth device")
+            (String(localized: "Battery low, \(level)%"), nil)
         }
     }
 
@@ -67,7 +69,7 @@ struct DeviceBannerView: View {
             levels.left.map { String(localized: "left \($0)%") },
             levels.right.map { String(localized: "right \($0)%") },
             levels.batteryCase.map { String(localized: "case \($0)%") },
-            levels.single.map { "\($0)%" },
+            levels.single.map { String(localized: "\($0)%") },
         ].compactMap(\.self)
         return parts.isEmpty ? nil : parts.joined(separator: ", ")
     }
@@ -84,7 +86,25 @@ struct DeviceSettingsView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             Toggle("AirPods and Beats", isOn: bluetoothSwitch($settings.airPods))
+            if settings.airPods {
+                VStack(alignment: .leading) {
+                    Toggle("Show when headphones disconnect", isOn: live($settings.airPodsDisconnects))
+                    Toggle("Warn about low headphone batteries", isOn: live($settings.airPodsLow))
+                    if settings.airPodsLow { picker("Warn below", selection: live($settings.airPodsThreshold)) }
+                    length("AirPods and Beats banner", $settings.airPodsSeconds)
+                }
+                .padding(.leading, 16)
+            }
             Toggle("Other Bluetooth devices", isOn: bluetoothSwitch($settings.devices))
+            if settings.devices {
+                VStack(alignment: .leading) {
+                    Toggle("Show when devices disconnect", isOn: live($settings.deviceDisconnects))
+                    Toggle("Show battery levels and warn when low", isOn: live($settings.deviceBattery))
+                    if settings.deviceBattery { picker("Warn below", selection: live($settings.deviceThreshold)) }
+                    length("Bluetooth device banner", $settings.deviceSeconds)
+                }
+                .padding(.leading, 16)
+            }
             if settings.needsBluetooth {
                 switch model.bluetoothStatus {
                 case .granted:
@@ -105,21 +125,33 @@ struct DeviceSettingsView: View {
                     Text("Waiting for Bluetooth access.").font(.caption).foregroundStyle(.secondary)
                 }
             }
-            picker("Warn when AirPods are at", selection: $settings.airPodsThreshold).disabled(!settings.airPods)
-            length("AirPods banner", $settings.airPodsSeconds).disabled(!settings.airPods)
-            length("Bluetooth device banner", $settings.deviceSeconds).disabled(!settings.devices)
-            Toggle("Mac battery: plugged in, charged and low", isOn: $settings.macBattery)
-            picker("Warn when the Mac is at", selection: $settings.macThreshold).disabled(!settings.macBattery)
-            length("Mac battery banner", $settings.macSeconds).disabled(!settings.macBattery)
-            length("Low battery banner", $settings.lowBatterySeconds)
-            Text("AirPods battery levels show only where macOS makes them public; otherwise the banner shows the connection.")
-                .font(.caption)
-                .foregroundStyle(.secondary)
+            if settings.airPods || settings.devices && settings.deviceBattery {
+                Text("Battery levels appear only for devices that share them with macOS.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            Toggle("Mac battery", isOn: live($settings.macBattery))
+            if settings.macBattery {
+                VStack(alignment: .leading) {
+                    Toggle("Plugged in or charging", isOn: live($settings.macCharging))
+                    Toggle("Fully charged", isOn: live($settings.macCharged))
+                    Toggle("Low Mac battery", isOn: live($settings.macLow))
+                    if settings.macLow { picker("Warn below", selection: live($settings.macThreshold)) }
+                    if settings.macCharging || settings.macCharged { length("Mac battery banner", $settings.macSeconds) }
+                }
+                .padding(.leading, 16)
+            }
+            if settings.macBattery && settings.macLow || settings.warnsWhenLow(accessory: true) || settings.warnsWhenLow(accessory: false) {
+                length("Low battery banner", $settings.lowBatterySeconds)
+            }
         }
-        // Edits reach the running readers at once.
-        .onChange(of: settings.macBattery) { changed() }
-        .onChange(of: settings.airPodsThreshold) { changed() }
-        .onChange(of: settings.macThreshold) { changed() }
+    }
+
+    private func live<Value>(_ binding: Binding<Value>) -> Binding<Value> {
+        Binding(get: { binding.wrappedValue }, set: { value in
+            binding.wrappedValue = value
+            changed()
+        })
     }
 
     private func picker(_ title: LocalizedStringKey, selection: Binding<Int>) -> some View {

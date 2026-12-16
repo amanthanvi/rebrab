@@ -9,6 +9,8 @@ import Foundation
 import MenuBarModel
 import NotchAudio
 import NotchCoreUI
+import NotchNowPlaying
+import NotchWeather
 
 extension NotchSuiteController {
     // MARK: Modules
@@ -118,20 +120,22 @@ extension NotchSuiteController {
             }
         #endif
         // Registered first, so the module can publish and ask for permissions inside start.
+        let access = NotchModuleAccess()
+        moduleAccess[id] = access
         running[id] = module
         do {
-            try module.start(context: makeContext(for: module))
+            try module.start(context: makeContext(for: module, access: access))
         } catch {
-            Self.diagLog.error("notch: \(id) failed to start: \(error)")
-            running[id] = nil
-            store.endAll(of: id, inputs: arbitrationInputs)
-            showArbitration()
-            startMarked.remove(id)
-            safeMode.clear(id.rawValue)
+            guard access.isActive else { return }
+            Self.diagLog.error("Notch module failed to start: \(DiagnosticLogger.errorCode(error))")
+            stopModule(id)
             safeMode.startFailed(id.rawValue)
             failedModules.insert(id)
             return
         }
+        guard access.isActive else { return }
+        if let nowPlaying = module as? NowPlayingModule { connectArtwork(nowPlaying, access: access) }
+        if let weather = module as? WeatherModule { connectForecastAlerts(weather, access: access) }
         let wait = markerWait
         markerClears[id] = Task { [weak self] in
             await wait()
@@ -143,6 +147,7 @@ extension NotchSuiteController {
             }
         }
         island?.refreshDrops()
+        island?.refreshPages()
         Self.diagLog.info("notch: started \(id)")
         applyTestingLaunchOptions(startedModule: id)
     }
@@ -167,7 +172,11 @@ extension NotchSuiteController {
     }
 
     func stopModule(_ id: ModuleID) {
+        moduleAccess.removeValue(forKey: id)?.retire()
         guard let module = running.removeValue(forKey: id) else { return }
+        if let nowPlaying = module as? NowPlayingModule { disconnectArtwork(nowPlaying) }
+        (module as? WeatherModule)?.controller?.onForecastNotification = nil
+        island?.refreshPages()
         module.stop()
         markerClears.removeValue(forKey: id)?.cancel()
         startMarked.remove(id)
@@ -179,15 +188,17 @@ extension NotchSuiteController {
         Self.diagLog.info("notch: stopped \(id)")
     }
 
-    func makeContext(for module: any NotchModule) -> NotchModuleContext {
+    private func makeContext(for module: any NotchModule, access: NotchModuleAccess) -> NotchModuleContext {
         let id = module.id
         let hosts = type(of: module).networkHosts
         return NotchModuleContext(
             module: id,
-            defaults: NotchDefaults(store: Defaults.store, module: id),
-            publish: { [weak self] activity in self?.publish(activity) },
-            end: { [weak self] activity in self?.end(activity) },
-            permissionStatus: { [weak self] permission in self?.permissionStatus(permission) ?? .unknown },
+            defaults: NotchDefaults(store: settings.store, module: id),
+            publish: { [weak self] activity in if access.isActive { self?.publish(activity) } },
+            end: { [weak self] activity in if access.isActive { self?.end(activity) } },
+            permissionStatus: { [weak self] permission in
+                access.isActive ? self?.permissionStatus(permission) ?? .unknown : .unknown
+            },
             requestPermission: { [weak self, weak module, atStart = module.permissions, bound = type(of: module).mayRequest] permission in
                 // Only the running instance that made this context, and only inside its fixed bound and
                 // its live declaration both (a module may declare a permission only while a part that
@@ -199,25 +210,34 @@ extension NotchSuiteController {
                     Self.diagLog.warning("notch: refused \(id)'s request for an undeclared permission or while off")
                     return false
                 }
-                return await requestPermission(permission)
+                let granted = await requestPermission(permission)
+                return granted && access.isActive
             },
             network: { [weak self] in
-                guard let self, running[id] != nil, NotchNetworkAccess.isAllowed(id) else { return nil }
-                return NotchNetworkAccess.gate(for: id, hosts: hosts)
+                guard let self, id != ArtworkConsent.module, access.isActive,
+                      NotchNetworkAccess.isAllowed(id, store: settings.store) else { return nil }
+                return NotchNetworkAccess.gate(for: id, hosts: hosts, store: settings.store, access: access)
             },
-            networkChanges: { handler in NotchNetworkAccess.observe(handler: handler) },
-            log: { level, message in
-                switch level {
-                case .debug: Self.diagLog.debug("\(id): \(message)")
-                case .info: Self.diagLog.info("\(id): \(message)")
-                case .notice: Self.diagLog.notice("\(id): \(message)")
-                case .warning: Self.diagLog.warning("\(id): \(message)")
-                case .error: Self.diagLog.error("\(id): \(message)")
+            networkChanges: { [weak self] handler in
+                guard let self, access.isActive else { return {} }
+                return NotchNetworkAccess.observe(store: settings.store) {
+                    if access.isActive { handler() }
                 }
             },
-            toggleOwnPage: { [weak self] in self?.toggleTray(onPageOf: id) },
-            callMarker: { [safeMode] name in safeMode.callMarker(for: id.rawValue, name: name) }
+            log: { level, message in Self.log(level, message, from: id) },
+            toggleOwnPage: { [weak self] in if access.isActive { self?.toggleTray(onPageOf: id) } },
+            callMarker: { [safeMode] name in access.isActive ? safeMode.callMarker(for: id.rawValue, name: name) : .none }
         )
+    }
+
+    private static func log(_ level: NotchLogLevel, _ message: String, from id: ModuleID) {
+        switch level {
+        case .debug: Self.diagLog.debug("\(id): \(message)")
+        case .info: Self.diagLog.info("\(id): \(message)")
+        case .notice: Self.diagLog.notice("\(id): \(message)")
+        case .warning: Self.diagLog.warning("\(id): \(message)")
+        case .error: Self.diagLog.error("\(id): \(message)")
+        }
     }
 
     // MARK: Activities

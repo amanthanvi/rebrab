@@ -20,10 +20,11 @@ nonisolated enum OnboardingMode {
     }
 }
 
-/// Reviewing profiles opens the full settings window. Applying one remains a separate action.
+/// Reviewing profiles and organizing open All Settings. Neither changes the menu bar by itself.
 nonisolated enum OnboardingDestination: String, Codable, Sendable {
     case settings
     case profiles
+    case organize
 }
 
 /// Welcome, an optional import offer, access and how to use Rebrab. Importing adds profiles without applying them.

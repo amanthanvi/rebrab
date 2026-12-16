@@ -117,7 +117,7 @@ public final class EventKitSource: CalendarEventSource {
         return AgendaEvent(
             id: "\(identifier)|\(start.timeIntervalSinceReferenceDate)",
             calendarID: event.calendar?.calendarIdentifier ?? "",
-            title: event.title?.trimmingCharacters(in: .whitespacesAndNewlines).nonEmpty ?? "Untitled",
+            title: event.title?.trimmingCharacters(in: .whitespacesAndNewlines).nonEmpty ?? String(localized: "Untitled"),
             start: start,
             end: end,
             isAllDay: event.isAllDay,

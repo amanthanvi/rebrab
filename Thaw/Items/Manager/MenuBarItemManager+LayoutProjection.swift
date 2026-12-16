@@ -40,6 +40,9 @@ extension MenuBarItemManager {
             MenuBarItemManager.diagLog.debug("Menu bar item cache unchanged; leaving the published cache alone")
             // A purge leaves the cache unchanged for every later scan, so the overflow answer is asked again here (#293).
             refreshOverflowAnswer()
+            if !observationOnly, configuration.enableMenuBarItemOverflow {
+                scheduleOverflowRebalance(cause: .cachePublished, reason: .externalChange)
+            }
         }
     }
 
@@ -73,13 +76,17 @@ extension MenuBarItemManager {
             hider: hider,
             allowsAlwaysHidden: allowsAlwaysHidden ?? configuration.isAlwaysHiddenSectionEnabled
         )
-        return layoutProjected(rebucketed)
+        let listing = appState?.spacerManager.listing(
+            rebucketed, hider: hider, allowsAlwaysHidden: allowsAlwaysHidden ?? configuration.isAlwaysHiddenSectionEnabled
+        ) ?? rebucketed
+        return layoutProjected(listing)
     }
 
     /// `layoutListing`, kept to what publication published: Layout, Search, the Rebrab Bar, the Always Hidden panel and the
     /// Displays preview list this. Logic is in `MenuBarItemCache` (`publishedIdentifiers`, `keeping(identifiers:)`).
     func publishedListing(hider: (any HidingStateProviding)? = nil, allowsAlwaysHidden: Bool? = nil) -> ItemCache {
-        layoutListing(hider: hider, allowsAlwaysHidden: allowsAlwaysHidden).keeping(identifiers: itemCache.publishedIdentifiers)
+        let spacers = appState?.spacerManager.spacers.map(\.identifier) ?? []
+        return layoutListing(hider: hider, allowsAlwaysHidden: allowsAlwaysHidden).keeping(identifiers: itemCache.publishedIdentifiers.union(spacers))
     }
 
     /// The start of a group-order pass. A group edit the user made starts from the order Layout lists (adoptListedOrder); a

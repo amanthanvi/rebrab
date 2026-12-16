@@ -31,6 +31,7 @@ nonisolated extension MenuBarAppearanceConfigurationV2 {
         var copy = self
         copy.shapeKind = .noShape
         copy.separatesPills = false
+        copy.separatesGroups = false
         copy.staticConfiguration = .classicLook
         copy.lightModeConfiguration = .classicLook
         copy.darkModeConfiguration = .classicLook

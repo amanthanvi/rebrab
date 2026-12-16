@@ -17,6 +17,10 @@ def release_info():
         "CFBundleVersion": "2", "LSMinimumSystemVersion": "27.2", "GitCommitSHA": "abc123abc123",
         "CFBundleExecutable": "Rebrab", "LSUIElement": True, "RebrabAppGroup": audit.GROUP,
         "CFBundleURLTypes": [{"CFBundleURLSchemes": ["rebrab"]}],
+        "NSAppleScriptEnabled": True, "OSAScriptingDefinition": "Rebrab.sdef",
+        "NSCalendarsFullAccessUsageDescription": "Calendar events",
+        "NSLocationUsageDescription": "Weather here",
+        "NSLocationWhenInUseUsageDescription": "Weather here",
         "NSBluetoothAlwaysUsageDescription": "Trigger choice",
         "NSAppleEventsUsageDescription": "A selected widget action",
         "NSLocalNetworkUsageDescription": "A selected web request",
@@ -38,7 +42,8 @@ class AuditTests(unittest.TestCase):
         self.assertEqual(check(release_info()), audit.APP_ID)
         for key, value in [
             ("GitCommitSHA", "abc123abc123-dirty"), ("GitCommitSHA", "a"),
-            ("NSCalendarsFullAccessUsageDescription", "Development only"),
+            ("NSCalendarsFullAccessUsageDescription", ""), ("NSLocationUsageDescription", None),
+            ("NSAppleScriptEnabled", False), ("OSAScriptingDefinition", "Other.sdef"),
             ("NSBluetoothAlwaysUsageDescription", "$(UNSET)"),
             ("GitCommitSHA", "abc123abc124"), ("CFBundleVersion", "1"),
             ("CFBundleIdentifier", audit.APP_ID + "-test"), ("LSMinimumSystemVersion", "27.0"),
@@ -134,9 +139,30 @@ class AuditTests(unittest.TestCase):
             self.assertEqual([call.args[-1] for call in sign.call_args_list],
                              [self.app / audit.AX_FRAMEWORK, self.app])
         self.assertFalse(modules.exists())
-        self.assertFalse((self.app / "Contents/Helpers/rebrab-agent-hook").exists())
-        self.assertFalse((self.app / "Contents/Frameworks/MediaRemoteAdapter.framework").exists())
+        self.assertTrue((self.app / "Contents/Helpers/rebrab-agent-hook").is_file())
+        self.assertTrue((self.app / "Contents/Frameworks/MediaRemoteAdapter.framework").is_dir())
         self.assertFalse((self.app / audit.AX_FRAMEWORK / "Modules").is_symlink())
+
+    def test_only_the_reviewed_adapter_and_dictionary_can_ship(self):
+        script = self.app / audit.EXECUTABLE_RESOURCE
+        dictionary = self.app / "Contents/Resources/Rebrab.sdef"
+        adapter = script.parent.parent / "MediaRemoteAdapter"
+        for resource, source in (
+            (script, "packages/NotchNowPlaying/Adapter/mediaremote-adapter/bin/mediaremote-adapter.pl"),
+            (dictionary, "Thaw/Resources/Rebrab.sdef"),
+        ):
+            resource.parent.mkdir(parents=True, exist_ok=True)
+            resource.write_bytes((audit.ROOT / source).read_bytes())
+        images = {adapter: audit.APP_ID + ".MediaRemoteAdapter"}
+        audit.check_resources(self.app, images)
+        with self.assertRaises(audit.ReleaseError):
+            audit.check_resources(self.app, {})
+        for resource in (script, dictionary):
+            original = resource.read_bytes()
+            resource.write_bytes(b"other")
+            with self.assertRaises(audit.ReleaseError):
+                audit.check_resources(self.app, images)
+            resource.write_bytes(original)
 
     def test_unknown_metadata_prevents_signing(self):
         modules = self.make_framework()

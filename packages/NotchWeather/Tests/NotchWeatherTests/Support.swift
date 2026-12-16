@@ -84,6 +84,7 @@ final class StubSource: WeatherDataSource {
     var places: [WeatherPlace] = []
     /// While set, a forecast waits for `release()`, so a test can act in the middle of a request.
     var holds = false
+    var holdsSearches = false
     private(set) var forecasts: [WeatherCoordinate] = []
     private(set) var searches: [String] = []
     private var waiting: [CheckedContinuation<Void, Never>] = []
@@ -101,6 +102,7 @@ final class StubSource: WeatherDataSource {
 
     func search(_ query: String) async throws -> [WeatherPlace] {
         searches.append(query)
+        if holdsSearches { await withCheckedContinuation { waiting.append($0) } }
         if let failure { throw failure }
         return places
     }

@@ -29,6 +29,14 @@ enum DeviceKind: Sendable, Equatable {
     /// Anything not confirmed by its Device ID records, a name match included.
     case generic
 
+    var fallbackName: String {
+        switch self {
+        case .airPods: String(localized: "AirPods")
+        case .beats: String(localized: "Beats")
+        case .generic: String(localized: "A Bluetooth device")
+        }
+    }
+
     var isAudioAccessory: Bool {
         self != .generic
     }
@@ -52,8 +60,7 @@ enum DeviceClassifier {
     //     candidates; where it reads only one digit, the match is partial.
     // [A] Seen only in BLE-advertisement community tables; no pinned table was found: a candidate.
     //
-    // Missing, for the device check: AirPods Max (USB-C) ([W] lists 0x201F), AirPods Pro 3 ([O] reads
-    // 0x2027 from advertisements), Powerbeats Pro 2 and Beats Solo 4 ([W] lists 0x2025).
+    // Powerbeats Pro 2 still needs an SDP product ID.
 
     /// Apple's PnP product IDs for AirPods models. An unlisted model is generic, so it gets no banner
     /// under "AirPods and Beats".
@@ -65,6 +72,8 @@ enum DeviceClassifier {
         0x2014, // AirPods Pro (2nd generation) [W, O]
         0x2024, // AirPods Pro (2nd generation, USB-C) [W, O]
         0x200A, // AirPods Max [W; O partial]
+        0x201F, // AirPods Max (USB-C) [W]
+        0x2027, // AirPods Pro (3rd generation) [O] candidate
         0x2019, // AirPods 4 [A] candidate
         0x201B, // AirPods 4 with Active Noise Cancellation [W]
     ]
@@ -83,6 +92,7 @@ enum DeviceClassifier {
         0x2012, // Beats Fit Pro [W]
         0x2016, // Beats Studio Buds+ [W]
         0x2017, // Beats Studio Pro [W]
+        0x2025, // Beats Solo 4 [W]
     ]
 
     static func kind(of records: [DeviceIDRecord]) -> DeviceKind {

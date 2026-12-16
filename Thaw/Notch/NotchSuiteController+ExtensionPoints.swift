@@ -16,6 +16,12 @@ extension NotchSuiteController {
             + (underTheNotchPage.map { [$0] } ?? [])
     }
 
+    /// Offer actual destinations, including configured widgets. The folded-items
+    /// page is display-specific and never overrides the other displays' default.
+    var defaultPageChoices: [NotchTrayPage] {
+        trayPages.filter { $0.id != UnderTheNotchRules.pageID }
+    }
+
     /// The first running module, in the user's order, that takes drops: a drag opens the tray on
     /// its page.
     var dropPage: ModuleID? {

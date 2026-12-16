@@ -28,11 +28,12 @@ struct SettingsLinkBudgetTests {
         }
     }
 
-    @Test("Six requests are narrowed and nothing else is: replies, statuses, commands and events keep the ceiling")
-    func onlySixRequestsAreNarrowed() {
+    @Test("Seven requests have lower limits. Replies, statuses, commands and events keep the ceiling")
+    func onlySevenRequestsAreNarrowed() {
         let narrowed: [String: Int] = [
             "privacy.editApprovals": 32 * 1024, "privacy.approvalsSnapshot": 32 * 1024, "profiles.undo": 4 * 1024,
             "profiles.dismissApplyNotice": 4 * 1024, "profiles.importHandoff": 4 * 1024, "revealLock.confirm": 4 * 1024,
+            "tools.settingsTransfer": 4 * 1024,
         ]
         for entry in Budget.entries {
             if entry.key.kind == .request, let limit = narrowed[entry.key.name] {

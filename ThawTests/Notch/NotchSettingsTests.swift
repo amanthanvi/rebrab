@@ -41,6 +41,39 @@ struct NotchSettingsTests {
         #expect(settings.hoverDelay == 0.3)
     }
 
+    @Test("Numeric settings are never mistaken for explicit switches")
+    func numericSwitches() throws {
+        let store = try #require(UserDefaults(suiteName: suiteName))
+        defer { store.removePersistentDomain(forName: suiteName) }
+        store.set(1, forKey: NotchSettings.Key.isEnabled.rawValue)
+        store.set(1.0, forKey: NotchSettings.Key.showsUnderTheNotch.rawValue)
+        let settings = NotchSettings(store: store)
+        #expect(!settings.isEnabled)
+        #expect(!settings.showsUnderTheNotch)
+    }
+
+    @Test("A reset in another Settings instance stops the suite without losing data or the path to hook removal")
+    func resetAcrossProcesses() async throws {
+        let store = try #require(UserDefaults(suiteName: suiteName))
+        let settings = NotchSettings(store: store)
+        settings.observeReset()
+        defer {
+            settings.endResetObservation()
+            store.removePersistentDomain(forName: suiteName)
+        }
+        settings.isEnabled = true
+        settings.enabledModules = ["agents", "clipboard"]
+        settings.filesHold = 30
+        store.set("fixture", forKey: "Notch.agents.folder")
+        let other = try #require(UserDefaults(suiteName: suiteName))
+        NotchSettings.reset(in: other)
+        for _ in 0 ..< 300 where settings.isEnabled { try await Task.sleep(for: .milliseconds(10)) }
+        #expect(!settings.isEnabled)
+        #expect(settings.enabledModules.isEmpty)
+        #expect(settings.filesHold == nil)
+        #expect(store.string(forKey: "Notch.agents.folder") == "fixture")
+    }
+
     @Test("S2's settings: ear width kept in range, display choice and the capsule toggle round-trip")
     func earAndDisplaySettings() {
         let store = UserDefaults(suiteName: suiteName)!
@@ -141,6 +174,30 @@ struct NotchSettingsTests {
         #expect(reread.autoHideDelay == 5)
     }
 
+    @Test("Page shortcuts inherit the tray delay until overridden, including until closed")
+    func pageShortcutHolds() {
+        let store = UserDefaults(suiteName: suiteName)!
+        defer { store.removePersistentDomain(forName: suiteName) }
+        let settings = NotchSettings(store: store)
+        settings.hotkeyHold = 10
+        #expect(settings.shortcutHold(for: "clipboard") == 10)
+        #expect(settings.shortcutHold(for: "shelf") == 10)
+        settings.filesHold = 0
+        settings.clipboardHold = 3
+        settings.appearance = .glass
+        let saved = NotchSettings(store: store)
+        #expect(saved.shortcutHold() == 10)
+        #expect(saved.shortcutHold(for: "shelf") == nil)
+        #expect(saved.shortcutHold(for: "clipboard") == 3)
+        #expect(saved.shortcutHold(for: "other") == 10)
+        #expect(saved.appearance == .glass)
+        saved.filesHold = nil
+        store.set(Double.infinity, forKey: NotchSettings.Key.clipboardHold.rawValue)
+        saved.reload()
+        #expect(saved.shortcutHold(for: "shelf") == 10)
+        #expect(saved.shortcutHold(for: "clipboard") == 10)
+    }
+
     @Test("The module order keeps the user's order, drops unknown IDs and appends the rest")
     func moduleOrder() {
         let ordered = NotchModuleRegistry.ordered(by: ["agents", "nope", "weather", "agents"])
@@ -149,18 +206,16 @@ struct NotchSettingsTests {
         #expect(ordered == first.filter(offered.contains) + offered.filter { !first.contains($0) })
     }
 
-    @Test("The first release has no notch module or page, while Debug exposes the whole suite")
+    @Test("The same eight opt-in modules and folded items page ship in both builds")
     func buildOfferings() {
         let release = NotchModuleRegistry(debug: false)
-        #expect(release.modules.isEmpty)
-        #expect(!release.underTheNotch)
-        #expect(!release.isAvailable)
-        #expect(release.permissions.isEmpty)
-        let debug = NotchModuleRegistry(debug: true)
-        #expect(debug.modules.map(\.id) == NotchModuleRegistry.all.map(\.id))
-        #expect(debug.underTheNotch)
-        #expect(debug.isAvailable)
-        #expect(debug.permissions == Set(NotchPermissionKind.allCases).subtracting([.accessibility]))
+        let expected: [ModuleID] = ["nowPlaying", "audioOutput", "huds", "weather", "calendar", "clipboard", "shelf", "agents"]
+        for inventory in [release, NotchModuleRegistry(debug: true)] {
+            #expect(inventory.modules.map(\.id) == expected)
+            #expect(inventory.underTheNotch)
+            #expect(inventory.isAvailable)
+            #expect(inventory.permissions == Set(NotchPermissionKind.allCases))
+        }
         #expect(NotchModuleRegistry.offered.contains { $0.id == "nowPlaying" } == NowPlayingReport.isOffered)
     }
 

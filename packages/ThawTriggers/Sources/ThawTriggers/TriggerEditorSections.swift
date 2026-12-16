@@ -38,7 +38,9 @@ struct RightNowSection: View {
                     Text(draft.combine == .all ? "All of these together" : "Any of these together")
                 }
                 .accessibilityElement(children: .combine)
-                .accessibilityLabel("\(draft.combine == .all ? "All of these" : "Any of these"): \(live.overall.title)")
+                .accessibilityLabel(draft.combine == .all
+                    ? String(localized: "All of these: \(live.overall.title)")
+                    : String(localized: "Any of these: \(live.overall.title)"))
             }
             ControlRow(title: "Test run") {
                 Button("Test Run") { testRun = manager.testRun(draft.trigger) }

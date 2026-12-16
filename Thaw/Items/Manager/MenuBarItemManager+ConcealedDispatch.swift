@@ -29,7 +29,7 @@ extension MenuBarItemManager {
     func runConcealedOpenAttempts(
         item: MenuBarItem,
         mouseButton: CGMouseButton,
-        otherDisplay: CGDirectDisplayID?,
+        displayID: CGDirectDisplayID,
         foldedOrigin: Bool,
         modifiers: ItemClickModifiers,
         wasOwnerless: Bool,
@@ -37,16 +37,29 @@ extension MenuBarItemManager {
         authorization: PressAuthorization,
         mintedItemGrantID: UInt64? = nil,
         controller: any MenuBarSectionControlling,
-        priorSiblings: SiblingIdentityContext? = nil,
+        priorSiblings: SiblingIdentityContext,
         revealToken: inout UInt64?,
         keptManualReveal: inout Bool,
         trigger: ItemActivationTrigger
     ) async -> MenuBarItemActivationOutcome {
+        if requiresOverflowOpening(item, foldedOrigin: foldedOrigin, on: displayID) {
+            return await openFoldedItem(
+                item,
+                on: displayID,
+                mouseButton: mouseButton,
+                modifiers: modifiers,
+                authorization: authorization,
+                priorSiblings: priorSiblings,
+                mintedItemGrantID: mintedItemGrantID,
+                revealToken: &revealToken,
+                trigger: trigger
+            )
+        }
         let context = ConcealedOpenContext(
             item: item,
             identity: openMethodIdentity(for: item),
             mouseButton: mouseButton,
-            otherDisplay: otherDisplay,
+            otherDisplay: displayID != Self.currentActiveMenuBarDisplayID ? displayID : nil,
             foldedOrigin: foldedOrigin,
             modifiers: modifiers,
             wasOwnerless: wasOwnerless,
@@ -123,6 +136,7 @@ extension MenuBarItemManager {
                 controller: context.controller,
                 modifiers: context.modifiers,
                 authorization: context.authorization,
+                allowsPlacement: context.trigger == .interactive && !context.wasOwnerless,
                 mintedItemGrantID: context.mintedItemGrantID,
                 priorSiblings: context.priorSiblings,
                 revealToken: &revealToken
@@ -154,6 +168,8 @@ extension MenuBarItemManager {
             MenuBarItemManager.diagLog.warning(
                 "clickConcealedItem: an attempt of \(attempt.count) method(s) submitted without acknowledgment; ending open plan"
             )
+            return .completed(reactionObserved: false)
+        case .widgetPressDelivered:
             return .completed(reactionObserved: false)
         case .refused(.identityUnverified):
             return handleIdentityUnverified(
@@ -227,7 +243,12 @@ extension MenuBarItemManager {
             let outcome = await showConcealedItemMenuInPlaceOutcome(
                 item, method: method, wasOwnerless: wasOwnerless, authorization: authorization, priorSiblings: priorSiblings
             )
-            return mapPressToRevealOutcome(outcome, method: method)
+            return await finishRevealClickOutcome(
+                mapPressToRevealOutcome(outcome, item: item, method: method),
+                item: item,
+                controller: controller,
+                revealToken: revealToken
+            )
         }
         #if DEBUG
         _ = await (ConcealedPress.checkAnyMenuOpen ?? { await self.menuOpenMonitor.isAnyMenuOpen() })()
@@ -257,22 +278,21 @@ extension MenuBarItemManager {
         let pressOutcome = await pressConcealedItemExactlyOutcome(
             item, wasOwnerless: wasOwnerless, authorization: authorization, priorSiblings: priorSiblings
         )
-        let mapped = mapPressToRevealOutcome(pressOutcome, method: method)
-        if case .opened = mapped {
-            await eventSleep(for: Constants.MenuBarTuning.thawBarPostClickSettle)
-            if let token = revealToken {
-                controller.scheduleTemporaryItemConceal(item.uniqueIdentifier, token: token)
-            }
-        }
-        return mapped
+        return await finishRevealClickOutcome(
+            mapPressToRevealOutcome(pressOutcome, item: item, method: method),
+            item: item,
+            controller: controller,
+            revealToken: revealToken
+        )
     }
 
     private func mapPressToRevealOutcome(
         _ outcome: PressDispatchOutcome,
+        item: MenuBarItem,
         method: ConcealedItemOpenMethod
     ) -> RevealClickAttemptOutcome {
         switch outcome {
-        case let .delivered(reacted): reacted ? .opened(method) : .notOpened
+        case let .delivered(reacted): .delivered(to: item, via: method, reacted: reacted)
         case let .refused(reason): .refused(reason)
         case .uncertain: .refused(.uncertainDispatch)
         case .notDispatched: .notOpened

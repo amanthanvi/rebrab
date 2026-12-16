@@ -37,7 +37,6 @@ struct HidingMethodSection: View {
                 guard NativeHidingStart.allowsMethodChange(journalNeedsAttention: experiment.journalNeedsAttention) else {
                     return
                 }
-                // The Apple-items switch follows: off under Native, on under Standard.
                 settings.enableNativeAppHiding = newValue.usesNativeAppHiding
             }
         )

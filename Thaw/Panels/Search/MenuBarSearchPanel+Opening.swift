@@ -14,7 +14,8 @@ extension MenuBarSearchPanel {
     @discardableResult
     func activate(_ item: MenuBarItem, as activation: SearchActivation = .click) -> Task<Void, Never>? {
         // A row for an item behind a lock now does nothing: no close, no recent, no announcement naming it (06#3).
-        guard let appState, !appState.menuBarManager.revealGate.isScreened(item.uniqueIdentifier) else { return nil }
+        guard let appState, !model.isBarUnreachable, model.notchScope == nil, !ScreenLock.isLocked,
+              !appState.menuBarManager.revealGate.isScreened(item.uniqueIdentifier) else { return nil }
         guard model.renameSession?.targets(item) != true, let showing = activationState.showing else { return nil }
         let route = SearchPanelActivationState.Route(activation) {
             guard let display = activationEnvironment.readWindowDisplay(self), activationEnvironment.displayIsAttached(display) else { return nil }
@@ -38,7 +39,7 @@ extension MenuBarSearchPanel {
     }
 
     private func canFinishActivation(_ item: MenuBarItem, admission: SearchPanelActivationState.Admission) -> Bool {
-        activationState.canFinish(admission, displayIsAttached: activationEnvironment.displayIsAttached)
+        !ScreenLock.isLocked && activationState.canFinish(admission, displayIsAttached: activationEnvironment.displayIsAttached)
     }
 
     private func dispatchActivation(
@@ -70,29 +71,38 @@ extension MenuBarSearchPanel {
     /// Runs what a command row stands for. Closes the panel first, as for an item: a profile's layout
     /// and an opened app both want the screen to themselves. A notch scope's row keeps it open.
     func run(_ command: SearchCommand) {
-        guard let appState, canRunCommands else {
+        guard let appState, appState.navigationState.isSearchPresented, canRunCommands else {
             return
         }
         switch command.kind {
         case let .notchScope(scopeID):
+            guard model.notchScope == nil, currentRow(for: .command(command.id))?.command == command else { return }
             enterNotchScope(scopeID)
             return
         case let .notchResult(scope, id):
+            guard model.notchScope == scope else { return }
             openNotchResult(scope: scope, id: id)
             return
         default:
             break
         }
+        guard model.notchScope == nil, activationState.showing != nil,
+              currentRow(for: .command(command.id))?.command == command else { return }
+        let admission = activationState
         close()
         Task {
-            await waitUntilClosed(timeout: .milliseconds(200))
+            await activationEnvironment.waitUntilClosed(self)
+            guard !isVisible, activationState.canFinishCommand(admittedIn: admission), canRunCommands else { return }
             await SearchCommandRunner.run(command, appState: appState)
         }
     }
 
     /// Opens the row a double click or Return chose: an item as for activation, or a command.
     func activate(_ result: MenuBarSearchResult, as activation: SearchActivation = .click) {
-        if let item = result.item {
+        if model.notchScopes.requiresExplicitSearch {
+            // Only a dedicated command may act on this selection.
+            selectRow(result.id)
+        } else if let item = result.item {
             activate(item, as: activation)
         } else if let command = result.command, activation == .click {
             run(command)

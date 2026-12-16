@@ -15,6 +15,7 @@ nonisolated struct ProfileExportEntry: Codable {
     var profile: Profile
     var associatedDisplayUUID: String?
     var associatedDisplayName: String?
+    var associatedDisplaySet: ProfileDisplaySet?
     /// Space associations are exported too, but a key from another Mac will
     /// never match locally, so importing one is harmless rather than useful.
     var associatedSpaceKey: String?

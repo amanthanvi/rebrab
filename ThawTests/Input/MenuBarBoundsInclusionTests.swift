@@ -69,6 +69,18 @@ struct MenuBarBoundsInclusionTests {
         )
     }
 
+    @Test("A Visible item making room for overflow does not occupy its old seat")
+    func overflowedVisibleItemExcluded() {
+        let item = item(bundle: "com.example.app", title: "Alpha")
+        let included = HIDEventManager.shouldIncludeItemInMenuBarBoundsLookup(
+            item,
+            section: .visible,
+            effectivelyConcealed: [canonicalIdentifier(item)],
+            screens: Self.screens
+        )
+        #expect(!included)
+    }
+
     @Test("A concealed hidden item is excluded")
     func concealedHiddenItemExcluded() {
         let item = item(bundle: "com.example.app", title: "Alpha")

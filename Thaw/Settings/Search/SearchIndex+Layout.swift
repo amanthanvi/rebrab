@@ -12,6 +12,23 @@ nonisolated extension SearchIndex {
 
     static let layoutEntries: [SearchEntry] = [
         SearchEntry(
+            id: "layout.organize",
+            title: "Organize",
+            descriptionText: String(localized: "Put the items in each section back in their saved order."),
+            pane: .menuBarLayout,
+            keywords: ["organize", "arrange", "restore order", "sort", "menu bar", "reorder"],
+            property: nil
+        ),
+        SearchEntry(
+            id: "layout.iconRefreshInterval",
+            title: "Icon refresh interval",
+            descriptionText: String(localized: "How often to refresh changing icons while you view live previews. Requires Screen Recording."),
+            pane: .menuBarLayout,
+            section: "Overflow and previews",
+            keywords: ["refresh", "frequency", "interval", "update", "seconds", "icon", "capture", "image", "screenshot"],
+            property: .layout("iconRefreshInterval")
+        ),
+        SearchEntry(
             id: "layout.newAppArrival",
             title: "When an app adds its first icon",
             descriptionText: String(localized: "Put a new app's first icon where the New Items marker is, or ask which section its icons belong in."),

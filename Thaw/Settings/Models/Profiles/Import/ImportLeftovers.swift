@@ -21,7 +21,7 @@ nonisolated enum ImportLeftovers {
     ) {
         let leftovers = keys.filter { !consumed.contains($0) && !isBookkeeping($0) }.sorted()
         if leftovers.count > maxEntries {
-            report.notImported(.other, "\(leftovers.count - maxEntries) more settings", reason: Bartender7ImportReason.notRecognized)
+            report.notImported(.other, .moreSettings(leftovers.count - maxEntries), reason: Bartender7ImportReason.notRecognized)
         }
         for key in leftovers.prefix(maxEntries) {
             report.notImported(.other, key.count > 120 ? String(key.prefix(120)) + "…" : key, reason: Bartender7ImportReason.notRecognized)

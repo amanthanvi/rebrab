@@ -9,7 +9,7 @@ import Foundation
 import MenuBarControlCore
 import Synchronization
 
-/// Keeps a corrected spacer's table weight out of the edit that removed its assignment.
+/// Keeps a withdrawn spacer's table weight out of concealed writes until it has a live seat again.
 nonisolated final class SpacerOrderProtection: Sendable {
     @TaskLocal static var current: SpacerOrderProtection?
 
@@ -27,7 +27,7 @@ nonisolated final class SpacerOrderProtection: Sendable {
 
     func noteCommit(_ receipt: SpacerAssignmentResolver.Result, changed: Bool) {
         seats.withLock {
-            $0.ids.formUnion(receipt.corrected)
+            $0.ids.formUnion(receipt.concealed)
             if receipt.onlyCorrectedSpacers { $0.committedCorrection = true }
             if changed, !receipt.onlyCorrectedSpacers { $0.committedOtherChange = true }
         }

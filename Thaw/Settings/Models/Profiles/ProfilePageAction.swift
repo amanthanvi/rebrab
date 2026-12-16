@@ -38,6 +38,7 @@ enum ProfilePageAction: Codable {
 enum ProfileListEdit: Codable, Equatable {
     case startup(UUID?)
     case display(uuid: String?, name: String?, profile: UUID)
+    case displaySet(expected: Set<String>?, profile: UUID)
     case space(key: String?, name: String?, profile: UUID)
     case layoutBehavior(keepsChanges: Bool?, reappliesAtLaunch: Bool?, profile: UUID)
 
@@ -48,6 +49,8 @@ enum ProfileListEdit: Codable, Equatable {
             return try StartupProfile.select(id, on: manager)
         case let .display(uuid, name, profile):
             manager.setAssociatedDisplay(uuid: uuid, displayName: name, forProfileID: profile)
+        case let .displaySet(expected, profile):
+            return try saveDisplaySet(expected, for: profile, on: manager)
         case let .space(key, name, profile):
             manager.setAssociatedSpace(key: key, spaceName: name, forProfileID: profile)
         case let .layoutBehavior(keepsChanges, reappliesAtLaunch, profile):
@@ -56,6 +59,22 @@ enum ProfileListEdit: Codable, Equatable {
         if let message = manager.takeManifestError() {
             throw ProfilePageFailure(message: message)
         }
+    }
+
+    /// A dock may have changed between drawing the Settings row and receiving its request.
+    /// Read names in the app and publish the new owner only after the manifest write succeeds.
+    private func saveDisplaySet(_ expected: Set<String>?, for id: UUID, on manager: ProfileManager) throws {
+        try manager.requireWritableManifest()
+        var staged = manager.profiles
+        guard staged.filter({ $0.id == id }).count == 1 else { throw CocoaError(.fileNoSuchFile) }
+        let current = expected == nil ? nil : manager.connectedDisplaySet()
+        guard current?.identifiers == expected else {
+            throw ProfilePageFailure(message: String(localized: "The connected displays changed. Check the displays and try again."))
+        }
+        ProfileAssociations.assignDisplaySet(current, to: id, in: &staged)
+        guard staged != manager.profiles else { return }
+        try manager.saveManifest(staged)
+        manager.profiles = staged
     }
 }
 

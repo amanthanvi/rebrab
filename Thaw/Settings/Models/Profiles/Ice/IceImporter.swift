@@ -57,7 +57,7 @@ nonisolated enum IceImporter {
         consumed.insert("Hotkeys")
         content.hotkeys = base.hotkeys.merging(hotkeys(in: domain, report: &report)) { _, ice in ice }
         // Ice keeps each item's place in the menu bar itself, which Rebrab reads from the live bar.
-        report.notImported(.layout, "menu bar layout", reason: .iceLayout)
+        report.notImported(.layout, .literal("menu bar layout"), reason: .iceLayout)
         // Scripts belong to Rebrab's own profiles; an imported one starts without any.
         content.automation = nil
 
@@ -86,7 +86,7 @@ nonisolated enum IceImporter {
             report.notImported(.styling, key, reason: .unreadable)
             return nil
         }
-        report.imported(.styling, "menu bar appearance")
+        report.imported(.styling, .literal("menu bar appearance"))
         return configuration
     }
 

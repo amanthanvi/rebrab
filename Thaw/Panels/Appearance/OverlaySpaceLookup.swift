@@ -16,11 +16,13 @@ enum OverlaySpaceLookup {
         return Bridging.isSpaceFullscreen(spaceID)
     }
 
-    private static func currentSpaceID(on screen: NSScreen) -> CGSSpaceID? {
-        resolvedSpaceID(
-            displaySpace: Bridging.getCurrentSpaceID(for: screen.displayID),
+    static func currentSpaceID(on screen: NSScreen) -> CGSSpaceID? {
+        let space = Bridging.getCurrentSpaceID(for: screen.displayID)
+        if let space, space != 0 { return space }
+        return resolvedSpaceID(
+            displaySpace: space,
             activeSpace: Bridging.getActiveSpaceID(),
-            ownsActiveMenuBar: screen == NSScreen.main
+            ownsActiveMenuBar: screen == NSScreen.activeMenuBarScreenOrMain
         )
     }
 

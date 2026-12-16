@@ -178,6 +178,7 @@ extension MenuBarItemManager {
 
         // An override's layout (Rebuild, Restore) is read now, in the lane; nil: it can't read the bar, so nothing is armed or written. savedOrder keeps its source order and skips profile state; relocateNewLeftmostItems handles its late arrivals.
         guard let layout = ProfileEdit.InLane.resolve(override, requested: ProfileEdit.InLane(edit: nil, pinnedHidden: pinnedHidden, pinnedAlwaysHidden: pinnedAlwaysHidden, itemSectionMap: itemSectionMap, itemOrder: itemOrder, input: input)) else { return LayoutApplyReport.barUnreadable() }
+        guard layout.input.allowsCommit(to: appState?.spacerManager) else { return false }
         let (pinnedHidden, pinnedAlwaysHidden, itemSectionMap, itemOrder, sectionOrder) = (layout.pinnedHidden, layout.pinnedAlwaysHidden, layout.itemSectionMap, layout.itemOrder, override == nil ? sectionOrder : layout.itemOrder)
         armProfileState(
             source: source,
@@ -203,9 +204,10 @@ extension MenuBarItemManager {
         appState.layoutUndo.removeAllActions()
         guard !itemOrder.isEmpty else {
             MenuBarItemManager.diagLog.debug("applyProfileLayout: no item order, skipping")
-            landProfileGroupsDroppingNoFolder(groups)
+            landProfileGroupsDroppingNoFolder(groups, spacers: layout.input.descriptors)
+            LayoutApplyReport.current?.didCommit?()
             persistProfileStateOnSuccess(source: source, controller: appState.menuBarManager.sectionController)
-            if source == .profile { await LayoutApplyReport.current?.verifyProfileLayout() }
+            await verifySwitchedProfile(source)
             return true
         }
 
@@ -220,9 +222,13 @@ extension MenuBarItemManager {
             input: layout.input,
             permit: StoreWritePermit(hold)
         ) else { return false }
-        if source == .profile { await LayoutApplyReport.current?.verifyProfileLayout() }
+        await verifySwitchedProfile(source)
         scheduleDeferredCacheRefresh()
         return true
+    }
+
+    private func verifySwitchedProfile(_ source: ApplySource) async {
+        if source == .profile { await LayoutApplyReport.current?.verifyProfileLayout() }
     }
 
     /// The caller's hold, so the apply runs in the caller's turn of the lane and nothing commits between the caller's
@@ -296,6 +302,7 @@ extension MenuBarItemManager {
             concealed: ProfileEdit.concealedSections(in: itemOrder),
             commit: {
                 let receipt = commitProfile(groups: groups, itemSectionMap: itemSectionMap, itemOrder: itemOrder, to: controller, input: input)
+                LayoutApplyReport.current?.didCommit?()
                 if let receipt {
                     LayoutApplyReport.current?.noteSpacersKeptVisible(receipt.correctedInLiveRecord)
                     if receipt.onlyCorrectedSpacers { return }

@@ -83,7 +83,8 @@ PY
 
 expect_build() {
     local expected_status=$1 actual_status=0
-    python3 "$TEMP_DIR/scripts/string-catalog.py" check-build "$DERIVED" > "$TEMP_DIR/output" 2>&1 || actual_status=$?
+    shift
+    python3 "$TEMP_DIR/scripts/string-catalog.py" check-build "$DERIVED" "$@" > "$TEMP_DIR/output" 2>&1 || actual_status=$?
     if [[ "$actual_status" != "$expected_status" ]]; then
         printf 'Expected check-build exit %s, got %s\n' "$expected_status" "$actual_status" >&2
         cat "$TEMP_DIR/output" >&2
@@ -211,5 +212,68 @@ rm "$ARM64/A.stringsdata"
 touch "$ARM64/A.o"
 expect_build 1
 grep -q 'Thaw/A.swift' "$TEMP_DIR/output"
+
+# App packages look up strings in Rebrab. Separate executables look them up in their own bundle.
+stamp 2000000000 "$TEMP_DIR/Thaw/A.swift"
+stringsdata Thaw "$TEMP_DIR/Thaw/A.swift" Localizable 6 "Plain" "%lld items in %@" "Done" "Typed title"
+stamp 2100000000 "$ARM64/A.stringsdata"
+package_fixture() {
+    local package=$1 target=$2 key=$3
+    local source="$TEMP_DIR/packages/$package/Sources/$target/Feature.swift"
+    mkdir -p "$(dirname "$source")" "$OBJECTS/$target.build/Objects-normal/arm64"
+    printf 'let title = String(localized: "%s")\n' "$key" > "$source"
+    stringsdata "$target" "$source" Localizable 1 "$key"
+}
+
+package_fixture NotchClipboard NotchClipboard "History"
+package_fixture ThawWidgets WidgetsUI "Add widget"
+package_fixture ThawTriggers TriggersCore "Check rule"
+package_fixture ThawAutomation Automation "Automation"
+package_fixture ThawExtras ExtraRunner "Extra"
+package_fixture MenuBarControl rebrabctl-mechanism "Command line only"
+package_fixture NotchCore NotchModuleTestSupport "Only for tests"
+expect_build 0
+expect_build 1 --packages
+grep -q 'missing catalog for WidgetsUI' "$TEMP_DIR/output"
+
+for helper in automation widgets triggers extras; do
+    mkdir -p "$TEMP_DIR/targets/Modules/$helper"
+    printf '{"sourceLanguage":"en","strings":{},"version":"1.1"}' > "$TEMP_DIR/targets/Modules/$helper/Localizable.xcstrings"
+done
+catalog '"Plain":{},"%lld items in %@":{},"Done":{},"Typed title":{},"Add widget":{}'
+expect_build 1 --packages
+grep -q '5 key(s) the compiler names are missing' "$TEMP_DIR/output"
+grep -q '"Add widget" is not in the WidgetsUI catalog' "$TEMP_DIR/output"
+grep -q '"History" is not in the NotchClipboard catalog' "$TEMP_DIR/output"
+
+# Out-of-date package builds block a sync before it touches any catalog.
+stamp 2000000000 "$TEMP_DIR/packages/ThawTriggers/Sources/TriggersCore/Feature.swift"
+if python3 "$TEMP_DIR/scripts/string-catalog.py" sync "$DERIVED" --packages > "$TEMP_DIR/output" 2>&1; then
+    echo 'Sync accepted stale package outputs' >&2
+    exit 1
+fi
+grep -q 'packages/ThawTriggers/Sources/TriggersCore/Feature.swift' "$TEMP_DIR/output"
+if grep -q 'History' "$TEMP_DIR/Thaw/Resources/Localizable.xcstrings"; then
+    echo 'Sync modified a catalog before checking package freshness' >&2
+    exit 1
+fi
+stamp 2100000000 "$OBJECTS/TriggersCore.build/Objects-normal/arm64/Feature.stringsdata"
+
+# The real tool is present on macOS. Portable check-build tests above also run on Linux.
+if command -v xcrun >/dev/null && xcrun --find xcstringstool >/dev/null 2>&1; then
+    python3 "$TEMP_DIR/scripts/string-catalog.py" sync "$DERIVED" --packages > "$TEMP_DIR/output" 2>&1
+    expect_build 0 --packages
+    grep -q 'all 10 keys' "$TEMP_DIR/output"
+    python3 - "$TEMP_DIR" <<'PY'
+import json, sys
+from pathlib import Path
+root = Path(sys.argv[1])
+def keys(folder):
+    return set(json.loads((root / folder / "Localizable.xcstrings").read_text())["strings"])
+assert keys("Thaw/Resources") == {"Plain", "%lld items in %@", "Done", "Typed title", "Add widget", "History"}
+for name, key in [("widgets", "Add widget"), ("triggers", "Check rule"), ("automation", "Automation"), ("extras", "Extra")]:
+    assert keys("targets/Modules/" + name) == {key}
+PY
+fi
 
 echo "test-string-catalog: ok"

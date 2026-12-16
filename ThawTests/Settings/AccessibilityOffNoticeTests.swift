@@ -27,15 +27,12 @@ struct AccessibilityOffNoticeTests {
         #expect(!LayoutBanner.allowsTips(beside: .accessibilityOff))
     }
 
-    @Test("Layout's empty bars say Accessibility first, then the dividers, then Screen Recording, and wait on no load without it")
+    @Test("Empty bars name Accessibility first, then missing dividers, regardless of picture access")
     func overlayOrder() {
         typealias Problem = LayoutBarsLoading.Problem
-        #expect(Problem.of(accessibility: false, controlItemsMissing: true, screenRecording: false) == .accessibilityOff)
-        #expect(Problem.of(accessibility: true, controlItemsMissing: true, screenRecording: false) == .controlItemsMissing)
-        #expect(Problem.of(accessibility: true, controlItemsMissing: false, screenRecording: false) == .noScreenRecording)
-        #expect(Problem.of(accessibility: true, controlItemsMissing: false, screenRecording: true) == .unknown)
-        #expect(LayoutBarsLoading.preloadPlan(hasItems: false, hasScreenRecordingPermission: true, hasAccessibility: false) == .resolveWithoutLoading)
-        #expect(LayoutBarsLoading.preloadPlan(hasItems: false, hasScreenRecordingPermission: true) == .preload)
+        #expect(Problem.of(accessibility: false, controlItemsMissing: true) == .accessibilityOff)
+        #expect(Problem.of(accessibility: true, controlItemsMissing: true) == .controlItemsMissing)
+        #expect(Problem.of(accessibility: true, controlItemsMissing: false) == .unknown)
     }
 
     @Test("Privacy's line shows only for a grant lost while running")

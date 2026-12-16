@@ -85,6 +85,7 @@ nonisolated struct MenuBarFullShapeInfo: Hashable {
     var trailingEndCap: MenuBarEndCap
     /// How far a round end curves, from 0 (square corners) to 1 (a half-circle the bar's height).
     var roundness: Double = 1
+    var roundsBottomOnly = false
 }
 
 nonisolated extension MenuBarFullShapeInfo: Codable {
@@ -92,12 +93,14 @@ nonisolated extension MenuBarFullShapeInfo: Codable {
         case leadingEndCap
         case trailingEndCap
         case roundness
+        case roundsBottomOnly
     }
 
     init(from decoder: any Decoder) throws {
         let stored = try decoder.container(keyedBy: CodingKeys.self)
         leadingEndCap = try stored.decode(MenuBarEndCap.self, forKey: .leadingEndCap)
         trailingEndCap = try stored.decode(MenuBarEndCap.self, forKey: .trailingEndCap)
+        roundsBottomOnly = try stored.decodeIfPresent(Bool.self, forKey: .roundsBottomOnly) ?? false
         // Looks saved before the slider existed had fully round ends.
         // A damaged record is read inside 0 to 1, and as round when it isn't a number.
         let decoded = try stored.decodeIfPresent(Double.self, forKey: .roundness) ?? 1
@@ -220,11 +223,13 @@ nonisolated enum MenuBarGlassStyle: Int, CaseIterable, Hashable {
     case sheer = 6
     /// Experimental: a haze in light mode and smoky glass in dark mode, from the private variant 18.
     case dim = 7
+    /// Public clear glass. Value 1 is reserved for older looks that migrate to regular.
+    case clear = 8
 
     /// The private _variant the finish needs, or nil for the public styles.
     var privateVariant: Int? {
         switch self {
-        case .regular, .dynamic: nil
+        case .regular, .clear, .dynamic: nil
         case .solid: 6
         case .edge: 11
         case .sheer: 15
@@ -238,7 +243,7 @@ nonisolated enum MenuBarGlassStyle: Int, CaseIterable, Hashable {
     }
 
     /// The Effect menu's Glass section.
-    static let glassFinishes: [MenuBarGlassStyle] = [.regular]
+    static let glassFinishes: [MenuBarGlassStyle] = [.regular, .clear]
 
     /// The Effect menu's Liquid Glass section, in menu order.
     static let liquidGlassFinishes: [MenuBarGlassStyle] = [.edge, .sheer, .dim, .solid, .dynamic]
@@ -261,6 +266,7 @@ nonisolated enum MenuBarGlassStyle: Int, CaseIterable, Hashable {
     var localized: LocalizedStringResource {
         switch self {
         case .regular: "Glass"
+        case .clear: "Clear Glass"
         case .dynamic: "Dynamic Glass"
         case .solid: "Invert"
         case .edge: "Edge"

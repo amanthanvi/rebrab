@@ -87,16 +87,23 @@ struct KeyboardShortcut: Equatable, Sendable {
     /// Reads the saved text. Nil for anything that isn't a known key with known modifiers, or that
     /// would post a bare typing key: a shortcut needs ⌘, ⌃ or ⌥, unless it is a function key or an arrow.
     static func parse(_ text: String) -> KeyboardShortcut? {
+        let shortcut = editing(text)
+        return isKnownKey(shortcut.key) && shortcut.postsSafely ? shortcut : nil
+    }
+
+    /// The editor can hold modifiers while waiting for a key, or the other way around.
+    /// Only parse accepts a shortcut for saving and posting.
+    static func editing(_ text: String) -> KeyboardShortcut {
+        let empty = KeyboardShortcut(modifiers: [], key: "")
         let parts = text.lowercased().split(separator: "+", omittingEmptySubsequences: false).map {
             $0.trimmingCharacters(in: .whitespaces)
         }
-        guard let key = parts.last, isKnownKey(key) else { return nil }
+        guard let key = parts.last, key.isEmpty || isKnownKey(key) else { return empty }
         var modifiers = Set<Modifier>()
         for name in parts.dropLast() {
-            guard let modifier = Modifier(rawValue: name), modifiers.insert(modifier).inserted else { return nil }
+            guard let modifier = Modifier(rawValue: name), modifiers.insert(modifier).inserted else { return empty }
         }
-        let shortcut = KeyboardShortcut(modifiers: modifiers, key: key)
-        return shortcut.postsSafely ? shortcut : nil
+        return KeyboardShortcut(modifiers: modifiers, key: key)
     }
 
     /// Whether the combination is one a widget may post.

@@ -239,7 +239,7 @@ struct DevicesControllerTests {
         #expect(controller.model.banners[DevicesController.macLowKey] == DeviceBanner(content: .macLow(level: 8)))
         power.state = MacPowerState(level: 9, isPluggedIn: true, isCharging: true, charged: nil)
         controller.powerChanged()
-        #expect(controller.model.banners[DevicesController.macKey] == DeviceBanner(content: .pluggedIn(level: 9)))
+        #expect(controller.model.banners[DevicesController.macKey] == DeviceBanner(content: .charging(level: 9)))
         power.state = MacPowerState(level: 100, isPluggedIn: true, isCharging: false, charged: .full)
         controller.powerChanged()
         #expect(controller.model.banners[DevicesController.macKey] == DeviceBanner(content: .charged))

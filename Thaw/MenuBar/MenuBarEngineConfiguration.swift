@@ -154,10 +154,8 @@ extension AppSettings: MenuBarEngineConfiguration {
         general.simpleMode
     }
 
-    /// Read as off (M2 S3): the overflow rebalance's set never hid anything, and the Rebrab Bar lists macOS's folded
-    /// items whatever the setting. An old stored value stays harmless.
     var enableMenuBarItemOverflow: Bool {
-        false
+        layout.enableMenuBarItemOverflow
     }
 
     var enableExperimentalSystemItemHiding: Bool {

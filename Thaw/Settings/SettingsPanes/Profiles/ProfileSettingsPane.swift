@@ -35,13 +35,13 @@ struct ProfileSettingsPane: View {
     @FocusState private var isListFocused: Bool
 
     /// Applying or updating the same profile also invalidates an outstanding preview.
-    private struct PreviewRequest: Equatable {
-        let id: UUID?
+    struct PreviewRequest: Equatable {
+        let profile: ProfileMetadata?
         let revision: Int
     }
 
     private var previewRequest: PreviewRequest {
-        PreviewRequest(id: selectedProfile?.id, revision: previewRevision)
+        PreviewRequest(profile: selectedProfile, revision: previewRevision)
     }
 
     /// The profile whose details show under the list: the one picked, else
@@ -105,6 +105,7 @@ struct ProfileSettingsPane: View {
                 )
             }
             ProfileConfirmationSection()
+            ProfileSyncSection(sync: appState.profileSync, remote: remote)
         }
         .task(id: request) {
             await previewProfile(request)
@@ -208,11 +209,9 @@ struct ProfileSettingsPane: View {
                 .frame(maxWidth: 250)
                 .onSubmit(createProfile)
 
-            Button("Save Current") {
-                createProfile()
-            }
-            .buttonStyle(.settingsGlass)
-            .disabled(newProfileName.trimmingCharacters(in: .whitespaces).isEmpty)
+            Button("Save Current", action: createProfile)
+                .buttonStyle(.settingsGlass)
+                .disabled(newProfileName.trimmingCharacters(in: .whitespaces).isEmpty)
         }
 
         ProfileTransferButtons(
@@ -248,7 +247,7 @@ struct ProfileSettingsPane: View {
     private func previewProfile(_ request: PreviewRequest) async {
         guard !Task.isCancelled, request == previewRequest else { return }
         previewResponse = nil
-        guard let id = request.id else { return }
+        guard let id = request.profile?.id else { return }
         do {
             let preview = try await runner.selectionPreview(id: id)
             guard !Task.isCancelled, request == previewRequest else { return }

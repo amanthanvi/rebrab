@@ -17,7 +17,7 @@ public struct WeatherAlert: Equatable, Sendable, Identifiable {
     public var id: String { "\(category.rawValue)-\(Int(clamping: Int64(expectedAt.timeIntervalSince1970.clamped(to: OpenMeteoParser.timeRange))))" }
 
     public var title: String {
-        if code.isHail { return "Hail expected" }
+        if code.isHail { return String(localized: "Hail expected") }
         switch category {
         case .rain: return "Rain expected"
         case .snow: return "Snow expected"
@@ -26,7 +26,7 @@ public struct WeatherAlert: Equatable, Sendable, Identifiable {
     }
 
     /// What the alert is, so no one takes it for an official warning.
-    public static let basis = "Forecast-based, not an official warning"
+    public static let basis = String(localized: "Forecast-based, not an official warning")
 }
 
 /// Which categories alert, and how far ahead the forecast is read.

@@ -8,7 +8,7 @@
 import Foundation
 import MenuBarModel
 
-/// Commits the assignments read after a native drag and reports any spacer the section cannot take.
+/// Commits the assignments read after a native drag.
 ///
 /// A move out of a locked section is recorded only for an item the user's own ⌘-drag grabbed while that section was
 /// unlocked: its grab's proof (`DragMembershipBaseline.unlockProofs`) gets a capability for it and the keys it strands,
@@ -39,24 +39,20 @@ enum ObservedMembershipAdoption {
             items.compactMap { item in proofs[item.tag].map { (identifier: item.uniqueIdentifier, section: section, proof: $0) } }
         }
         appState.menuBarManager.revealGate.withDragAdoptionCapability(grabs) {
-            commitMoves(moves, afterUserDrag: afterUserDrag, appState: appState, showRefusal: showRefusal)
+            commitMoves(moves, afterUserDrag: afterUserDrag, appState: appState)
         }
     }
 
     private static func commitMoves(
         _ moves: [(section: MenuBarSectionName, items: [MenuBarItem])],
         afterUserDrag: Bool,
-        appState: AppState,
-        showRefusal: (LayoutBarFeedbackCenter.Refusal) -> Void
+        appState: AppState
     ) {
         for (section, items) in moves {
             // Counts only: item names stay out of the public log (#420).
             MenuBarItemManager.diagLog.info(
                 "observed membership (\(afterUserDrag ? "after a drag" : "read")): \(items.count) item(s) sit in \(section.logString) on the bar"
             )
-            if afterUserDrag, let refusal = LayoutBarFeedbackCenter.spacerRefusal(for: items, to: section) {
-                showRefusal(refusal)
-            }
             _ = appState.menuBarManager.setSection(section, items: items)
         }
     }

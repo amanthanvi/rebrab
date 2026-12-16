@@ -45,10 +45,10 @@ struct HUDCoreTests {
         #expect(HUDKeyEvent(data1: (16 << 16) | 0x0A00, flags: 0, time: Self.start)?.key == nil, "Play is never a HUD key")
     }
 
-    @Test("Only play-type keys the HUDs own are keys: never play, the track keys or illumination")
+    @Test("Media and track keys pass. Illumination keys can only be observed.")
     func keySet() {
-        #expect(Set(HUDKey.allCases.map(\.rawValue)) == [0, 1, 2, 3, 7])
-        for other in [16, 17, 18, 19, 20, 21, 22, 23] {
+        #expect(Set(HUDKey.allCases.map(\.rawValue)) == [0, 1, 2, 3, 7, 21, 22, 23])
+        for other in [16, 17, 18, 19, 20] {
             #expect(HUDKey(rawValue: other) == nil)
         }
     }
@@ -82,7 +82,12 @@ struct HUDCoreTests {
 
     @Test("Every key is taken when everything holds; secure input, permissions, a part off or admission gone pass it")
     func takeRule() {
-        for key in HUDKey.allCases {
+        for key in HUDKey.allCases where key.part == .keyboard {
+            var snapshot = Self.ready()
+            snapshot.enabled.insert(.keyboard)
+            #expect(step(key, snapshot) == nil)
+        }
+        for key in HUDKey.allCases where key.part != .keyboard {
             #expect(step(key) == .plain, "\(key)")
         }
         #expect(step(.soundUp, secure: true) == nil)

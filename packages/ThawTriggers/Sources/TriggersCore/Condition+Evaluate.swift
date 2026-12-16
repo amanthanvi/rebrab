@@ -36,6 +36,7 @@ extension Condition {
     /// The readings of the clock, the displays and the apps.
     private func worldTruth(in environment: TriggerEnvironment) -> Truth? {
         switch self {
+        case let .itemImage(condition): condition.evaluate(environment)
         case let .schedule(condition): condition.evaluate(environment)
         case let .dateRange(condition): condition.evaluate(environment)
         case let .display(condition): condition.evaluate(environment.displays)
@@ -51,7 +52,7 @@ extension Condition {
         case let .batteryLevel(condition): (1 ... 99).contains(condition.percent)
         case .power: true
         case let .wifi(condition):
-            condition.kind == .notConnected || condition.networks.contains { !$0.trimmingCharacters(in: .whitespaces).isEmpty }
+            !condition.kind.needsNames || condition.hasNames
         case let .place(condition):
             (-90 ... 90).contains(condition.latitude) && (-180 ... 180).contains(condition.longitude)
                 && PlaceCondition.radiusRange.contains(condition.radius)
@@ -72,6 +73,7 @@ extension Condition {
             case .countAtLeast, .countAtMost: (1 ... 16).contains(condition.count)
             }
         case let .appRunning(condition), let .appFrontmost(condition): !condition.bundleID.isEmpty && !condition.name.isEmpty
+        case let .itemImage(condition): condition.isValid
         case .focus: true
         case let .script(condition): condition.path.hasPrefix("/")
         case .timeMachine, .screenWidth, .screenSharing, .recording, .vpn, .audioOutput, .powerState, .activeSpace, .bluetooth: deviceIsValid
@@ -82,7 +84,7 @@ extension Condition {
     /// The permissions this condition can't be answered without.
     public var requiredPermissions: Set<TriggerPermission> {
         switch self {
-        case let .wifi(condition): condition.kind == .connectedTo ? [.location] : []
+        case let .wifi(condition): condition.kind.needsNames ? [.location] : []
         case .place: [.location]
         case .focus: [.focus]
         case .bluetooth: [.bluetooth]
@@ -106,7 +108,7 @@ extension Condition {
         case .batteryLevel, .power: [.power]
         case .wifi: [.wifi]
         case .place: [.location]
-        case .schedule, .dateRange: []
+        case .schedule, .dateRange, .itemImage: []
         case .display: [.displays]
         case .appRunning, .appFrontmost: [.apps]
         case .focus: [.focus]
@@ -171,13 +173,13 @@ extension WiFiCondition {
     func evaluate(_ environment: TriggerEnvironment) -> Truth {
         switch (kind, environment.wifi) {
         case (_, .unknown): return .unknown
-        case (.notConnected, .off): return .no
-        case (.notConnected, .notConnected): return .yes
-        case (.notConnected, .connected): return .no
-        case (.connectedTo, .off), (.connectedTo, .notConnected): return .no
-        case let (.connectedTo, .connected(ssid)):
-            guard let ssid else { return .unknown }
-            return Truth(networks.contains(ssid))
+        case (.notConnected, .notConnected), (.anyNetwork, .connected): return .yes
+        case (_, .off), (_, .notConnected), (.notConnected, .connected): return .no
+        case let (_, .connected(ssid)):
+            // Never classify a redacted name or an empty exclusion list as another network.
+            guard hasNames, let ssid, !ssid.isEmpty else { return .unknown }
+            let matches = networks.contains { $0.utf8.elementsEqual(ssid.utf8) }
+            return Truth(kind == .connectedTo ? matches : !matches)
         }
     }
 }

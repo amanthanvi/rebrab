@@ -216,20 +216,28 @@ struct ProfileSwitchConfirmationTests {
     }
 
     // The apply's own readiness check after its backup runs in tests too (PRF-019 item 5), so the bar can be read here.
-    @Test("The Shortcuts action and a launcher URL each show the profile name when they correct a concealed spacer", .barReadable)
-    func externalApplyRoutesShowOnlyTheProfileName() async throws {
+    @Test("Shortcuts and launcher URLs name only the profile when placing a spacer or matching an old name", .barReadable, arguments: [false, true])
+    func externalApplyRoutesShowOnlyTheProfileName(legacy: Bool) async throws {
         let tmp = try ProfileTestDirectory.make(seeding: ["Desk"])
         defer { try? FileManager.default.removeItem(at: tmp) }
         let appState = try ProfileManager.$directoryOverride.withValue(tmp) { try Self.makeAppState() }
         let manager = appState.profileManager
         let desk = try id("Desk", in: manager)
-        let spacer = try LayoutEditorWorld.spacer().uniqueIdentifier
+        let spacer = MenuBarSpacer()
+        Defaults.set(try JSONEncoder().encode([spacer]), forKey: .menuBarSpacers)
+        let oldPrefix = "com.stonerl.Thaw:\(MenuBarSpacerIdentity.legacyAutosavePrefix)"
+        let alias = oldPrefix + spacer.id.uuidString
+        let malformed = oldPrefix + "not-a-uuid"
+        let asked = legacy ? [alias, malformed] : [spacer.identifier]
+        let landed = legacy ? [spacer.identifier, malformed] : [spacer.identifier]
+        let initial = legacy ? ["hidden": asked] : ["alwaysHidden": asked]
         let fixture = ListingFixture(prefix: "ExternalApplyConfirmation")
-        let controller = try fixture.controller(saved: ["hidden": [spacer]])
+        let controller = try fixture.controller(saved: initial)
         appState.itemManager.appState = appState
         appState.menuBarManager.sectionController = controller
         var profile = try manager.loadProfile(id: desk)
-        profile.menuBarLayout.itemOrder = ["hidden": [spacer]]
+        profile.menuBarLayout.itemOrder = ["hidden": asked]
+        profile.menuBarLayout.imported = legacy
         try manager.replaceProfile(profile)
         let oldPresent = ProfileSwitchConfirmation.present
         let oldSpacers = ProfileSwitchConfirmation.presentWithSpacerNotice
@@ -256,14 +264,19 @@ struct ProfileSwitchConfirmationTests {
         let intent = try await ProfileApplication.$testInput.withValue(.admitting(backupsIn: backups)) {
             try await ApplyProfileIntent.applyProfile(id: desk, to: appState)
         }
-        #expect(intent.profile.id == desk && controller.record.assignedSection(of: spacer) == nil)
+        #expect(intent.profile.id == desk)
+        #expect(controller.record.members(of: .hidden) == landed)
+        #expect(controller.record.assignedSection(of: alias) == nil)
         #expect(shown == ["Desk"] && withSpacerNotice.isEmpty)
-        controller.setSection(.hidden, identifier: spacer)
-        #expect(controller.record.assignedSection(of: spacer) == .hidden)
+        // Restore exactly the starting record. Both routes must independently exercise the placement or migration.
+        controller.applyProfileLayout(itemSectionMap: [:], itemOrder: initial)
+        #expect(controller.record.members(of: legacy ? .hidden : .alwaysHidden) == asked)
         let urlApplied = try await ProfileApplication.$testInput.withValue(.admitting(backupsIn: backups)) {
             try await SettingsURIHandler.LauncherEnvironment(appState: appState).applyProfile(desk, .manual(.uri), nil)
         }
-        #expect(urlApplied.fullyApplied && controller.record.assignedSection(of: spacer) == nil)
+        #expect(urlApplied.fullyApplied)
+        #expect(controller.record.members(of: .hidden) == landed)
+        #expect(controller.record.assignedSection(of: alias) == nil)
         #expect(hooks == ["Desk", "Desk"])
         #expect(shown == ["Desk", "Desk"] && withSpacerNotice.isEmpty)
         withExtendedLifetime(fixture) {}

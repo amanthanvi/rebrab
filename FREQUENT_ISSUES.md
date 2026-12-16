@@ -35,6 +35,8 @@ privacy vulnerability, follow the [private reporting instructions](SECURITY.md).
    is optional.
 4. If Layout’s item rows are missing, check whether macOS is set to hide the menu bar
    automatically. Temporarily turn that off in **System Settings → Menu Bar** to arrange items.
+5. If a click misses while you’re using screen magnification, try zooming out in
+   **System Settings → Accessibility → Zoom**. Rebrab leaves your zoom preferences alone.
 
 If apps are missing after an interrupted session, check **System Settings → Menu Bar → Allow
 in Menu Bar** or try [Restore Missing Items](docs/RESET_AND_UNINSTALL.md#repair-tools).
@@ -46,6 +48,15 @@ until the restore is complete.
 The **Sharing the screen** option in **Settings → Visibility → Zen Mode** detects mirrored
 displays and macOS Screen Sharing only. For a third-party call or screen recording, turn on
 Zen Mode yourself and check what’s visible before you share.
+
+In Standard mode, Zen temporarily hides eligible items in Visible. With Per-app
+hiding, you can opt into **Use Standard hiding during Zen Mode**. This leaves your
+Per-app switches alone. You can keep the clock and Control Center visible. A clock
+click can have no effect while Zen keeps the system restriction active.
+
+Choose **Leave Zen Mode** in Rebrab’s menu or press your **Toggle Zen Mode**
+shortcut. **Hide Rebrab’s icon in Zen Mode** takes effect only while that shortcut
+is available.
 
 **Zen Mode pauses the Triggers module.** It releases items and sections held open by
 triggers, stops checking conditions and blocks new trigger-driven profile switches.
@@ -77,7 +88,9 @@ put all of that app's items in the same section.
 ### Apple's own items
 
 Standard hiding can also hide Focus, AirDrop, Now Playing, Fast User Switching and Live
-Activities whenever anything is hidden. To keep Apple’s own items visible, use Per-app hiding.
+Activities whenever anything is hidden. To keep Apple’s own items visible, use Per-app hiding
+with its optional Apple switches off. Standard can also manage the original Time Machine,
+Siri and Weather items with [separate consent](docs/PERMISSIONS.md#menu-bar-layout-access).
 For supported items, **Replace Control Center items** in **Layout → Apple’s Items** provides
 replacement icons you can move and hide.
 
@@ -90,14 +103,19 @@ directly. Some refuse to move, and some return to Visible on their own.
 
 Per-app hiding changes the switches in **System Settings → Menu Bar**. It needs
 [Control Center App List access](docs/PERMISSIONS.md#menu-bar-layout-access) and can only
-hide apps listed there. It leaves Apple’s system items visible.
+hide apps listed there. **Manage Apple items in Per-app** separately controls Siri,
+Spotlight, Time Machine, Weather, VPN and the Input menu. If two items are indistinguishable,
+Rebrab leaves them alone. Use **System Settings → Menu Bar** for those items.
 
 ### Clock and Control Center
 
 macOS keeps these at the right end of the menu bar, and Rebrab leaves them where macOS puts them.
 Other items can’t move to their right. With Standard hiding, Rebrab checks for clock clicks
-across the full height of the menu bar. Opening or closing Notification Center can briefly
-expose hidden items, including locked ones.
+across the full height of the menu bar. Opening or closing Notification Center can expose
+hidden items for several seconds, including locked ones. To prevent this, turn off
+**Settings → Privacy → Allow Notification Center while hiding items**. The clock and
+keyboard shortcut may then have no effect while Standard is hiding items. You can also
+use Per-app hiding without the optional Zen restriction.
 
 ### Items pinned from Control Center
 
@@ -130,7 +148,9 @@ The Game Mode indicator stays on the menu bar whichever section you put it in.
 ### Apps that need their own update
 
 An app built for the older menu bar can sit in the wrong place, refuse to hide, or show no icon.
-The fix has to come from the app's developer, so check for an update to that app.
+Check for a macOS 27 update to that app, then quit and reopen it.
+**Settings → Troubleshooting → Repair → Checklist** can flag an absent f.lux or
+iStat Menus icon. You can ignore the suggestion if you disabled the icon on purpose.
 
 ### Items that show changing text
 

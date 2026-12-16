@@ -67,7 +67,7 @@ struct ThawBarContentView: View {
     }
 
     private var configuration: MenuBarAppearanceConfigurationV2 {
-        appState.appearanceManager.configuration
+        appState.appearanceManager.effectiveConfiguration(on: screen)
     }
 
     private var thawBarAppearance: ResolvedThawBarAppearance {
@@ -157,21 +157,10 @@ struct ThawBarContentView: View {
         )
     }
 
-    /// Resolve each image once by tag, using this bar's single section.
-    private func resolvedImages(items: [MenuBarItem]) -> [MenuBarItemTag: MenuBarItemDisplayImage] {
-        imageResolver(
-            items,
-            appState,
-            imageCache,
-            visibleControlItemState,
-            { _ in section }
-        )
-    }
-
     var body: some View {
         let listing = ThawBarItems.items(in: section, folderMembers: folderMembers, itemManager: itemManager, appState: appState, on: screen.displayID)
         let items = listing.all
-        let images = resolvedImages(items: items)
+        let images = resolvedImages(items: items, controlState: visibleControlItemState)
         let renderable = listing.filtering { images[$0.tag] != nil }
         let renderableItems = renderable.all
         let foldedOnDisplay = appState.nativeOverflowPresence.folded(on: screen.displayID)
@@ -179,6 +168,7 @@ struct ThawBarContentView: View {
             ThawBarChrome(
                 colorManager: colorManager,
                 menuBarManager: menuBarManager,
+                iconShades: appState.appearanceManager.iconShades,
                 screen: screen,
                 appearance: thawBarAppearance,
                 overridesMenuBar: configuration.thawBarAppearance.overridesMenuBar,
@@ -384,6 +374,7 @@ struct ThawBarContentView: View {
 private struct ThawBarChrome<Content: View>: View {
     let colorManager: ThawBarColorManager
     let menuBarManager: MenuBarManager
+    let iconShades: MenuBarIconShades
     let screen: NSScreen
     let appearance: ResolvedThawBarAppearance
     let overridesMenuBar: Bool
@@ -391,6 +382,7 @@ private struct ThawBarChrome<Content: View>: View {
     @ViewBuilder let content: Content
 
     var body: some View {
+        let iconShade = appearance.fillConfiguration.matchesIcons ? iconShades[screen.displayID] : nil
         let sample = ThawBarColorManager.backgroundSample(
             for: screen.displayID,
             overridesMenuBar: overridesMenuBar,
@@ -403,7 +395,8 @@ private struct ThawBarChrome<Content: View>: View {
                 sampledInfo: sample,
                 adaptiveInfo: menuBarManager.averageColors[screen.displayID],
                 palette: menuBarManager.wallpaperPalettes[screen.displayID],
-                screen: screen
+                screen: screen,
+                iconShade: iconShade
             ))
             .background {
                 ThawBarAppearanceBackground(
@@ -411,7 +404,8 @@ private struct ThawBarChrome<Content: View>: View {
                     sampledColor: sample?.color,
                     adaptiveColor: menuBarManager.averageColors[screen.displayID]?.color,
                     palette: menuBarManager.wallpaperPalettes[screen.displayID],
-                    shape: shape
+                    shape: shape,
+                    iconShade: iconShade
                 )
             }
             .clipShape(shape)

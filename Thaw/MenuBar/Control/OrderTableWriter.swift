@@ -83,19 +83,24 @@ extension MechanismPositionStore {
         arriving: ((PositionTable) -> [String: String])? = nil,
         plan: (PositionTable) throws -> [PositionChange]
     ) -> [String] {
-        var outcome = writeOutcome(what, rankScope: rankScope, originals: originals, arriving: arriving, plan: plan)
+        var outcome = writeOutcome(what) { allowance, auth in
+            try mechanism.control.table.write(
+                plan: { try Self.swapScoped($0, plan: plan, arriving: arriving, allowance: allowance) },
+                rankScope: rankScope,
+                originals: originals,
+                authorizeBeforeWrite: auth
+            )
+        }
         outcome.operation = what
         outcome.requested = requested
         LayoutApplyReport.current?.noteOutcome(outcome)
         return outcome.committed.map(\.key.rawValue)
     }
 
-    private func writeOutcome(
+    fileprivate func writeOutcome(
         _ what: WriteOperation,
-        rankScope: Set<ItemKey>?,
-        originals: ((PositionTable) -> PositionTable)?,
-        arriving: ((PositionTable) -> [String: String])?,
-        plan: (PositionTable) throws -> [PositionChange]
+        authorization: PressAuthorization? = nil,
+        operation: (SwapAllowance, @escaping @Sendable () throws -> Void) throws -> PositionTableStore.Outcome
     ) -> OrderWriteOutcome {
         guard mechanism.canWriteTable else {
             diagLog.debug("\(what.logLabel): table not writable (grant, stand-down or unsupported)")
@@ -116,17 +121,17 @@ extension MechanismPositionStore {
             SwapLandingReport.noteRefused(String(localized: "the menu bar is hidden"), items: SwapWriteScope.arriving)
             return OrderWriteOutcome(disposition: .refused)
         }
-        let allowance = SwapAllowance(), auth = underLockTrustGuard()
+        let allowance = SwapAllowance(), trust = underLockTrustGuard()
+        let auth: @Sendable () throws -> Void = { [standDown = mechanism.standDownSignal] in
+            try trust()
+            if standDown.isRaised { throw WriteError.unauthorized("control suspended") }
+            if authorization?.isStillAuthorized == false { throw WriteError.unauthorized("presentation expired") }
+        }
         var writesBeforeError: [PositionChange] = []
         do {
             let result = try mechanism.withAccess(.table, authorizeBeforeRetry: auth) {
                 do {
-                    return try mechanism.control.table.write(
-                        plan: { try Self.swapScoped($0, plan: plan, arriving: arriving, allowance: allowance) },
-                        rankScope: rankScope,
-                        originals: originals,
-                        authorizeBeforeWrite: auth
-                    )
+                    return try operation(allowance, auth)
                 } catch let evidence as WriteErrorEvidence {
                     writesBeforeError += evidence.possiblyTouched
                     throw evidence
@@ -180,5 +185,52 @@ extension MechanismPositionStore {
             renumbered: renumbered,
             errorDescription: Self.errorSummary(underlying)
         )
+    }
+}
+
+extension OrderWriteOrigin {
+    /// Limited to a user-requested, single-item presentation or the matching journaled undo.
+    /// No other order writer inherits this permission.
+    static func mayPresent(_ key: ItemKey) -> Bool {
+        TemporaryPosition.canPlace(key) && key.location != ownLocation && !isAppleOwned(key)
+            && TestingWriteScope.allowsKey(key.rawValue, scope: TestingWriteScope.locations, ownLocation: ownLocation)
+            && !SwapWriteScope.active && !OrganizeWriteScope.active
+            && DriftCorrectionScope.live == nil && ProfileOrderScope.apple == nil
+    }
+}
+
+extension PermittedPositionStore {
+    /// Only the journaled undo may write while the menu bar is hidden. Manual arrangement
+    /// and exclusive maintenance leave it pending until Automatic control resumes.
+    func present(
+        _ operation: PositionPresentation, authorization: PressAuthorization? = nil, permit: borrowing StoreWritePermit
+    ) -> Bool {
+        guard permit.door == .repairLane(.itemMove), permit.isCurrent, let hold = permit.writeHold,
+              let store = base as? MechanismPositionStore,
+              Defaults.integer(forKey: .menuBarArrangementMode) == MenuBarArrangementMode.automatic.rawValue,
+              MenuBarControlSession.shared.activeExclusiveOperation == nil, MenuBarControlSession.restoring == 0
+        else { return false }
+        let restoring: Bool
+        switch operation {
+        case let .open(position):
+            guard let authorization, authorization.isStillAuthorized, authorization.deputy == nil,
+                  case let .item(key, _) = authorization.scope, key == position.identifier,
+                  OrderWriteOrigin.mayPresent(position.key)
+            else { return false }
+            restoring = false
+        case let .close(position, _):
+            guard OrderWriteOrigin.mayPresent(position.key) else { return false }
+            restoring = true
+        }
+        StoreWriteAudit.note(permit, write: "temporaryPosition")
+        let outcome = PositionWriteHold.$current.withValue(hold) {
+            HiddenBarGate.$isExempt.withValue(restoring) {
+                store.writeOutcome(.patchEntries(count: 1), authorization: authorization) { _, auth in
+                    try store.mechanism.control.table.present(operation, authorizeBeforeWrite: auth)
+                }
+            }
+        }
+        if restoring, outcome.disposition == .alreadyMatched { store.mechanism.noteJournalChanged() }
+        return outcome.disposition == .committed
     }
 }

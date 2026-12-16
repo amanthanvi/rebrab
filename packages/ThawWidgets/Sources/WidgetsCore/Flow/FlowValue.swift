@@ -14,6 +14,7 @@ enum FlowUnit: String, Codable, Equatable, Sendable {
     case fraction
     case bytesPerSecond
     case seconds
+    case celsius, fahrenheit, uvIndex, millimeters
 }
 
 /// A value passing between the nodes of a widget.
@@ -25,6 +26,8 @@ enum FlowValue: Equatable, Sendable {
     case text(String)
     /// PNG data.
     case image(Data)
+    /// Converted to the selected readings before it is passed to other steps.
+    case weather(WeatherReading)
 
     /// The value as a number, reading a flag as 0 or 1 and a text that is a number as that number.
     var asNumber: Double? {
@@ -32,7 +35,7 @@ enum FlowValue: Equatable, Sendable {
         case let .number(value, _): value.isFinite ? value : nil
         case let .flag(value): value ? 1 : 0
         case let .text(text): Double(text.trimmingCharacters(in: .whitespacesAndNewlines)).flatMap { $0.isFinite ? $0 : nil }
-        case .none, .image: nil
+        case .none, .image, .weather: nil
         }
     }
 
@@ -44,7 +47,7 @@ enum FlowValue: Equatable, Sendable {
         case let .number(value, _): value != 0 && value.isFinite
         case let .text(text):
             !["", "0", "false", "off", "no"].contains(text.trimmingCharacters(in: .whitespacesAndNewlines).lowercased())
-        case .image: true
+        case .image, .weather: true
         }
     }
 
@@ -59,7 +62,7 @@ enum FlowValue: Equatable, Sendable {
         case let .flag(value): Self.onOffText(value)
         case let .number(value, unit): Self.format(value, unit: unit)
         case let .text(text): text
-        case .image: ""
+        case .image, .weather: ""
         }
     }
 
@@ -74,6 +77,10 @@ enum FlowValue: Equatable, Sendable {
         case .plain: return plain(value)
         case .fraction: return "\(Int((value * 100).rounded()))%"
         case .seconds: return "\(plain(value)) s"
+        case .celsius: return "\(plain(value.rounded()))°C"
+        case .fahrenheit: return "\(plain(value.rounded()))°F"
+        case .uvIndex: return String(localized: "UV \(plain(value))")
+        case .millimeters: return "\(plain(value)) mm"
         case .bytesPerSecond:
             let steps = ["B/s", "KB/s", "MB/s", "GB/s"]
             var scaled = max(0, value)

@@ -158,22 +158,16 @@ final class LayoutBarItemView: LayoutBarArrangedView {
 
         let initialImage = appState.imageCache.image(for: item.tag)
         self.cachedImage = initialImage
+        self.cachedDrawImage = initialImage.map(LayoutBarCaptureInk.drawImage(for:))
         self.systemItemHorizontalPadding = Self.systemItemHorizontalPadding(
             for: item,
             image: initialImage,
             desiredPadding: Metrics.defaultSystemItemHorizontalPadding + CGFloat(appState.spacingManager.offset)
         )
 
-        super.init(
-            frame: CGRect(
-                origin: .zero,
-                size: Self.preferredSize(
-                    for: item,
-                    image: initialImage,
-                    additionalHorizontalPadding: systemItemHorizontalPadding
-                )
-            )
-        )
+        let badge = LayoutCaptureBadge(item: item, capture: initialImage, appState: appState)
+        let size = Self.preferredSize(for: item, image: initialImage, additionalHorizontalPadding: systemItemHorizontalPadding + badge.width)
+        super.init(frame: CGRect(origin: .zero, size: size))
         unregisterDraggedTypes()
 
         self.isOwnerUnresponsive = Bridging.isProcessUnresponsive(item.ownerPID)
@@ -328,14 +322,15 @@ final class LayoutBarItemView: LayoutBarArrangedView {
         // Drag start has no mouseExited; close the inspector first, then release its shared spotlight.
         closeInspector()
         endSpotlight()
-        if shouldPreferPlaceholderImage {
-            return placeholderBitmapImage()
+        if let appState, let image = LayoutSpacerTile.image(for: item, appState: appState) { return image }
+        guard !shouldPreferPlaceholderImage, let cachedImage else { return placeholderBitmapImage() }
+        let image = NSImage(cgImage: cachedImage.cgImage, size: cachedImage.pointSize)
+        let badge = LayoutCaptureBadge(item: item, capture: cachedImage, appState: appState)
+        guard badge.width > 0 else { return image }
+        return Self.tileBitmap(size: bounds.size, scale: cachedImage.scale) { rect in
+            let content = badge.draw(in: rect, fraction: 1)
+            image.draw(in: content.centeredRect(forNaturalSize: image.size))
         }
-        // Build on drag start because init does not fire didSet, leaving cachedDrawImage nil until the first update.
-        let dragImage = cachedImage.map {
-            NSImage(cgImage: $0.cgImage, size: $0.pointSize)
-        }
-        return dragImage ?? placeholderBitmapImage()
     }
 
     override func updateTrackingAreas() {
@@ -436,6 +431,7 @@ final class LayoutBarItemView: LayoutBarArrangedView {
                 presentationID: container.presentationID,
                 orderedItems: container.orderedItemsForMenu(),
                 appState: appState,
+                onRemoveSpacer: { [weak self] in self?.closeInspector() },
                 onShowAllActions: { [weak self] in
                     // Close first so the popover cannot swallow the menu's dismissal click.
                     self?.closeInspector()
@@ -453,8 +449,7 @@ final class LayoutBarItemView: LayoutBarArrangedView {
 
         // .minY is below this unflipped glyph, keeping the strip and edited item visible above the popover.
         popover.show(relativeTo: bounds, of: self, preferredEdge: .minY)
-        // The rename field is focused on appear, which only takes effect once
-        // the popover's window can accept key input.
+        // The rename field takes focus only when the popover can accept key input.
         popover.contentViewController?.view.window?.makeKey()
 
         // Hover already scheduled a spotlight in the common case; re-arm only
@@ -545,7 +540,7 @@ final class LayoutBarItemView: LayoutBarArrangedView {
             let layoutSettings = appState.settings.layout
             alwaysUseAppIconObservationTask?.cancel()
             alwaysUseAppIconObservationTask = Task { @MainActor [weak self] in
-                let changes = Observations { layoutSettings.alwaysUseAppIconForMenuBarItems }.removeDuplicates()
+                let changes = Observations { [layoutSettings.alwaysUseAppIconForMenuBarItems, layoutSettings.showAppIconsInLayout] }.removeDuplicates()
                 for await _ in changes {
                     guard let self else { return }
                     let oldSize = frame.size
@@ -623,12 +618,16 @@ final class LayoutBarItemView: LayoutBarArrangedView {
             return
         }
         drawPointerWash()
-        if shouldPreferPlaceholderImage {
+        if let appState, let image = LayoutSpacerTile.image(for: item, appState: appState) {
+            image.draw(in: bounds.centeredRect(forNaturalSize: image.size))
+        } else if shouldPreferPlaceholderImage {
             drawOverflowFallback()
         } else if let capturedImage = cachedDrawImage {
+            let badge = LayoutCaptureBadge(item: item, capture: cachedImage, appState: appState)
+            let content = badge.draw(in: bounds, fraction: isEnabled ? 1 : 0.67)
             draw(
                 capturedImage,
-                in: bounds.centeredRect(forNaturalSize: capturedImage.size),
+                in: content.centeredRect(forNaturalSize: capturedImage.size),
                 fraction: isEnabled ? 1.0 : 0.67,
                 templateTint: menuBarForegroundColor
             )
@@ -689,75 +688,6 @@ final class LayoutBarItemView: LayoutBarArrangedView {
         )
     }
 
-    /// Shares capture, fallback, and system-padding rules with external previews to avoid a drifting second pipeline.
-    /// Captures retain their colors; template fallbacks use editor tint.
-    static func renderedTile(
-        for item: MenuBarItem,
-        in section: MenuBarSection.Name,
-        appState: AppState
-    ) -> NSImage {
-        let capture = appState.imageCache.image(for: item.tag)
-        let prefersFallback = prefersFallback(
-            for: item,
-            in: section,
-            appState: appState,
-            capture: capture
-        )
-        let tileCapture = prefersFallback ? nil : capture
-        let padding = systemItemHorizontalPadding(
-            for: item,
-            image: tileCapture,
-            desiredPadding: Metrics.defaultSystemItemHorizontalPadding + CGFloat(appState.spacingManager.offset)
-        )
-        let size = preferredSize(for: item, image: tileCapture, additionalHorizontalPadding: padding)
-        let fallbackIcon = tileCapture == nil
-            ? OverflowFallbackIcon.preferredImage(for: item, appState: appState)
-            : nil
-
-        // Rendered to a bitmap at the capture's own scale, so the tile keeps
-        // every pixel of the capture wherever it is shown.
-        let scale = tileCapture?.scale ?? NSScreen.main?.backingScaleFactor ?? 2
-        let tile = NSImage(size: size)
-        if let rep = NSBitmapImageRep(
-            bitmapDataPlanes: nil,
-            pixelsWide: Int((size.width * scale).rounded(.up)),
-            pixelsHigh: Int((size.height * scale).rounded(.up)),
-            bitsPerSample: 8,
-            samplesPerPixel: 4,
-            hasAlpha: true,
-            isPlanar: false,
-            colorSpaceName: .deviceRGB,
-            bytesPerRow: 0,
-            bitsPerPixel: 0
-        ) {
-            // Set point size before context creation, which reads the rep's scale; pixel sizing would draw half-size icons.
-            rep.size = size
-            guard let context = NSGraphicsContext(bitmapImageRep: rep) else { return tile }
-            NSGraphicsContext.saveGraphicsState()
-            NSGraphicsContext.current = context
-            context.imageInterpolation = .high
-            let bounds = CGRect(origin: .zero, size: size)
-            if let tileCapture {
-                let image = NSImage(cgImage: tileCapture.cgImage, size: tileCapture.pointSize)
-                image.draw(
-                    in: bounds.centeredRect(forNaturalSize: image.size),
-                    from: .zero,
-                    operation: .sourceOver,
-                    fraction: 1
-                )
-            } else if let fallbackIcon {
-                let rect = overflowFallbackDrawRect(for: item, imageSize: fallbackIcon.size, bounds: bounds, isChosenIcon: MenuBarItemIconChoices.shared.hasChoice(for: item))
-                let drawn = fallbackIcon.isTemplate
-                    ? fallbackIcon.tinted(with: menuBarForegroundColor(appState: appState))
-                    : fallbackIcon
-                drawn.draw(in: rect, from: .zero, operation: .sourceOver, fraction: 1)
-            }
-            NSGraphicsContext.restoreGraphicsState()
-            tile.addRepresentation(rep)
-        }
-        return tile
-    }
-
     private func refuseDrag(_ refusal: LayoutBarFeedbackCenter.Refusal) {
         guard !didRefuseDrag else {
             return
@@ -795,22 +725,20 @@ final class LayoutBarItemView: LayoutBarArrangedView {
     }
 
     private func preferredSize(for image: MenuBarItemGlyphCapture?) -> CGSize {
-        Self.preferredSize(
-            for: item,
-            image: image,
-            additionalHorizontalPadding: systemItemHorizontalPadding
-        )
+        let badge = LayoutCaptureBadge(item: item, capture: image, appState: appState)
+        return Self.preferredSize(for: item, image: image, additionalHorizontalPadding: systemItemHorizontalPadding + badge.width)
     }
 
     private func preferredSizeForCurrentDisplayMode(_ image: MenuBarItemGlyphCapture?) -> CGSize {
         preferredSize(for: shouldPreferPlaceholderImage ? nil : image)
     }
 
-    private static func preferredSize(
+    static func preferredSize(
         for item: MenuBarItem,
         image: MenuBarItemGlyphCapture?,
         additionalHorizontalPadding: CGFloat = 0
     ) -> CGSize {
+        if let spacer = MenuBarSpacerIdentity.storedSpacer(for: item.tag) { return LayoutSpacerTile.size(for: spacer) }
         if let image {
             // Clamp so a poisoned near-full-bar crop cannot dominate the
             // Visible layout strip (Finder menu chrome spanning the row).

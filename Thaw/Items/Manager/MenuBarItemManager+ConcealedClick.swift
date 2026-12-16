@@ -38,12 +38,13 @@ extension MenuBarItemManager {
         #if DEBUG
         if let result = MenuBarItemActivationTesting.intercept?(self, item, displayID, mouseButton, modifiers) { return result }
         #endif
-        let wasOwnerless = RebrabSectionController.isOwnerless(item)
+        let withdrawn = withdrawnAppleItems.contains(item.canonicalIdentifier)
+        let wasOwnerless = withdrawn || RebrabSectionController.isOwnerless(item)
         let capturedSiblings = siblingIdentityContext(for: item, merging: priorSiblings)
         repairs.interruptAutomaticWork(by: .userClickedItem)
         // Whether an ownerless snapshot resolves to its app's one process (resolvedForClick) is judged before anything
         // else is read, and acted on once the defer that ends a grant the caller minted is armed.
-        let resolved = resolvedForClick(item)
+        let resolved = withdrawn ? RebrabSectionController.withoutProcess(item) : resolvedForClick(item)
         guard let manager = appState?.menuBarManager else { return .activationFailed }
         let controller = manager.sectionController, gate = manager.revealGate
         let preGen = gate.securityGeneration, preZen = gate.zenStarts
@@ -52,9 +53,9 @@ extension MenuBarItemManager {
             mintedItemGrantID: providedMintedGrantID
         )
         defer { finishOwnedPressReveal(owned, controller: controller, gate: gate) }
-        guard !(await refusesFoldedClick(item, foldedOrigin: foldedOrigin)), let item = resolved else { return .activationFailed }
+        guard !(await refusesFoldedClick(item, foldedOrigin: foldedOrigin, on: displayID)), let item = resolved else { return .activationFailed }
         owned.identifier = item.uniqueIdentifier
-        let isAtFrame = isOpenableAtFrame(item, foldedOrigin: foldedOrigin, controller: controller)
+        let isAtFrame = !withdrawn && isOpenableAtFrame(item, foldedOrigin: foldedOrigin, on: displayID, controller: controller)
         guard let admitted = await resolvePressAuthorization(
             for: item,
             isConcealed: !isAtFrame,
@@ -67,8 +68,9 @@ extension MenuBarItemManager {
             trigger: trigger
         ) else { return .activationFailed }
         owned.mintedItemGrantID = admitted.mintedItemGrantID
+        guard let target = await authorizedClickTarget(item, controller: controller, authorization: admitted.authorization, owned: &owned) else { return .activationFailed }
         let outcome = await dispatchAuthorizedClick(
-            item: item,
+            item: target,
             mouseButton: mouseButton,
             displayID: displayID,
             foldedOrigin: foldedOrigin,
@@ -87,16 +89,17 @@ extension MenuBarItemManager {
         return outcome
     }
 
-    private func isOpenableAtFrame(
+    func isOpenableAtFrame(
         _ item: MenuBarItem,
         foldedOrigin: Bool,
+        on displayID: CGDirectDisplayID,
         controller: any MenuBarSectionControlling
     ) -> Bool {
         Self.opensAtItsFrame(
             section: controller.section(for: item),
             isEffectivelyConcealed: controller.isEffectivelyConcealed(item),
             isNotShown: itemsNotShownOnBarTags.contains(item.tag),
-            isFolded: isFoldedTile(item, foldedOrigin: foldedOrigin)
+            isFolded: requiresOverflowOpening(item, foldedOrigin: foldedOrigin, on: displayID)
         )
     }
 
@@ -111,15 +114,17 @@ extension MenuBarItemManager {
         authorization: PressAuthorization,
         mintedItemGrantID: UInt64?,
         controller: any MenuBarSectionControlling,
-        priorSiblings: SiblingIdentityContext?,
+        priorSiblings: SiblingIdentityContext,
         revealToken: inout UInt64?,
         keptManualReveal: inout Bool,
         trigger: ItemActivationTrigger
     ) async -> MenuBarItemActivationOutcome {
         if isAtFrame {
+            guard !requiresOverflowOpening(item, foldedOrigin: foldedOrigin, on: displayID) else { return .activationFailed }
             return await clickVisibleItemAtFrame(
                 item,
                 with: mouseButton,
+                on: displayID != Self.currentActiveMenuBarDisplayID ? displayID : nil,
                 modifiers: modifiers,
                 authorization: authorization,
                 controller: controller,
@@ -144,11 +149,10 @@ extension MenuBarItemManager {
         ) {
             return toggleOutcome
         }
-        let otherDisplay = displayID != Self.currentActiveMenuBarDisplayID ? displayID : nil
         return await runConcealedOpenAttempts(
             item: item,
             mouseButton: mouseButton,
-            otherDisplay: otherDisplay,
+            displayID: displayID,
             foldedOrigin: foldedOrigin,
             modifiers: modifiers,
             wasOwnerless: wasOwnerless,
@@ -206,20 +210,22 @@ extension MenuBarItemManager {
         return await pressConcealedItemInPlaceOutcome(target, method: method, authorization: authorization, priorSiblings: priorSiblings)
     }
 
-    /// Whether a click on item is refused before any method: every folded item is (one the Rebrab Bar listed as folded
-    /// when the tile was drawn, foldedOrigin, even if the folded sets were dropped while the click waited; or one folded
-    /// now). On macOS 27 no press Rebrab has reaches a folded item: the app gives no extras bar while it is folded, and
-    /// MenuBarAgent's extras bar holds no third-party entry, so the hosted press finds nothing (seen live, 29 Nov). Its
-    /// tile directs the user to macOS's » menu (HostedPressRule.overflowMenuNote).
-    func refusesFoldedClick(_ item: MenuBarItem, foldedOrigin: Bool = false) async -> Bool {
+    /// A folded tile can only be opened by making room for a positively identified item.
+    /// Never press the shared stack or reinterpret a stale tile as an ordinary Visible one.
+    func refusesFoldedClick(_ item: MenuBarItem, foldedOrigin: Bool = false, on displayID: CGDirectDisplayID? = nil) async -> Bool {
         guard isFoldedTile(item, foldedOrigin: foldedOrigin) else { return false }
-        MenuBarItemManager.diagLog.info("clickConcealedItem: \(item.logString) not pressed: macOS has folded it, and no press reaches a folded item on macOS 27; it opens from macOS's » menu")
-        return true
+        guard let displayID, isFoldedTile(item), canOpenFoldedItem(item, on: displayID) else {
+            Self.diagLog.info("clickConcealedItem: no verified way to make room for this folded item")
+            return true
+        }
+        return false
     }
 
-    /// Whether item is a tile for an item macOS has folded behind its »: opened from the folded list (foldedOrigin), or in a
-    /// display's folded set. Such an item is never clicked at its frame, which is MenuBarAgent's overflow stack, under the »:
-    /// it is pressed in place, or not at all (refusesFoldedClick, ConcealedItemOpenMethod.openAttempts).
+    func requiresOverflowOpening(_ item: MenuBarItem, foldedOrigin: Bool, on displayID: CGDirectDisplayID) -> Bool {
+        isFoldedTile(item, foldedOrigin: foldedOrigin) || automaticOverflowIdentifiers(on: displayID).contains(item.canonicalIdentifier)
+    }
+
+    /// Whether a tile was folded when drawn or macOS is folding it on any display now.
     func isFoldedTile(_ item: MenuBarItem, foldedOrigin: Bool = false) -> Bool {
         let folded: Set<String>
         #if DEBUG

@@ -77,7 +77,7 @@ struct DisplayProfileResolutionTests {
 
     @Test(arguments: rows)
     func resolves(_ row: Row) {
-        #expect(DisplayProfileResolution.resolve(row.situation, profiles: Self.profiles) == row.expected)
+        #expect(DisplayProfileResolution.resolve(row.situation, profiles: Self.profiles)?.id == row.expected)
     }
 
     @Test("No profiles, nothing to apply")

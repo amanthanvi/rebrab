@@ -8,12 +8,11 @@
 import AppKit
 import SwiftUI
 
-/// How the Island's body is painted (NS-SURF-012): solid black always, or black while
-/// collapsed with glass under the open tray. The band across the bar, where the hardware notch
-/// and the ears are, stays black either way, so no glass shows around the camera housing.
+/// The mixed style keeps the menu bar band opaque, blending into the camera housing.
 public enum IslandAppearance: String, CaseIterable, Sendable {
     case black
     case blackToGlass
+    case glass
 }
 
 /// The display options that keep the Island solid black whatever the appearance says.
@@ -60,9 +59,9 @@ public final class IslandFeel {
     /// Whether a pointer reaching the notch gives a haptic tap (NS-SURF-024). Off by default.
     public var hoverHaptics = false
 
-    /// Whether the open tray shows glass.
-    var drawsGlass: Bool {
-        appearance == .blackToGlass && displayOptions.allowsGlass
+    /// Accessibility options apply to every surface, including banners and previews.
+    var effectiveAppearance: IslandAppearance {
+        displayOptions.allowsGlass ? appearance : .black
     }
 
     /// Set by the controller: repaints every unit.
@@ -127,9 +126,7 @@ struct HoverHapticGate {
     }
 }
 
-/// The open tray's glass: the desktop behind it, blurred and darkened, below the bar's band.
-/// The band itself is left to the body's black fill, so the notch's camera housing and the ears
-/// stay black.
+/// The blurred desktop below the opaque part of the Island.
 struct IslandGlass: View {
     let barHeight: CGFloat
     let height: CGFloat

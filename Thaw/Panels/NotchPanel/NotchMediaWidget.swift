@@ -99,7 +99,7 @@ final class NotchMediaWidget: NotchWidget {
         var body: some View {
             VStack(spacing: ThawSpacing.base) {
                 VStack(spacing: 1) {
-                    Text(widget.trackTitle ?? "Nothing Playing")
+                    Text(widget.trackTitle ?? String(localized: "Nothing Playing"))
                         .font(ThawType.body.weight(.semibold))
                         .lineLimit(1)
                     Text(widget.trackArtist ?? widget.appName ?? "")

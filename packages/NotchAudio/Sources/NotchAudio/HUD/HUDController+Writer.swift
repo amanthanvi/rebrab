@@ -12,6 +12,21 @@ import NotchCoreUI
 extension HUDController {
     // MARK: The writer's host
 
+    func inputInterruptedHandler() -> @Sendable () -> Void {
+        let probeRef = probeRef
+        let live = onMainWhileLive()
+        return {
+            probeRef.probe?.invalidate()
+            live {
+                $0.systemLevels.cancel()
+                $0.calibration.cancelAudit()
+                $0.calibration.forget(.volume)
+                $0.calibration.forget(.brightness)
+                $0.presenter.end()
+            }
+        }
+    }
+
     /// Runs `body` on the main actor only while this controller is still in the run that queued it:
     /// a callback from a stopped run, or one kept alive past a restart, does nothing (council r3 #7).
     func onMainWhileLive() -> @Sendable (@escaping @MainActor (HUDController) -> Void) -> Void {
@@ -41,8 +56,8 @@ extension HUDController {
             },
             retargeted: { press, target in coreRef.core?.retarget(press, to: target) },
             present: presentOnMain(bridge),
-            show: { presentation in live { $0.presenter.show(presentation) } },
-            showFailure: { presentation in live { $0.presenter.presentFailure(presentation) } },
+            show: { presentation in live { if $0.writer?.inputInterrupted() == false { $0.didApply(presentation) } } },
+            showFailure: { presentation in live { if $0.writer?.inputInterrupted() == false { $0.presenter.presentFailure(presentation) } } },
             passRest: { press in coreRef.core?.passRestFromWriter(press) },
             partStopped: partStoppedNow(live),
             noteLevel: { part, level in store.update { $0.lastKnown[part] = level } },
@@ -53,7 +68,9 @@ extension HUDController {
                 return admission.display == target.display && admission.surface == target.surface && admission.generation == target.generation
                     && admission.admits(at: now()) && snapshot.permissionsGranted && snapshot.enabled.contains(part) && !snapshot.failed.contains(part)
             },
-            oldestUnanswered: { oldest in store.update { $0.liveness.writerOldestPending = oldest } }
+            oldestUnanswered: { oldest in store.update { $0.liveness.writerOldestPending = oldest } },
+            secureInput: parts.secureInput,
+            onSecureInput: { coreRef.core?.interruptForSecureInput() }
         )
     }
 
@@ -71,7 +88,8 @@ extension HUDController {
             store.update { $0.liveness.presenterPending = (request, now()) }
             let answer = bridge.ask(until: deadline, now: now) {
                 defer { clear() }
-                return self?.presenter.present(presentation) ?? .unplaced
+                guard let self, self.writer?.inputInterrupted() == false else { return HUDPresentOutcome.unplaced }
+                return self.presenter.present(presentation)
             }
             switch answer {
             case let .answered(outcome): return outcome
@@ -111,6 +129,11 @@ extension HUDController {
         let readCapability: @Sendable () -> Void = {
             let current = system.defaultOutput()
             let volume = current.map { system.volumeState(of: $0) } ?? .none
+            if let guide = store.snapshot.guides[.volume], !HUDVolumeControl(system: system).isCurrent(guide.route, on: 0) {
+                store.update { $0.enabled.remove(.volume) }
+                live { $0.setReplacement(.volume, enabled: false) }
+                return
+            }
             store.update {
                 $0.volume = HUDVolumeCapability(canSet: volume.canSet, canSetMute: volume.canSetMute, isMuted: volume.isMuted)
                 $0.lastKnown[.volume] = volume.level.map { HUDLevel(value: $0, isMuted: volume.isMuted) }
@@ -175,7 +198,7 @@ extension HUDController {
 
     func permissionsMayHaveChanged() {
         core?.clearMemory()
-        keeper.refresh()
+        if tap != nil { keeper.refresh() }
         syncParts()
     }
 }

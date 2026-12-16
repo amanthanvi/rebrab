@@ -43,12 +43,24 @@ public struct WiFiCondition: Codable, Equatable, Sendable {
     public enum Kind: String, Codable, CaseIterable, Equatable, Sendable {
         /// Connected to one of the named networks. Reading the name needs Location access.
         case connectedTo
+        /// Connected, with a readable name outside a nonempty list.
+        case connectedElsewhere
+        /// Any association, including a network whose name macOS withholds.
+        case anyNetwork
         /// Wi-Fi is on but connected to no network.
         case notConnected
+
+        public var needsNames: Bool {
+            self == .connectedTo || self == .connectedElsewhere
+        }
     }
 
     public var kind: Kind
     public var networks: [String]
+
+    var hasNames: Bool {
+        !networks.isEmpty && networks.allSatisfy { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+    }
 
     public init(kind: Kind = .connectedTo, networks: [String] = []) {
         self.kind = kind
@@ -219,14 +231,31 @@ public struct TimeMachineCondition: Codable, Equatable, Sendable {
     }
 }
 
-/// The screen the menu bar is active on is at least this wide, in points.
+/// The width of the active screen, measured in points.
 public struct ScreenWidthCondition: Codable, Equatable, Sendable {
-    public static let widthRange: ClosedRange<Double> = 1280 ... 5120
+    public static let widthRange: ClosedRange<Double> = 640 ... 16384
 
     public var minimumWidth: Double
 
-    public init(minimumWidth: Double = 2560) {
+    /// Older settings implicitly meant at least this width.
+    public var comparison: Comparison
+    public enum Comparison: String, Codable, Sendable {
+        case atLeast
+        case wider
+        case narrower
+    }
+
+    public init(minimumWidth: Double = 2560, comparison: Comparison = .atLeast) {
         self.minimumWidth = minimumWidth
+        self.comparison = comparison
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        try self.init(
+            minimumWidth: container.decode(Double.self, forKey: .minimumWidth),
+            comparison: container.decodeIfPresent(Comparison.self, forKey: .comparison) ?? .atLeast
+        )
     }
 }
 
@@ -306,6 +335,7 @@ public enum Condition: Codable, Equatable, Sendable {
     case script(ScriptCondition)
     case timeMachine(TimeMachineCondition)
     case screenWidth(ScreenWidthCondition)
+    case itemImage(ItemImageCondition)
     case screenSharing(ScreenSharingCondition)
     case recording(RecordingCondition)
     case vpn(VPNCondition)

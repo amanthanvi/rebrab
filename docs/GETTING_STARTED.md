@@ -5,8 +5,8 @@ for your chip and macOS version.
 
 ## 1. Install
 
-1. Look for `Rebrab-1.1.0.dmg` under **Assets** in the
-   [1.1.0 release](https://github.com/amanthanvi/rebrab/releases/tag/v1.1.0). [Verify the download](VERIFYING_RELEASES.md)
+1. Look for `Rebrab-1.2.0.dmg` under **Assets** in the
+   [1.2.0 release](https://github.com/amanthanvi/rebrab/releases/tag/v1.2.0). [Verify the download](VERIFYING_RELEASES.md)
    before opening it. You can also [build from source](DEVELOPMENT.md#setup).
 2. Open the disk image, drag **Rebrab** into **Applications**, then eject the disk image.
    Always run Rebrab from Applications. Standard hiding can hide Rebrab’s own icon if you run it
@@ -30,8 +30,9 @@ Rebrab. It needs this permission to see, hide and show menu bar items.
   menu bar items and color sampling. Without it, Rebrab uses app icons.
 
 Click **Continue**. On the last page, choose whether to launch at login, then click
-**Open Settings**. If setup added profiles and Profiles is available, **Review Profiles**
-opens that page in All Settings. You can review permissions later in **Settings → Privacy**.
+**Open Settings**. Choose **Organize Menu Bar…** to review items in Layout. If setup
+added profiles and Profiles is available, **Review Profiles** opens that page in All
+Settings. You can review permissions later in **Settings → Privacy**.
 [Permissions](PERMISSIONS.md) explains the other grants, including the separate file used for
 Per-app hiding.
 
@@ -47,18 +48,48 @@ Per-app hiding.
 To undo the change, drag the icon back to **Visible** in Layout. You can also set a
 [shortcut](SHORTCUTS.md) to show and hide items from the keyboard.
 
+## Make room on a small display
+
+**Rebrab Bar → All Displays → Use the Rebrab Bar when macOS shows overflow** is on
+by default. Turn it off to show hidden items inline when they fit. If the available
+space is unknown or too small, the Bar still opens. You can also put the Bar at the
+pointer with its [own shortcut](SHORTCUTS.md#set-a-keyboard-shortcut).
+
+In **Layout**, you can let Standard hiding temporarily move eligible single-icon apps
+out of the way on a single display. With several displays, each keeps its own macOS
+overflow. If you can’t reach an item behind the notch, try **Make room when opening
+overflow items** or click the macOS overflow button.
+
+## Use the notch or floating capsule
+
+Open **Settings → Notch**, turn on **Use the notch** and pick a module. Start with
+**Shelf**. Drop a local file onto the notch or the floating capsule. You can also
+hold it there to open the tray, then choose a drop target in Files. You can assign
+[shortcuts for the tray, Files
+and Clipboard](SHORTCUTS.md#notch-shortcuts).
+
+You can also choose **Now Playing**, **Audio Output**, **HUDs and AirPods**,
+**Weather**, **Calendar**, **Clipboard History** and **Agents**. Nothing records your
+clipboard just because you opened the tray. Read the [module permissions](PERMISSIONS.md#notch-suite)
+before enabling recording, calendar access or agent hooks. Music controls work
+without online cover searches.
+
 ## Using imported profiles
 
 In **Settings → Profiles**, select a profile to review its changes. Click **Apply** beside
 its name to use it now. Under **What switches to this profile**, you can assign a display,
-Space or shortcut. Shortcuts for individual actions and items can still come with the
+Space or shortcut. **Use current displays** matches the exact set of connected monitors.
+A Focus filter takes precedence, then a Space, an exact display combination and the display
+with the menu bar. Shortcuts for individual actions and items can still come with the
 profile and take effect when you apply it. To use it when Rebrab opens, choose it as the
 [startup profile](SHORTCUTS.md#startup-profile).
 
 To import later, choose **Import from Another App…** on the same page. Check the preview.
-A Bartender 7 preset with one display assignment can take that display from an existing
-profile when imported here. The preview flags conflicts for the Bar at the pointer shortcut
-and for shortcuts that switch profiles.
+See [Switching from Bartender](SWITCHING_FROM_BARTENDER.md) for the controls and import limits.
+A Bartender 7 preset can take a display or display combination from an existing profile.
+Review those conflicts, shortcuts and the overflow setting before you import. Rebrab
+skips unsupported rules and scripts. You can also [move Rebrab settings and profiles
+between Macs](FILE_LOCATIONS.md#move-your-settings-to-another-mac).
 
 Rebrab adds supported Bartender triggers **switched off**. Open **Triggers** to review
 them. If the module is off, turn it on in **Settings → Modules** to see the drafts.
@@ -77,5 +108,5 @@ applies only while Wi-Fi is on.
   **Restore Original Layout and Quit…** if available. Quit other menu bar managers first. Restoring the original order can undo later manual rearrangements.
 
 See [Frequent issues](../FREQUENT_ISSUES.md) for macOS limitations,
-[Versions](VERSIONS.md) for manual updates and [Reset or uninstall](RESET_AND_UNINSTALL.md)
+[Versions](VERSIONS.md) for updates and [Reset or uninstall](RESET_AND_UNINSTALL.md)
 for recovery and removal.

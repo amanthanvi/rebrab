@@ -43,7 +43,7 @@ nonisolated enum NoProcessCopyPurge {
 
     /// The cache without the no-process copies of bundles' apps. A host's namespace (`isSystemItem`: MenuBarAgent, Control
     /// Center and the other Apple hosts, and Rebrab's own) is never matched.
-    static func removing(bundles: Set<String>, from cache: MenuBarItemCache) -> MenuBarItemCache {
+    static func removing(bundles: Set<String>, from cache: MenuBarItemCache, keeping identifiers: Set<String> = []) -> MenuBarItemCache {
         guard !bundles.isEmpty else { return cache }
         var result = cache
         for section in MenuBarSectionName.allCases {
@@ -51,7 +51,7 @@ nonisolated enum NoProcessCopyPurge {
                 guard RebrabSectionController.isOwnerless(item), !item.tag.isSystemItem,
                       let bundle = item.tag.namespace.bundleIdentifier
                 else { return true }
-                return !bundles.contains(bundle)
+                return !bundles.contains(bundle) || identifiers.contains(item.canonicalIdentifier)
             }
             // A section nothing left stays as it is: assigning it would add an empty entry the cache's equality sees.
             if kept.count != result[section].count { result[section] = kept }

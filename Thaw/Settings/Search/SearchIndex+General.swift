@@ -48,6 +48,15 @@ nonisolated extension SearchIndex {
             property: .general("showDockIconWithSettings")
         ),
         SearchEntry(
+            id: "general.showNotifications",
+            title: "Show notifications",
+            descriptionText: String(localized: "Get macOS notifications for shortcut changes and any weather alerts you enable."),
+            pane: .general,
+            section: "App",
+            keywords: ["notification", "alert", "shortcut", "mute", "silence", "feedback"],
+            property: .general("showNotifications")
+        ),
+        SearchEntry(
             id: "general.showSettingDescriptions",
             title: "Show setting descriptions",
             descriptionText: String(localized: "Explains what a setting does directly beneath it."),
@@ -113,16 +122,22 @@ nonisolated extension SearchIndex {
             property: .thawBar("openHiddenItemsInMenuBar")
         ),
         SearchEntry(
-            id: "general.notchOverflow",
-            title: "When items don't fit beside the notch",
-            descriptionText: String(
-                localized: "When macOS can't fit items beside the notch, the \(Constants.displayName) Bar lists the ones it moved behind its ».",
-                comment: "%@ is the app's name. macOS, not the app, moves the items that don't fit beside the notch behind its overflow control (»)."
-            ),
+            id: "general.temporaryItemPlacement",
+            title: "Temporary position",
+            descriptionText: String(localized: "With Automatic arrangement, eligible items can move to an edge until their menu closes. Other items keep their original position."),
             pane: .thawBar,
             section: "Options for all displays",
-            keywords: ["ice bar", "thaw bar", "notch", "overflow", "fit", "pushed out", "too many items"],
-            property: nil
+            keywords: ["clicked", "start", "end", "left", "right", "edge", "original", "temporary", "hidden"],
+            property: .thawBar("temporaryItemPlacement")
+        ),
+        SearchEntry(
+            id: "general.notchOverflow",
+            title: "Use the \(Constants.displayName) Bar when macOS shows overflow",
+            descriptionText: String(localized: "Turn off to reveal hidden items in the menu bar when they fit. Items behind » are still available in the macOS overflow menu."),
+            pane: .thawBar,
+            section: "Options for all displays",
+            keywords: ["ice bar", "thaw bar", "notch", "overflow", "fit", "pushed out", "too many items", "automatic", "folded", "inline", "»"],
+            property: .thawBar("useThawBarOnNativeOverflow")
         ),
         SearchEntry(
             id: "general.showAppIconsInThawBar",
@@ -132,6 +147,15 @@ nonisolated extension SearchIndex {
             section: "Options for all displays",
             keywords: ["ice bar", "thaw bar", "app icon", "icon", "badge", "owner", "which app"],
             property: .thawBar("showAppIconsInThawBar")
+        ),
+        SearchEntry(
+            id: "general.guardMovingItemClicks",
+            title: "Ignore stray clicks while items move",
+            descriptionText: String(localized: "Reordering pauses briefly when you press an affected menu bar item. If an item moves out from under the pointer during a quick click in the \(Constants.displayName) Bar, click again to open it."),
+            pane: .thawBar,
+            section: "Options for all displays",
+            keywords: ["block", "accidental", "stray", "click", "moving", "pointer", "mouse", "reorder", "pause"],
+            property: .thawBar("guardMovingItemClicks")
         ),
     ]
 }

@@ -31,8 +31,9 @@ BUNDLE_IDS = {
     *(APP_ID + ".extra." + role for role in EXTRAS),
     *(APP_ID + ".module." + module for module in MODULES),
 }
-HELPERS = {"RebrabAXHelper"}
+HELPERS = {"RebrabAXHelper", "rebrab-agent-hook"}
 FRAMEWORKS = {
+    APP_ID + ".MediaRemoteAdapter",
     "compactslider.CompactSlider", "menubarmodel.MenuBarModel",
     "swift-subprocess.Subprocess", "thawax.ThawAXCore", "thawconcurrency.ThawConcurrency",
     "thawmodulekit.ThawModuleKit", "thawui.ThawUI",
@@ -40,7 +41,6 @@ FRAMEWORKS = {
 # Signature identifiers of every embedded image, including the two frameworks in the XPC service.
 EXPECTED_CODE = Counter(BUNDLE_IDS | HELPERS | FRAMEWORKS)
 EXPECTED_CODE.update(["menubarmodel.MenuBarModel", "thawconcurrency.ThawConcurrency"])
-ARCHIVED_CODE = EXPECTED_CODE + Counter(["rebrab-agent-hook", APP_ID + ".MediaRemoteAdapter"])
 MACHO_MAGICS = {bytes.fromhex(v) for v in (
     "feedface", "cefaedfe", "feedfacf", "cffaedfe", "cafebabe", "bebafeca", "cafebabf", "bfbafeca"
 )}
@@ -107,10 +107,13 @@ def check_version(info, version, build, revision):
         require(schemes == ["rebrab"], "Unexpected URL scheme.")
         require(info.get("ThawRepositoryURL") == "https://github.com/amanthanvi/rebrab",
                 "Wrong release repository.")
-        require(not any(k in info for k in ("NSCalendarsFullAccessUsageDescription", "NSLocationUsageDescription",
-                                            "NSLocationWhenInUseUsageDescription")), "Debug permission text in Release.")
-        require(all(info.get(k) and "$(" not in info[k] for k in ("NSBluetoothAlwaysUsageDescription",
-                    "NSAppleEventsUsageDescription", "NSLocalNetworkUsageDescription")), "Incomplete permission text.")
+        require(info.get("NSAppleScriptEnabled") is True and info.get("OSAScriptingDefinition") == "Rebrab.sdef",
+                "Missing scripting dictionary declaration.")
+        required = ("NSCalendarsFullAccessUsageDescription", "NSLocationUsageDescription",
+                    "NSLocationWhenInUseUsageDescription", "NSBluetoothAlwaysUsageDescription",
+                    "NSAppleEventsUsageDescription", "NSLocalNetworkUsageDescription")
+        require(all(isinstance(info.get(k), str) and info[k].strip() and "$(" not in info[k] for k in required),
+                "Incomplete permission text.")
         require(not any(k in info for k in ("SUFeedURL", "SUEnableAutomaticChecks", "ThawChangelogURL")),
                 "Unexpected automatic update or release-note configuration.")
     return identifier
@@ -125,6 +128,8 @@ def check_entitlements(identifier, entitlements):
             prefix + "files.bookmarks.app-scope": True,
             prefix + "files.user-selected.read-write": True,
             prefix + "automation.apple-events": True,
+            prefix + "personal-information.location": True,
+            prefix + "personal-information.calendars": True,
         },
         APP_ID + ".ThawControls": {**shared, prefix + "app-sandbox": True},
         APP_ID + ".module.triggers": {prefix + "personal-information.location": True},
@@ -217,12 +222,26 @@ def check_ticket(path):
     run("Stapled ticket validation", "xcrun", "stapler", "validate", path)
 
 
+def check_resources(app, images):
+    """The distributed adapter script and scripting interface must match the release commit."""
+    adapter = app / "Contents/Frameworks/MediaRemoteAdapter.framework/Versions/A/MediaRemoteAdapter"
+    require(images.get(adapter) == APP_ID + ".MediaRemoteAdapter", "Missing signed media adapter.")
+    for resource, source in (
+        (EXECUTABLE_RESOURCE, "packages/NotchNowPlaying/Adapter/mediaremote-adapter/bin/mediaremote-adapter.pl"),
+        ("Contents/Resources/Rebrab.sdef", "Thaw/Resources/Rebrab.sdef"),
+    ):
+        path = app / resource
+        require(path.is_file() and not path.is_symlink() and path.read_bytes() == (ROOT / source).read_bytes(),
+                f"Missing or unexpected {path.name}")
+
+
 def verify_app(app, version, build, revision, notarized, *, archived=False):
     require(not (archived and notarized), "A private archive is never the notarized payload.")
     require(app.is_dir() and not app.is_symlink() and app.name == "Rebrab.app", "Expected a Rebrab.app directory.")
     app = app.resolve()
     run("Deep app signature verification", "codesign", "--verify", "--deep", "--strict", app)
     run("Bundled notices and changelog", sys.executable, "-B", ROOT / "scripts/check-bundled-notices.py", app)
+    run("Packaged translations", sys.executable, "-B", ROOT / "scripts/check-localizations.py", app)
     images = {}
     bundles = {}
     for path in [app, *sorted(app.rglob("*"))]:
@@ -237,8 +256,7 @@ def verify_app(app, version, build, revision, notarized, *, archived=False):
             executable_path = path / "Contents/MacOS" / executable
             require(executable_path not in bundles, "Duplicate executable.")
             bundles[executable_path] = identifier
-    inventory = ARCHIVED_CODE if archived else EXPECTED_CODE
-    require(Counter(images.values()) == inventory, "Embedded code inventory differs from the reviewed list.")
+    require(Counter(images.values()) == EXPECTED_CODE, "Embedded code inventory differs from the reviewed list.")
     if not archived:
         check_linkage(app, images)
     require(Counter(bundles.values()) == Counter(BUNDLE_IDS), "App or service inventory differs from the reviewed list.")
@@ -250,13 +268,7 @@ def verify_app(app, version, build, revision, notarized, *, archived=False):
         bundle = app / "Contents/Library/Modules" / (title + ".app")
         require(read_plist(bundle / "Contents/Info.plist").get("ThawModuleIdentifier") == name,
                 "Wrong module identifier.")
-    if archived:
-        require((app / EXECUTABLE_RESOURCE).is_file(), "Missing MediaRemote adapter resource in the archive.")
-        require(images.get(app / "Contents/Helpers/rebrab-agent-hook") == "rebrab-agent-hook",
-                "Missing development hook in the archive.")
-    else:
-        require(not (app / "Contents/Frameworks/MediaRemoteAdapter.framework").exists()
-                and not (app / "Contents/Helpers/rebrab-agent-hook").exists(), "Unexpected experimental helper.")
+    check_resources(app, images)
     if notarized:
         check_ticket(app)
         run("Gatekeeper application assessment", "spctl", "--assess", "--type", "execute", app)
@@ -295,8 +307,8 @@ def verify_disk(disk, version, build, revision):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("artifact", type=Path, help="Rebrab.app or the stapled release disk image")
-    parser.add_argument("--version", default="1.1.0")
-    parser.add_argument("--build", default="5")
+    parser.add_argument("--version", default="1.2.0")
+    parser.add_argument("--build", default="6")
     parser.add_argument("--before-notary", action="store_true", help="audit the signed app before submission")
     parser.add_argument("--archive-input", action="store_true", help="inspect the private Xcode archive before staging")
     args = parser.parse_args()

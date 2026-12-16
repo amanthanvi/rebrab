@@ -956,54 +956,7 @@ final class MenuBarItemManager {
             section
         }
 
-        let updatedPlacement: NewItemsPlacement
-        if let badgeIndex = arrangedViews.firstIndex(where: { $0.isNewItemsBadge }) {
-            let rightNeighbor = arrangedViews[(badgeIndex + 1) ..< arrangedViews.count]
-                .compactMap { view -> MenuBarItem? in
-                    if case let .item(item) = view.kind {
-                        return item
-                    }
-                    return nil
-                }
-                .first
-
-            let leftNeighbor = arrangedViews[..<badgeIndex]
-                .reversed()
-                .compactMap { view -> MenuBarItem? in
-                    if case let .item(item) = view.kind {
-                        return item
-                    }
-                    return nil
-                }
-                .first
-
-            if let rightNeighbor {
-                updatedPlacement = NewItemsPlacement(
-                    sectionKey: sectionKey(for: resolvedSection),
-                    anchorIdentifier: persistedNewItemsAnchorIdentifier(for: rightNeighbor),
-                    relation: .leftOfAnchor
-                )
-            } else if let leftNeighbor {
-                updatedPlacement = NewItemsPlacement(
-                    sectionKey: sectionKey(for: resolvedSection),
-                    anchorIdentifier: persistedNewItemsAnchorIdentifier(for: leftNeighbor),
-                    relation: .rightOfAnchor
-                )
-            } else {
-                updatedPlacement = NewItemsPlacement(
-                    sectionKey: sectionKey(for: resolvedSection),
-                    anchorIdentifier: nil,
-                    relation: .sectionDefault
-                )
-            }
-        } else {
-            updatedPlacement = NewItemsPlacement(
-                sectionKey: sectionKey(for: resolvedSection),
-                anchorIdentifier: nil,
-                relation: .sectionDefault
-            )
-        }
-
+        let updatedPlacement = LayoutNewItemsMarker.placement(in: resolvedSection, views: arrangedViews)
         guard newItemsPlacement != updatedPlacement else {
             return
         }

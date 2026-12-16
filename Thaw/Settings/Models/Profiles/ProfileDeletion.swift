@@ -48,6 +48,9 @@ enum ProfileDeletion {
         if let uuid = metadata.associatedDisplayUUID {
             ProfileAssociations.assignDisplay(uuid, name: metadata.associatedDisplayName, to: metadata.id, in: &staged)
         }
+        if let set = metadata.associatedDisplaySet {
+            ProfileAssociations.assignDisplaySet(set, to: metadata.id, in: &staged)
+        }
         if let key = metadata.associatedSpaceKey {
             ProfileAssociations.assignSpace(key, name: metadata.associatedSpaceName, to: metadata.id, in: &staged)
         }

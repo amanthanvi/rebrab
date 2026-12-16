@@ -3,6 +3,37 @@
 These notes ship in **What’s New**. See [Thaw’s history](https://github.com/thaw-app/Thaw/releases)
 for releases before the fork.
 
+## [1.2.0]
+
+**macOS 27.2 or later · Apple silicon · Build 6**
+
+You can now make room on a crowded display, move spacers between sections and open a tray of tools from the notch. On a display without a notch, the tray opens from a floating capsule.
+
+### Menu bar
+
+- **Keep your layout across displays.** Rebrab checks how much space each screen has. Choose where the Rebrab Bar opens and where a hidden item appears while you use it.
+- **Arrange items and spacers.** Drag a new spacer into a section, group items and undo a move. Use separate looks for different displays and Spaces.
+- **Choose which Apple items to manage.** In Layout, Standard can manage Time Machine, Siri and Weather. Per-app also supports Spotlight, VPN and the Input menu. Each method requires separate consent. Rebrab leaves ambiguous items alone.
+- **Clear the bar for a presentation.** Zen Mode can hide eligible Visible items without editing your layout. Per-app users can opt into Standard hiding during Zen. Set a Toggle Zen Mode shortcut to hide Rebrab’s own icon, too.
+- **Keep locked items out of view.** In Standard, opening or closing Notification Center can show hidden items for several seconds. You can now disable that behavior in Privacy. The clock and its shortcut may then stop opening Notification Center while items are hidden.
+
+### Notch and search
+
+- **Pick the tools you need.** In Settings → Notch, turn on the tray and choose music, audio output, devices, system controls, weather, calendar, files or coding agent activity. Each tool starts off.
+- **Find a past copy.** Exclude sensitive apps before you enable recording. Search text, images and files in Clipboard History, then paste into the previous app, copy, pin or delete an entry.
+- **Drop a file on the notch.** Shelf also accepts drops on the floating capsule. Open Files to drag a file out or send it with AirDrop.
+- **Get a heads-up about rain.** Weather can send forecast alerts to Notification Center. The optional alerts omit your location.
+- **Run a rule from Quick Search.** Match an icon against a saved image or show your VPN when you join a network outside your usual list.
+- **Show an item without opening its menu.** Use Show Menu Bar Item in Shortcuts. AppleScript can also list items, open a menu or apply a profile. Access to other apps’ items requires approval.
+- **Give a widget a one-click action.** Right-click for the full menu. Widgets can also show weather, graphics usage or the current track.
+
+### Settings and updates
+
+- **Match your desk.** Link a profile to the exact set of monitors you connect, even when your main display stays the same.
+- **Bring your setup with you.** Export settings and profiles together. Review imported layouts, spacers and rules before applying them. Execution approvals stay on this Mac. Back up settings locally or sync selected layout and visibility settings through a folder you choose.
+- **Check for a new release.** Open About to check GitHub. Automatic checks are optional. Rebrab can verify the download before you replace the app in Finder.
+- **Use your preferred language.** This release expands German, Spanish, French, Japanese, Brazilian Portuguese and Simplified Chinese across the app, its helpers and Shortcuts.
+
 ## [1.1.0]
 
 **macOS 27.2 or later · Apple silicon · Build 5**

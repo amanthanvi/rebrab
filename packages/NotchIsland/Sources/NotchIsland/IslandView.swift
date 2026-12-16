@@ -75,14 +75,24 @@ final class IslandModel {
     var isCapsule = false
     /// The display this Island is on, for the tray page's environment (`\.notchDisplayID`).
     var displayID: CGDirectDisplayID?
-    /// Whether the open tray shows glass below the bar's band (NS-SURF-012).
-    var drawsGlass = false
+    var appearance = IslandAppearance.black
+
+    /// The opaque band above the material, or nil when the whole shape is opaque.
+    var glassInset: CGFloat? {
+        switch appearance {
+        case .black: nil
+        case .blackToGlass: state == .expanded ? barHeight : nil
+        case .glass: 0
+        }
+    }
     var leading: ActivityID?
     var trailing: ActivityID?
     /// The capsule's one compact activity.
     var center: ActivityID?
     var banner: ActivityID?
     var pages: [NotchTrayPage] = []
+    var pageID = UUID()
+    var trayInteraction = NotchTrayInteraction()
     @ObservationIgnored var onPageChange: (() -> Void)?
     var selectedPage: ModuleID? {
         didSet {
@@ -96,9 +106,12 @@ final class IslandModel {
         self.barHeight = barHeight
     }
 
-    /// The live activity a preview is of: the right ear's, else the pill's, else the left's.
+    /// Keep the hovered ear selected while moving down into its preview.
+    var previewsLeading = false
+
     var previewed: ActivityID? {
-        trailing ?? center ?? leading
+        if previewsLeading, let leading { return leading }
+        return trailing ?? center ?? leading
     }
 
     /// The shape the body is drawn as, in the body's own coordinates.
@@ -137,8 +150,8 @@ struct IslandView: View {
                     .fill(.black)
                     .contentShape(shape)
                     .onTapGesture { model.onBackgroundTap() }
-                if model.drawsGlass, model.state == .expanded {
-                    IslandGlass(barHeight: model.barHeight, height: body.height)
+                if let inset = model.glassInset {
+                    IslandGlass(barHeight: inset, height: body.height)
                         .clipShape(shape)
                         .allowsHitTesting(false)
                         .transition(.opacity)
@@ -265,6 +278,8 @@ struct IslandView: View {
             }
             if let page = model.pages.first(where: { $0.id == model.selectedPage }) ?? model.pages.first {
                 page.content()
+                    .id(model.pageID)
+                    .environment(\.notchTrayInteraction, model.trayInteraction)
                     .environment(\.notchSurface, model.isCapsule ? .capsule : .notch)
                     .environment(\.notchDisplayID, model.displayID)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)

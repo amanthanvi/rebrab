@@ -32,7 +32,16 @@ public final class TriggerEngine {
     static let restoreRetryWindow: TimeInterval = 60
 
     public internal(set) var triggers: [Trigger] = []
-    public internal(set) var environment: TriggerEnvironment
+    public internal(set) var environment: TriggerEnvironment {
+        didSet {
+            if environment.itemImages.isEmpty {
+                imageEpoch = nil
+            } else if imageEpoch == nil {
+                imageEpoch = (environment.imageTime, clock.continuousNanoseconds())
+            }
+        }
+    }
+    private(set) var imageEpoch: (date: Date, ticks: UInt64)?
     public internal(set) var currentProfileID: UUID?
     /// Called after anything a status shows may have changed.
     public var onChange: (() -> Void)?
@@ -45,6 +54,9 @@ public final class TriggerEngine {
     let debounce: TimeInterval
     let unknownGrace: TimeInterval
     var active: Set<UUID> = []
+    var manualRuns: [UUID: (token: UUID, cancel: @MainActor () -> Void)] = [:]
+    /// An explicit duration can end while the automatic condition remains unreadable.
+    var endedManualRuns: Set<UUID> = []
     var evaluated: Set<UUID> = []
     var pending: [UUID: (wantsActive: Bool, isGrace: Bool, token: UUID?, cancel: @MainActor () -> Void)] = [:]
     var heldItems: Set<String> = []
@@ -120,6 +132,9 @@ public final class TriggerEngine {
         self.unknownGrace = unknownGrace
         pause = requiresPauseSync ? TriggerPause() : nil
         self.environment = requiresPauseSync ? TriggerEnvironment() : environment
+        if !self.environment.itemImages.isEmpty {
+            imageEpoch = (self.environment.imageTime, clock.continuousNanoseconds())
+        }
         self.awaitingProfileReport = requiresPauseSync || awaitingProfileReport
         self.savedSession = requiresPauseSync ? nil : savedSession
     }
@@ -129,6 +144,7 @@ public final class TriggerEngine {
     }
 
     public func setTriggers(_ triggers: [Trigger]) {
+        retireRuns(keeping: triggers)
         retireChanges(to: triggers)
         self.triggers = triggers
         let ids = Set(triggers.map(\.id))
@@ -156,6 +172,7 @@ public final class TriggerEngine {
     /// Returns whether it asked Rebrab to switch a profile back.
     @discardableResult
     public func stop(restoreProfile: Bool = true) -> Bool {
+        retireRuns()
         let requestsBefore = profileRequests
         pending.values.forEach { $0.cancel() }
         pending.removeAll()
@@ -206,7 +223,7 @@ extension TriggerEngine {
             if !trigger.isEnabled {
                 wanted = false
             } else {
-                switch trigger.condition.evaluate(in: environment, isActive: active.contains(trigger.id)) {
+                switch currentTruth(trigger) {
                 case .yes: wanted = true
                 case .no: wanted = false
                 case .unknown: wanted = nil
@@ -289,7 +306,7 @@ extension TriggerEngine {
         pending[id] = nil
         guard let trigger = triggers.first(where: { $0.id == id }) else { return }
         let still: Truth = trigger.isEnabled
-            ? trigger.condition.evaluate(in: environment, isActive: active.contains(id))
+            ? currentTruth(trigger)
             : .no
         guard wantsActive ? still == .yes : still != .yes else {
             // A start that didn't happen may be all a switch taken up after a restart was waiting on.
@@ -300,9 +317,10 @@ extension TriggerEngine {
         reconcile()
     }
 
-    private func commit(_ id: UUID, wantsActive: Bool) {
+    func commit(_ id: UUID, wantsActive: Bool) {
         let trigger = triggers.first { $0.id == id }
         if wantsActive {
+            endedManualRuns.remove(id)
             active.insert(id)
             lastStart[id] = clock.now()
             expiredHolds.remove(id)
@@ -368,32 +386,6 @@ extension TriggerEngine {
             } else {
                 outputs.releaseHiddenSection()
             }
-        }
-    }
-}
-
-extension TriggerEngine {
-    public func status(of trigger: Trigger) -> TriggerStatus {
-        guard trigger.isEnabled else { return .disabled }
-        // A trigger that is still acting says so first, even with its permission gone, until it stops.
-        if active.contains(trigger.id) {
-            let yielded = (profile?.owner == trigger.id && profile?.overridden == true)
-                || (conditionWinner?.owner == trigger.id && conditionWasOverridden)
-            return yielded ? .yieldedToYou : .active
-        }
-        if holds.contains(trigger.id) { return .holding }
-        for permission in trigger.requiredPermissions.sorted(by: { $0.rawValue < $1.rawValue })
-            where !environment.permission(permission).isGranted {
-            return .needsPermission(permission, environment.permission(permission))
-        }
-        let cooling = cooldownRemaining(trigger) > 0
-        if let wanted = pending[trigger.id]?.wantsActive, wanted { return cooling ? .coolingDown : .starting }
-        switch trigger.condition.evaluate(in: environment) {
-        case .yes: return cooling ? .coolingDown : .starting
-        case .no: return .notMet
-        case .unknown:
-            let failed = trigger.condition.scripts.contains { environment.scripts[$0.readingKey] == .failed }
-            return failed ? .scriptFailed : .unknown
         }
     }
 }

@@ -8,32 +8,43 @@ unavailable, open an issue asking for a private channel without describing the p
 
 Include the Rebrab version and build, macOS version, the permissions and settings involved,
 what you expected and what you observed. Use a disposable profile and made-up item names if
-you can. Leave out credentials, full diagnostic archives, profile exports and screen captures
-of your desktop. If a short excerpt is essential, check it for personal information first.
+you can. Leave out credentials, raw agent events or configuration backups, clipboard contents,
+sync files, full diagnostics, profile exports and desktop screenshots. If a short excerpt
+is essential, check it for personal information first.
 
 Report ordinary bugs with the [bug form](https://github.com/amanthanvi/rebrab/issues/new/choose).
 For a missing menu bar item, see [recovery and removal](docs/RESET_AND_UNINSTALL.md).
 
 ## Supported software
 
-The current stable release for Apple silicon on macOS 27.2 or later receives security fixes.
+This policy covers the current stable release for Apple silicon on macOS 27.2 or later.
 Please also report issues on the default branch. Development features and older releases
 have no separate maintenance branch. For a bug confined to an upstream project, contact
 that project's maintainers through their security policy.
 
-Updates are manual. Download the latest version from [Rebrab Releases](https://github.com/amanthanvi/rebrab/releases/latest).
-[Verify the disk image](docs/VERIFYING_RELEASES.md) before installing it. Leave Gatekeeper
-and quarantine protections in place.
+Use **Check for Updates…** in About’s **More** menu or visit
+[Rebrab Releases](https://github.com/amanthanvi/rebrab/releases/latest). Automatic
+checks are optional and default to off. **Download and Verify…** checks the image
+and app before saving. Installation is manual. For a browser download,
+[verify the disk image](docs/VERIFYING_RELEASES.md) first. Leave Gatekeeper and
+quarantine protections in place.
 
 ## Before granting access
 
-- Rebrab uses Accessibility to work with other apps’ menu bar items. Optional Screen Recording
-  can capture item pictures. [Permissions](docs/PERMISSIONS.md) explains narrower file grants
-  for ordering and Per-app hiding. Full Disk Access is unnecessary for ordinary setup.
-- Rebrab works outside the App Sandbox. Run scripts and programs only from sources you trust.
-  Their actions and network use are separate from the built-in [network switches](docs/NETWORK.md).
-- Reveal lock helps keep items out of sight. It cannot guarantee secrecy during screen sharing
-  or protect your settings against other software running as you.
-- An app authorized to read or press other apps’ items can exercise that access until revoked.
-  Use **Settings → Privacy** to review access. See [the security model](docs/ASSURANCE_CASE.md)
-  for limits and [file locations](docs/FILE_LOCATIONS.md) for data that can be sensitive.
+- Rebrab uses Accessibility to control other apps’ menu bar items. Screen Recording
+  can capture item pictures, including for enabled icon triggers. [Permissions](docs/PERMISSIONS.md)
+  explains narrower file grants for ordering and Per-app hiding. Full Disk Access is
+  unnecessary for ordinary setup.
+- Rebrab runs outside the App Sandbox. Only run trusted programs. They can inherit
+  the launching module’s permissions and use the network independently of Rebrab’s
+  [network switches](docs/NETWORK.md).
+- Review app approvals and end temporary Menu Bar Access in **Settings → Privacy**.
+  [AppleScript](docs/APPLESCRIPT.md) and [Shortcuts](docs/PERMISSIONS.md#menu-bar-access-for-shortcuts)
+  have different approval lifetimes. Reveal lock cannot guarantee secrecy on a
+  shared screen or protect settings from other software running as you.
+- [Clipboard filters](docs/PERMISSIONS.md#clipboard-history) may miss secrets.
+  [Shared revisions](docs/FILE_LOCATIONS.md#sync-between-macs) are readable by
+  anyone with folder access. [Agent hook backups](docs/FILE_LOCATIONS.md#clipboard-and-agents)
+  can include secrets from your configuration.
+- Before uninstalling, [remove hooks and restore the menu bar](docs/RESET_AND_UNINSTALL.md#uninstall).
+  See [the security model](docs/ASSURANCE_CASE.md) for more on what these checks cover.

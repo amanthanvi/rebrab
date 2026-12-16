@@ -14,13 +14,14 @@ import SwiftUI
 final class WidgetItemPublisher: NSObject, WidgetItemPublishing {
     static let shared = WidgetItemPublisher()
 
+    @MainActor
     private final class Entry {
         let item: NSStatusItem
         var widget: WidgetDefinition
         var presentation = WidgetPresentation()
         var renderedParts: [WidgetPart]?
         var renderedDark: Bool?
-        var menu: [MenuLine]?
+        let actions = WidgetButtonActions()
         var observation: NSKeyValueObservation?
 
         init(item: NSStatusItem, widget: WidgetDefinition) {
@@ -58,6 +59,7 @@ final class WidgetItemPublisher: NSObject, WidgetItemPublishing {
     func remove(widget: WidgetDefinition, permanently: Bool) {
         if let entry = entries.removeValue(forKey: widget.id) {
             entry.observation = nil
+            entry.actions.clear(entry.item.button)
             NSStatusBar.system.removeStatusItem(entry.item)
         }
         if permanently {
@@ -122,14 +124,13 @@ final class WidgetItemPublisher: NSObject, WidgetItemPublishing {
         }
         entry.item.button?.alphaValue = appearance.alpha
         entry.item.button?.isEnabled = appearance.isEnabled
-        if !appearance.hasMenu {
+        guard appearance.hasMenu, let button = entry.item.button else {
+            entry.actions.clear(entry.item.button)
             entry.item.menu = nil
-            entry.menu = nil
-        } else if Self.needsNewMenu(
-            shown: entry.menu, wanted: entry.presentation.menu, menuTitle: entry.item.menu?.title, widgetTitle: entry.widget.title
-        ) {
-            entry.item.menu = makeMenu(for: entry.widget, presentation: entry.presentation)
-            entry.menu = entry.presentation.menu
+            return
+        }
+        entry.actions.update(button, title: entry.widget.title, presentation: entry.presentation) {
+            entry.item.menu = $0
         }
     }
 
@@ -156,10 +157,18 @@ final class WidgetItemPublisher: NSObject, WidgetItemPublishing {
 
     /// Whether the picture holds colour (an emoji or an item's image), which a template can't carry.
     static func hasColor(_ presentation: WidgetPresentation) -> Bool {
-        presentation.parts.contains {
+        hasColor(presentation.parts)
+    }
+
+    private static func hasColor(_ parts: [WidgetPart]) -> Bool {
+        parts.contains {
             switch $0 {
             case .emoji, .image: true
-            case .symbol, .text, .graph: false
+            case .symbol, .graph: false
+            case let .text(text):
+                // Weather and text templates can mix emoji and numbers. A plain digit
+                // supports emoji composition but doesn't itself call for a color image.
+                text.unicodeScalars.contains { $0.properties.isEmojiPresentation || $0.value == 0xFE0F }
             }
         }
     }
@@ -174,48 +183,11 @@ final class WidgetItemPublisher: NSObject, WidgetItemPublishing {
         button.toolTip = description
     }
 
-    private func makeMenu(for widget: WidgetDefinition, presentation: WidgetPresentation) -> NSMenu {
-        let menu = NSMenu(title: widget.title)
-        menu.autoenablesItems = false
-        for line in presentation.menu {
-            let item = NSMenuItem(title: line.title, action: nil, keyEquivalent: "")
-            if let action = line.action {
-                item.action = #selector(runAction(_:))
-                item.target = self
-                item.representedObject = ActionBox(action)
-            } else {
-                item.isEnabled = false
-            }
-            menu.addItem(item)
-        }
-        if presentation.menu.isEmpty {
-            let item = NSMenuItem(title: widget.title, action: nil, keyEquivalent: "")
-            item.isEnabled = false
-            menu.addItem(item)
-        }
-        return menu
-    }
-
-    private final class ActionBox: NSObject {
-        let action: WidgetAction
-        init(_ action: WidgetAction) { self.action = action }
-    }
-
-    @objc private func runAction(_ sender: NSMenuItem) {
-        guard let box = sender.representedObject as? ActionBox else { return }
-        WidgetActionRunner.run(box.action)
-    }
-
     // MARK: Drawing
 
     /// A template that follows the menu bar, or in the bar's own ink once it holds colour.
     static func image(for parts: [WidgetPart], darkMenuBar: Bool) -> NSImage {
-        let colored = parts.contains {
-            switch $0 {
-            case .emoji, .image: true
-            case .symbol, .text, .graph: false
-            }
-        }
+        let colored = hasColor(parts)
         let content = WidgetItemContent(parts: parts)
             .environment(\.colorScheme, colored && darkMenuBar ? .dark : .light)
         let renderer = ImageRenderer(content: content)

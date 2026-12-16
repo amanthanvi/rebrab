@@ -8,7 +8,7 @@
 import Darwin
 import Foundation
 
-/// The one way a widget reaches the network: the URL request source. It makes no request at all unless
+/// The one way a widget reaches the network: Web page and Weather. It makes no request at all unless
 /// the web request switch for widgets is on, and the switch is read again for every request and for every
 /// redirect. It is listed in docs/NETWORK.md.
 enum WidgetNetwork {
@@ -105,14 +105,23 @@ enum WidgetNetwork {
 
     static let userAgent = "Rebrab"
 
-    /// Fetches the address and returns its first line. The switch is read again here, at the last moment, and
+    enum Format: String, Sendable {
+        case firstLine, weather
+    }
+
+    /// Fetches the address and returns its first line or current weather. The switch is read again here, at the last moment, and
     /// for every redirect. Nil when it is off, refused, slow, too big, or not a plain success.
-    static func fetch(_ address: String, switchOn: @escaping @Sendable () -> Bool, session: URLSession? = nil) async -> FlowValue? {
+    static func fetch(
+        _ address: String,
+        switchOn: @escaping @Sendable () -> Bool,
+        session: URLSession? = nil,
+        format: Format = .firstLine
+    ) async -> FlowValue? {
         guard case let .success(url) = check(address, switchOn: switchOn()) else { return nil }
         var request = URLRequest(url: url)
         request.httpMethod = "GET"
         request.httpShouldHandleCookies = false
-        request.setValue("text/plain, */*;q=0.1", forHTTPHeaderField: "Accept")
+        request.setValue(format == .weather ? "application/json" : "text/plain, */*;q=0.1", forHTTPHeaderField: "Accept")
         // What the request says about the sender is this, and nothing else of ours: not the system's networking
         // identity, not a version, not the name of the Mac.
         request.setValue(userAgent, forHTTPHeaderField: "User-Agent")
@@ -125,6 +134,11 @@ enum WidgetNetwork {
             for try await byte in bytes {
                 data.append(byte)
                 if data.count > sizeLimit { return nil }
+            }
+            guard !Task.isCancelled else { return nil }
+            if format == .weather {
+                guard switchOn() else { return nil }
+                return WeatherReading.decode(data).map(FlowValue.weather)
             }
             return value(from: data)
         } catch {

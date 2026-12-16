@@ -115,11 +115,12 @@ public enum AgendaText {
     /// A short span: whole minutes, rounded up so "0 min" is never shown while there is still time.
     public static func span(_ interval: TimeInterval) -> String {
         let minutes = Int((max(interval, 0) / 60).rounded(.up))
-        if minutes <= 0 { return "now" }
-        if minutes < 60 { return "\(minutes) min" }
+        if minutes <= 0 { return String(localized: "now") }
+        if minutes < 60 { return String(localized: "\(minutes) min") }
         let hours = minutes / 60
         let rest = minutes % 60
-        return rest == 0 ? "\(hours) h" : "\(hours) h \(rest) min"
+        if rest == 0 { return String(localized: "\(hours) h") }
+        return String(localized: "\(hours) h \(rest) min")
     }
 
     /// A clock time, with the day in front when it isn't today: "9:00 AM", "Tomorrow 9:00 AM", "Thu 9:00 AM".
@@ -128,11 +129,11 @@ public enum AgendaText {
         let days = calendar.dateComponents([.day], from: calendar.startOfDay(for: now), to: calendar.startOfDay(for: date)).day ?? 0
         switch days {
         case 0: return time
-        case 1: return "Tomorrow \(time)"
-        case -1: return "Yesterday \(time)"
+        case 1: return String(localized: "Tomorrow \(time)", locale: locale)
+        case -1: return String(localized: "Yesterday \(time)", locale: locale)
         default:
             let weekday = date.formatted(Date.FormatStyle(locale: locale, calendar: calendar, timeZone: calendar.timeZone).weekday(.abbreviated))
-            return "\(weekday) \(time)"
+            return String(localized: "\(weekday) \(time)", locale: locale)
         }
     }
 
@@ -141,8 +142,8 @@ public enum AgendaText {
     public static func allDayLabel(start: Date, now: Date, calendar: Calendar = .current, locale: Locale = .current) -> String {
         let days = calendar.dateComponents([.day], from: calendar.startOfDay(for: now), to: calendar.startOfDay(for: start)).day ?? 0
         switch days {
-        case ...0: return "All day"
-        case 1: return "Tomorrow"
+        case ...0: return String(localized: "All day", locale: locale)
+        case 1: return String(localized: "Tomorrow", locale: locale)
         default: return start.formatted(Date.FormatStyle(locale: locale, calendar: calendar, timeZone: calendar.timeZone).weekday(.abbreviated))
         }
     }
@@ -150,7 +151,7 @@ public enum AgendaText {
     /// What the next event's gap says: whether there is time before it.
     public static func room(_ free: TimeInterval?) -> String? {
         guard let free else { return nil }
-        if free < 60 { return "No time before it" }
-        return "\(span(free)) free before it"
+        if free < 60 { return String(localized: "No time before it") }
+        return String(localized: "\(span(free)) free before it")
     }
 }

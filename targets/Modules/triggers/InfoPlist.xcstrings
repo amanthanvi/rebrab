@@ -1,0 +1,194 @@
+{
+  "sourceLanguage" : "en",
+  "strings" : {
+    "NSBluetoothAlwaysUsageDescription" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rebrab sees which of your paired Bluetooth devices are connected, only for triggers you add that depend on one."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rebrab prüft nur für von dir eingerichtete geräteabhängige Auslöser, welche deiner gekoppelten Bluetooth-Geräte verbunden sind."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rebrab solo consulta qué dispositivos Bluetooth enlazados están conectados para los activadores que añadas y que dependan de alguno de ellos."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rebrab détecte lesquels de vos appareils Bluetooth jumelés sont connectés uniquement pour les déclencheurs que vous ajoutez et qui dépendent de ces appareils."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rebrab はBluetoothデバイスを条件とするトリガーを追加した場合にだけ、ペアリング済みのどのBluetoothデバイスが接続中かを確認します。"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O Rebrab só verifica quais dispositivos Bluetooth emparelhados estão conectados para os gatilhos que você adiciona e que dependem de um desses dispositivos."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "仅当你添加了依赖蓝牙设备的触发器时，Rebrab 才会查看已配对的蓝牙设备中有哪些已连接。"
+          }
+        }
+      }
+    },
+    "NSFocusStatusUsageDescription" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rebrab reads whether a Focus is on, only for triggers you add that depend on it."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rebrab prüft nur dann, ob ein Fokus aktiv ist, wenn du einen Auslöser hinzufügst, der diese Information benötigt."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rebrab solo consulta si hay un modo de concentración activo para los activadores que añadas y que dependan de esa información."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rebrab vérifie si un mode de concentration est actif uniquement pour les déclencheurs que vous ajoutez et qui dépendent de cet état."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rebrab は集中モードを条件とするトリガーを追加した場合にだけ、集中モードがオンかどうかを読み取ります。"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O Rebrab só verifica se há um Foco ativo para os gatilhos que você adiciona e que dependem dessa informação."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "只有在你添加了需要使用专注模式状态的触发器时，Rebrab 才会读取专注模式是否开启。"
+          }
+        }
+      }
+    },
+    "NSLocationUsageDescription" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rebrab reads this Mac's location, and the name of the Wi-Fi network, only for triggers you add that depend on them."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rebrab liest den Standort dieses Mac und den WLAN-Namen nur für Auslöser, die du hinzufügst und die diese Angaben benötigen."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rebrab solo consulta la ubicación de este Mac y el nombre de la red wifi para los activadores que añadas y que dependan de esos datos."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rebrab consulte la position de ce Mac et le nom du réseau Wi-Fi uniquement pour les déclencheurs que vous ajoutez et qui nécessitent ces informations."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rebrab はこの Mac の現在地やWi-Fiネットワーク名を条件とするトリガーを追加した場合にだけ、その情報を読み取ります。"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O Rebrab só lê a localização deste Mac e o nome da rede Wi-Fi para os gatilhos que você adiciona e que dependem desses dados."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "只有在你添加了需要使用此 Mac 的位置或无线局域网名称的触发器时，Rebrab 才会读取相应的信息。"
+          }
+        }
+      }
+    },
+    "NSLocationWhenInUseUsageDescription" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rebrab reads this Mac's location, and the name of the Wi-Fi network, only for triggers you add that depend on them."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rebrab liest den Standort dieses Mac und den WLAN-Namen nur für Auslöser, die du hinzufügst und die diese Angaben benötigen."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rebrab solo consulta la ubicación de este Mac y el nombre de la red wifi para los activadores que añadas y que dependan de esos datos."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rebrab consulte la position de ce Mac et le nom du réseau Wi-Fi uniquement pour les déclencheurs que vous ajoutez et qui nécessitent ces informations."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rebrab はこの Mac の現在地やWi-Fiネットワーク名を条件とするトリガーを追加した場合にだけ、その情報を読み取ります。"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O Rebrab só lê a localização deste Mac e o nome da rede Wi-Fi para os gatilhos que você adiciona e que dependem desses dados."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "只有在你添加了需要使用此 Mac 的位置或无线局域网名称的触发器时，Rebrab 才会读取相应的信息。"
+          }
+        }
+      }
+    }
+  },
+  "version" : "1.1"
+}

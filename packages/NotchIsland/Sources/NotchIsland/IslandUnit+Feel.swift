@@ -17,7 +17,7 @@ extension IslandUnit {
 
     /// Paints the body as the appearance and the display options say.
     func applyAppearance() {
-        model.drawsGlass = controller.feel.drawsGlass
+        model.appearance = controller.feel.effectiveAppearance
     }
 }
 

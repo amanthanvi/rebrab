@@ -375,6 +375,44 @@ struct MenuBarAppearanceItemsTests {
         #expect(snapshot.sourceScreenFrame == nil)
     }
 
+    @Test("Split group pills cut the live runs, mirrored into the other screen's bar")
+    func groupPills() throws {
+        let screen = CGRect(x: 0, y: 0, width: 1000, height: 800)
+        let second = screen.offsetBy(dx: -1000, dy: 0)
+        let ordered = [item(1, x: 800), item(2, x: 824), item(3, x: 848), item(4, x: 872)]
+        var groups = MenuBarItemGroupSet.empty
+        let created = groups.createGroup(name: nil, memberIdentifiers: ordered[1 ... 2].map { $0.tag.tagIdentifier })
+        _ = try #require(created)
+        let snapshot = MenuBarAppearanceItems.Snapshot(items: ordered.reversed(), readAt: .now)
+        let context = MenuBarSplitPillGeometry.TrailingPillContext(revealedSection: nil, section: { _ in .visible })
+        let result = MenuBarAppearanceItems.geometry(
+            from: snapshot, on: second, displayBounds: [screen, second], context: context, groups: groups
+        )
+        #expect(result.dividerFrames.map(\.midX) == [-176, -128])
+        let pieces = MenuBarSplitPillGeometry.clusterBounds(
+            of: CGRect(x: -200, y: 0, width: 96, height: 24), dividers: result.dividerFrames
+        )
+        #expect(pieces.map(\.width) == [22, 44, 22])
+        let legacy = MenuBarAppearanceItems.geometry(
+            from: snapshot, on: second, displayBounds: [screen, second], context: context
+        )
+        #expect(legacy.dividerFrames.isEmpty)
+    }
+
+    @Test("A hidden group member leaves no cut around an isolated visible item")
+    func groupPillsUseVisibleMembers() throws {
+        let screen = CGRect(x: 0, y: 0, width: 1000, height: 800)
+        let items = [item(1, x: 800), item(2, x: 824), item(3, x: 848), item(4, x: 872)]
+        var groups = MenuBarItemGroupSet.empty
+        let created = groups.createGroup(name: nil, memberIdentifiers: items[1 ... 2].map { $0.tag.tagIdentifier })
+        _ = try #require(created)
+        let result = MenuBarAppearanceItems.geometry(
+            from: .init(items: items, readAt: .now), on: screen, displayBounds: [screen],
+            context: .init(revealedSection: nil, section: { $0.sourcePID == 2 ? .hidden : .visible }), groups: groups
+        )
+        #expect(result.dividerFrames.isEmpty)
+    }
+
     private func item(
         _ sourcePID: pid_t,
         x: CGFloat,

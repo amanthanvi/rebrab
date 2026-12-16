@@ -15,7 +15,10 @@ import Observation
 @Observable
 final class HUDSettings {
     enum Key {
+        static let showsSystemLevels = "showsSystemLevels"
         static let showsVolume = "showsVolume"
+        static let showsKeyboard = "showsKeyboard"
+        static let keyboardSeconds = "keyboardSeconds"
         static let showsBrightness = "showsBrightness"
         static let volumeSeconds = "volumeSeconds"
         static let brightnessSeconds = "brightnessSeconds"
@@ -26,9 +29,17 @@ final class HUDSettings {
 
     @ObservationIgnored private let defaults: NotchDefaults
 
+    /// Opt in to a second indicator while macOS handles the keys itself.
+    var showsSystemLevels: Bool {
+        didSet { defaults.set(showsSystemLevels, forKey: Key.showsSystemLevels) }
+    }
+
     var showsVolume: Bool {
         didSet { defaults.set(showsVolume, forKey: Key.showsVolume) }
     }
+
+    var showsKeyboard: Bool { didSet { defaults.set(showsKeyboard, forKey: Key.showsKeyboard) } }
+    var keyboardSeconds: TimeInterval { didSet { defaults.set(keyboardSeconds, forKey: Key.keyboardSeconds) } }
 
     var showsBrightness: Bool {
         didSet { defaults.set(showsBrightness, forKey: Key.showsBrightness) }
@@ -44,13 +55,20 @@ final class HUDSettings {
 
     init(defaults: NotchDefaults) {
         self.defaults = defaults
+        showsSystemLevels = defaults.bool(forKey: Key.showsSystemLevels, default: false)
         showsVolume = defaults.bool(forKey: Key.showsVolume, default: true)
+        showsKeyboard = defaults.bool(forKey: Key.showsKeyboard, default: false)
+        keyboardSeconds = NotchBannerDuration.valid(defaults.object(forKey: Key.keyboardSeconds), fallback: Self.defaultSeconds, among: NotchBannerDuration.hudChoices)
         showsBrightness = defaults.bool(forKey: Key.showsBrightness, default: true)
         volumeSeconds = NotchBannerDuration.valid(defaults.object(forKey: Key.volumeSeconds), fallback: Self.defaultSeconds, among: NotchBannerDuration.hudChoices)
         brightnessSeconds = NotchBannerDuration.valid(defaults.object(forKey: Key.brightnessSeconds), fallback: Self.defaultSeconds, among: NotchBannerDuration.hudChoices)
     }
 
     func seconds(for part: HUDPart) -> TimeInterval {
-        part == .volume ? volumeSeconds : brightnessSeconds
+        switch part {
+        case .volume: volumeSeconds
+        case .brightness: brightnessSeconds
+        case .keyboard: keyboardSeconds
+        }
     }
 }

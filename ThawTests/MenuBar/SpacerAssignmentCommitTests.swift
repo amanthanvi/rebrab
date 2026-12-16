@@ -30,8 +30,8 @@ struct SpacerAssignmentCommitTests {
         "com.stonerl.Thaw:\(MenuBarSpacerIdentity.legacyAutosavePrefix)\(id.uuidString)"
     }
 
-    @Test("Load and startup keep the record until an explicit Layout edit strips two spacers")
-    func correctsOnlyAnExplicitLayoutEdit() async throws {
+    @Test("An explicit Layout edit preserves the authored hidden sections and spacer return slots")
+    func preservesAssignmentsAcrossExplicitLayoutEdits() async throws {
         let ids = try descriptors()
         let hidden = current(ids[0]), alwaysHidden = current(ids[1]), visible = current(ids[2])
         let oldAlias = legacy(ids[2])
@@ -53,22 +53,22 @@ struct SpacerAssignmentCommitTests {
 
         ExplicitLayoutEdit.perform {
             controller.setSectionOrder([other], for: .hidden)
-            #expect(SpacerOrderProtection.current?.onlyCorrection == true)
+            #expect(SpacerOrderProtection.current?.onlyCorrection == false)
         }
         #expect(controller.record.members(of: .visible) == [visible])
         #expect(controller.record.members(of: .hidden) == [other, oldAlias])
-        #expect(controller.record.members(of: .alwaysHidden).isEmpty)
-        #expect(controller.record.departed?[hidden] == nil)
-        #expect(controller.record.departed?[alwaysHidden] == nil)
-        #expect(controller.section(for: hidden) == .visible && controller.section(for: alwaysHidden) == .visible)
+        #expect(controller.record.members(of: .alwaysHidden) == [hidden, alwaysHidden])
+        #expect(controller.record.departed?[hidden] == saved.departed?[hidden])
+        #expect(controller.record.departed?[alwaysHidden] == saved.departed?[alwaysHidden])
+        #expect(controller.section(for: hidden) == .alwaysHidden && controller.section(for: alwaysHidden) == .alwaysHidden)
         let corrected = controller.record
         ExplicitLayoutEdit.perform { controller.setSectionOrder([other], for: .hidden) }
         withExtendedLifetime(world) {}
         #expect(controller.record == corrected)
     }
 
-    @Test("Layout undo cannot reinstate a concealed spacer assignment")
-    func undoCannotConcealTheSpacerAgain() throws {
+    @Test("Layout undo restores the concealed spacer’s authored slot")
+    func undoRestoresTheConcealedSpacer() throws {
         let ids = try descriptors()
         let spacer = LayoutEditorWorld.item(MenuBarItemTag(namespace: .thaw, title: MenuBarSpacerIdentity.autosavePrefix + ids[0].uuidString))
         let neighbor = LayoutEditorWorld.item("Neighbor")
@@ -86,8 +86,8 @@ struct SpacerAssignmentCommitTests {
         undo.endUndoGrouping()
         #expect(undo.canUndo)
         undo.undo()
-        #expect(controller.record.members(of: .hidden) == [neighbor.canonicalIdentifier])
-        #expect(controller.record.assignedSection(of: spacer.uniqueIdentifier) == nil)
+        #expect(controller.record.members(of: .hidden) == [spacer.uniqueIdentifier, neighbor.canonicalIdentifier])
+        #expect(controller.record.assignedSection(of: spacer.uniqueIdentifier) == .hidden)
     }
 
     @Test("The profile map wins across aliases and preserves the authored Visible slot")
@@ -104,14 +104,14 @@ struct SpacerAssignmentCommitTests {
         let receipt = ExplicitLayoutEdit.perform { controller.commitProfileLayout(itemSectionMap: map, itemOrder: order, input: .imported) }
         #expect(receipt.record == preview.record)
         #expect(receipt.corrected == [ids[0], ids[1]])
-        #expect(receipt.allowedMoves([hidden, legacy(ids[0]), visible, other]) == [other])
+        #expect(receipt.allowedMoves([hidden, legacy(ids[0]), visible, other]) == [visible, other])
         #expect(controller.record.members(of: .visible) == [other, visible])
-        #expect(controller.record.members(of: .hidden) == [foreign, missing, generic])
-        #expect(controller.record.assignedSection(of: hidden) == nil)
+        #expect(controller.record.members(of: .hidden) == [foreign, missing, generic, hidden])
+        #expect(controller.record.assignedSection(of: hidden) == .hidden)
     }
 
-    @Test("Restore and Rebuild report a correction without writing order keys", arguments: [false, true])
-    func repairUsesTheExplicitCorrection(rebuild: Bool) async throws {
+    @Test("Restore matches a legacy spacer to the current title without changing its section")
+    func restoreMatchesAnEarlierBuild() async throws {
         Defaults.set(false, forKey: .confirmProfileSwitches)
         let ids = try descriptors()
         let hidden = current(ids[0]), visible = current(ids[1])
@@ -129,14 +129,12 @@ struct SpacerAssignmentCommitTests {
         let requests = LayoutBackups.BackupRequests()
         requests.seed = backup(originalOrder)
         let outcome = try await LayoutBackups.$asked.withValue(requests) {
-            if rebuild { return try await LayoutBackups.rebuild(appState: appState, folder: folder, preflight: {}) { _ in [:] } }
             return try await LayoutBackups.restore(targetURL, appState: appState, folder: folder, preflight: {}) { _ in [:] }
         }
-        #expect(outcome.spacersKeptVisible == 1 && outcome.keysWritten == 0)
+        #expect(outcome.spacersKeptVisible == nil && outcome.keysWritten == 0)
         #expect(controller.record.members(of: .visible) == [visible])
-        #expect(controller.record.members(of: .hidden).isEmpty)
-        let summary = rebuild ? LayoutBackups.summary(of: outcome) : LayoutBackups.restoreSummary(of: outcome)
-        #expect(summary.components(separatedBy: SpacerAssignmentResolver.notice).count == 2)
+        #expect(controller.record.members(of: .hidden) == [hidden])
+        #expect(!LayoutBackups.restoreSummary(of: outcome).contains(SpacerAssignmentResolver.notice))
         #expect(LayoutBackups.load(targetURL, in: folder)?.itemOrder == target.itemOrder)
         withExtendedLifetime(world) {}
     }
@@ -207,7 +205,7 @@ struct SpacerAssignmentCommitTests {
         #expect(back.order["visible"] == [other.uniqueIdentifier] + ownIDs && back.order["hidden"] == [incoming])
     }
 
-    @Test("A local profile or Rebuild keeps a former-build alias and preserves an unrelated return slot")
+    @Test("A local profile preserves an unrelated return slot and limits alias matching to imports")
     func localRebuildKeepsAliasAndDepartedSlot() async throws {
         let ids = try descriptors()
         let alias = legacy(ids[0]), spacer = current(ids[1])
@@ -227,14 +225,8 @@ struct SpacerAssignmentCommitTests {
         #expect(controller.previewProfile(itemSectionMap: map, itemOrder: order).record.assignedSection(of: alias) == .hidden)
         #expect(controller.previewProfile(itemSectionMap: map, itemOrder: order, input: .imported).record.assignedSection(of: alias) == nil)
 
-        let folder = FileManager.default.temporaryDirectory.appending(path: "spacer-rebuild-\(UUID())", directoryHint: .isDirectory)
-        defer { try? FileManager.default.removeItem(at: folder) }
-        let requests = LayoutBackups.BackupRequests()
-        requests.seed = backup(["visible": [left, right]])
-        let outcome = try await LayoutBackups.$asked.withValue(requests) {
-            try await LayoutBackups.rebuild(appState: appState, folder: folder, preflight: {}) { _ in [:] }
-        }
-        #expect(outcome.spacersKeptVisible == 1)
+        ExplicitLayoutEdit.perform { controller.applyProfileLayout(itemSectionMap: map, itemOrder: order) }
+        #expect(controller.section(for: spacer) == .hidden)
         #expect(controller.record.assignedSection(of: alias) == .hidden)
         #expect(controller.record.departed?[other]?[.visible] == slot)
         controller.setSection(.visible, identifier: other)
@@ -268,8 +260,8 @@ struct SpacerAssignmentCommitTests {
         withExtendedLifetime(world) {}
     }
 
-    @Test("Omitted concealed spacers lose their own return slots without calling an order pass")
-    func omittedSpacerLosesItsConcealedReturnSlot() async throws {
+    @Test("Applying a profile preserves prior spacer return slots")
+    func omittedSpacerKeepsItsReturnSlot() async throws {
         let ids = try descriptors()
         let spacer = current(ids[0])
         let neighbor = "com.example.neighbor:Neighbor"
@@ -286,11 +278,12 @@ struct SpacerAssignmentCommitTests {
             concealed: [.alwaysHidden],
             commit: { controller.commitProfileLayout(itemSectionMap: [:], itemOrder: order) },
             shouldApplyOrder: { SpacerOrderProtection.current?.onlyCorrection != true },
-            applyVisible: { Issue.record("The omitted spacer must not cause a Visible order pass") },
-            writeConcealed: { _ in Issue.record("The omitted spacer must not cause a concealed write") }
+            applyVisible: {},
+            writeConcealed: { _ in }
         )
-        #expect(!didRun)
-        #expect(controller.record.departed?[spacer]?[.alwaysHidden] == nil)
+        #expect(didRun)
+        #expect(controller.record.members(of: .hidden) == [spacer])
+        #expect(controller.record.departed?[spacer]?[.alwaysHidden] == saved.departed?[spacer]?[.alwaysHidden])
         #expect(controller.record.departed?[other]?[.visible] == saved.departed?[other]?[.visible])
     }
 

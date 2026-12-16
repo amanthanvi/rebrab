@@ -5,6 +5,7 @@
 //  Copyright (C) 2026 Rebrab contributors
 //  Licensed under the GNU GPLv3
 
+import Carbon.HIToolbox
 import Foundation
 import ThawUI
 
@@ -25,8 +26,12 @@ nonisolated struct Bartender7Shortcuts {
     private(set) var clearedActions = Set<String>()
     /// Encoded shortcuts by Bartender preset id.
     private(set) var presets: [String: Data] = [:]
+    /// Keep the source spelling in the review, including the casing of UUIDs.
+    private(set) var presetKeys = [String: String]()
     /// Encoded shortcuts by Rebrab item identifier.
     private(set) var items: [String: Data] = [:]
+    private var clearedItems = Set<String>()
+    private var sourceKeys = [HotkeyOwner: String]()
     private(set) var report = Bartender7ImportReport()
     private(set) var consumedKeys = Set<String>()
 
@@ -44,18 +49,21 @@ nonisolated struct Bartender7Shortcuts {
         "showAllItems": "ToggleAlwaysHiddenSection",
         pointerName: HotkeyAction.toggleThawBarAtPointer.rawValue,
         "quickSearch": "SearchMenuBarItems",
+        "toggleZenMode": HotkeyAction.toggleZenMode.rawValue,
+        "toggleFocusMode": HotkeyAction.toggleZenMode.rawValue,
+        "hotkeyKeyboardNav": HotkeyAction.showItemHints.rawValue,
         "hotkey": "ToggleHiddenSection",
         "hotkeyAllItems": "ToggleAlwaysHiddenSection",
         "hotkeySearch": "SearchMenuBarItems",
     ]
 
-    static let legacyNames = ["hotkey", "hotkeyAllItems", "hotkeySearch"]
+    static let legacyNames = ["hotkey", "hotkeyAllItems", "hotkeySearch", "hotkeyKeyboardNav"]
 
     /// Rebrab's action for Bartender's Show all items, which reveals Always
     /// Hidden and so needs that section switched on.
     static let showAllAction = "ToggleAlwaysHiddenSection"
 
-    static let unmatchedLegacyNames: Set<String> = ["hotkeyFullBar", "hotkeyKeyboardNav"]
+    static let unmatchedLegacyNames = ["hotkeyFullBar"]
     static let topShelfNames: Set<String> = ["toggleClipboard", "toggleFiles", "toggleTray"]
 
     init(domain: [String: Any], knownBundleIDs: Set<String>) {
@@ -82,73 +90,91 @@ nonisolated struct Bartender7Shortcuts {
     }
 
     func itemBindings(over base: ProfileContent) -> [String: Data] {
-        (base.menuBarLayout.itemHotkeys ?? [:]).merging(items) { _, imported in imported }
+        var bindings = (base.menuBarLayout.itemHotkeys ?? [:]).merging(items) { _, imported in imported }
+        clearedItems.forEach { bindings[$0] = nil }
+        return bindings
     }
 
-    /// Keep the user's binding when the pointer shortcut would collide with another action or item
-    /// the profile applies, or with a shortcut outside the profile.
-    mutating func checkPointerShortcut(over base: ProfileContent, saved: [HotkeyOwner: KeyCombination]) {
-        let action = HotkeyAction.toggleThawBarAtPointer.rawValue
-        guard let data = actions[action], let combination = try? HotkeyBindingStore.combination(from: data) else { return }
-        var bindings = saved
-        for (id, value) in actionBindings(over: base) {
+    /// Keep existing shortcuts reserved throughout the import. Actions register
+    /// before old item shortcuts are released. Among the incoming shortcuts,
+    /// actions precede items, then the pointer shortcut and finally preset keys.
+    mutating func checkConflicts(over base: ProfileContent, saved: [HotkeyOwner: KeyCombination]) {
+        var bindings = [HotkeyOwner: KeyCombination]()
+        for (id, value) in base.hotkeys {
             bindings[HotkeyOwner(kind: .action, id: id)] = try? HotkeyBindingStore.combination(from: value)
         }
-        for id in clearedActions {
-            bindings[HotkeyOwner(kind: .action, id: id)] = nil
-        }
-        for (id, value) in itemBindings(over: base) {
+        for (id, value) in base.menuBarLayout.itemHotkeys ?? [:] {
             bindings[HotkeyOwner(kind: .item, id: id)] = try? HotkeyBindingStore.combination(from: value)
         }
-        let owner = HotkeyOwner(kind: .action, id: action)
-        // Actions register before old item shortcuts are released, including items the import changes.
-        guard HotkeyConflicts.owner(holding: combination, otherThan: owner, in: saved) != nil
-            || HotkeyConflicts.owner(holding: combination, otherThan: owner, in: bindings) != nil else { return }
-        actions[action] = nil
-        report.markNotApplied(where: { $0.area == .hotkeys && $0.subject == Self.prefix + Self.pointerName }, reason: .shortcutTaken)
+        let pointer = HotkeyAction.toggleThawBarAtPointer.rawValue
+        let fixed = actions.keys.sorted().filter { $0 != pointer }.map { HotkeyOwner(kind: .action, id: $0) }
+        let perItem = items.keys.sorted().map { HotkeyOwner(kind: .item, id: $0) }
+        let owners = fixed + perItem + [HotkeyOwner(kind: .action, id: pointer)]
+        for owner in owners {
+            let value = owner.kind == .item ? items[owner.id] : actions[owner.id]
+            guard let value, let source = sourceKeys[owner], let combo = try? HotkeyBindingStore.combination(from: value) else { continue }
+            if HotkeyConflicts.owner(holding: combo, otherThan: owner, in: saved) == nil,
+               HotkeyConflicts.owner(holding: combo, otherThan: owner, in: bindings) == nil {
+                bindings[owner] = combo
+            } else {
+                if owner.kind == .item { items[owner.id] = nil } else { actions[owner.id] = nil }
+                report.markNotApplied(where: { $0.area == .hotkeys && $0.subject == source }, reason: .shortcutTaken)
+            }
+        }
     }
 
     private mutating func read(name: String, value: Any?, key: String, itemKeys: [String: String], knownBundleIDs: Set<String>) {
         consumedKeys.insert(key)
-        // A cleared shortcut carries nothing over, and it overrides an older recorder's one.
-        if Bartender7Values.bool(value) == false, !(value is String) {
-            if let action = Self.actionNames[name] {
-                actions[action] = nil
-                clearedActions.insert(action)
-                report.imported(.hotkeys, key, note: "cleared")
-            }
-            return
-        }
+        let cleared = (value as? NSNumber).map { CFGetTypeID($0) == CFBooleanGetTypeID() && !$0.boolValue } == true
         if Self.topShelfNames.contains(name) {
-            report.notImported(.topShelf, key, reason: .topShelf)
+            if !cleared { report.notImported(.topShelf, key, reason: .topShelf) }
             return
         }
-        guard let data = Self.encodedCombination(value) else {
+        let data = Self.encodedCombination(value)
+        guard cleared || data != nil else {
             report.notImported(.hotkeys, key, reason: .shortcutUnreadable)
             return
         }
         if let action = Self.actionNames[name] {
-            actions[action] = data
-            clearedActions.remove(action)
-            report.imported(.hotkeys, key, note: HotkeyAction(rawValue: action)?.title)
+            record(.init(kind: .action, id: action), data: data, key: key)
         } else if name.hasPrefix(Self.presetPrefix) {
-            presets[String(name.dropFirst(Self.presetPrefix.count))] = data
-            report.imported(.hotkeys, key, note: "preset shortcut", activation: .applyShortcut)
+            recordPreset(name: name, data: data, key: key)
         } else if name.hasPrefix(Self.itemPrefix) {
-            readItem(name: name, data: data, key: key, itemKey: itemKeys[name], knownBundleIDs: knownBundleIDs)
+            let candidate = itemKeys[name] ?? String(name.dropFirst(Self.itemPrefix.count))
+            guard let identifier = Bartender7ItemKey.parse(candidate, knownBundleIDs: knownBundleIDs).rebrabIdentifier else {
+                report.notImported(.hotkeys, key, reason: .unnamedShortcutItem)
+                return
+            }
+            record(.init(kind: .item, id: identifier), data: data, key: key)
         } else {
             report.notImported(.hotkeys, key, reason: .shortcutUnknown)
         }
     }
 
-    private mutating func readItem(name: String, data: Data, key: String, itemKey: String?, knownBundleIDs: Set<String>) {
-        let candidate = itemKey ?? String(name.dropFirst(Self.itemPrefix.count))
-        guard let identifier = Bartender7ItemKey.parse(candidate, knownBundleIDs: knownBundleIDs).rebrabIdentifier else {
-            report.notImported(.hotkeys, key, reason: .unnamedShortcutItem)
-            return
+    private mutating func recordPreset(name: String, data: Data?, key: String) {
+        let id = Bartender7Layout.presetID(String(name.dropFirst(Self.presetPrefix.count)))
+        if let earlier = presetKeys.updateValue(key, forKey: id) {
+            report.markNotApplied(where: { $0.subject == earlier }, reason: .supersededShortcut)
         }
-        items[identifier] = data
-        report.imported(.hotkeys, key, note: "item shortcut")
+        presets[id] = data
+        if data != nil {
+            report.imported(.hotkeys, key, note: "preset shortcut", activation: .applyShortcut)
+        }
+    }
+
+    private mutating func record(_ owner: HotkeyOwner, data: Data?, key: String) {
+        if let earlier = sourceKeys.updateValue(key, forKey: owner) {
+            report.markNotApplied(where: { $0.subject == earlier }, reason: .supersededShortcut)
+        }
+        if owner.kind == .action {
+            actions[owner.id] = data
+            if data == nil { clearedActions.insert(owner.id) } else { clearedActions.remove(owner.id) }
+        } else {
+            items[owner.id] = data
+            if data == nil { clearedItems.insert(owner.id) } else { clearedItems.remove(owner.id) }
+        }
+        let title: LocalizedStringResource? = owner.kind == .item ? "item shortcut" : HotkeyAction(rawValue: owner.id)?.title
+        report.imported(.hotkeys, key, note: data == nil ? "cleared" : title)
     }
 
     /// The per-item-hotkeys list: each entry names its shortcut and its item.
@@ -162,19 +188,30 @@ nonisolated struct Bartender7Shortcuts {
         return keys
     }
 
+    /// Only the function row can safely register as a shortcut without modifiers.
+    private static let functionKeys: Set<Int> = [
+        kVK_F1, kVK_F2, kVK_F3, kVK_F4, kVK_F5, kVK_F6, kVK_F7, kVK_F8, kVK_F9, kVK_F10,
+        kVK_F11, kVK_F12, kVK_F13, kVK_F14, kVK_F15, kVK_F16, kVK_F17, kVK_F18, kVK_F19, kVK_F20,
+    ]
+
     /// A stored Bartender shortcut as Rebrab's encoded key combination, or nil.
     static func encodedCombination(_ value: Any?) -> Data? {
         guard let stored = Bartender7Values.dictionary(value) else { return nil }
         let modifiers: Modifiers
         let keyCode: Int?
-        if let carbon = Bartender7Values.int(stored["carbonModifiers"]) {
-            keyCode = Bartender7Values.int(stored["carbonKeyCode"])
+        if let flags = stored["carbonModifiers"] {
+            guard let carbon = Bartender7Values.integer(flags), carbon & ~0x1B00 == 0 else { return nil }
+            keyCode = Bartender7Values.integer(stored["carbonKeyCode"])
             modifiers = carbonModifiers(carbon)
         } else {
-            keyCode = Bartender7Values.int(stored["keyCode"])
-            modifiers = cocoaModifiers(Bartender7Values.int(stored["modifierFlags"] ?? stored["modifiers"]) ?? 0)
+            let flags = stored["modifierFlags"] ?? stored["modifiers"]
+            guard let cocoa = Bartender7Values.integer(flags), let code = Bartender7Values.integer(stored["keyCode"]) else { return nil }
+            let allowed = functionKeys.contains(code) ? 0x9E0000 : 0x1E0000
+            guard cocoa & ~allowed == 0 else { return nil }
+            keyCode = code
+            modifiers = cocoaModifiers(cocoa)
         }
-        guard let keyCode,
+        guard let keyCode, !modifiers.isEmpty || functionKeys.contains(keyCode),
               let data = try? JSONEncoder().encode([keyCode, modifiers.rawValue]),
               // Decoding checks the key code is one Rebrab can register.
               (try? JSONDecoder().decode(KeyCombination.self, from: data)) != nil

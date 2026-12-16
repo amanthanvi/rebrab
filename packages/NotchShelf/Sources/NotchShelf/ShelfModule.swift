@@ -26,6 +26,7 @@ public final class ShelfModule: NotchModule {
     private let storage: ShelfStorage
     private let launchFiles: [URL]
     private var context: NotchModuleContext?
+    private var fileDropTarget: ShelfDropHandler?
 
     /// What the shelf holds, nil while the module is off.
     public private(set) var model: ShelfModel?
@@ -52,19 +53,21 @@ public final class ShelfModule: NotchModule {
             model.add(fileURLs: launchFiles)
         }
         self.model = model
+        fileDropTarget = .shelf(model)
         context.log(.info, "started with \(model.items.count) file(s) on the shelf")
     }
 
     public func stop() {
         model?.stop()
         model = nil
+        fileDropTarget = nil
         context = nil
     }
 
     public var trayPage: NotchTrayPage? {
         guard let model else { return nil }
-        return NotchTrayPage(id: id, title: String(localized: "Files"), systemImage: "tray.full") {
-            AnyView(ShelfTrayView(model: model))
+        return NotchTrayPage(id: id, title: String(localized: "Files"), systemImage: "tray.full", fileDropTarget: fileDropTarget) {
+            AnyView(ShelfTrayView(model: model).id(ObjectIdentifier(model)))
         }
     }
 
@@ -108,5 +111,6 @@ struct ShelfSettingsView: View {
                     .disabled(model.items.isEmpty)
             }
         }
+        .disabled(model.isStopped)
     }
 }

@@ -1,0 +1,496 @@
+{
+  "sourceLanguage" : "en",
+  "strings" : {
+    "Apply ${profile} profile in ${applicationName}" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "de" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Wende das Profil ${profile} in ${applicationName} an",
+              "Wechsle in ${applicationName} zu ${profile}",
+              "Verwende ${profile} in ${applicationName}"
+            ]
+          }
+        },
+        "en" : {
+          "stringSet" : {
+            "state" : "new",
+            "values" : [
+              "Apply ${profile} profile in ${applicationName}",
+              "Switch ${applicationName} to ${profile}",
+              "Use ${profile} in ${applicationName}"
+            ]
+          }
+        },
+        "es" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Aplica el perfil ${profile} en ${applicationName}",
+              "Cambia el perfil de ${applicationName} a ${profile}",
+              "Usa ${profile} en ${applicationName}"
+            ]
+          }
+        },
+        "fr" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Applique le profil ${profile} dans ${applicationName}",
+              "Fais passer ${applicationName} au profil ${profile}",
+              "Utilise ${profile} dans ${applicationName}"
+            ]
+          }
+        },
+        "ja" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "${applicationName}で${profile}プロファイルを適用して",
+              "${applicationName}を${profile}に切り替えて",
+              "${applicationName}で${profile}を使って"
+            ]
+          }
+        },
+        "pt-BR" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Aplique o perfil ${profile} no ${applicationName}",
+              "Mude o ${applicationName} para o perfil ${profile}",
+              "Use ${profile} no ${applicationName}"
+            ]
+          }
+        },
+        "zh-Hans" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "在${applicationName}中应用${profile}配置",
+              "将${applicationName}切换到${profile}",
+              "在${applicationName}中使用${profile}"
+            ]
+          }
+        }
+      }
+    },
+    "Open ${applicationName} settings" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "de" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Öffne die Einstellungen von ${applicationName}",
+              "Konfiguriere ${applicationName}"
+            ]
+          }
+        },
+        "en" : {
+          "stringSet" : {
+            "state" : "new",
+            "values" : [
+              "Open ${applicationName} settings",
+              "Configure ${applicationName}"
+            ]
+          }
+        },
+        "es" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Abre los ajustes de ${applicationName}",
+              "Configura ${applicationName}"
+            ]
+          }
+        },
+        "fr" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Ouvre les réglages de ${applicationName}",
+              "Configure ${applicationName}"
+            ]
+          }
+        },
+        "ja" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "${applicationName}の設定を開いて",
+              "${applicationName}を設定して"
+            ]
+          }
+        },
+        "pt-BR" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Abra os ajustes do ${applicationName}",
+              "Configure o ${applicationName}"
+            ]
+          }
+        },
+        "zh-Hans" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "打开${applicationName}设置",
+              "配置${applicationName}"
+            ]
+          }
+        }
+      }
+    },
+    "Open ${item} in ${applicationName}" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "de" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Öffne ${item} in ${applicationName}",
+              "Öffne den Menüleisten-Eintrag ${item} mit ${applicationName}"
+            ]
+          }
+        },
+        "en" : {
+          "stringSet" : {
+            "state" : "new",
+            "values" : [
+              "Open ${item} in ${applicationName}",
+              "Open the ${item} menu bar item with ${applicationName}"
+            ]
+          }
+        },
+        "es" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Abre ${item} en ${applicationName}",
+              "Abre el elemento ${item} de la barra de menús con ${applicationName}"
+            ]
+          }
+        },
+        "fr" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Ouvre ${item} dans ${applicationName}",
+              "Ouvre l’élément ${item} de la barre des menus avec ${applicationName}"
+            ]
+          }
+        },
+        "ja" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "${applicationName}で${item}を開いて",
+              "${applicationName}でメニューバーの${item}を開いて"
+            ]
+          }
+        },
+        "pt-BR" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Abra ${item} no ${applicationName}",
+              "Abra o item ${item} da barra de menus com o ${applicationName}"
+            ]
+          }
+        },
+        "zh-Hans" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "用${applicationName}打开${item}",
+              "用${applicationName}打开菜单栏项目${item}"
+            ]
+          }
+        }
+      }
+    },
+    "Show hidden menu bar items in ${applicationName}" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "de" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Zeige die versteckten Menüleisten-Einträge in ${applicationName}",
+              "Was versteckt ${applicationName}",
+              "Liste die versteckten Einträge von ${applicationName} auf"
+            ]
+          }
+        },
+        "en" : {
+          "stringSet" : {
+            "state" : "new",
+            "values" : [
+              "Show hidden menu bar items in ${applicationName}",
+              "What is ${applicationName} hiding",
+              "List ${applicationName} hidden items"
+            ]
+          }
+        },
+        "es" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Muestra los elementos ocultos de la barra de menús en ${applicationName}",
+              "Qué oculta ${applicationName}",
+              "Enumera los elementos ocultos de ${applicationName}"
+            ]
+          }
+        },
+        "fr" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Affiche les éléments masqués de la barre des menus dans ${applicationName}",
+              "Que masque ${applicationName}",
+              "Liste les éléments masqués de ${applicationName}"
+            ]
+          }
+        },
+        "ja" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "${applicationName}で非表示のメニューバー項目を表示して",
+              "${applicationName}は何を隠してる",
+              "${applicationName}で非表示の項目を一覧で見せて"
+            ]
+          }
+        },
+        "pt-BR" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Mostre os itens ocultos da barra de menus no ${applicationName}",
+              "O que o ${applicationName} está ocultando",
+              "Liste os itens ocultos do ${applicationName}"
+            ]
+          }
+        },
+        "zh-Hans" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "用${applicationName}显示隐藏的菜单栏项目",
+              "${applicationName}隐藏了什么",
+              "列出${applicationName}隐藏的项目"
+            ]
+          }
+        }
+      }
+    },
+    "Swap menu bar items in ${applicationName}" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "de" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Tausche die Menüleisten-Einträge in ${applicationName}",
+              "Tausche die Menüleiste mit ${applicationName}"
+            ]
+          }
+        },
+        "en" : {
+          "stringSet" : {
+            "state" : "new",
+            "values" : [
+              "Swap menu bar items in ${applicationName}",
+              "Swap the menu bar with ${applicationName}"
+            ]
+          }
+        },
+        "es" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Intercambia los elementos de la barra de menús en ${applicationName}",
+              "Intercambia la barra de menús con ${applicationName}"
+            ]
+          }
+        },
+        "fr" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Permute les éléments de la barre des menus dans ${applicationName}",
+              "Permute la barre des menus avec ${applicationName}"
+            ]
+          }
+        },
+        "ja" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "${applicationName}でメニューバー項目を入れ替えて",
+              "${applicationName}でメニューバーを入れ替えて"
+            ]
+          }
+        },
+        "pt-BR" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Troque os itens da barra de menus no ${applicationName}",
+              "Troque os itens da barra de menus com o ${applicationName}"
+            ]
+          }
+        },
+        "zh-Hans" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "用${applicationName}互换菜单栏项目",
+              "让${applicationName}互换显示和隐藏的菜单栏项目"
+            ]
+          }
+        }
+      }
+    },
+    "Toggle hidden menu bar items in ${applicationName}" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "de" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Schalte die Sichtbarkeit versteckter Menüleisten-Einträge in ${applicationName} um",
+              "Blende die Menüleiste mit ${applicationName} ein"
+            ]
+          }
+        },
+        "en" : {
+          "stringSet" : {
+            "state" : "new",
+            "values" : [
+              "Toggle hidden menu bar items in ${applicationName}",
+              "Reveal the menu bar with ${applicationName}"
+            ]
+          }
+        },
+        "es" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Muestra u oculta los elementos ocultos de la barra de menús en ${applicationName}",
+              "Despliega la barra de menús con ${applicationName}"
+            ]
+          }
+        },
+        "fr" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Affiche ou masque les éléments masqués de la barre des menus dans ${applicationName}",
+              "Dévoile la barre des menus avec ${applicationName}"
+            ]
+          }
+        },
+        "ja" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "${applicationName}で非表示のメニューバー項目の表示を切り替えて",
+              "${applicationName}でメニューバーを一時表示して"
+            ]
+          }
+        },
+        "pt-BR" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Alterne a visibilidade dos itens ocultos da barra de menus no ${applicationName}",
+              "Revele a barra de menus com o ${applicationName}"
+            ]
+          }
+        },
+        "zh-Hans" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "用${applicationName}切换隐藏项目的显示状态",
+              "用${applicationName}展开菜单栏"
+            ]
+          }
+        }
+      }
+    },
+    "Toggle zen mode in ${applicationName}" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "de" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Schalte den Zen-Modus in ${applicationName} um",
+              "Aktiviere den Zen-Modus in ${applicationName}"
+            ]
+          }
+        },
+        "en" : {
+          "stringSet" : {
+            "state" : "new",
+            "values" : [
+              "Toggle zen mode in ${applicationName}",
+              "Turn on zen mode in ${applicationName}"
+            ]
+          }
+        },
+        "es" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Activa o desactiva el modo zen en ${applicationName}",
+              "Activa el modo zen en ${applicationName}"
+            ]
+          }
+        },
+        "fr" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Active ou désactive le mode Zen dans ${applicationName}",
+              "Active le mode Zen dans ${applicationName}"
+            ]
+          }
+        },
+        "ja" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "${applicationName}でZenモードを切り替えて",
+              "${applicationName}でZenモードをオンにして"
+            ]
+          }
+        },
+        "pt-BR" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Alterne o modo Zen no ${applicationName}",
+              "Ative o modo Zen no ${applicationName}"
+            ]
+          }
+        },
+        "zh-Hans" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "用${applicationName}切换禅模式",
+              "在${applicationName}中开启禅模式"
+            ]
+          }
+        }
+      }
+    }
+  },
+  "version" : "1.1"
+}

@@ -11,17 +11,11 @@ import ThawUI
 import TriggersCore
 import UniformTypeIdentifiers
 
-extension Binding where Value == Condition {
-    /// The payload of one kind of condition as its own binding, so a kind's editor needs no case matching.
-    func payload<T: Sendable>(_ extract: @escaping @Sendable (Condition) -> T?, _ wrap: @escaping @Sendable (T) -> Condition, default fallback: T) -> Binding<T> {
-        Binding<T>(get: { extract(wrappedValue) ?? fallback }, set: { wrappedValue = wrap($0) })
-    }
-}
-
 /// One condition in a trigger: the kind, then that kind's settings.
 struct ConditionRowEditor: View {
     @Binding var row: TriggerDraft.Row
     let manager: TriggersManager
+    let itemSource: ThawItemSource
     let canRemove: Bool
     let remove: () -> Void
 
@@ -91,6 +85,12 @@ struct ConditionRowEditor: View {
             FocusEditor(value: $row.condition.payload({ if case let .focus(c) = $0 { c } else { nil } }, Condition.focus, default: .init()))
         case .script:
             ScriptEditor(value: $row.condition.payload({ if case let .script(c) = $0 { c } else { nil } }, Condition.script, default: .init()))
+        case .itemImage:
+            ItemImageEditor(
+                value: $row.condition.payload({ if case let .itemImage(c) = $0 { c } else { nil } }, Condition.itemImage, default: .init()),
+                manager: manager,
+                itemSource: itemSource
+            )
         case .timeMachine, .screenWidth, .screenSharing, .recording, .vpn, .audioOutput, .powerState, .activeSpace, .bluetooth:
             DeviceConditionEditor(condition: $row.condition, manager: manager)
         case .all, .any:
@@ -114,38 +114,6 @@ private struct BatteryEditor: View {
             }
             .accessibilityLabel("Battery percentage")
             .accessibilityValue("\(value.percent) percent")
-        }
-    }
-}
-
-private struct WiFiEditor: View {
-    @Binding var value: WiFiCondition
-    let manager: TriggersManager
-    /// What is typed, kept as typed so a space inside a name isn't trimmed away as it is entered.
-    @State private var text = ""
-
-    private static func parse(_ text: String) -> [String] {
-        text.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
-    }
-
-    var body: some View {
-        Picker("Wi-Fi", selection: $value.kind) {
-            Text("Connected to a network").tag(WiFiCondition.Kind.connectedTo)
-            Text("Not connected").tag(WiFiCondition.Kind.notConnected)
-        }
-        .accessibilityLabel("Wi-Fi condition")
-        if value.kind == .connectedTo {
-            TextField("Networks", text: $text, prompt: Text("Network names, separated by commas"))
-                .accessibilityLabel("Wi-Fi network names, separated by commas")
-                .onAppear { text = value.networks.joined(separator: ", ") }
-                .onChange(of: text) { value.networks = Self.parse(text) }
-            if case let .connected(ssid?) = manager.environment.wifi, !value.networks.contains(ssid) {
-                Button("Add \(ssid)") {
-                    value.networks.append(ssid)
-                    text = value.networks.joined(separator: ", ")
-                }
-                .accessibilityLabel("Add the current network, \(ssid)")
-            }
         }
     }
 }

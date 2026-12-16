@@ -37,6 +37,41 @@ nonisolated extension MenuBarSplitPillGeometry {
         }
     }
 
+    /// Resolve the same authored and automatic groups as Layout, in the order the icons are actually drawn.
+    /// Separate scattered members where an unrelated icon interrupts a group.
+    static func groupDividers(
+        items: [MenuBarItem],
+        groups: MenuBarItemGroupSet,
+        context: TrailingPillContext,
+        mapBounds: (CGRect) -> CGRect
+    ) -> [CGRect] {
+        let visible = items.filter {
+            shouldIncludeItemInTrailingPill(
+                $0,
+                among: items,
+                context: context,
+                isRevealingHidden: context.revealedSection == .hidden || context.revealedSection == .alwaysHidden,
+                isRevealingAlwaysHidden: context.revealedSection == .alwaysHidden
+            )
+        }.map { (tag: $0.tag, frame: mapBounds($0.bounds)) }.sorted { $0.frame.minX < $1.frame.minX }
+
+        let resolved = MenuBarItemGroupResolver.resolve(tags: visible.map { $0.tag }, groupSet: groups)
+        var membership = [Int: MenuBarItemGroupOrigin]()
+        for group in resolved {
+            for index in group.memberIndices {
+                membership[index] = group.origin
+            }
+        }
+        return visible.indices.dropFirst().compactMap { index in
+            guard membership[index - 1] != membership[index] else { return nil }
+            let left = visible[index - 1].frame
+            let right = visible[index].frame
+            guard left.maxX <= right.minX else { return nil }
+            let center = (left.maxX + right.minX) / 2
+            return CGRect(x: center - 2, y: right.minY, width: 4, height: right.height)
+        }
+    }
+
     /// The narrowest pill worth drawing; anything slimmer is the gap beside a spacer, not a run of icons.
     static let minimumClusterWidth: CGFloat = 12
 

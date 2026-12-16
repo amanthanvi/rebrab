@@ -5,6 +5,8 @@
 //  Copyright (C) 2026 Rebrab contributors
 //  Licensed under the GNU GPLv3
 
+import NotchAgents
+import NotchClipboard
 import NotchCoreUI
 import NotchIsland
 import SwiftUI
@@ -31,9 +33,8 @@ struct NotchSettingsPane: View {
                         "Live activities beside the notch and a tray that opens from it.",
                         more: "Nothing about the notch runs while this is off. Each module asks for its permissions only when you turn it on."
                     )
-                if settings.isEnabled {
-                    NotchTourReplayRow(tour: suite.tour)
-                }
+                NotchTourReplayRow(tour: suite.tour)
+                    .disabled(!settings.isEnabled)
             }
 
             safeModeNotices
@@ -69,10 +70,11 @@ struct NotchSettingsPane: View {
                 ThawPicker("Background", selection: $settings.appearance) {
                     Text("Black").tag(IslandAppearance.black)
                     Text("Black, with glass when open").tag(IslandAppearance.blackToGlass)
+                    Text("Glass").tag(IslandAppearance.glass)
                 }
                 .settingsSearchAnchor("notch.appearance")
                 .annotation(
-                    "With glass, the open tray shows the desktop behind it, blurred and darkened. The band across the menu bar, around the notch, stays black.",
+                    "Glass blurs the desktop behind the tray, previews and live activities. Choose Black with glass when open to keep the menu bar band black.",
                     more: "Reduce Transparency and Increase Contrast, in System Settings › Accessibility › Display, keep it black."
                 )
             }
@@ -101,6 +103,14 @@ struct NotchSettingsPane: View {
                 }
                 .settingsSearchAnchor("notch.hotkeyHold")
                 .annotation("A tray opened from its shortcut or the menu closes after this unless the pointer comes into it. Once the pointer has been inside, it closes as a hovered tray does.")
+                if suite.entry("shelf") != nil {
+                    pageHold("Files shortcut", selection: $settings.filesHold)
+                        .settingsSearchAnchor("notch.filesHold")
+                }
+                if suite.entry("clipboard") != nil {
+                    pageHold("Clipboard shortcut", selection: $settings.clipboardHold)
+                        .settingsSearchAnchor("notch.clipboardHold")
+                }
                 Toggle("Tap when the pointer reaches the notch", isOn: $settings.hapticsOnHover)
                     .settingsSearchAnchor("notch.hapticsOnHover")
                     .annotation("A light haptic on a Force Touch trackpad, when the pointer moves onto the notch. Not while you drag something, and not more than once every second and a half.")
@@ -131,15 +141,19 @@ struct NotchSettingsPane: View {
                     .font(.callout)
                     .foregroundStyle(.secondary)
                     .settingsSearchAnchor("notch.moduleOrder")
+                let choices = suite.defaultPageChoices
                 ThawPicker("Tray opens on", selection: $settings.defaultPage) {
                     Text("The first page").tag(ModuleID?.none)
-                    ForEach(suite.modules) { entry in
-                        Text(entry.name).tag(ModuleID?.some(entry.id))
+                    ForEach(choices) { page in
+                        Text(verbatim: page.title).tag(ModuleID?.some(page.id))
+                    }
+                    if let saved = settings.defaultPage, !choices.contains(where: { $0.id == saved }) {
+                        Text("Unavailable — using the first page").tag(ModuleID?.some(saved)).disabled(true)
                     }
                 }
                 .settingsSearchAnchor("notch.defaultPage")
+                .disabled(!settings.isEnabled)
             }
-            .disabled(!settings.isEnabled)
 
             if suite.registry.underTheNotch {
                 ThawSection("Under the notch") {
@@ -156,15 +170,38 @@ struct NotchSettingsPane: View {
             NotchTrayWidgetsSection(suite: suite, settings: settings)
                 .disabled(!settings.isEnabled)
 
-            if !suite.hotkeyActions.isEmpty {
-                ThawSection("Shortcuts") {
-                    ForEach(suite.hotkeyActions, id: \.key) { item in
+            ThawSection("Shortcuts") {
+                let shortcuts = NotchSettingsShortcut.offered(for: suite.orderedModules)
+                ForEach(shortcuts, id: \.key) { item in
+                    Group {
                         if let hotkey = suite.hotkey(forKey: item.key) {
                             HotkeyRecorder(hotkey: hotkey) {
-                                Text(item.action.title)
+                                Text(item.title)
                             }
+                        } else {
+                            InactiveNotchShortcut(suite: suite, item: item)
                         }
                     }
+                    .settingsSearchAnchor("notch.shortcut.\(item.key)")
+                }
+                // A module may offer additional actions at runtime.
+                ForEach(suite.hotkeyActions, id: \.key) { item in
+                    if !shortcuts.contains(where: { $0.key == item.key }), let hotkey = suite.hotkey(forKey: item.key) {
+                        HotkeyRecorder(hotkey: hotkey) { Text(item.action.title) }
+                    }
+                }
+            }
+        }
+    }
+
+    private func pageHold(_ title: LocalizedStringResource, selection: Binding<Double?>) -> some View {
+        ThawPicker(title, selection: selection) {
+            Text("Use the tray setting").tag(Double?.none)
+            ForEach(NotchSettings.hotkeyHolds, id: \.self) { seconds in
+                if seconds == 0 {
+                    Text("Until closed").tag(Double?.some(0))
+                } else {
+                    Text("\(Int(seconds)) seconds").tag(Double?.some(seconds))
                 }
             }
         }
@@ -204,9 +241,20 @@ struct NotchSettingsPane: View {
                 moveButton(entry, by: 1, systemImage: "chevron.down", label: Self.moveLabel(entry, up: false))
                     .disabled(place == count - 1)
             }
+            .disabled(!settings.isEnabled)
             .annotation(entry.summary)
             if let view = suite.running[entry.id]?.settingsView() {
                 view
+                if entry.id == ArtworkConsent.module, let lookup = suite.artworkLookup {
+                    ArtworkSettings(lookup: lookup)
+                }
+            } else if entry.id == ClipboardModule.moduleID {
+                ClipboardModule.inactiveSettingsView()
+            } else if entry.id == AgentsModule.moduleID {
+                AgentsModule.inactiveSettings(
+                    host: NotchModuleRegistry.agentsHost(),
+                    defaults: NotchDefaults(store: settings.store, module: entry.id)
+                )
             }
         }
     }
@@ -227,7 +275,9 @@ struct NotchSettingsPane: View {
         .help(label)
         .accessibilityLabel(label)
     }
+}
 
+extension NotchSettingsPane {
     @ViewBuilder
     private var safeModeNotices: some View {
         let keptOff = keptOffParts
@@ -277,5 +327,31 @@ struct NotchSettingsPane: View {
     /// "Try Again" alone doesn't say what VoiceOver would retry.
     private func retryLabel(for part: String) -> String {
         String(localized: "Try \(partName(part)) Again")
+    }
+}
+
+/// Titles for the recorders are also available to search in the Settings process,
+/// where neither the suite nor any module runs.
+struct NotchSettingsShortcut {
+    let key: String
+    let title: LocalizedStringResource
+    let requirement: LocalizedStringResource
+
+    @MainActor static func offered(for modules: [ModuleID]) -> [Self] {
+        let tray = Self(
+            key: NotchSuiteController.openTrayActionKey,
+            title: "Open Notch Tray",
+            requirement: "Turn on the notch"
+        )
+        return [tray] + modules.compactMap { module in
+            switch module.rawValue {
+            case "shelf":
+                Self(key: "shelf.openFiles", title: "Open Files", requirement: "Turn on Shelf")
+            case "clipboard":
+                Self(key: "clipboard.openClipboard", title: "Open Clipboard History", requirement: "Turn on Clipboard History")
+            default:
+                nil
+            }
+        }
     }
 }

@@ -15,16 +15,30 @@ enum ThawBarAppearanceForeground {
         sampledInfo: MenuBarAverageColorInfo?,
         adaptiveInfo: MenuBarAverageColorInfo?,
         palette: WallpaperPalette?,
-        screen: NSScreen?
+        screen: NSScreen?,
+        iconShade: MenuBarIconShade? = nil
     ) -> Color {
         var result = sampledInfo ?? MenuBarAverageColorInfo(
             color: NSColor(Color.defaultLayoutBar).cgColor,
             source: .menuBarWindow
         )
         let adaptive = adaptiveInfo?.color ?? result.color
+        let sample = adaptiveInfo?.color ?? sampledInfo?.color
+        if appearance.backgroundKind == .glass || appearance.backgroundKind == .material {
+            result = surfaceSample(result, scheme: appearance.effectiveBackgroundMode.scheme(iconShade: iconShade, sample: sample), screen: screen)
+        }
         result = backgroundSample(result, appearance: appearance, adaptive: adaptive)
+        if appearance.tintKind == .glass || appearance.tintKind == .material {
+            result = surfaceSample(result, scheme: appearance.effectiveTintMode.scheme(iconShade: iconShade, sample: sample), screen: screen)
+        }
         result = tintSample(result, appearance: appearance, adaptive: adaptive, palette: palette)
         return result.isBright(for: screen) ? .black : .white
+    }
+
+    /// A deliberately light or dark material sets the starting contrast. A tint or fade can still change it.
+    private static func surfaceSample(_ sample: MenuBarAverageColorInfo, scheme: ColorScheme?, screen: NSScreen?) -> MenuBarAverageColorInfo {
+        guard let scheme, sample.isBright(for: screen) != (scheme == .light) else { return sample }
+        return MenuBarAverageColorInfo(color: scheme == .light ? .white : .black, source: sample.source)
     }
 
     /// The bar's sample with the background fill composited in.

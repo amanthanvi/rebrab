@@ -68,6 +68,7 @@ extension ProfileMetadata {
     /// whether it carries a notch arrangement.
     mutating func refresh(from profile: Profile) {
         modifiedAt = profile.modifiedAt
+        replacementID = UUID()
         includesNotch = profile.notch == nil ? nil : true
         notchMetadataInspected = true
     }

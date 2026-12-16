@@ -25,7 +25,7 @@ enum UnderTheNotchRules {
     #endif
 
     /// Whether the page has landed. Until it has, Release builds offer neither the page nor its switch.
-    nonisolated static let pageHasLanded = false
+    nonisolated static let pageHasLanded = true
 
     /// Whether this build offers the page and its switch: Debug always, Release once it has landed.
     nonisolated static func pageOffered(debug: Bool, landed: Bool) -> Bool {

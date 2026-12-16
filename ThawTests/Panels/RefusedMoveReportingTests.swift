@@ -88,7 +88,7 @@ struct RefusedMoveReportingTests {
         let before = world.controller.sectionItemOrder
         let landed = await withSeams {
             ExplicitLayoutEdit.perform {
-                LayoutDropCommit.recordAnchoredDrop(
+                LayoutDropCommit.recordBarDrop(
                     of: item, orderedAs: [other, item], from: .visible, to: .hidden,
                     controller: world.controller, appState: world.appState, previous: nil
                 )

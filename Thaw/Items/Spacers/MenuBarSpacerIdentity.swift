@@ -55,8 +55,12 @@ nonisolated enum MenuBarSpacerIdentity {
         return savedID(for: identifier, knownIDs: knownIDs) != nil
     }
 
-    static var visibleOnlyReason: String {
-        String(localized: "Spacers stay in Visible. Rebrab hides whole apps and keeps its own items on the menu bar.")
+    static func storedSpacer(for tag: MenuBarItemTag) -> MenuBarSpacer? {
+        guard tag.isThawOwnedNamespace, tag.instanceIndex == 0, let id = currentID(in: tag.title),
+              let data = Defaults.data(forKey: .menuBarSpacers),
+              let descriptors = try? JSONDecoder().decode([MenuBarSpacer].self, from: data)
+        else { return nil }
+        return descriptors.first { $0.id == id }
     }
 
     private static func identifier(in title: String, prefix: String) -> UUID? {

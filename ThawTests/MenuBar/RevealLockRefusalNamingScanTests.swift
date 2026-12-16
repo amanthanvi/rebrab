@@ -24,7 +24,7 @@ struct RevealLockRefusalNamingScanTests {
 
     /// Each file allowed sites with no `.naming(` on them: exactly how many, why each is safe, and what pins one named later.
     static let allowed: [String: (count: Int, reason: String)] = [
-        "Thaw/Panels/LayoutBar/LayoutBarFeedback.swift": (2, "a section's name and the menu arrow"),
+        "Thaw/Panels/LayoutBar/LayoutBarFeedback.swift": (1, "the menu arrow"),
         "Thaw/MenuBar/Control/OrganizeNow.swift": (3, "counts and the app's own name"),
         "Thaw/Items/Spacers/GroupFolders+Dissolve.swift": (1, "the app's own name"),
         "Thaw/Panels/LayoutBar/LayoutBarPaddingView.swift": (1, "the app's own icon, which stays in Visible"),

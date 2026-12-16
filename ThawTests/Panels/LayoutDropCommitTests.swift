@@ -80,19 +80,16 @@ struct LayoutDropCommitTests {
     }
 
     @Test(arguments: [MenuBarSection.Name.hidden, .alwaysHidden])
-    func aSpacerRefusesEitherBatchSizeAtCommit(target: MenuBarSection.Name) throws {
+    func aSpacerCanMoveByItselfOrWithOtherItems(target: MenuBarSection.Name) throws {
         let world = World()
         let descriptor = MenuBarSpacer()
         Defaults.set(try JSONEncoder().encode([descriptor]), forKey: .menuBarSpacers)
         let spacer = World.item(MenuBarItemTag(namespace: .thaw, title: MenuBarSpacerIdentity.autosavePrefix + descriptor.id.uuidString))
         let other = World.item("Other")
 
-        #expect(LayoutDropCommit.refuses(drop([spacer], from: .visible, to: target), appState: world.appState))
-        #expect(world.appState.layoutFeedback.refusal?.message == MenuBarSpacerIdentity.visibleOnlyReason)
-        world.appState.layoutFeedback.clear()
-        #expect(LayoutDropCommit.refuses(drop([other, spacer], from: .visible, to: target), appState: world.appState))
-        #expect(world.appState.layoutFeedback.refusal?.message == MenuBarSpacerIdentity.visibleOnlyReason)
-        #expect(world.appState.layoutFeedback.refusal?.isAboutSystemItems == false)
+        #expect(!LayoutDropCommit.refuses(drop([spacer], from: .visible, to: target), appState: world.appState))
+        #expect(!LayoutDropCommit.refuses(drop([other, spacer], from: .visible, to: target), appState: world.appState))
+        #expect(world.appState.layoutFeedback.refusal == nil)
         #expect(!LayoutDropCommit.refuses(drop([spacer], from: .visible, to: .visible), appState: world.appState))
     }
 

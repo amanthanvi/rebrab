@@ -42,7 +42,7 @@ struct ControlCenterReplacementsTests {
         #expect(!replacements.isReplaced(.airDrop))
     }
 
-    @Test("Time Machine and the Input menu are never offered: macOS doesn't hide them (L2)")
+    @Test("Time Machine and the Input menu use original icons, never replacements")
     func timeMachineAndInputAreNotOffered() {
         #expect(ControlCenterReplacements.listed == ControlCenterReplacements.moduleItems)
         var replacements = ControlCenterReplacements(modules: false)
@@ -59,6 +59,7 @@ struct ControlCenterReplacementsTests {
         #expect(SystemExtraTakeoverNotice.text(isListShown: false) == nil)
         let notice = try #require(SystemExtraTakeoverNotice.text(isListShown: true))
         #expect(notice.contains("Time Machine") && notice.contains("Input menu"))
+        #expect(notice.contains("either hiding method") && notice.contains("Input menu in Per-app"))
         #expect(notice.contains("Menu Bar"), "Time Machine's switch is in System Settings › Menu Bar")
         #expect(notice.contains("Keyboard"), "the Input menu's is in Keyboard › Text Input")
         #expect(!notice.contains("Control Center"), "macOS 27 calls the pane Menu Bar")

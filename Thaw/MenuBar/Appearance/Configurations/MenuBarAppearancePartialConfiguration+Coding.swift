@@ -8,6 +8,23 @@
 import SwiftUI
 import ThawUI
 
+/// Profiles and backup files repeat a complete look for each profile or Space.
+/// Ordinary preferences retain their full, backward-compatible key inventory.
+nonisolated enum AppearanceArchive {
+    private static let flag = CodingUserInfoKey(rawValue: "com.amanthanvi.rebrab.compactAppearance")
+
+    static func encoder() -> JSONEncoder {
+        let encoder = JSONEncoder()
+        if let flag { encoder.userInfo[flag] = true }
+        return encoder
+    }
+
+    static func isCompact(_ encoder: any Encoder) -> Bool {
+        guard let flag else { return false }
+        return encoder.userInfo[flag] as? Bool == true
+    }
+}
+
 // MARK: MenuBarAppearancePartialConfiguration: Codable
 
 nonisolated extension MenuBarAppearancePartialConfiguration: Codable {
@@ -44,12 +61,19 @@ nonisolated extension MenuBarAppearancePartialConfiguration: Codable {
         case borderStyle
         case backgroundMaterialThickness
         case tintMaterialThickness
+        case backgroundMode
+        case tintMode
     }
 
     init(from decoder: any Decoder) throws {
         let stored = try decoder.container(keyedBy: CodingKeys.self)
         let fallback = Self.defaultConfiguration
         let (backgroundGlass, tintGlass) = try MenuBarGlassFinish.decodeSurfaces(from: stored, fallback: fallback)
+
+        func mode(_ key: CodingKeys) -> MenuBarSurfaceMode? {
+            guard let value = try? stored.decode(String.self, forKey: key) else { return nil }
+            return MenuBarSurfaceMode(rawValue: value)
+        }
 
         try self.init(
             hasShadow: stored.value(forKey: .hasShadow, or: fallback.hasShadow),
@@ -78,7 +102,9 @@ nonisolated extension MenuBarAppearancePartialConfiguration: Codable {
             tintGlassIsTinted: tintGlass.isTinted,
             borderStyle: stored.value(forKey: .borderStyle, or: fallback.borderStyle),
             backgroundMaterialThickness: stored.value(forKey: .backgroundMaterialThickness, or: fallback.backgroundMaterialThickness),
-            tintMaterialThickness: stored.value(forKey: .tintMaterialThickness, or: fallback.tintMaterialThickness)
+            tintMaterialThickness: stored.value(forKey: .tintMaterialThickness, or: fallback.tintMaterialThickness),
+            backgroundMode: mode(.backgroundMode),
+            tintMode: mode(.tintMode)
         )
     }
 
@@ -90,21 +116,37 @@ nonisolated extension MenuBarAppearancePartialConfiguration: Codable {
     /// and has never stored one, so it leaves that key out.
     func encode(to encoder: any Encoder, includesBorderStyle: Bool) throws {
         var values = encoder.container(keyedBy: CodingKeys.self)
+        // Each persisted color includes its full ICC profile. Omit only the exact
+        // built-in black and white defaults that every decoder already supplies.
+        // Four surfaces per profile otherwise exceed 16 MiB for 100 unedited looks.
+        let fallback = AppearanceArchive.isCompact(encoder) ? Self.defaultConfiguration : nil
         try values.encode(hasShadow, forKey: .hasShadow)
         try values.encode(hasBorder, forKey: .hasBorder)
-        try values.encode(borderColor, forKey: .borderColor)
+        if borderColor != fallback?.borderColor {
+            try values.encode(borderColor, forKey: .borderColor)
+        }
         try values.encode(borderWidth, forKey: .borderWidth)
         try values.encode(tintKind, forKey: .tintKind)
-        try values.encode(tintColor, forKey: .tintColor)
-        try values.encode(tintGradient, forKey: .tintGradient)
+        if tintColor != fallback?.tintColor {
+            try values.encode(tintColor, forKey: .tintColor)
+        }
+        if tintGradient != fallback?.tintGradient {
+            try values.encode(tintGradient, forKey: .tintGradient)
+        }
         try values.encode(tintOpacity, forKey: .tintOpacity)
         try values.encode(backgroundKind, forKey: .backgroundKind)
-        try values.encode(backgroundColor, forKey: .backgroundColor)
-        try values.encode(backgroundGradient, forKey: .backgroundGradient)
+        if backgroundColor != fallback?.backgroundColor {
+            try values.encode(backgroundColor, forKey: .backgroundColor)
+        }
+        if backgroundGradient != fallback?.backgroundGradient {
+            try values.encode(backgroundGradient, forKey: .backgroundGradient)
+        }
         try values.encode(backgroundOpacity, forKey: .backgroundOpacity)
         try values.encode(backgroundHasShadow, forKey: .backgroundHasShadow)
         try values.encode(backgroundHasBorder, forKey: .backgroundHasBorder)
-        try values.encode(backgroundBorderColor, forKey: .backgroundBorderColor)
+        if backgroundBorderColor != fallback?.backgroundBorderColor {
+            try values.encode(backgroundBorderColor, forKey: .backgroundBorderColor)
+        }
         try values.encode(backgroundBorderWidth, forKey: .backgroundBorderWidth)
         try values.encode(backgroundGlassStyle, forKey: .backgroundGlassStyle)
         try values.encode(tintGlassStyle, forKey: .tintGlassStyle)
@@ -116,6 +158,8 @@ nonisolated extension MenuBarAppearancePartialConfiguration: Codable {
         try values.encode(tintGlassIsTinted, forKey: .tintGlassIsTinted)
         try values.encode(backgroundMaterialThickness, forKey: .backgroundMaterialThickness)
         try values.encode(tintMaterialThickness, forKey: .tintMaterialThickness)
+        try values.encodeIfPresent(backgroundMode?.rawValue, forKey: .backgroundMode)
+        try values.encodeIfPresent(tintMode?.rawValue, forKey: .tintMode)
         if includesBorderStyle {
             try values.encode(borderStyle, forKey: .borderStyle)
         }

@@ -26,6 +26,9 @@ nonisolated enum RetitledItemIdentities {
         var resolved = raw
         let indicesByOwner = Dictionary(grouping: raw.indices, by: { raw[$0].ownerPID })
         for (owner, indices) in indicesByOwner {
+            // A VPN menu can take the exact slot Time Machine just left.
+            // SystemUIServer's item count and process cannot prove identity.
+            guard !indices.contains(where: { raw[$0].namespace == .systemUIServer }) else { continue }
             let slots = indices.map {
                 RetitleIdentityMemory.Slot(raw[$0].identityTitle, isStable: raw[$0].identityTitle != raw[$0].displayTitle)
             }

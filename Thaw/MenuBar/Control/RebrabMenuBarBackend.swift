@@ -26,9 +26,10 @@ nonisolated struct RebrabMenuBarBackend: MenuBarBackend {
         guard let hider else { return cache }
         var result = MenuBarItemCache(displayID: cache.displayID)
         var present = Set<String>()
+        var appleItems = Set(cache.managedItems.compactMap { AppleMenuItems.identify($0.canonicalIdentifier) })
         for item in cache.managedItems {
             present.insert(item.canonicalIdentifier)
-            var section = hider.section(for: item)
+            var section = AppleMenuItems.section(for: item.canonicalIdentifier, in: hider.sectionAssignment) ?? hider.section(for: item)
             if section == .alwaysHidden, !allowsAlwaysHidden {
                 section = .hidden
             }
@@ -44,9 +45,21 @@ nonisolated struct RebrabMenuBarBackend: MenuBarBackend {
             guard !present.contains(MenuBarItemTag.canonicalPersistentIdentifier(identifier)),
                   let snapshot = hider.snapshot(for: identifier)
             else { continue }
+            // The same system switch can be republished by another host after a restart.
+            if let item = AppleMenuItems.identify(snapshot.canonicalIdentifier), !appleItems.insert(item).inserted { continue }
             present.insert(snapshot.canonicalIdentifier)
-            let section: MenuBarSectionName = assigned == .alwaysHidden && !allowsAlwaysHidden ? .hidden : assigned
+            let effective = AppleMenuItems.section(for: identifier, in: hider.sectionAssignment) ?? assigned
+            let section: MenuBarSectionName = effective == .alwaysHidden && !allowsAlwaysHidden ? .hidden : effective
             result[section].append(snapshot)
+        }
+        // A Standard assertion can also make temporary room in Visible.
+        // Preserve those tiles through the same liveness filter as Hidden.
+        if let controller = hider as? RebrabSectionController {
+            for item in controller.overflowSnapshots + controller.zenSnapshots where controller.authoredSection(for: item.uniqueIdentifier) == .visible {
+                if present.insert(item.canonicalIdentifier).inserted {
+                    result[.visible].append(controller.published(item))
+                }
+            }
         }
         for section in MenuBarSectionName.allCases {
             result[section] = hider.ordered(result[section], in: section)
@@ -168,9 +181,16 @@ nonisolated struct RebrabMenuBarBackend: MenuBarBackend {
         if section == .visible {
             return item.sectionManagementPolicy(experimentalSystemItemHiding: experimentalSystemItemHiding).isVisibleInLayout
         }
-        // Hiding is per app, and Rebrab itself always stays on the bar.
+        // Rebrab withdraws its own spacers one at a time. Other owned items remain on the bar.
         if ThawMenuBarIdentity.owns(bundleIdentifier: item.tag.namespace.bundleIdentifier) {
-            return false
+            return MenuBarSpacerIdentity.matches(item.tag)
+        }
+        if let owner = item.tag.namespace.bundleIdentifier, AppleMenuItems.isSwitchHost(owner), Defaults.bool(forKey: .enableNativeAppHiding) {
+            return AppleMenuItems.hasConsent && AppleMenuItems.identify(item.canonicalIdentifier) != nil
+                && item.sectionManagementPolicy.isVisibleInLayout && !item.tag.isLayoutAnchoredSystemItem
+        }
+        if AppleMenuItems.requiresIndividualSwitch(item.canonicalIdentifier) {
+            return AppleMenuItems.mayTemporarilyOpen(item.canonicalIdentifier) && item.tag.isMovable
         }
         return item.canBeHidden(experimentalSystemItemHiding: experimentalSystemItemHiding)
     }

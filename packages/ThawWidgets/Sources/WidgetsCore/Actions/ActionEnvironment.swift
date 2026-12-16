@@ -52,12 +52,13 @@ protocol ActionEnvironment: AnyObject {
     func beep()
     func openTrash() -> Bool
     func startScreenSaver() -> Bool
+    func lockImmediately() -> Bool
     func setMuted(_ change: UtilityChange) -> Bool
     /// Runs the script off the main thread, with a time limit. Asks macOS to allow the control the
     /// first time; the answer is remembered by macOS.
     func runAppleScript(_ source: String, timeout: TimeInterval) async -> AppleEventResult
     /// Asks macOS to allow control of the app, off the main thread and with no time limit, so the person can read the
-    /// question. `.done` when allowed or when the app isn't running yet, `.notAuthorized` when refused.
+    /// question. Only `.done` allows a command to be sent.
     func authorizeControl(of bundleID: String) async -> AppleEventResult
     /// Whether macOS already lets Rebrab Widgets control the app. Never asks, so it raises no prompt.
     func controlConsent(of bundleID: String) async -> ControlConsent

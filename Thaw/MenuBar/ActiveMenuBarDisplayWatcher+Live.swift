@@ -25,7 +25,7 @@ extension ActiveMenuBarDisplayWatcher {
             self?.updateTimer()
         })
         observationTasks.append(Task { @MainActor [weak self] in
-            for await _ in Observations({ [weak self] in self?.isNeeded() ?? false }) {
+            for await _ in Observations({ [weak self] in (self?.isNeeded(), self?.profileMoves.needed()) }) {
                 self?.updateTimer()
             }
         })

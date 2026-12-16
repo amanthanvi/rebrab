@@ -35,6 +35,30 @@ struct LayoutBarItemInspectorHeaderTests {
         return try MenuBarItemGlyphCapture(cgImage: #require(context.makeImage()), scale: 2)
     }
 
+    @Test("A Layout badge sits beside a capture and follows its tile into a drag, independently of the Bar")
+    func layoutBadge() throws {
+        let world = World()
+        let app = world.appState
+        let alpha = World.item("Alpha")
+        try app.imageCache.setCapture(Self.capture(), for: alpha.tag)
+        defer { app.imageCache.removeCapture(for: alpha.tag) }
+        let plain = LayoutBarItemView.renderedTile(for: alpha, in: .visible, appState: app)
+        #expect(plain.size.width == 30)
+        #expect(!app.settings.layout.showAppIconsInLayout)
+        app.settings.layout.showAppIconsInLayout = true
+        let badged = LayoutBarItemView.renderedTile(for: alpha, in: .visible, appState: app)
+        #expect(badged.size.width == plain.size.width + ThawBarAppIconBadge.side + ThawBarAppIconBadge.spacing)
+        #expect(badged.size.height == plain.size.height)
+        #expect(LayoutBarItemView.renderedTile(for: alpha, in: .visible, appState: app, includesLayoutBadge: false).size == plain.size)
+        #expect(!app.settings.thawBar.showAppIconsInThawBar)
+        let tile = LayoutBarItemView(appState: app, item: alpha)
+        #expect(tile.frame.width == badged.size.width)
+        #expect(tile.draggingImage()?.size == badged.size)
+        app.settings.layout.alwaysUseAppIconForMenuBarItems = true
+        let fallback = LayoutBarItemView.renderedTile(for: alpha, in: .visible, appState: app)
+        #expect(fallback.size.width == alpha.bounds.width, "a fallback app icon is never duplicated")
+    }
+
     @Test("The header shows the item's capture in place of its app icon", .requiresDrawing)
     func headerUsesTheCapture() throws {
         let world = World()

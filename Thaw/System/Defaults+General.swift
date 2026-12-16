@@ -16,6 +16,7 @@ nonisolated extension Defaults.DefaultValue {
     static let simpleModeShowsPreview = true
     /// On, as Thaw 3 has always behaved: Settings makes Thaw a regular app.
     static let showDockIconWithSettings = true
+    static let showNotifications = true
     static let roundScreenCorners = false
     static let screenCornerRadius = 10.0
     /// On: a switch to a profile shows its name on the HUD (PRF-022).
@@ -30,6 +31,7 @@ nonisolated extension Defaults {
         [
             .showThawIcon: DefaultValue.showThawIcon,
             .showDockIconWithSettings: DefaultValue.showDockIconWithSettings,
+            .showNotifications: DefaultValue.showNotifications,
             .customThawIconIsTemplate: DefaultValue.customThawIconIsTemplate,
             .simpleMode: DefaultValue.simpleMode,
             .confirmProfileSwitches: DefaultValue.confirmProfileSwitches,

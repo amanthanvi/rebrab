@@ -365,14 +365,12 @@ final class MenuBarItemImageCache: @unchecked Sendable {
 
             // Hotkey list expansion is handled by isItemHotkeyListExpanded's didSet.
 
-            // Restart the live loop on interval changes. The initial emission
-            // is a no-op through the liveRefreshTask guard.
+            // An interval change can stop the loop or restart it while a panel remains open.
             iconRefreshIntervalObservationTask?.cancel()
             iconRefreshIntervalObservationTask = Task { @MainActor [weak self, layoutSettings = appState.settings.layout] in
                 let changes = Observations { layoutSettings.iconRefreshInterval }
-                for await _ in changes {
+                for await _ in changes.removeDuplicates().dropFirst() {
                     guard let self else { return }
-                    guard self.liveRefreshTask != nil else { continue }
                     self.liveRefreshTask?.cancel()
                     self.liveRefreshTask = nil
                     self.startLiveRefreshIfNeeded()
@@ -487,7 +485,9 @@ final class MenuBarItemImageCache: @unchecked Sendable {
                 self.idleTrimTask?.cancel()
                 self.idleTrimTask = nil
                 await MainActor.run { self.loadFromDiskIfNeeded() }
-                guard self.liveRefreshTask == nil else { return }
+                guard self.liveRefreshTask == nil,
+                      PreviewRefreshInterval.milliseconds(for: self.configuration.iconRefreshInterval) != nil
+                else { return }
                 MenuBarItemImageCache.diagLog.debug(
                     "Starting live refresh (scope=\(nav.liveCaptureScope), simpleMode=\(nav.isSimpleModeSettings), thawBar=\(nav.isThawBarPresented), search=\(nav.isSearchPresented), settings=\(nav.isSettingsPresented))"
                 )
@@ -533,13 +533,9 @@ final class MenuBarItemImageCache: @unchecked Sendable {
         while !Task.isCancelled {
             guard let appState = self.appState else { break }
             let interval = configuration.iconRefreshInterval
-            guard interval > 0 else {
-                changelessStreak = 0
-                try? await Task.sleep(for: .seconds(1))
-                continue
-            }
+            guard let base = PreviewRefreshInterval.milliseconds(for: interval) else { break }
             let ms = Self.backedOffTickMilliseconds(
-                baseMilliseconds: Int(interval * 1000),
+                baseMilliseconds: base,
                 changelessStreak: changelessStreak
             )
             try? await Task.sleep(for: .milliseconds(ms))

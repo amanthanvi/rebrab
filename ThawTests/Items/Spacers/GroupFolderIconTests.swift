@@ -83,6 +83,29 @@ struct GroupFolderIconTests {
         #expect(Style(text: "AB", imageName: name).icon(in: folder) == .image(url), "a picture wins over text")
     }
 
+    @Test("A damaged folder picture keeps the folder accessible by text or symbol")
+    func damagedImageFallsBack() throws {
+        let folder = try scratchFolder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let name = UUID().uuidString + ".png"
+        try Data("invalid".utf8).write(to: folder.appending(path: name))
+        let text = try #require(GroupFolders.iconImage(for: Style(text: "AB", imageName: name), in: folder))
+        #expect(text.accessibilityDescription == "AB")
+        let symbol = try #require(GroupFolders.iconImage(for: Style(symbol: "folder", imageName: name), in: folder))
+        #expect(symbol.isTemplate)
+    }
+
+    @Test("A panoramic folder picture stays within one icon's width")
+    func wideImageFits() throws {
+        let folder = try scratchFolder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let name = UUID().uuidString + ".png"
+        try png(width: 256, height: 4, at: folder.appending(path: name))
+        let image = try #require(GroupFolderIcons.image(named: name, in: folder))
+        #expect(image.size.width <= 48 && image.size.height <= 16)
+        #expect(image.size.width / image.size.height == 64)
+    }
+
     @Test("A file over 10 MB, or one that isn't an image, is refused with a plain notice and leaves nothing")
     func aBadFileIsRefused() throws {
         let folder = try scratchFolder()

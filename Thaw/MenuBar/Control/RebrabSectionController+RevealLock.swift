@@ -32,12 +32,33 @@ extension RebrabSectionController {
     /// The lock only ever adds hiding (council round 2, finding 1): an app the plan hides stays hidden, and owners are
     /// read from the record's assignments, never from what the last plan did.
     func protectingLockedOwners(_ plan: HidingPlan, locked: Set<MenuBarSectionName>) -> HidingPlan {
-        guard let context, !locked.isEmpty else { return plan }
+        var plan = plan
+        guard let context else { return plan }
+        let configured = context.configuredRevealLocks
+        if !configured.isEmpty {
+            // A temporary grant never grants permanent recovery upon opt-out.
+            var held = AppleItemPlan()
+            plan.configuredAppleLocks = held.protect(assignment: record.assignment, locked: configured, opened: [])
+            if hider.isPerApp, !AppleMenuItems.hasConsent {
+                plan.protectedAppleItems.formUnion(plan.configuredAppleLocks)
+            }
+        }
+        guard !locked.isEmpty else { return plan }
         // Only what is presented now counts as opened, so a finished open can't exempt its app for the rest of the grant.
         let opened = Set(presenting.filter { context.isOpenedItem($0) || context.isCaptureLeased($0) })
         let owners = RevealLockOwners(sections: record.assignment, locked: locked, opened: opened, own: ownBundleIDs)
-        var plan = plan
-        for owner in owners.protected {
+        var apple = plan.appleItems
+        let protected = apple.protect(assignment: record.assignment, locked: locked, opened: opened)
+        plan.protectedAppleItems.formUnion(protected)
+        if hider.isPerApp || plan.standardAppleItems {
+            if !hider.isPerApp { apple = apple.restricted(to: AppleMenuItems.standardSwitches) }
+            apple.observed.formUnion(observedAppleSwitches.intersection(protected))
+            plan.appleItems = apple
+            plan.concealedIdentifiers.formUnion(apple.concealed)
+        }
+        for owner in owners.protected where !AppleMenuItems.isSharedHost(owner) {
+            if hider.isPerApp, AppleMenuItems.isSwitchHost(owner) { continue }
+            if plan.standardAppleItems, owner == "com.apple.Siri" || owner == "com.apple.weather.menu" { continue }
             plan.hiddenApps.insert(owner)
             plan.shownApps.remove(owner)
             plan.splitApps.remove(owner)
@@ -75,6 +96,10 @@ nonisolated struct RevealLockOwners: Equatable {
     /// The sections that put a key behind the lock: its assigned section, or, unassigned, every section its app has an
     /// assigned key in. An unassigned key never counts as Visible.
     static func lockSections(of key: String, in assignment: [String: MenuBarSectionName]) -> Set<MenuBarSectionName> {
+        if let item = AppleMenuItems.identify(key), assignment[key] != .visible {
+            let aliases = AppleMenuItems.sections(of: item, in: assignment)
+            if !aliases.isEmpty { return aliases }
+        }
         if let assigned = assignment[key] { return [assigned] }
         guard let owner = owner(of: key) else { return [] }
         return Set(assignment.compactMap { owner == Self.owner(of: $0.key) ? $0.value : nil })

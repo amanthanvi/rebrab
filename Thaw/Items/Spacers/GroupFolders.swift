@@ -102,6 +102,11 @@ final class GroupFolders {
         if !notes.complete { diagLog.error("The saved folder notes can't be read in full, so folder and group edits are off") }
     }
 
+    isolated deinit {
+        observationTask?.cancel()
+        labelsTask?.cancel()
+    }
+
     func style(for id: UUID) -> Style {
         styles[id] ?? Style()
     }
@@ -182,10 +187,11 @@ final class GroupFolders {
             // This build's folder from here: off, its style stays in memory for an undo rather than going with its group.
             foreignStyleIDs.remove(id)
         } else {
-            folderIDs.remove(id)
+            guard folderIDs.remove(id) != nil else { return }
         }
         persist()
         reconcile()
+        if !isFolder { Self.clearVisibility(for: id) }
         diagLog.info("Group \(id.uuidString) is \(isFolder ? "now" : "no longer") a folder")
     }
 
@@ -199,8 +205,13 @@ final class GroupFolders {
         guard let itemManager = appState?.itemManager, let pointer = MouseHelpers.locationCoreGraphics else {
             return false
         }
+        let displays = NSScreen.allDisplayBoundsCG
+        guard let display = displays.first(where: { $0.contains(pointer) }) else { return false }
         return statusItems.keys.contains { id in
-            itemManager.barBounds(ofThawItemNamed: Self.autosaveName(for: id))?.contains(pointer) == true
+            guard let frame = itemManager.barBounds(ofThawItemNamed: Self.autosaveName(for: id)),
+                  let icon = ThawBarPanel.iconAnchor(frame, on: display, displays: displays)
+            else { return false }
+            return ControlItemHitColumn.quartz(icon, screenMinY: display.minY).contains(pointer)
         }
     }
 
@@ -219,8 +230,8 @@ final class GroupFolders {
         button.image = OwnStatusItemSpacing.padded(Self.iconImage(for: style(for: id), in: iconDirectory))
     }
 
-    private func pruneAbsentFolders(in groups: [MenuBarItemGroup], loadState: MenuBarItemGroupManager.LoadState) {
-        guard canWrite else { return }
+    private func pruneAbsentFolders(in groups: [MenuBarItemGroup], loadState: MenuBarItemGroupManager.LoadState) -> Set<UUID> {
+        guard canWrite else { return [] }
         let live = Set(groups.map(\.id))
         let pruned = folderIDs.subtracting(live)
         if !pruned.isEmpty {
@@ -235,32 +246,33 @@ final class GroupFolders {
             forgetStyles(keeping: Set(styles.keys).union(storedStyles.keys).subtracting(foreignStyleIDs.subtracting(live)))
         }
         forgetPriorSections(keeping: live)
+        return pruned
     }
 
     func reconcile() {
         guard let appState, appState.itemGroupManager.loadState != .unreadable else { return }
         let groups = appState.itemGroupManager.groupSet.groups
-        pruneAbsentFolders(in: groups, loadState: appState.itemGroupManager.loadState)
-        for (id, statusItem) in statusItems where !folderIDs.contains(id) {
+        let pruned = pruneAbsentFolders(in: groups, loadState: appState.itemGroupManager.loadState)
+        let zen = appState.menuBarManager.automaticRevealsHeldForZen
+        for (id, statusItem) in statusItems where zen || !folderIDs.contains(id) {
+            let name = Self.autosaveName(for: id)
+            let position: CGFloat? = ControlItemDefaults[.preferredPosition, name]
             OwnStatusBar.remove(statusItem)
+            if zen, folderIDs.contains(id), let position { ControlItemDefaults[.preferredPosition, name] = position }
             statusItems[id] = nil
         }
+        for id in pruned { Self.clearVisibility(for: id) }
+        guard !zen else { return }
         for group in groups where folderIDs.contains(group.id) && statusItems[group.id] == nil {
             _ = makeStatusItem(for: group.id)
         }
         refreshFolderLabels()
     }
 
-    static func autosaveName(for id: UUID) -> String {
-        autosavePrefix + id.uuidString
-    }
-
     private func makeStatusItem(for id: UUID) -> NSStatusItem {
         let name = Self.autosaveName(for: id)
-        // Through Defaults.store, as the spacers' are: the app's own defaults in the app, a test's scratch store in a test (#478).
-        // AppKit, the only reader of these keys, reads `.standard`, which is Defaults.store in the app.
-        Defaults.store.set(true, forKey: "NSStatusItem Visible \(name)")
-        Defaults.store.set(true, forKey: "NSStatusItem VisibleCC \(name)")
+        ControlItemDefaults[.visible, name] = true
+        ControlItemDefaults[.visibleCC, name] = true
         let statusItem = OwnStatusBar.statusItem(withLength: NSStatusItem.variableLength)
         statusItem.autosaveName = name
         statusItem.button?.setAccessibilityIdentifier(name)
@@ -287,7 +299,11 @@ final class GroupFolders {
             }
         }
     }
+}
 
+// MARK: - Opening and closing a folder
+
+extension GroupFolders {
     @objc private func iconClicked(_ sender: NSStatusBarButton) {
         guard let appState,
               let raw = sender.identifier?.rawValue,
@@ -296,13 +312,22 @@ final class GroupFolders {
         else { return }
         let panel = appState.menuBarManager.thawBarPanel
         if Self.closeIfShowing(group.memberIdentifiers, panel: panel) { return }
-        guard let screen = sender.window?.screen ?? NSScreen.activeMenuBarScreenOrMain else { return }
+        let reported = appState.itemManager.barBounds(ofThawItemNamed: Self.autosaveName(for: id))
+        let displays = NSScreen.allDisplayBoundsCG
+        let clicked = MouseHelpers.locationCoreGraphics.flatMap { pointer -> NSScreen? in
+            guard let reported, let display = displays.first(where: { $0.contains(pointer) }),
+                  let icon = ThawBarPanel.iconAnchor(reported, on: display, displays: displays),
+                  ControlItemHitColumn.quartz(icon, screenMinY: display.minY).contains(pointer)
+            else { return nil }
+            return NSScreen.screen(containingCGPoint: pointer)
+        }
+        guard let screen = clicked ?? sender.window?.screen ?? NSScreen.activeMenuBarScreenOrMain else { return }
         panel.show(
             section: .hidden,
             on: screen,
             presentation: .folder,
             folderMembers: group.memberIdentifiers,
-            openedFrom: appState.itemManager.barBounds(ofThawItemNamed: Self.autosaveName(for: id))
+            openedFrom: reported.flatMap { ThawBarPanel.iconAnchor($0, on: CGDisplayBounds(screen.displayID), displays: displays) }
         )
     }
 
@@ -319,6 +344,17 @@ final class GroupFolders {
 /// Which folder pictures are still named, and the styles of groups that are gone (#460): a picture any stored style
 /// names, in a field this build doesn't know included, is never deleted.
 extension GroupFolders {
+    static func autosaveName(for id: UUID) -> String {
+        autosavePrefix + id.uuidString
+    }
+
+    /// Clear the two publication flags after removal. Undo publishes them again. Keep the slot for a future restore.
+    private static func clearVisibility(for id: UUID) {
+        let name = autosaveName(for: id)
+        ControlItemDefaults[.visible, name] = nil
+        ControlItemDefaults[.visibleCC, name] = nil
+    }
+
     /// Drops the styles of groups that are gone, with their stored entries, deleting their pictures unless a style kept
     /// still names them.
     func forgetStyles(keeping ids: Set<UUID>) {
@@ -347,27 +383,6 @@ extension GroupFolders {
     func saveAsReadAfterSetAside() {
         unreadableStores = []
         persist()
-    }
-}
-
-extension NSColor {
-    /// #RRGGBB in sRGB, for storing a color in defaults.
-    var hexString: String? {
-        guard let rgb = usingColorSpace(.sRGB) else { return nil }
-        let components = [rgb.redComponent, rgb.greenComponent, rgb.blueComponent]
-            .map { Int(($0 * 255).rounded()).clamped(to: 0 ... 255) }
-        return String(format: "#%02X%02X%02X", components[0], components[1], components[2])
-    }
-
-    convenience init?(hexString: String) {
-        let hex = hexString.hasPrefix("#") ? String(hexString.dropFirst()) : hexString
-        guard hex.count == 6, let value = Int(hex, radix: 16) else { return nil }
-        self.init(
-            srgbRed: CGFloat((value >> 16) & 0xFF) / 255,
-            green: CGFloat((value >> 8) & 0xFF) / 255,
-            blue: CGFloat(value & 0xFF) / 255,
-            alpha: 1
-        )
     }
 }
 

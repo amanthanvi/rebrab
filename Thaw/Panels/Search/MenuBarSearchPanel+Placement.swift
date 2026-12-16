@@ -9,6 +9,27 @@ import AppKit
 import MenuBarModel
 
 extension MenuBarSearchPanel {
+    /// A full-screen app on a secondary display has no local menu bar in a shared Space.
+    static func cannotReachBar(separateSpaces: Bool, primary: Bool, fullScreen: Bool) -> Bool {
+        !separateSpaces && !primary && fullScreen
+    }
+
+    @objc func searchScreenChanged() {
+        guard let appState, appState.navigationState.isSearchPresented, let screen else { return }
+        let unreachable = Self.cannotReachBar(
+            separateSpaces: NSScreen.screensHaveSeparateSpaces,
+            primary: screen == NSScreen.screens.first,
+            fullScreen: appState.activeSpace.isFullscreen
+        )
+        guard model.isBarUnreachable != unreachable else { return }
+        model.isBarUnreachable = unreachable
+        if unreachable {
+            model.spotlight.dismiss()
+        } else {
+            model.spotlight.present(identifier: model.highlightedItemIdentity)
+        }
+    }
+
     /// Hosts this showing's view and gives the panel its frame on screen. Only this and fitFrame(isCollapsed:) size
     /// the panel: as the content view the hosting view could resize it after layout too, and the two could
     /// disagree until AppKit gave up the constraint pass (the M1 gate's HUD), so it sits inside PanelContent.

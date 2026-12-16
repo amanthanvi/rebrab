@@ -73,6 +73,7 @@ extension MenuBarMechanism {
         guard activeStandDowns[cause] != reason else { return }
         activeStandDowns[cause] = reason
         standDownSignal.isRaised = true
+        advanceAppleRevision()
         coexistenceSignal.isRaised = activeStandDowns[.coexistence] != nil
         standard.stop()
         diagLog.warning("Standing down: cause=\(cause.logToken)")
@@ -224,15 +225,30 @@ extension MenuBarMechanism {
                 return result
             }
             let eligible = eligiblePerAppHidesForReset(in: journal, testingScope: testingScope)
-            guard !eligible.isEmpty else { return .nothingToRestore }
-            guard hasTrackedGrant else { return .deferredWithoutGrant(bundleIDs: eligible.sorted()) }
+            let appleItems = testingScope == nil ? journal.appleHides.keys.map(AppleMenuItems.recoveryID) : []
+            let all = eligible.union(appleItems).sorted()
+            guard !all.isEmpty else { return .nothingToRestore }
+            guard hasTrackedGrant else { return .deferredWithoutGrant(bundleIDs: all) }
             // Re-read coexistence right at the write boundary under `journal.lock` and on every retry/write.
-            guard !isCoexistenceActive() else { return .blockedByCoexistence(bundleIDs: eligible.sorted()) }
-            return try replayAndVerifyPerAppHidesLocked(
+            guard !isCoexistenceActive() else { return .blockedByCoexistence(bundleIDs: all) }
+            if !appleItems.isEmpty {
+                let restored = try control.reconcileAppleItems(hiding: []) {
+                    if isCoexistenceActive() { throw CoexistenceAbortDuringRestore() }
+                }
+                guard restored.failures.isEmpty, try control.journal.load().appleHides.isEmpty else {
+                    return .verificationFailed(unresolved: appleItems.sorted())
+                }
+                if eligible.isEmpty { return .restored(bundleIDs: all, replayedCount: appleItems.count) }
+            }
+            let result = try replayAndVerifyPerAppHidesLocked(
                 control: control,
                 eligible: eligible,
                 isCoexistenceActive: isCoexistenceActive
             )
+            if case let .restored(_, count) = result {
+                return .restored(bundleIDs: all, replayedCount: count + appleItems.count)
+            }
+            return result
         }
     }
 

@@ -47,6 +47,7 @@ nonisolated struct ProfileApplyResult: Equatable, Sendable {
     }
 
     enum Refusal: Equatable, Sendable {
+        case invalidSettings
         case controllerUnavailable
         case accessibilityUnavailable
         case missingGrant
@@ -58,6 +59,14 @@ nonisolated struct ProfileApplyResult: Equatable, Sendable {
         case layoutRefused
         /// The saved section layout can't be read, so no profile's layout lands until it's set aside (#474).
         case layoutUnreadable(newer: Bool)
+    }
+
+    /// Recovery concerns only the arrangement. The request itself still failed and its settings stay applied.
+    enum Recovery: Equatable, Sendable {
+        case none
+        case skipped
+        case restored
+        case incomplete
     }
 
     enum Failure: Equatable, Sendable {
@@ -106,6 +115,7 @@ nonisolated struct ProfileApplyResult: Equatable, Sendable {
     /// The verified file for this request, held separately by the coordinator while the notice uses it.
     let backupURL: URL?
     var retryPending = false
+    var recovery: Recovery = .none
 
     var fullyApplied: Bool { settings.wereApplied && layout.letsProfileBecomeActive }
 }

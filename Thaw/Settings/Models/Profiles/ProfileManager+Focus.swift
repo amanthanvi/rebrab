@@ -34,6 +34,12 @@ extension ProfileManager {
     /// The Space or display choice where the bar is now; nil (unknown) while the Space's key isn't published.
     func focusChoice(_ place: (spaceKey: String?, displayUUID: String?)) -> AutomaticProfileChoice? {
         guard let spaceKey = place.spaceKey else { return nil }
+        if profile(forSpaceKey: spaceKey) == nil, profiles.contains(where: { $0.associatedDisplaySet != nil }) {
+            guard let connected = connectedDisplaySet()?.identifiers, let display = place.displayUUID, connected.contains(display) else { return nil }
+            if profiles.contains(where: { $0.associatedDisplaySet?.identifiers == connected }) {
+                return .displaySet(identifiers: connected)
+            }
+        }
         return AutomaticProfileChoice.choose(spaceKey: spaceKey, spaceHasProfile: { profile(forSpaceKey: $0) != nil }, displayUUID: place.displayUUID)
     }
 

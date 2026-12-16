@@ -20,6 +20,7 @@ struct ThawBarKeyboardLayoutKey: Equatable {
     /// and the hosting graph is reused, so a shortcut reopen on an unchanged listing would change no other field, call no
     /// `update`, and leave the session with nothing to highlight and arrows that do nothing.
     let presentation: Int
+    var spacerIDs: Set<String> = []
 
     var arrangement: ThawBarKeyboardFocus.Arrangement {
         switch layout {
@@ -37,7 +38,8 @@ extension ThawBarKeyboardLayoutKey {
             layout: layout,
             columns: columns,
             breakAt: ThawBarListingMetrics.breakIndex(hidden: renderable.hidden.count, visible: renderable.visible.count),
-            presentation: presentation
+            presentation: presentation,
+            spacerIDs: Set(renderable.all.lazy.filter { MenuBarSpacerIdentity.matches($0.tag) }.map(\.uniqueIdentifier))
         )
     }
 }
@@ -73,7 +75,7 @@ extension View {
         )
         return self
             .onChange(of: layoutKey, initial: true) { _, key in
-                keyboardFocus.update(itemIDs: key.itemIDs, arrangement: key.arrangement)
+                keyboardFocus.update(itemIDs: key.itemIDs, arrangement: key.arrangement, spacerIDs: key.spacerIDs)
             }
             .onChange(of: keyboardFocus.pendingActivation) { _, activation in
                 guard let target = ThawBarKeyboardFocus.consumeAndResolve(
@@ -102,7 +104,7 @@ extension View {
 
 extension ThawBarItemView {
     /// A tile's click, once the panel has closed (waitForClose). foldedOrigin says the tile was drawn as one of macOS's
-    /// folded items, so the click is refused whatever the folded sets say by then (MenuBarItemManager.refusesFoldedClick).
+    /// folded items, so a stale tile can never take the ordinary click path after the panel closes.
     @MainActor
     static func performClick(
         item: MenuBarItem,
@@ -166,15 +168,16 @@ extension ThawBarItemView {
         itemManager: MenuBarItemManager,
         menuBarManager: MenuBarManager
     ) {
+        guard !MenuBarSpacerIdentity.matches(item.tag) else { return }
+        if GroupFolders.folderID(of: item.tag) != nil {
+            guard let appState = itemManager.appState, let screen = NSScreen.screen(for: displayID) else { return }
+            _ = ThawBarItems.openFolder(item, appState: appState, on: screen)
+            return
+        }
         let clickStartTime = ContinuousClock.now
         let panel = menuBarManager.thawBarPanelIfCreated
         let controller = menuBarManager.sectionController
-        let isConcealed = !MenuBarItemManager.opensAtItsFrame(
-            section: controller.section(for: item),
-            isEffectivelyConcealed: controller.isEffectivelyConcealed(item),
-            isNotShown: itemManager.itemsNotShownOnBarTags.contains(item.tag),
-            isFolded: itemManager.isFoldedTile(item, foldedOrigin: foldedOrigin)
-        )
+        let isConcealed = !itemManager.isOpenableAtFrame(item, foldedOrigin: foldedOrigin, on: displayID, controller: controller)
         let admission = menuBarManager.revealGate.beginPresentationClick(
             item.uniqueIdentifier,
             isConcealed: isConcealed

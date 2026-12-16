@@ -16,7 +16,8 @@ final class HotkeysSettings {
     @ObservationIgnored
     private let diagLog = DiagLog(category: "HotkeysSettings")
     /// The app's hotkey registry.
-    let registry = HotkeyRegistry()
+    @ObservationIgnored
+    private(set) var registry: any HotkeyRegistering = HotkeyRegistry()
 
     /// The failure from the last shortcut that could not be written, or nil.
     ///
@@ -39,8 +40,9 @@ final class HotkeysSettings {
     private(set) weak var appState: AppState?
 
     /// Performs the initial setup of the model.
-    func performSetup(with appState: AppState) {
+    func performSetup(with appState: AppState, registry: (any HotkeyRegistering)? = nil) {
         self.appState = appState
+        if let registry { self.registry = registry }
         for hotkey in hotkeys {
             hotkey.performSetup(with: appState)
         }

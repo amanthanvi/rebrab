@@ -35,6 +35,10 @@ struct LayoutBackupsSection: View {
                     .foregroundStyle(ThawInk.supporting)
                     .frame(maxWidth: .infinity, alignment: .leading)
             } else {
+                if let latest = backups.first {
+                    Button("Restore Previous Layout…") { pendingRestore = latest }
+                        .buttonStyle(.settingsGlass)
+                }
                 ForEach(backups) { entry in
                     row(for: entry)
                 }

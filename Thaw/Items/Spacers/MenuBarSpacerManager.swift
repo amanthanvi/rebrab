@@ -10,32 +10,6 @@ import Combine
 import MenuBarModel
 import ThawUI
 
-// MARK: - MenuBarSpacer
-
-/// One user-created spacer item.
-nonisolated struct MenuBarSpacer: Codable, Identifiable, Equatable {
-    /// The narrowest useful spacer; anything below reads as a normal gap.
-    static let minWidth: CGFloat = 8
-    /// Wide enough to push items past a notch without being a footgun.
-    static let maxWidth: CGFloat = 300
-    /// A visible, obviously-intentional default gap.
-    static let defaultWidth: CGFloat = 40
-
-    let id: UUID
-    var width: CGFloat
-    /// Optional fill; nil renders the spacer as a fully transparent gap.
-    var color: ThawColor?
-    /// What it shows on the gap; nil, as in spacers saved before content existed, is a blank gap.
-    var content: MenuBarSpacerContent?
-
-    init(id: UUID = UUID(), width: CGFloat = Self.defaultWidth, color: ThawColor? = nil, content: MenuBarSpacerContent? = nil) {
-        self.id = id
-        self.width = width.clamped(to: Self.minWidth ... Self.maxWidth)
-        self.color = color
-        self.content = content?.normalized
-    }
-}
-
 // MARK: - MenuBarSpacerManager
 
 /// User-positioned gap status items support command-drag and layout-editor moves.
@@ -63,11 +37,16 @@ final class MenuBarSpacerManager {
     private let encoder = JSONEncoder()
     private let decoder = JSONDecoder()
 
-    /// Persisted in creation order; AppKit autosave owns user-arranged on-screen order.
-    /// loadInitialState() is an ordinary method, so launch restore fires didSet and harmlessly rewrites loaded data.
+    /// Descriptors are in creation order. The section controller owns placement.
+    @ObservationIgnored weak var controller: (any MenuBarSectionControlling)?
+    @ObservationIgnored weak var itemManager: MenuBarItemManager?
+    @ObservationIgnored private var observers = Set<AnyCancellable>()
+    @ObservationIgnored private var loading = false
+    @ObservationIgnored private var changingProfile = false
+    private(set) var unreadable = false
     private(set) var spacers: [MenuBarSpacer] = [] {
         didSet {
-            guard oldValue != spacers else { return }
+            guard !loading, oldValue != spacers else { return }
             do {
                 let data = try encoder.encode(spacers)
                 Defaults.set(data, forKey: .menuBarSpacers)
@@ -91,59 +70,126 @@ final class MenuBarSpacerManager {
     /// The spacer state and spacing padding each live status item was last configured with.
     private var applied: [UUID: (spacer: MenuBarSpacer, padding: CGFloat)] = [:]
 
-    func performSetup() {
+    var displayedIDs: Set<UUID> { Set(statusItems.keys) }
+
+    func performSetup(controller: (any MenuBarSectionControlling)? = nil, itemManager: MenuBarItemManager? = nil) {
+        observers.removeAll()
+        self.controller = controller
+        self.itemManager = itemManager
         loadInitialState()
         reconcileStatusItems()
+        guard let controller else { return }
+        if let gate = itemManager?.appState?.menuBarManager.revealGate {
+            let watch = Task { @MainActor [weak self] in
+                for await _ in Observations({ gate.screeningRevision }).dropFirst() {
+                    self?.reconcileStatusItems()
+                }
+            }
+            AnyCancellable { watch.cancel() }.store(in: &observers)
+        }
+        controller.layoutChanges.merge(with: controller.revealedSectionChanges.map { _ in () })
+            .sink { [weak self] in self?.reconcileStatusItems() }
+            .store(in: &observers)
     }
 
     private func loadInitialState() {
-        guard let data = Defaults.data(forKey: .menuBarSpacers) else {
-            return
-        }
+        loading = true
+        defer { loading = false }
         do {
-            spacers = try decoder.decode([MenuBarSpacer].self, from: data)
+            let raw = Defaults.object(forKey: .menuBarSpacers)
+            guard raw == nil || raw is Data else { throw CocoaError(.coderReadCorrupt) }
+            let data = raw as? Data
+            let decoded = try data.map { try decoder.decode([MenuBarSpacer].self, from: $0) } ?? []
+            guard Set(decoded.map(\.id)).count == decoded.count else { throw CocoaError(.coderReadCorrupt) }
+            spacers = decoded
+            unreadable = false
+            lastPersistenceFailure = nil
         } catch {
-            diagLog.error("Error decoding spacers: \(error)")
+            unreadable = true
+            lastPersistenceFailure = String(localized: "Rebrab couldn’t read your saved spacers. Their data has been kept.")
+            diagLog.error("Could not load spacer descriptors")
         }
     }
+
+    /// Suppress the old descriptors during the synchronous membership change. Otherwise an outgoing spacer
+    /// that the next profile omits could appear briefly in Visible before it is removed.
+    func committingSpacers<Result>(_ next: [MenuBarSpacer]?, _ commit: () -> Result) -> Result {
+        guard let next else { return commit() }
+        changingProfile = true
+        let result = commit()
+        changingProfile = false
+        replaceSpacers(next)
+        return result
+    }
+
+    /// Replaces descriptors at the commit of an admitted profile or backup.
+    @discardableResult
+    func replaceSpacers(_ next: [MenuBarSpacer]) -> Bool {
+        guard canEdit, Set(next.map(\.id)).count == next.count, (try? encoder.encode(next)) != nil else { return false }
+        let removed = Set(spacers.map(\.id)).subtracting(next.map(\.id))
+        pendingWidthUndo = nil
+        spacers = next
+        reconcileStatusItems()
+        for id in removed { clearSlot(id) }
+        return true
+    }
+
+    var canEdit: Bool { !unreadable && (controller as? RebrabSectionController)?.isLayoutHeld != true }
 
     // MARK: Mutations
 
-    func addSpacer() {
-        spacers.append(MenuBarSpacer())
-        reconcileStatusItems()
+    @discardableResult
+    func addSpacer(undoManager: UndoManager? = nil) -> MenuBarSpacer? {
+        let order = controller?.sectionItemOrder[.visible] ?? []
+        return addSpacer(in: .visible, at: order.count, order: order, undoManager: undoManager)
     }
 
-    func removeSpacer(id: UUID) {
-        spacers.removeAll { $0.id == id }
-        reconcileStatusItems()
-    }
-
-    /// Adds a spacer with an undo that removes it, whose own undo puts it back.
-    func addSpacer(undoManager: UndoManager?) {
+    @discardableResult
+    func addSpacer(in section: MenuBarSectionName, at index: Int, order: [String], undoManager: UndoManager?) -> MenuBarSpacer? {
+        guard canEdit, controller != nil || section == .visible else { return nil }
         let added = MenuBarSpacer()
-        spacers.append(added)
-        reconcileStatusItems()
-        // Weak, since the undo manager keeps this closure: a strong capture would keep it alive for good.
+        var ordered = order
+        ordered.insert(added.identifier, at: index.clamped(to: 0 ... order.count))
+        guard insert(added, section: section, order: ordered) else { return nil }
         undoManager?.registerUndo(withTarget: self) { [weak undoManager] in $0.removeSpacer(id: added.id, undoManager: undoManager) }
         undoManager?.setActionName(Self.addActionName)
+        return added
     }
 
-    /// Removes the spacer with an undo that puts it back in the same slot, with the same width and colour.
-    func removeSpacer(id: UUID, undoManager: UndoManager?) {
-        guard let index = spacers.firstIndex(where: { $0.id == id }) else { return }
+    private func insert(_ added: MenuBarSpacer, section: MenuBarSectionName, order: [String]) -> Bool {
+        guard let controller else {
+            spacers.append(added)
+            reconcileStatusItems()
+            return true
+        }
+        return ExplicitLayoutEdit.perform {
+            guard controller.setSection(section, identifier: added.identifier) else { return false }
+            spacers.append(added)
+            controller.setSectionOrder(order, for: section)
+            reconcileStatusItems()
+            EditScope.carrying([added.identifier]) { itemManager?.scheduleSectionOrderApply(for: section) }
+            return true
+        }
+    }
+
+    /// Removal forgets this descriptor and its own section slots. Undo leaves other items' edits intact.
+    func removeSpacer(id: UUID, undoManager: UndoManager? = nil) {
+        guard canEdit, let index = spacers.firstIndex(where: { $0.id == id }) else { return }
         let removed = spacers[index]
-        // Removal clears the saved slot, so undo writes it back before the spacer returns.
         let name = Self.autosaveName(for: id)
         let position: CGFloat? = ControlItemDefaults[.preferredPosition, name]
-        removeSpacer(id: id)
+        spacers.remove(at: index)
+        let slot = (controller as? RebrabSectionController)?.removeSpacerSlot(removed.identifier)
+        reconcileStatusItems()
+        clearSlot(id)
         undoManager?.registerUndo(withTarget: self) { [weak undoManager] manager in
-            if let position {
-                ControlItemDefaults[.preferredPosition, name] = position
-            }
+            guard manager.canEdit, !manager.spacers.contains(where: { $0.id == id }) else { return }
+            if let position { ControlItemDefaults[.preferredPosition, name] = position }
+            if let slot { (manager.controller as? RebrabSectionController)?.restoreSpacerSlot(slot) }
             manager.spacers.insert(removed, at: min(index, manager.spacers.count))
             manager.reconcileStatusItems()
-            undoManager?.registerUndo(withTarget: manager) { $0.removeSpacer(id: removed.id, undoManager: undoManager) }
+            if let slot { ExplicitLayoutEdit.perform { manager.itemManager?.scheduleSectionOrderApply(for: slot.section) } }
+            undoManager?.registerUndo(withTarget: manager) { [weak undoManager] in $0.removeSpacer(id: removed.id, undoManager: undoManager) }
             undoManager?.setActionName(Self.removeActionName)
         }
         undoManager?.setActionName(Self.removeActionName)
@@ -188,19 +234,20 @@ final class MenuBarSpacerManager {
     }
 
     func setWidth(_ width: CGFloat, for id: UUID) {
-        guard let index = spacers.firstIndex(where: { $0.id == id }) else {
-            return
-        }
+        guard canEdit, width.isFinite, let index = spacers.firstIndex(where: { $0.id == id }) else { return }
         spacers[index].width = width.clamped(to: MenuBarSpacer.minWidth ... MenuBarSpacer.maxWidth)
         reconcileStatusItems()
     }
 
-    func setColor(_ cgColor: CGColor?, for id: UUID) {
-        guard let index = spacers.firstIndex(where: { $0.id == id }) else {
-            return
-        }
-        spacers[index].color = cgColor.map { ThawColor(cgColor: $0) }
+    func setColor(_ cgColor: CGColor?, for id: UUID, undoManager: UndoManager? = nil) {
+        guard canEdit, let index = spacers.firstIndex(where: { $0.id == id }) else { return }
+        let previous = spacers[index].color
+        let color = cgColor.map { ThawColor(cgColor: $0) }
+        guard color != previous else { return }
+        spacers[index].color = color
         reconcileStatusItems()
+        undoManager?.registerUndo(withTarget: self) { [weak undoManager] in $0.setColor(previous?.cgColor, for: id, undoManager: undoManager) }
+        undoManager?.setActionName(String(localized: "Change Spacer Color"))
     }
 
     nonisolated static var contentActionName: String {
@@ -209,7 +256,7 @@ final class MenuBarSpacerManager {
 
     /// Sets what the spacer shows (nil: a blank gap), with an undo that puts the old content back.
     func setContent(_ content: MenuBarSpacerContent?, for id: UUID, undoManager: UndoManager?) {
-        guard let index = spacers.firstIndex(where: { $0.id == id }) else { return }
+        guard canEdit, let index = spacers.firstIndex(where: { $0.id == id }) else { return }
         let old = spacers[index].content
         let new = content?.normalized
         guard old != new else { return }
@@ -218,9 +265,11 @@ final class MenuBarSpacerManager {
         undoManager?.registerUndo(withTarget: self) { [weak undoManager] in $0.setContent(old, for: id, undoManager: undoManager) }
         undoManager?.setActionName(Self.contentActionName)
     }
+}
 
-    // MARK: Status Items
+// MARK: - Status items
 
+extension MenuBarSpacerManager {
     private static func autosaveName(for id: UUID) -> String {
         autosavePrefix + id.uuidString
     }
@@ -258,8 +307,9 @@ final class MenuBarSpacerManager {
         if let window = item.button?.window {
             window.title = name
         } else if attempt < 20 {
-            Task { @MainActor [weak self] in
+            Task { @MainActor [weak self, weak item] in
                 try? await Task.sleep(for: .milliseconds(500))
+                guard let item, self?.statusItems[id] === item else { return }
                 self?.assertWindowTitle(for: id, attempt: attempt + 1)
             }
         } else {
@@ -279,24 +329,29 @@ final class MenuBarSpacerManager {
         applied[spacer.id] = (spacer, padding)
     }
 
-    private func reconcileStatusItems() {
-        // Drop items whose spacer is gone, and clean up the autosave litter
-        // so removed spacers can't influence future layout.
-        let wanted = Set(spacers.map(\.id))
+    private func clearSlot(_ id: UUID) {
+        let name = Self.autosaveName(for: id)
+        ControlItemDefaults[.preferredPosition, name] = nil
+        Defaults.store.removeObject(forKey: "NSStatusItem Visible \(name)")
+        Defaults.store.removeObject(forKey: "NSStatusItem VisibleCC \(name)")
+    }
+
+    func reconcileStatusItems() {
+        guard !changingProfile else { return }
+        let shown = displayedSpacers()
+        let wanted = Set(shown.map(\.id))
         for (id, item) in statusItems where !wanted.contains(id) {
+            let name = Self.autosaveName(for: id)
+            // AppKit can discard a preferred position when an item is unregistered.
+            let position: CGFloat? = ControlItemDefaults[.preferredPosition, name]
             OwnStatusBar.remove(item)
+            if let position { ControlItemDefaults[.preferredPosition, name] = position }
             statusItems[id] = nil
             applied[id] = nil
-            let name = Self.autosaveName(for: id)
-            ControlItemDefaults[.preferredPosition, name] = nil
-            Defaults.store.removeObject(forKey: "NSStatusItem Visible \(name)")
-            Defaults.store.removeObject(forKey: "NSStatusItem VisibleCC \(name)")
-            diagLog.info("Removed spacer \(id)")
         }
 
-        // Thaw isn't relaunched when the menu bar spacing changes, so an item can carry an old padding.
         let padding = OwnStatusItemSpacing.padding
-        for spacer in spacers {
+        for spacer in shown {
             if let item = statusItems[spacer.id] {
                 refresh(item, for: spacer, padding: padding)
                 continue
@@ -336,22 +391,5 @@ final class MenuBarSpacerManager {
             applied[spacer.id] = (spacer, padding)
             diagLog.info("Created spacer \(spacer.id), width=\(Int(spacer.width))pt")
         }
-    }
-}
-
-// MARK: - A Spacer's Tile
-
-extension MenuBarSpacerManager {
-    /// The spacer an item is, for its tile's menu (GRP-010), or nil: by its tag alone, Rebrab's own spacer autosave name
-    /// with the id of a spacer still here. Any other tag is no spacer: another app's, a control's, a folder's, a removed
-    /// spacer's, and Rebrab's own untitled tile (`Item-N`) before the spacer's window title lands. Layout's tiles carry
-    /// synthetic window IDs, so a window can't say which spacer an untitled tile is; it stays editable in Layout › Spacers.
-    func spacerID(for item: MenuBarItem) -> UUID? {
-        let tag = item.tag
-        guard tag.isThawOwnedNamespace, Self.isSpacerTag(tag),
-              let id = UUID(uuidString: String(tag.title.dropFirst(Self.autosavePrefix.count))),
-              spacers.contains(where: { $0.id == id })
-        else { return nil }
-        return id
     }
 }

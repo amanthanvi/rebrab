@@ -37,7 +37,7 @@ struct HotkeyReclaimTests {
     func refusedReclaim() throws {
         let appState = AppState()
         let hotkey = try registered(appState)
-        let registry = appState.settings.hotkeys.registry
+        let registry = try #require(appState.settings.hotkeys.registry as? HotkeyRegistry)
 
         registry.releaseAll()
         registry.carbonRegister = Self.refuse
@@ -54,9 +54,18 @@ struct HotkeyReclaimTests {
     func reclaimed() throws {
         let appState = AppState()
         let hotkey = try registered(appState)
-        let registry = appState.settings.hotkeys.registry
+        let registry = try #require(appState.settings.hotkeys.registry as? HotkeyRegistry)
 
         registry.releaseAll()
+        let carbon = registry.carbonRegister
+        registry.carbonRegister = { key, modifiers, id in
+            Issue.record("The paused owner still holds this chord in the registry")
+            return Self.refuse(key, modifiers, id)
+        }
+        let duplicate = Hotkey(action: .toggleZenMode, keyCombination: Self.combination)
+        duplicate.performSetup(with: appState)
+        #expect(duplicate.isInactive)
+        registry.carbonRegister = carbon
         registry.reclaimAll()
 
         #expect(hotkey.isEnabled)
@@ -68,7 +77,7 @@ struct HotkeyReclaimTests {
     func enableAfterDrop() throws {
         let appState = AppState()
         let hotkey = try registered(appState)
-        let registry = appState.settings.hotkeys.registry
+        let registry = try #require(appState.settings.hotkeys.registry as? HotkeyRegistry)
         let carbon = registry.carbonRegister
 
         registry.releaseAll()
@@ -86,7 +95,7 @@ struct HotkeyReclaimTests {
     @Test("A registration refused at the start is inactive; one with nothing to claim isn't")
     func refusedRegistration() throws {
         let appState = AppState()
-        appState.settings.hotkeys.registry.carbonRegister = Self.refuse
+        try #require(appState.settings.hotkeys.registry as? HotkeyRegistry).carbonRegister = Self.refuse
         let hotkey = Hotkey(action: .toggleSwap, keyCombination: Self.combination)
         hotkey.performSetup(with: appState)
         #expect(!hotkey.isEnabled)

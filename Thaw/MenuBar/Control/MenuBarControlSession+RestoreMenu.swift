@@ -9,6 +9,29 @@ import AppKit
 import MenuBarControl
 
 extension MenuBarControlSession {
+    /// The running manager that blocks Rebrab, offered to quit.
+    func conflictingApplications() -> [NSRunningApplication] {
+        let own = Bundle.main.bundleIdentifier
+        return NSWorkspace.shared.runningApplications.filter { app in
+            !Self.conflictingManagers(
+                among: [(app.bundleIdentifier, app.localizedName, app.isTerminated)],
+                ownBundleIdentifier: own
+            ).isEmpty
+        }
+    }
+
+    /// The running apps Rebrab must not share the menu bar with, by name.
+    nonisolated static func conflictingManagers(
+        among running: [(bundleIdentifier: String?, name: String?, isTerminated: Bool)],
+        ownBundleIdentifier: String?
+    ) -> [String] {
+        running.compactMap { app in
+            guard !app.isTerminated, let bundle = app.bundleIdentifier else { return nil }
+            guard ConflictingAppDetector.sharesMechanism(bundle, ownBundleIdentifier: ownBundleIdentifier) else { return nil }
+            return app.name ?? bundle
+        }
+    }
+
     nonisolated static let restoreConflict = String(localized: "Quit the other menu bar manager before restoring your layout.")
 
     static let restoreExplanation = String(

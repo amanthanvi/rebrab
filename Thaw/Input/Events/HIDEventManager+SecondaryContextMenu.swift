@@ -196,12 +196,6 @@ extension HIDEventManager {
         let ignoredMenuOwners = SecondaryMenuOwnership.ignoredMenuOwners(modifierFlags: modifierFlags)
         pendingSecondaryContextMenuTask = Task { [weak self] in
             guard let self else { return }
-            // Suppress phantom clicks in an auto-hidden fullscreen bar's y-band.
-            // The event still reaches the underlying app's native context menu.
-            if !screen.isSystemMenuBarVisible() {
-                Self.diagLog.debug("handleSecondaryContextMenu: suppressing, no menu bar items on-screen for active space")
-                return
-            }
             guard configuration.enableSecondaryContextMenu else {
                 return
             }
@@ -228,6 +222,7 @@ extension HIDEventManager {
                 Self.diagLog.debug("handleSecondaryContextMenu: suppressing, cursor over foreign UI element")
                 return
             }
+            guard !Task.isCancelled, isMouseInsideEmptyMenuBarSpace(appState: appState, screen: screen) else { return }
             appState.menuBarManager.showSecondaryContextMenu(at: mouseLocation)
         }
     }

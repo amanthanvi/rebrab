@@ -389,7 +389,7 @@ struct NowPlayingVisualizerSettings: View {
 
 extension NowPlayingController {
     /// Whether the ear draws the visualizer instead of the artwork: only while it's on and chosen.
-    var showsVisualizerInEar: Bool {
+    public var showsVisualizerInEar: Bool {
         visualizerStyle != .off && earContent == .visualizer
     }
 }

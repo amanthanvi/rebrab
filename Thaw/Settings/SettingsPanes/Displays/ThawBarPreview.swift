@@ -76,7 +76,7 @@ struct ThawBarPreview: View {
     /// rounded shape clears the notch's corner radius, none elsewhere.
     private var verticalPadding: CGFloat {
         guard let screen = previewScreen else { return 0 }
-        let hasRoundedShape = appState.appearanceManager.configuration.resolvedThawBarAppearance.hasRoundedShape
+        let hasRoundedShape = appState.appearanceManager.effectiveConfiguration(on: screen).resolvedThawBarAppearance.hasRoundedShape
         return screen.hasNotch && hasRoundedShape ? 2 : 0
     }
 
@@ -85,7 +85,7 @@ struct ThawBarPreview: View {
     private var contentHeight: CGFloat {
         guard let screen = previewScreen else { return fallbackMenuBarHeight }
         let menuBarHeight = screen.getMenuBarHeightEstimate()
-        let configuration = appState.appearanceManager.configuration
+        let configuration = appState.appearanceManager.effectiveConfiguration(on: screen)
         if configuration.shapeKind != .noShape, configuration.isInset, screen.hasNotch {
             return menuBarHeight - appState.appearanceManager.menuBarInsetAmount * 2
         }
@@ -127,9 +127,10 @@ struct ThawBarPreview: View {
         let listing = previewListing
         let items = listing.all
         let images = resolvedImages(for: items)
-        let appearance = appState.appearanceManager.configuration.resolvedThawBarAppearance
+        let appearance = appState.appearanceManager.effectiveConfiguration(on: previewScreen).resolvedThawBarAppearance
         let screen = previewScreen
         let sample = screen.flatMap { appState.menuBarManager.averageColors[$0.displayID] }
+        let iconShade = screen.flatMap { appState.appearanceManager.iconShades[$0.displayID] }
         let clipShape = ThawBarBorderShape.thawBarClip(
             height: contentHeight,
             roundness: appearance.cornerRoundness
@@ -178,7 +179,8 @@ struct ThawBarPreview: View {
             sampledInfo: sample,
             adaptiveInfo: sample,
             palette: screen.flatMap { appState.menuBarManager.wallpaperPalettes[$0.displayID] },
-            screen: screen
+            screen: screen,
+            iconShade: iconShade
         ))
         .background {
             ThawBarAppearanceBackground(
@@ -186,7 +188,8 @@ struct ThawBarPreview: View {
                 sampledColor: sample?.color,
                 adaptiveColor: sample?.color,
                 palette: screen.flatMap { appState.menuBarManager.wallpaperPalettes[$0.displayID] },
-                shape: clipShape
+                shape: clipShape,
+                iconShade: iconShade
             )
         }
         .clipShape(clipShape)
@@ -219,9 +222,9 @@ struct ThawBarPreview: View {
         switch layout {
         case .horizontal:
             let row = HStack(spacing: itemSpacing) {
-                ForEach(listing.hidden, id: \.tag) { item in icon(for: images[item.tag]) }
+                ForEach(listing.hidden, id: \.tag) { item in icon(for: item, image: images[item.tag]) }
                 if hasDivider { ThawBarPreviewDivider(isVertical: true, height: contentHeight) }
-                ForEach(listing.visible, id: \.tag) { item in icon(for: images[item.tag]) }
+                ForEach(listing.visible, id: \.tag) { item in icon(for: item, image: images[item.tag]) }
             }
             ViewThatFits(in: .horizontal) {
                 row
@@ -229,9 +232,9 @@ struct ThawBarPreview: View {
             }
         case .vertical:
             let column = VStack(spacing: itemSpacing) {
-                ForEach(listing.hidden, id: \.tag) { item in icon(for: images[item.tag]) }
+                ForEach(listing.hidden, id: \.tag) { item in icon(for: item, image: images[item.tag]) }
                 if hasDivider { ThawBarPreviewDivider(isVertical: false, height: contentHeight) }
-                ForEach(listing.visible, id: \.tag) { item in icon(for: images[item.tag]) }
+                ForEach(listing.visible, id: \.tag) { item in icon(for: item, image: images[item.tag]) }
             }
             ViewThatFits(in: .vertical) {
                 column
@@ -257,7 +260,7 @@ struct ThawBarPreview: View {
         return Grid(horizontalSpacing: itemSpacing, verticalSpacing: itemSpacing) {
             ForEach(Array(listing.hidden.chunks(ofCount: columnCount).enumerated()), id: \.offset) { _, row in
                 GridRow {
-                    ForEach(row, id: \.tag) { item in icon(for: images[item.tag]) }
+                    ForEach(row, id: \.tag) { item in icon(for: item, image: images[item.tag]) }
                 }
             }
             if hasDivider {
@@ -265,19 +268,31 @@ struct ThawBarPreview: View {
             }
             ForEach(Array(listing.visible.chunks(ofCount: columnCount).enumerated()), id: \.offset) { _, row in
                 GridRow {
-                    ForEach(row, id: \.tag) { item in icon(for: images[item.tag]) }
+                    ForEach(row, id: \.tag) { item in icon(for: item, image: images[item.tag]) }
                 }
             }
         }
     }
+}
+
+private extension ThawBarPreview {
+    func icon(for item: MenuBarItem, image: NSImage?) -> some View {
+        HStack(spacing: ThawBarAppIconBadge.spacing) {
+            if appState.settings.thawBar.showAppIconsInThawBar,
+               let badge = ThawBarAppIconBadge.icon(for: item) {
+                ThawBarAppIconBadgeView(icon: badge)
+            }
+            glyph(image)
+        }
+    }
 
     @ViewBuilder
-    private func icon(for image: NSImage?) -> some View {
+    func glyph(_ image: NSImage?) -> some View {
         if let image {
             // Preserve the editor tile's colors and, at 100%, its exact pixels.
             let size = itemSizing.scaledGlyphSize(image.size)
             Image(nsImage: image)
-                .renderingMode(.original)
+                .renderingMode(image.isTemplate ? .template : .original)
                 .interpolation(.high)
                 .antialiased(true)
                 .resizable()
@@ -286,9 +301,11 @@ struct ThawBarPreview: View {
             MenuBarItemPlaceholderIcon(length: itemSizing.rowHeight(fitting: itemMaxHeight ?? fallbackMenuBarHeight))
         }
     }
+}
 
-    // MARK: - Item sourcing
+// MARK: - Item sourcing
 
+extension ThawBarPreview {
     private var isAlwaysHiddenOn: Bool {
         appState.settings.layout.isAlwaysHiddenSectionEnabled
     }
@@ -319,7 +336,9 @@ struct ThawBarPreview: View {
     /// Share the editor renderer's captures, app-icon fallback, oversize rule, system-item padding, and tint.
     private func resolvedImages(for items: [MenuBarItem]) -> [MenuBarItemTag: NSImage] {
         items.reduce(into: [MenuBarItemTag: NSImage]()) { result, item in
-            result[item.tag] = LayoutBarItemView.renderedTile(for: item, in: shownSection, appState: appState)
+            result[item.tag] = ThawBarItems.spacerImage(for: item, appState: appState)
+                ?? ThawBarItems.folderImage(for: item, appState: appState)
+                ?? LayoutBarItemView.renderedTile(for: item, in: shownSection, appState: appState, includesLayoutBadge: false)
         }
     }
 }

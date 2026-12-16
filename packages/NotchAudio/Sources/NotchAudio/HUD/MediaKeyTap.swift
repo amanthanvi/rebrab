@@ -17,8 +17,8 @@ protocol HUDTapping: AnyObject, Sendable {
     func reenable()
 }
 
-/// The active media-key tap (S10 plan §3): `.cgSessionEventTap`, `.headInsertEventTap`, default
-/// options, for `NSSystemDefined` events only, on a thread and run loop of its own. It only
+/// The media-key tap (S10 plan §3): `.cgSessionEventTap`, `.headInsertEventTap`, default
+/// or listen-only options, for `NSSystemDefined` events only, on a thread and run loop of its own. It only
 /// decides whether to swallow an event; it never posts one.
 final class MediaKeyTap: HUDTapping, @unchecked Sendable {
     /// Why the system disabled the tap.
@@ -62,7 +62,7 @@ final class MediaKeyTap: HUDTapping, @unchecked Sendable {
             guard let port = CGEvent.tapCreate(
                 tap: .cgSessionEventTap,
                 place: .headInsertEventTap,
-                options: .defaultTap,
+                options: core.listenOnly ? .listenOnly : .defaultTap,
                 eventsOfInterest: mask,
                 callback: mediaKeyTapCallback,
                 userInfo: Unmanaged.passUnretained(self).toOpaque()

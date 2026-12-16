@@ -191,7 +191,7 @@ final class MenuBarSection {
         }
 
         let displaySettings = appState.settings.displaySettings
-        let useThawBar = appState.menuBarManager.shouldUseThawBar(for: activeScreen.displayID, section: name)
+        let useThawBar = appState.menuBarManager.shouldUseThawBar(for: activeScreen.displayID, section: name, forAlwaysShow: true)
         let alwaysShow = !appState.menuBarManager.isZenModeActive
             && displaySettings.alwaysShowHiddenItems(for: activeScreen.displayID)
 
@@ -351,7 +351,12 @@ extension MenuBarSection {
             )
         )
         let capacity = revealCapacity(on: screen, displayID: displayID, appState: appState)
-        var fit = RevealFit(prefersRebrabBar: forced, automaticRebrabBar: !forced && capacity.nativeOverflow, available: capacity.available, answer: capacity.answer)
+        let items = appState.itemManager
+        var fit = capacity.fit(
+            prefersBar: forced,
+            automatic: appState.settings.thawBar.useThawBarOnNativeOverflow,
+            hasInlineItems: items.itemDisplayID == displayID && items.itemCache[target].contains { !$0.isControlItem && $0.bounds.width > 0 }
+        )
         guard screen != nil else { return fit }
         fit.total = totalItemsWidthToShow()
         fit.freed = roomFreedWidth(on: displayID, forcingInline: forcingInline, cause: cause)

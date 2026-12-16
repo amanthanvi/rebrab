@@ -373,4 +373,63 @@ struct TriggerPauseWireTests {
             #expect(wire.decodeSyncAck(from: oversized, after: 0, revision: .max, desired: full) == nil)
         }
     }
+
+    @Test("Invitations, subscriptions and icon samples are bounded, canonical and epoch scoped")
+    func controlFrames() throws {
+        let wire = try session()
+        let other = try #require(Wire(role: .triggers, incarnation: incarnation, host: host, connectionID: connection, epoch: UUID()))
+        let row = TriggerRunChoice(id: UUID(), title: "Desk", token: UUID())
+        #expect(wire.encodeControls(.choices([row, row])) == nil)
+        let controls = try #require(wire.encodeControls(.choices([row])))
+        #expect(wire.decodeControls(from: controls) == .choices([row]))
+        #expect(other.decodeControls(from: controls) == nil)
+        #expect(try wire.decodeControls(from: replacing(controls, "ignored", with: true)) == nil)
+        #expect(wire.encodeControls(.watch(token: row.token, items: ["a", "a"])) == nil)
+        #expect(wire.encodeControls(.watch(token: row.token, items: [String(repeating: "a", count: 385)])) == nil)
+        let subscription = TriggerControlState.watch(token: row.token, items: ["a", "b"])
+        let watch = try #require(wire.encodeControls(subscription))
+        #expect(wire.decodeControls(from: watch) == subscription)
+        for widthWatch in [TriggerControlState.watchWidth(token: row.token), .watchWidth(token: nil)] {
+            let message = try #require(wire.encodeControls(widthWatch))
+            #expect(wire.decodeControls(from: message) == widthWatch)
+        }
+        for width in [TriggerControlCommand.width(token: row.token, points: nil), .width(token: row.token, points: 1728)] {
+            let message = try #require(wire.encodeCommand(width, sequence: 3, issued: .now))
+            #expect(wire.decodeCommand(from: message, after: 1)?.command == width)
+        }
+        #expect(wire.encodeCommand(.width(token: row.token, points: -1), sequence: 3, issued: .now) == nil)
+        let command = TriggerControlCommand.samples(token: row.token, fingerprints: [Data(repeating: 0, count: 32), nil])
+        let now = Date.now
+        let packet = try #require(wire.encodeCommand(command, sequence: 7, issued: now))
+        #expect(wire.decodeCommand(from: packet, after: 6)?.command == command)
+        #expect(wire.decodeCommand(from: packet, after: 6)?.issued == now)
+        #expect(wire.decodeCommand(from: packet, after: 7) == nil)
+        #expect(other.decodeCommand(from: packet, after: 0) == nil)
+        #expect(wire.encodeCommand(.samples(token: row.token, fingerprints: [Data()]), sequence: 7, issued: now) == nil)
+        #expect(wire.encodeCommand(command, sequence: 0, issued: now) == nil)
+    }
+
+    @Test("An entire import with escaped names and the largest subscription fit the channel")
+    func fullCatalog() throws {
+        let wire = try session()
+        let rows = (0 ..< TriggerControlState.maximumChoices).map { _ in
+            TriggerRunChoice(id: UUID(), title: String(repeating: "/", count: 128), token: UUID())
+        }
+        var received: [TriggerRunChoice] = []
+        for controls in TriggerControlState.catalog(rows) {
+            let frame = try #require(wire.encodeControls(controls))
+            switch try #require(wire.decodeControls(from: frame)) {
+            case let .choices(page):
+                #expect(received.isEmpty)
+                received = page
+            case let .moreChoices(after, page):
+                #expect(received.last?.token == after)
+                received += page
+            case .watch, .watchWidth: Issue.record("Unexpected watch")
+            }
+        }
+        #expect(received == rows)
+        let ids = (0 ..< TriggerControlState.maximumItems).map { String($0) + String(repeating: "/", count: 382) }
+        #expect(wire.encodeControls(.watch(token: UUID(), items: ids)) != nil)
+    }
 }

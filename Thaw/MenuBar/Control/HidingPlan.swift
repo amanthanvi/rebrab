@@ -6,6 +6,7 @@
 //  Licensed under the GNU GPLv3
 
 import Foundation
+import MenuBarControlCore
 import MenuBarModel
 
 /// What has to be concealed right now, worked out from the section layout and
@@ -23,22 +24,48 @@ nonisolated struct HidingPlan: Equatable, Sendable {
     var splitApps: Set<String> = []
     /// Apple system items (MenuBarAgent titles) assigned to a concealed section.
     var hiddenSystemTitles: Set<String> = []
+    var appleItems = AppleItemPlan()
+    /// Only an explicitly opted-in Standard plan may control a system switch.
+    var standardAppleItems = false
+    /// These switches remain protected during opt-out even while a temporary grant is active.
+    var configuredAppleLocks: Set<AppleMenuSwitch> = []
+    /// Switches that must not be restored without replacement concealment, including
+    /// independent Apple items whose shared host also has a visible sibling.
+    var protectedAppleItems: Set<AppleMenuSwitch> = []
     /// Identifiers concealed by this plan.
     var concealedIdentifiers: Set<String> = []
     /// Apps Rebrab knows (assigned or listed) that this plan shows: Standard
     /// allows them whatever their activation policy.
     var shownApps: Set<String> = []
-    /// Visible identifiers this plan conceals only to make room for a reveal (RevealRoom): what has to come back when
-    /// the reveal ends, so the controller can tell that room is still in force.
+    /// Visible items concealed temporarily for a reveal, overflow or Zen. The controller uses
+    /// these identifiers to exclude them from repairs and retry a failed restoration.
     var madeRoom: Set<String> = []
+    /// Request only. Never input to Per-app switch writes or journal replay.
+    /// A confirmed temporary assertion reports its actual coverage under madeRoom.
+    var perAppZen: Set<String> = []
+    /// A Clock click can lift the Standard assertion, never reconcile persistent switches.
+    var isClockRelease = false
+
+    /// Only confirmed switch coverage survives the lift. The full plan is recomputed
+    /// when Notification Center finishes, including any intervening layout changes.
+    var releasingForClock: Self {
+        var release = Self()
+        release.isClockRelease = true
+        release.appleItems = appleItems
+        release.concealedIdentifiers = appleItems.concealed
+        release.standardAppleItems = standardAppleItems
+        release.configuredAppleLocks = configuredAppleLocks
+        release.protectedAppleItems = protectedAppleItems
+        return release
+    }
 
     var isEmpty: Bool {
-        hiddenApps.isEmpty && hiddenSystemTitles.isEmpty
+        hiddenApps.isEmpty && hiddenSystemTitles.isEmpty && appleItems.identifiers.isEmpty && perAppZen.isEmpty
     }
 
     /// The plan with only these apps hidden: what Per-app actually switched
-    /// off. Per-app leaves Apple items alone.
-    func restricted(toApps apps: Set<String>) -> HidingPlan {
+    /// off, plus any Apple items whose own switch read back as hidden.
+    func restricted(toApps apps: Set<String>, apple: Set<AppleMenuSwitch> = []) -> HidingPlan {
         var plan = HidingPlan()
         plan.hiddenApps = hiddenApps.intersection(apps)
         plan.splitApps = splitApps
@@ -46,7 +73,20 @@ nonisolated struct HidingPlan: Equatable, Sendable {
         plan.concealedIdentifiers = concealedIdentifiers.filter { identifier in
             MenuBarItemTag.persistentIdentifierParts(identifier).map { plan.hiddenApps.contains($0.namespace) } ?? false
         }
+        plan.appleItems = appleItems.restricted(to: apple)
+        plan.protectedAppleItems = protectedAppleItems.intersection(apple)
+        plan.concealedIdentifiers.formUnion(plan.appleItems.concealed)
         plan.madeRoom = madeRoom.intersection(plan.concealedIdentifiers)
+        return plan
+    }
+
+    /// Standard may have installed an assertion alongside individual switches.
+    /// Keep its independent coverage even if the grant for switch writes lapsed.
+    func confirmingStandardAppleItems(_ confirmed: Set<AppleMenuSwitch>) -> Self {
+        var plan = self
+        plan.concealedIdentifiers.subtract(appleItems.concealed)
+        plan.appleItems = appleItems.restricted(to: confirmed)
+        plan.concealedIdentifiers.formUnion(plan.appleItems.concealed)
         return plan
     }
 
@@ -72,16 +112,26 @@ nonisolated struct HidingPlan: Equatable, Sendable {
         presenting: Set<String> = [],
         presentingIdentifiers: Set<String> = [],
         ownBundleIDs: Set<String> = [],
-        room: RevealRoom = .none
+        room: RevealRoom = .none,
+        perApp: Bool = false,
+        standardAppleItems: Bool = false,
+        overflow: Set<String> = []
     ) -> HidingPlan {
         let concealed = concealedSections(revealed: revealed)
-        let madeRoom = revealed == nil ? [] : room.concealedVisible(in: assignment)
+        var madeRoom: Set<String> = revealed == nil ? [] : room.concealedVisible(in: assignment)
+        if !perApp { madeRoom.formUnion(overflow) }
         var plan = HidingPlan()
+        plan.standardAppleItems = standardAppleItems && !perApp
+        plan.planAppleItems(assignment: assignment, concealed: concealed, presenting: presentingIdentifiers, perApp: perApp)
         // Per owner app: whether every one of its items is concealed.
         var allConcealed: [String: Bool] = [:]
         var concealedOf: [String: Set<String>] = [:]
         for (identifier, section) in assignment {
-            guard let (owner, title) = Self.owner(of: identifier, excluding: ownBundleIDs) else { continue }
+            guard let (owner, title) = Self.owner(of: identifier, excluding: ownBundleIDs, perApp: perApp) else { continue }
+            // Zen may cover a dedicated Visible owner without touching a system switch.
+            // Shared hosts are never eligible for a temporary whole-app hide.
+            let temporary = section == .visible && madeRoom.contains(identifier) && !AppleMenuItems.isSharedHost(owner)
+            if !temporary, plan.usesStandardSwitch(identifier, owner: owner) { continue }
             let inConcealed = concealed.contains(section) || madeRoom.contains(identifier)
             let isConcealed = inConcealed && !presentingIdentifiers.contains(identifier)
             if owner == SharedConstants.menuBarHostingBundleID {
@@ -98,19 +148,41 @@ nonisolated struct HidingPlan: Equatable, Sendable {
             if hidden, !presenting.contains(owner) {
                 plan.hiddenApps.insert(owner)
                 plan.concealedIdentifiers.formUnion(concealedOf[owner] ?? [])
-                plan.madeRoom.formUnion((concealedOf[owner] ?? []).intersection(madeRoom))
             } else {
                 plan.shownApps.insert(owner)
                 if !hidden, concealedOf[owner] != nil { plan.splitApps.insert(owner) }
             }
         }
+        plan.madeRoom = plan.concealedIdentifiers.intersection(madeRoom)
         return plan
     }
 
+    private mutating func planAppleItems(
+        assignment: [String: MenuBarSectionName],
+        concealed: Set<MenuBarSectionName>,
+        presenting: Set<String>,
+        perApp: Bool
+    ) {
+        if perApp || standardAppleItems {
+            let items = AppleItemPlan(assignment: assignment, concealed: concealed, presenting: presenting)
+            appleItems = perApp ? items : items.restricted(to: AppleMenuItems.standardSwitches)
+            concealedIdentifiers.formUnion(appleItems.concealed)
+        }
+        if !perApp { protectedAppleItems = AppleItemPlan.assignedHides(in: assignment) }
+    }
+
+    private mutating func usesStandardSwitch(_ identifier: String, owner: String) -> Bool {
+        guard standardAppleItems, let item = AppleMenuItems.identify(identifier), AppleMenuItems.standardSwitches.contains(item) else { return false }
+        if owner != SharedConstants.menuBarHostingBundleID { shownApps.insert(owner) }
+        return true
+    }
+
     /// The owner bundle and title of a persisted identifier, or nil for Rebrab's own items and the null namespace.
-    private static func owner(of identifier: String, excluding own: Set<String>) -> (String, String)? {
+    private static func owner(of identifier: String, excluding own: Set<String>, perApp: Bool) -> (String, String)? {
         guard let parts = MenuBarItemTag.persistentIdentifierParts(identifier),
-              parts.namespace != "null", !own.contains(parts.namespace)
+              parts.namespace != "null", !own.contains(parts.namespace),
+              !AppleMenuItems.requiresIndividualSwitch(identifier),
+              !perApp || !AppleMenuItems.isSwitchHost(parts.namespace)
         else { return nil }
         return (parts.namespace, parts.title)
     }

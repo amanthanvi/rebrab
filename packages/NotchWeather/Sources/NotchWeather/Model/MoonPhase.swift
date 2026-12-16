@@ -20,6 +20,19 @@ public struct MoonPhase: Equatable, Sendable {
         case lastQuarter = "Last quarter"
         case waningCrescent = "Waning crescent"
 
+        public var title: String {
+            switch self {
+            case .newMoon: String(localized: "New moon")
+            case .waxingCrescent: String(localized: "Waxing crescent")
+            case .firstQuarter: String(localized: "First quarter")
+            case .waxingGibbous: String(localized: "Waxing gibbous")
+            case .fullMoon: String(localized: "Full moon")
+            case .waningGibbous: String(localized: "Waning gibbous")
+            case .lastQuarter: String(localized: "Last quarter")
+            case .waningCrescent: String(localized: "Waning crescent")
+            }
+        }
+
         public var symbol: String {
             switch self {
             case .newMoon: "moonphase.new.moon"

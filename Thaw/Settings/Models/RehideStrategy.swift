@@ -22,7 +22,7 @@ nonisolated enum RehideStrategy: Int, CaseIterable, Identifiable {
         switch self {
         case .smart: "Smart"
         case .timed: "Timed"
-        case .focusedApp: "Focus"
+        case .focusedApp: "On app switch"
         }
     }
 

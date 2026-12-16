@@ -220,64 +220,11 @@ final class PrivacySettings: SettingsURIHandling {
             return lhsName < rhsName
         }
         installedCheck?.cancel()
-        installedCheck = Task { [weak self] in await self?.checkInstalledApps(revision: revision) }
-    }
-
-    /// Where the app with an approved identifier is installed (nil when none is), and the identity in that app's valid
-    /// signature (nil when it has none).
-    nonisolated struct InstalledLookup: Sendable {
-        var locate: @Sendable (String) -> URL?
-        var identify: @Sendable (URL) -> SettingsURISender?
-
-        static let live = InstalledLookup(
-            locate: { NSWorkspace.shared.urlForApplication(withBundleIdentifier: $0) },
-            identify: { SettingsURISender.identify(appAt: $0) }
-        )
-    }
-
-    /// Compares each row's pin with the app installed under its identifier, as isPinMismatch compares a sender
-    /// (`SettingsURIHandler.differsFromGrant`). The apps are found and their signatures validated off the main actor:
-    /// validating reads the whole app, which takes a while for a large one.
-    private func checkInstalledApps(revision: UInt64) async {
-        let lookup = installedLookup
-        let pins = whitelistedApps.map { ($0.bundleId, $0.pin) }
-        let checks = await Task.detached(priority: .utility) {
-            pins.map { bundleId, pin in
-                let app = lookup.locate(bundleId).map { InstalledApp(identity: lookup.identify($0)) }
-                return (bundleId, Self.installedCheck(app, pin: pin))
-            }
-        }.value
-        guard !Task.isCancelled else { return }
-        applyInstalledChecks(checks, revision: revision)
+        installedCheck = rows.isEmpty ? nil : Task { [weak self] in await self?.checkInstalledApps(revision: revision) }
     }
 
     func hasApproval(_ id: Data) -> Bool {
         whitelistedApps.contains { $0.id == id }
-    }
-
-    func applyInstalledChecks(_ checks: [(String, InstalledCheck)], revision: UInt64) {
-        guard adoptedSnapshotRevision == revision else { return }
-        for (bundleId, check) in checks {
-            guard let index = whitelistedApps.firstIndex(where: { $0.bundleId.utf8.elementsEqual(bundleId.utf8) }) else { continue }
-            whitelistedApps[index].installed = check
-        }
-    }
-
-    /// An app found under an identifier, and the identity in its valid signature (nil when it has none).
-    private nonisolated struct InstalledApp: Sendable {
-        let identity: SettingsURISender?
-    }
-
-    private nonisolated static func installedCheck(_ app: InstalledApp?, pin: Pin) -> InstalledCheck {
-        guard let app else { return .notInstalled }
-        // An app with no valid signature can't be the program any pin names.
-        guard let identity = app.identity else { return .differs }
-        let matches = switch pin {
-        case let .team(team): ApprovalsSettingsLink.Pin.team(team).matches(identity)
-        case let .codeHash(hash): ApprovalsSettingsLink.Pin.codeHash(hash).matches(identity)
-        case .none: false
-        }
-        return matches ? .matches : .differs
     }
 
     /// The lines under a row's name: how its approval is pinned, whether the app installed under its identifier is
@@ -373,5 +320,78 @@ nonisolated extension PrivacySettings.RowNote {
     /// Whether the line is a warning: the row names an app its approval isn't pinned to.
     var isWarning: Bool {
         self == .differs
+    }
+}
+
+extension PrivacySettings {
+    /// Where the app with an approved identifier is installed (nil when none is), and the identity in that app's valid
+    /// signature (nil when it has none).
+    nonisolated struct InstalledLookup: Sendable {
+        var locate: @Sendable (String) -> URL?
+        var identify: @Sendable (URL) -> SettingsURISender?
+
+        static let live = InstalledLookup(
+            locate: { NSWorkspace.shared.urlForApplication(withBundleIdentifier: $0) },
+            identify: { SettingsURISender.identify(appAt: $0) }
+        )
+
+        // Security.framework may synchronously wait on its own dispatch group. Keep it
+        // off Swift's cooperative executor. A newer snapshot can pass one slow check.
+        private static let signatureQueue: OperationQueue = {
+            let queue = OperationQueue()
+            queue.qualityOfService = .utility
+            queue.maxConcurrentOperationCount = 2
+            return queue
+        }()
+
+        func check(_ bundleId: String, pin: Pin) async -> InstalledCheck {
+            await withCheckedContinuation { continuation in
+                Self.signatureQueue.addOperation {
+                    let app = locate(bundleId).map { InstalledApp(identity: identify($0)) }
+                    continuation.resume(returning: PrivacySettings.installedCheck(app, pin: pin))
+                }
+            }
+        }
+    }
+
+    /// Compares each row's pin with the app installed under its identifier, as isPinMismatch compares a sender
+    /// (`SettingsURIHandler.differsFromGrant`). The apps are found and their signatures validated off the main actor:
+    /// validating reads the whole app, which takes a while for a large one.
+    private func checkInstalledApps(revision: UInt64) async {
+        let lookup = installedLookup
+        let pins = whitelistedApps.map { ($0.bundleId, $0.pin) }
+        var checks: [(String, InstalledCheck)] = []
+        for (bundleId, pin) in pins {
+            guard !Task.isCancelled else { return }
+            let check = await lookup.check(bundleId, pin: pin)
+            checks.append((bundleId, check))
+        }
+        guard !Task.isCancelled else { return }
+        applyInstalledChecks(checks, revision: revision)
+    }
+
+    func applyInstalledChecks(_ checks: [(String, InstalledCheck)], revision: UInt64) {
+        guard adoptedSnapshotRevision == revision else { return }
+        for (bundleId, check) in checks {
+            guard let index = whitelistedApps.firstIndex(where: { $0.bundleId.utf8.elementsEqual(bundleId.utf8) }) else { continue }
+            whitelistedApps[index].installed = check
+        }
+    }
+
+    /// An app found under an identifier, and the identity in its valid signature (nil when it has none).
+    private nonisolated struct InstalledApp: Sendable {
+        let identity: SettingsURISender?
+    }
+
+    private nonisolated static func installedCheck(_ app: InstalledApp?, pin: Pin) -> InstalledCheck {
+        guard let app else { return .notInstalled }
+        // An app with no valid signature can't be the program any pin names.
+        guard let identity = app.identity else { return .differs }
+        let matches = switch pin {
+        case let .team(team): ApprovalsSettingsLink.Pin.team(team).matches(identity)
+        case let .codeHash(hash): ApprovalsSettingsLink.Pin.codeHash(hash).matches(identity)
+        case .none: false
+        }
+        return matches ? .matches : .differs
     }
 }

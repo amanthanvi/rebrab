@@ -74,7 +74,7 @@ struct OnboardingViewRenderTests {
         #expect(!finished)
     }
 
-    @Test("Not Now leaves Open Settings as the only way to finish", .requiresDrawing)
+    @Test("Not Now leaves setup and layout available without profile review", .requiresDrawing)
     func skipsImport() async throws {
         let permissions = OnboardingPreview.permissions(granted: [.accessibility])
         defer { permissions.stopAllChecks() }
@@ -88,6 +88,7 @@ struct OnboardingViewRenderTests {
         try host.press("Not Now")
         await host.settle { host.texts().contains("Open Settings") }
         #expect(host.elements(role: .button, label: "Review Profiles").isEmpty)
+        #expect(host.elements(role: .button, label: "Organize Menu Bar…").count == 1)
         #expect(destination == nil)
         try host.press("Open Settings")
         await host.settle { destination != nil }
@@ -95,7 +96,7 @@ struct OnboardingViewRenderTests {
     }
 
     @Test("Imported profiles can be reviewed or left for later by pressing the named button", .requiresDrawing,
-          arguments: [OnboardingDestination.profiles, .settings])
+          arguments: [OnboardingDestination.profiles, .settings, .organize])
     func importedProfiles(destination: OnboardingDestination) async throws {
         let permissions = OnboardingPreview.permissions(granted: [.accessibility])
         defer { permissions.stopAllChecks() }
@@ -112,7 +113,11 @@ struct OnboardingViewRenderTests {
         #expect(host.elements(role: .button, label: "Open Settings").count == 1)
         #expect(host.elements(role: .button, label: "Review Profiles").count == 1)
         #expect(finished == nil)
-        try host.press(destination == .profiles ? "Review Profiles" : "Open Settings")
+        switch destination {
+        case .settings: try host.press("Open Settings")
+        case .profiles: try host.press("Review Profiles")
+        case .organize: try host.press("Organize Menu Bar…")
+        }
         await host.settle { finished != nil }
         #expect(finished == destination)
     }

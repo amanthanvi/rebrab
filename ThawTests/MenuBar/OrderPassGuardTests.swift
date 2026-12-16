@@ -1583,7 +1583,7 @@ extension OrderPassGuardTests {
         }
         #expect(applied && ranFollowUp)
         #expect(spy.calls == ["respaceOrder 2"])
-        #expect(controller.record.assignedSection(of: spacer.uniqueIdentifier) == nil)
+        #expect(controller.record.assignedSection(of: spacer.uniqueIdentifier) == .hidden)
 
         try ExplicitLayoutEdit.perform {
             _ = try store.patchPositions([spacerKey: 415], hold: PositionWriteHold(label: "later Visible edit") { true })
@@ -1634,7 +1634,7 @@ extension OrderPassGuardTests {
         withExtendedLifetime(fixture) {}
     }
 
-    @Test("Rebuild writes the position of a stuck item it names even while correcting a spacer")
+    @Test("Rebuild writes the position of a stuck item alongside a withdrawn spacer")
     func rebuildRepairsItsNamedTarget() async throws {
         let spacer = try LayoutEditorWorld.spacer()
         let stuck = MenuBarItem(
@@ -1673,13 +1673,13 @@ extension OrderPassGuardTests {
                 try await LayoutBackups.rebuild(appState: world.appState, folder: backupFolder, preflight: {}) { _ in [:] }
             }
         }
-        #expect(result.spacersKeptVisible == 1 && result.keysWritten == 1)
+        #expect(result.spacersKeptVisible == nil && result.keysWritten == 1)
         #expect(value(key, in: preferences) == newValue)
         #expect(value(Self.key("p"), in: preferences) == Self.roomy[Self.key("p")])
         withExtendedLifetime(fixture) {}
     }
 
-    @Test("A correction-only second commit does not suppress the concealed write of a drop")
+    @Test("A second drop commit keeps the withdrawn spacer’s slot while ordering the other items")
     func twoDropCommitsKeepTheOrderPass() async throws {
         let spacer = try LayoutEditorWorld.spacer()
         let a = app("w", "W", x: 1230), b = app("p", "P", x: 1260)
@@ -1697,6 +1697,7 @@ extension OrderPassGuardTests {
                 controller.setSectionOrder(order, for: .hidden)
                 controller.commit(reapply: false) { $0.setSection(.hidden, identifiers: [spacer.uniqueIdentifier], drawn: []) }
                 controller.setSectionOrder(order, for: .hidden)
+                #expect(controller.record.members(of: .hidden) == order + [spacer.uniqueIdentifier])
                 #expect(SpacerOrderProtection.current?.onlyCorrection == false)
                 let wrote = await manager.writeConcealedOrderNow(in: .hidden, store: PermittedPositionStore(wrapping: spy))
                 #expect(wrote)
@@ -1708,7 +1709,7 @@ extension OrderPassGuardTests {
         withExtendedLifetime(fixture) {}
     }
 
-    @Test("Applying the same stale profile after drift runs order again without repeating the spacer notice")
+    @Test("Reapplying the same spacer profile repairs drift without reporting a correction")
     func reapplyRepairsDriftAfterSpacerCorrection() async throws {
         let spacer = try LayoutEditorWorld.spacer()
         let a = app("w", "W", x: 1230), b = app("p", "P", x: 1260)
@@ -1739,12 +1740,12 @@ extension OrderPassGuardTests {
 
         await RulesController.$override.withValue(RulesController.Box(controller: controller)) {
             let (firstRan, firstCorrection) = await apply()
-            #expect(!firstRan && firstCorrection.count == 1)
-            #expect(spy.calls.isEmpty)
+            #expect(firstRan && firstCorrection.isEmpty)
+            #expect(spy.calls == ["respaceOrder 2"])
             Self.setValue(key, 230, in: preferences)
             let (secondRan, secondCorrection) = await apply()
             #expect(secondRan && secondCorrection.isEmpty)
-            #expect(spy.calls == ["respaceOrder 2"])
+            #expect(spy.calls == ["respaceOrder 2", "respaceOrder 2"])
             let restored = store.readRawPositions()
             #expect((restored[key] ?? 0) > (restored[Self.key("p")] ?? 0))
         }

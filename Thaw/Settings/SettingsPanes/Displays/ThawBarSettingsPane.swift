@@ -54,7 +54,7 @@ struct ThawBarSettingsPane: View {
                 }
             case .look:
                 // The look sits under the preview it changes; it applies on every display.
-                ThawBarAppearanceEditor(configuration: Bindable(appState.appearanceManager).configuration)
+                ThawBarAppearanceEditor(configuration: Bindable(appState.appearanceManager).editedConfiguration)
             case .allDisplays:
                 ThawSection("Options for all displays") {
                     appWideOptions
@@ -170,6 +170,22 @@ struct ThawBarSettingsPane: View {
 
     // MARK: - App-wide options
 
+    private var temporaryPositionPicker: some View {
+        ThawPicker(selection: Binding(
+            get: { appState.settings.thawBar.temporaryItemPlacement },
+            set: { appState.settings.thawBar.temporaryItemPlacement = $0 }
+        )) {
+            Text("Original position").tag(TemporaryItemPlacement.original)
+            Text("Left edge").tag(TemporaryItemPlacement.left)
+            Text("Right edge").tag(TemporaryItemPlacement.right)
+        } label: {
+            Text("Temporary position")
+        }
+        .disabled(!appState.settings.thawBar.openHiddenItemsInMenuBar || appState.settings.layout.menuBarArrangementMode == .manual)
+        .settingsSearchAnchor("general.temporaryItemPlacement")
+        .annotation("With Automatic arrangement, eligible items can move to an edge until their menu closes. Other items keep their original position.")
+    }
+
     /// The app-wide toggles: position lock and where clicked items open.
     @ViewBuilder
     private var appWideOptions: some View {
@@ -191,15 +207,18 @@ struct ThawBarSettingsPane: View {
             )
         )
         .settingsSearchAnchor("general.openHiddenItemsInMenuBar")
-        .annotation("When you open a hidden item from the \(Constants.displayName) Bar or search, \(Constants.displayName) shows it in the menu bar and opens its menu under its icon. The item appears where it is in the menu bar, with the rest of its app’s items; if macOS has no room for it there, it opens from the \(Constants.displayName) Bar instead. Turn off to open the menu without showing the item.")
+        .annotation("When you open a hidden item from the \(Constants.displayName) Bar or search, the rest of its app’s items appear with it. Turn off to open its menu without showing the item.")
 
-        // Not a choice: macOS's own overflow always opens the Rebrab Bar (#510).
-        Text(LocalizedStringResource(
-            "When macOS can't fit items beside the notch, the \(Constants.displayName) Bar lists the ones it moved behind its ».",
-            comment: "%@ is the app's name. macOS, not the app, moves the items that don't fit beside the notch behind its overflow control (»)."
-        ))
-        .font(ThawType.detail)
-        .foregroundStyle(ThawInk.supporting)
+        temporaryPositionPicker
+
+        Toggle(
+            "Use the \(Constants.displayName) Bar when macOS shows overflow",
+            isOn: Bindable(appState.settings.thawBar).useThawBarOnNativeOverflow
+        )
+        .annotation(
+            "Turn off to reveal hidden items in the menu bar when they fit. Items behind » are still available in the macOS overflow menu.",
+            more: "The \(Constants.displayName) Bar still opens on displays set to use it, when items don’t fit, or when automatic hiding has moved items into the Bar."
+        )
         .settingsSearchAnchor("general.notchOverflow")
 
         Toggle(
@@ -211,6 +230,16 @@ struct ThawBarSettingsPane: View {
         )
         .annotation("Draws each item's app icon, small, beside its picture in the \(Constants.displayName) Bar, so you can tell whose item it is. macOS's own items and \(Constants.displayName)'s have none.")
         .settingsSearchAnchor("general.showAppIconsInThawBar")
+
+        Toggle(
+            "Ignore stray clicks while items move",
+            isOn: Binding(
+                get: { appState.settings.thawBar.guardMovingItemClicks },
+                set: { appState.settings.thawBar.guardMovingItemClicks = $0 }
+            )
+        )
+        .annotation("Reordering pauses briefly when you press an affected menu bar item. If an item moves out from under the pointer during a quick click in the \(Constants.displayName) Bar, click again to open it.")
+        .settingsSearchAnchor("general.guardMovingItemClicks")
     }
 }
 
@@ -221,8 +250,11 @@ nonisolated enum ThawBarTab: CaseIterable, ThawTab {
 
     /// The tab holding a search result's section.
     init?(section: String) {
-        guard section == "Options for all displays" else { return nil }
-        self = .allDisplays
+        switch section {
+        case "Options for all displays": self = .allDisplays
+        case "Look": self = .look
+        default: return nil
+        }
     }
 
     var title: LocalizedStringResource {

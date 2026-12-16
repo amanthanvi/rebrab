@@ -82,10 +82,8 @@ extension HIDEventManager {
         if item.tag.isNativeOverflowControl {
             return false
         }
-        guard let section else {
-            return true
-        }
-        if section != .visible, !item.isNonConcealableSystemItem {
+        // A Visible item can also be off the bar while making room.
+        if section != nil, !item.isNonConcealableSystemItem {
             return !ItemConcealment.isConcealed(item.uniqueIdentifier, in: effectivelyConcealed)
         }
         return true
@@ -177,6 +175,37 @@ extension HIDEventManager {
         buffer.append(contentsOf: managedEntries)
         let entries = buffer
         windowBoundsLock.withLock { $0 = entries }
+    }
+
+    /// A retracted bar can be marked on screen over the bottom of the
+    /// display above. In full screen even its frame may look unchanged
+    /// while the app underneath still owns the entire top row.
+    static nonisolated func acceptsBarGesture(
+        at point: CGPoint,
+        display: CGRect,
+        bars: [CGRect?],
+        mayAutoHide: Bool,
+        hit: @autoclosure () -> MenuBarAXQueries.PointerHit?
+    ) -> Bool {
+        guard display.contains(point), bars.contains(where: { frame in
+            guard let frame else { return false }
+            return NSScreen.barIsShown(frame, on: display) && frame.contains(point)
+        }) else { return false }
+        return !mayAutoHide || hit() == .bar
+    }
+
+    func isMouseOverDrawnBar(appState: AppState, screen: NSScreen) -> Bool {
+        guard let point = MouseHelpers.locationCoreGraphics else { return false }
+        let manager = appState.menuBarManager
+        let mayAutoHide = manager.isMenuBarHiddenBySystemUserDefaults || manager.isMenuBarHiddenBySystem
+            || Self.isShowingFullscreenSpace(screen.displayID)
+        return Self.acceptsBarGesture(
+            at: point,
+            display: CGDisplayBounds(screen.displayID),
+            bars: Bridging.getMenuBarWindowList(option: [.onScreen]).map(Bridging.getWindowBounds(for:)),
+            mayAutoHide: mayAutoHide,
+            hit: pointerAXCache.pointerHit(at: point)
+        )
     }
 
     /// Whether displayID is showing a fullscreen Space.

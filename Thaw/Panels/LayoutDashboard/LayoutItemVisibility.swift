@@ -20,6 +20,21 @@ enum LayoutItemVisibility {
         if item.isControlItem || !item.isMovable(experimentalSystemItemHiding: experimentalSystemItemHiding) {
             return String(localized: "macOS keeps this item in place, so it can’t be hidden.")
         }
+        if isShown(section), AppleMenuItems.identify(item.canonicalIdentifier) != nil, Defaults.bool(forKey: .enableNativeAppHiding) {
+            guard AppleMenuItems.hasConsent else {
+                return String(localized: "Turn on “Manage Apple items in Per-app” in Layout › Apple’s Items to hide this icon.")
+            }
+            if MenuBarBackendProvider.current.canAssign(item, to: .hidden, experimentalSystemItemHiding: experimentalSystemItemHiding) {
+                return nil
+            }
+        }
+        if isShown(section), AppleMenuItems.requiresIndividualSwitch(item.canonicalIdentifier) {
+            if AppleMenuItems.mayTemporarilyOpen(item.canonicalIdentifier) { return nil }
+            if let known = AppleMenuItems.identify(item.canonicalIdentifier), AppleMenuItems.standardSwitches.contains(known) {
+                return String(localized: "Turn on “Manage Apple items in Standard” in Layout › Apple’s Items to hide this icon.")
+            }
+            return String(localized: "Standard can’t hide this system item individually.")
+        }
         if isShown(section), !item.canBeHidden {
             return String(localized: "macOS keeps this item shown, so it can’t be hidden.")
         }

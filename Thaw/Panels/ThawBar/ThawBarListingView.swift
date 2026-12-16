@@ -328,8 +328,15 @@ extension ThawBarContentView {
             anchor: $scrollAnchor,
             scrollKey: ThawBarKeyboardScrollKey(focusedID: keyboardFocus.focusedID, layoutKey: layoutKey)
         ) { item in
-            itemView(for: item, image: images[item.tag])
-                .id(item.uniqueIdentifier)
+            if layoutKey.spacerIDs.contains(item.uniqueIdentifier), let image = images[item.tag] {
+                MenuBarItemGlyph(image: image, fittingHeight: itemSizing.fittingHeight, drawnSize: itemSizing.glyphSize(for: image))
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+                    .id(item.uniqueIdentifier)
+            } else {
+                itemView(for: item, image: images[item.tag])
+                    .id(item.uniqueIdentifier)
+            }
         }
         .scrollIndicatorsFlash(trigger: scrollIndicatorsFlashTrigger)
         .task {

@@ -34,6 +34,10 @@ final class DisplayChangeCoordinator {
     private var subscription: AnyCancellable?
     private let diagLog = DiagLog(category: "DisplayChangeCoordinator")
 
+    var isRunning: Bool {
+        subscription != nil
+    }
+
     init(snapshot: EnvironmentSnapshot, settlements: some Publisher<EnvironmentChange, Never>, effects: any DisplayChangeEffects) {
         self.snapshot = snapshot
         self.settlements = settlements.eraseToAnyPublisher()

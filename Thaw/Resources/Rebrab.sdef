@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE dictionary SYSTEM "file://localhost/System/Library/DTDs/sdef.dtd">
+<dictionary title="Rebrab">
+    <suite name="Rebrab" code="Rbrb" description="Reveal and open menu bar items, search and switch profiles.">
+        <command name="toggle hidden items" code="RbrbTogl" description="Open or close the Hidden section."/>
+        <command name="toggle always hidden items" code="RbrbToga" description="Open or close Always Hidden if it is enabled."/>
+        <command name="show hidden items" code="RbrbShow" description="Open the Hidden section if it is closed."/>
+        <command name="hide hidden items" code="RbrbHide" description="Close an open Hidden section."/>
+        <command name="search menu bar" code="RbrbFind" description="Open Search without running any result.">
+            <direct-parameter type="text" optional="yes" description="Initial search text. Omit it to start with an empty field."/>
+        </command>
+        <command name="list menu bar items" code="RbrbList" description="Ask to read the items Rebrab can open.">
+            <parameter name="application icons" code="Rbic" type="boolean" optional="yes" description="Include available application icons as Base64 PNG data, grouped by bundle identifier."/>
+            <result type="text" description="JSON with version and items. Locked items are omitted."/>
+        </command>
+        <command name="list item identifiers" code="RbrbIdls" description="Ask for the identifiers in the same order as list menu bar items.">
+            <result><type type="text" list="yes"/></result>
+        </command>
+        <command name="show menu bar item" code="RbrbPeek" description="Ask to show an item temporarily without clicking it.">
+            <direct-parameter type="text" description="An item identifier."/>
+        </command>
+        <command name="activate menu bar item" code="RbrbOpen" description="Ask to click an item. The usual reveal lock applies.">
+            <direct-parameter type="text" description="An item identifier."/>
+            <parameter name="using click" code="Rbck" type="item click" optional="yes" description="Defaults to a left click."/>
+            <result type="boolean" description="True if Rebrab saw the item respond, false if the click was delivered without a visible response."/>
+        </command>
+        <command name="list menu bar profiles" code="RbrbPrfs" description="Ask for the names and identifiers of saved profiles.">
+            <result type="text" description="JSON with version, profiles and the active profile identifier when available."/>
+        </command>
+        <command name="apply menu bar profile" code="RbrbAply" description="Ask to apply a saved profile and wait for the layout result.">
+            <direct-parameter type="text" description="A profile identifier from list menu bar profiles."/>
+            <result type="text" description="JSON with the outcome and whether settings changed."/>
+        </command>
+        <command name="open Rebrab settings" code="RbrbPref" description="Open the Settings window."/>
+        <enumeration name="item click" code="Rbct">
+            <enumerator name="primary click" code="Rbpl"/>
+            <enumerator name="secondary click" code="Rbpr"/>
+            <enumerator name="option primary click" code="Rbol"/>
+            <enumerator name="option secondary click" code="Rbor"/>
+        </enumeration>
+    </suite>
+</dictionary>

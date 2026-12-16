@@ -5,7 +5,21 @@
 //  Copyright (Thaw) © 2026 Toni Förster
 //  Licensed under the GNU GPLv3
 
+import MenuBarModel
 import SwiftUI
+
+extension ThawBarContentView {
+    /// Never let a screen capture or an app icon replace a decorative spacer.
+    func resolvedImages(items: [MenuBarItem], controlState: ControlItem.HidingState) -> [MenuBarItemTag: MenuBarItemDisplayImage] {
+        var images = imageResolver(items, appState, imageCache, controlState, { _ in section })
+        for item in items {
+            if let image = ThawBarItems.spacerImage(for: item, appState: appState) ?? ThawBarItems.folderImage(for: item, appState: appState) {
+                images[item.tag] = .icon(image)
+            }
+        }
+        return images
+    }
+}
 
 extension ThawBarItemSize {
     /// A status item's height, which the pictures in the bar are cropped to. An icon standing in

@@ -114,7 +114,7 @@ public final class AudioOutputController {
 
     private func selected(_ device: AudioOutputDevice, took: Bool, state: AudioOutputState, asked: Int) {
         if !took {
-            context.log(.warning, "CoreAudio didn't take \(device.kind.label) as the output")
+            context.log(.warning, "CoreAudio didn't take \(device.kind.labelResource.key) as the output")
         }
         apply(state, asked: asked, announcing: true)
     }
@@ -234,7 +234,7 @@ public final class AudioOutputController {
                 id: context.activityID(Self.routeActivity),
                 priority: 20,
                 interruption: .passive,
-                lanes: [.trailing],
+                lanes: [.trailing, .center],
                 createdAt: time,
                 expiresAt: time.addingTimeInterval(Self.routeActivityDuration)
             ))

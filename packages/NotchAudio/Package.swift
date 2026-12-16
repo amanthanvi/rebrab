@@ -16,9 +16,11 @@ let package = Package(
         .package(url: "https://github.com/thaw-app/ThawUI", exact: "1.5.3"),
     ],
     targets: [
+        .target(name: "KeyboardLight"),
         .target(
             name: "NotchAudio",
             dependencies: [
+                "KeyboardLight",
                 .product(name: "NotchCoreUI", package: "NotchCore"),
                 .product(name: "ThawUI", package: "ThawUI"),
             ],
@@ -28,6 +30,7 @@ let package = Package(
             name: "NotchAudioTests",
             dependencies: [
                 "NotchAudio",
+                "KeyboardLight",
                 .product(name: "NotchCoreUI", package: "NotchCore"),
                 .product(name: "NotchModuleTestSupport", package: "NotchCore"),
             ],

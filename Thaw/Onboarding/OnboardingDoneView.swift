@@ -125,6 +125,16 @@ struct OnboardingDoneView: View {
         VStack(alignment: .leading, spacing: ThawSpacing.row) {
             LaunchAtLoginRow(setting: launchAtLogin)
                 .toggleStyle(.thawCheckbox)
+            if appState.canOrganizeAfterSetup {
+                VStack(alignment: .leading, spacing: ThawSpacing.compact) {
+                    Button("Organize Menu Bar…") { finish(.organize) }
+                        .buttonStyle(.settingsGlass)
+                    Text("Finish setup in Layout. Drag items or choose Organize to put them in their saved order.")
+                        .font(ThawType.caption)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
             if let hotkey = appState.settings.hotkeys.hotkey(withAction: .toggleHiddenSection) {
                 HotkeyRecorder(hotkey: hotkey) {
                     Text("Shortcut to show and hide")

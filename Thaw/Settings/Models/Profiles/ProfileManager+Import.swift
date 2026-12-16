@@ -52,7 +52,10 @@ extension ProfileManager {
         try ProfileImportPolicy.checkFormat(data)
         let bundle = try decoder.decode(ProfileExportBundle.self, from: data)
         try ProfileImportPolicy.validate(bundle)
-        if let appState { LayoutBackups.makeBefore(.beforeImport, appState: appState) }
+        if let appState {
+            try SettingsBackups.before(.beforeImport, settings: appState.settings)
+            LayoutBackups.makeBefore(.beforeImport, appState: appState)
+        }
 
         var staged = profiles
         var result = ProfileImportResult(profileIDs: [])
@@ -104,6 +107,9 @@ extension ProfileManager {
         // Any existing profile that owns this display or Space gives it up; foreign-Mac Space keys stay inert.
         if let displayUUID = entry.associatedDisplayUUID {
             ProfileAssociations.assignDisplay(displayUUID, name: entry.associatedDisplayName, to: imported.id, in: &staged)
+        }
+        if let set = entry.associatedDisplaySet {
+            ProfileAssociations.assignDisplaySet(set, to: imported.id, in: &staged)
         }
         if let spaceKey = entry.associatedSpaceKey {
             ProfileAssociations.assignSpace(spaceKey, name: entry.associatedSpaceName, to: imported.id, in: &staged)

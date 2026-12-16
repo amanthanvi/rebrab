@@ -40,6 +40,12 @@ nonisolated enum Bartender7Values {
         return Int(double)
     }
 
+    /// Enum parameters and positions must be numbers. A property-list Boolean also bridges to NSNumber.
+    static func integer(_ value: Any?) -> Int? {
+        guard let number = value as? NSNumber, CFGetTypeID(number) != CFBooleanGetTypeID() else { return nil }
+        return int(number)
+    }
+
     static func string(_ value: Any?) -> String? {
         guard let string = value as? String else { return nil }
         let trimmed = string.trimmingCharacters(in: .whitespacesAndNewlines)

@@ -45,10 +45,12 @@ nonisolated enum ThawBarVisiblePart {
         var overflowBounds: [CGRect]
         /// The displays' bounds in the items' coordinates; an item off every bar isn't drawn.
         var screens: [CGRect]
+        /// Autosave names of groups that are still folders.
+        var folderNames: Set<String> = []
     }
 
     /// The Visible items to list, in the order they are given (the order the bar draws them):
-    /// 1. one a person can act on (`isUserActionable`: not a control item, clone, spacer, folder icon, stand-in or the »);
+    /// 1. one a person can act on, a current folder, or a known spacer drawn without any action;
     /// 2. not concealed;
     /// 3. not in the folded set a press checks, matched canonically, so an item whose title ticks is still found;
     /// 4. not undrawn: not in the not-shown set, not left off the bar (x = -1, a phantom frame, off every bar), and not lying
@@ -56,7 +58,8 @@ nonisolated enum ThawBarVisiblePart {
     /// Geometry is all this can use: a read of MenuBarAgent's bar is asynchronous, and a listing is read as the view draws.
     static func items(from visible: [MenuBarItem], inputs: Inputs) -> [MenuBarItem] {
         visible.filter { item in
-            item.isUserActionable
+            let folder = item.tag.isThawOwnedNamespace && item.tag.instanceIndex == 0 && inputs.folderNames.contains(item.tag.title)
+            return (item.isUserActionable || folder || MenuBarSpacerIdentity.matches(item.tag))
                 && !ItemConcealment.isConcealed(item.uniqueIdentifier, in: inputs.concealed)
                 && !ItemConcealment.isConcealed(item.uniqueIdentifier, in: inputs.folded)
                 && !inputs.notShown.contains(item.tag)

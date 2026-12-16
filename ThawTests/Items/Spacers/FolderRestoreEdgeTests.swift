@@ -220,7 +220,7 @@ struct FolderRestoreEdgeTests {
         let groups = world.groups.groupSet
         let spacer = MenuBarSpacer()
         Defaults.set(try JSONEncoder().encode([spacer]), forKey: .menuBarSpacers)
-        let identifier = "\(ThawMenuBarIdentity.bundleIdentifier):\(MenuBarSpacerIdentity.autosavePrefix)\(spacer.id.uuidString)"
+        let identifier = "com.stonerl.Thaw:\(MenuBarSpacerIdentity.legacyAutosavePrefix)\(spacer.id.uuidString)"
         world.controller.setSection(.hidden, identifier: identifier)
 
         let report = LayoutApplyReport()
@@ -231,6 +231,7 @@ struct FolderRestoreEdgeTests {
                 controller: world.controller,
                 override: nil,
                 groups: .leave,
+                input: .imported,
                 permit: TestWritePermit.make()
             )
         }

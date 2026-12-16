@@ -56,8 +56,9 @@ struct NotchSearchScopeTests {
             held.remove(at: index).resume.resume()
         }
 
-        func activate(_ result: NotchSearchResult) {
+        func activate(_ result: NotchSearchResult) -> Bool {
             activated.append(result)
+            return true
         }
 
         func scopeDidClose() {

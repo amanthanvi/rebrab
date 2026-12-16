@@ -28,7 +28,7 @@ let islandTrackingOptions: NSTrackingArea.Options = [
 ///
 /// No menu, menu bar item or window can sit in the notch, so taking the pointer there
 /// costs nothing anywhere else. Its tracking area reports hover even while another app is
-/// active; there is no global mouse monitor. It takes file and URL drags so a drag can open
+/// active; there is no global mouse monitor. It takes file drags so a drag can open
 /// the tray for a module that accepts drops, and it is the tray's accessibility button.
 final class NotchTrackingWindow: NSPanel {
     var onPointer: ((Bool) -> Void)?
@@ -38,10 +38,9 @@ final class NotchTrackingWindow: NSPanel {
     /// The accessibility button's press: opens or closes the tray whatever "Open with a click"
     /// says, and returns whether it did.
     var onPress: (() -> Bool)?
-    /// Returns whether the drag opened the tray, so the drag is shown as welcome.
-    var onDrag: ((IslandDrag) -> Bool)?
+    weak var fileDrop: IslandFileDrop?
 
-    /// Takes file and URL drags only while a running module accepts drops; otherwise a drag
+    /// Takes file drags only while a running module accepts drops; otherwise a drag
     /// over the notch is nothing to the Island.
     var acceptsDrags = false {
         didSet {
@@ -153,29 +152,28 @@ final class NotchTrackingWindow: NSPanel {
             owner?.onPress?() ?? false
         }
 
-        // The drag pasteboard is never read here; the module that takes the drop reads it. A drag
-        // out of a tray (its tiles) passing over the notch is the tray's own, not one to take.
         override func draggingEntered(_ info: NSDraggingInfo) -> NSDragOperation {
-            guard !Self.isTrayDrag(info) else { return [] }
-            return owner?.onDrag?(.entered) == true ? .copy : []
+            owner?.fileDrop?.enter(info, in: self) ?? []
         }
 
-        private static func isTrayDrag(_ info: NSDraggingInfo) -> Bool {
-            (info.draggingSource as? NSView)?.window is IslandPanel
+        override func draggingUpdated(_ info: NSDraggingInfo) -> NSDragOperation {
+            owner?.fileDrop?.update(info, in: self) ?? []
         }
 
         override func draggingExited(_ info: NSDraggingInfo?) {
-            guard !(info.map(Self.isTrayDrag) ?? false) else { return }
-            _ = owner?.onDrag?(.exited)
+            owner?.fileDrop?.exit(info, from: self)
         }
 
         override func draggingEnded(_ info: NSDraggingInfo) {
-            guard !Self.isTrayDrag(info) else { return }
-            _ = owner?.onDrag?(.ended)
+            owner?.fileDrop?.end(info)
         }
 
-        override func performDragOperation(_: NSDraggingInfo) -> Bool {
-            false
+        override func prepareForDragOperation(_ info: NSDraggingInfo) -> Bool {
+            owner?.fileDrop?.prepare(info, in: self) == true
+        }
+
+        override func performDragOperation(_ info: NSDraggingInfo) -> Bool {
+            owner?.fileDrop?.perform(info, in: self) == true
         }
     }
 }
@@ -271,10 +269,9 @@ final class IslandPanel: NSPanel {
     /// Rebrab, because the panel is nonactivating.
     private(set) var takesKeyboard = false
 
-    /// Takes the keyboard, once, as a tray opens on purpose. Later events never take it back
-    /// from the app in front.
-    func takeKeyboard() {
-        guard !takesKeyboard else { return }
+    /// Only an explicit action inside the open tray may request focus again.
+    func takeKeyboard(onPress: Bool = false) {
+        guard !takesKeyboard || (onPress && !isKeyWindow) else { return }
         takesKeyboard = true
         if isVisible {
             makeKey()

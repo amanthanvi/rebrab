@@ -23,14 +23,18 @@ final class SystemReadings: ReadingsProviding {
     private let wifiSource = WiFiSource()
     private var previousCPU: ReadingMath.CPUTicks?
     private var lastCPU: Double?
+    private let readGraphics: @Sendable () -> Double?
+    private var graphics: Double?
+    private var gpuTask: Task<Void, Never>?
     private var previousNetwork: (counters: [String: ReadingMath.InterfaceCounters], time: Date)?
     private var lastNetwork: (download: Double, upload: Double)?
     private var audioOutput: StatusIconAudioOutput?
     private var audioTask: Task<Void, Never>?
     private let defaults: UserDefaults
 
-    init(defaults: UserDefaults = .standard) {
+    init(defaults: UserDefaults = .standard, readGraphics: @escaping @Sendable () -> Double? = GPUSource.read) {
         self.defaults = defaults
+        self.readGraphics = readGraphics
     }
 
     func read(needs: SourceNeeds, now: Date) -> SourceReadings {
@@ -42,6 +46,7 @@ final class SystemReadings: ReadingsProviding {
             previousCPU = nil
             lastCPU = nil
         }
+        readings.gpu = gpuUsage(needed: needs.contains(.gpu))
         if needs.contains(.memory) { readings.memory = Self.memoryUsed() }
         if needs.contains(.network) {
             let rate = networkRate(now: now)
@@ -76,6 +81,7 @@ final class SystemReadings: ReadingsProviding {
 
     /// Whether an audio read is in flight, for tests.
     var isReadingAudio: Bool { audioTask != nil }
+    var isReadingGPU: Bool { gpuTask != nil }
 
     func stop() {
         audioTask?.cancel()
@@ -85,7 +91,29 @@ final class SystemReadings: ReadingsProviding {
         previousNetwork = nil
         lastCPU = nil
         lastNetwork = nil
+        _ = gpuUsage(needed: false)
         audioOutput = nil
+    }
+
+    /// The driver may take time to answer. One read serves every widget on the next beat.
+    private func gpuUsage(needed: Bool) -> Double? {
+        guard needed else {
+            gpuTask?.cancel()
+            gpuTask = nil
+            graphics = nil
+            return nil
+        }
+        if gpuTask == nil {
+            gpuTask = Task { [weak self, readGraphics] in
+                guard !Task.isCancelled else { return }
+                let read = Task.detached(priority: .utility) { readGraphics() }
+                let value = await withTaskCancellationHandler { await read.value } onCancel: { read.cancel() }
+                guard !Task.isCancelled, let self else { return }
+                graphics = value
+                gpuTask = nil
+            }
+        }
+        return graphics
     }
 
     private func cpuUsage() -> Double? {

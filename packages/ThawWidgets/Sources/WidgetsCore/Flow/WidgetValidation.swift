@@ -16,6 +16,8 @@ enum WidgetIssue: Equatable, Sendable {
     case missingInput(node: String)
     case cycle(node: String)
     case disallowedAction(node: String)
+    case conflictingIDs
+    case weatherSetup(node: String)
     case libraryIsReadOnly
 
     var message: String {
@@ -26,6 +28,8 @@ enum WidgetIssue: Equatable, Sendable {
         case .missingInput: String(localized: "A step reads from a step that no longer exists.")
         case .cycle: String(localized: "A step reads its own result, directly or through other steps.")
         case .disallowedAction: String(localized: "An action can’t run as it is. Check its target.")
+        case .conflictingIDs: String(localized: "Two steps or menu entries have the same identifier.")
+        case .weatherSetup: String(localized: "Enter a valid latitude and longitude and choose at least one weather reading.")
         case .libraryIsReadOnly: String(localized: "The saved widgets can’t be changed by this version of Rebrab.")
         }
     }
@@ -34,6 +38,7 @@ enum WidgetIssue: Equatable, Sendable {
 enum WidgetValidator {
     /// Every problem with the widget; empty means it can be saved and run.
     static func issues(in widget: WidgetDefinition, among others: [WidgetDefinition]) -> [WidgetIssue] {
+        guard widget.hasDistinctIDs else { return [.conflictingIDs] }
         var issues: [WidgetIssue] = []
         let title = widget.title.trimmingCharacters(in: .whitespacesAndNewlines)
         if title.isEmpty {
@@ -50,6 +55,7 @@ enum WidgetValidator {
             if references.contains(where: { !ids.contains($0) }) {
                 issues.append(.missingInput(node: node.id))
             }
+            if case let .weather(settings) = node.kind, settings.address == nil { issues.append(.weatherSetup(node: node.id)) }
             // An action kind a later version saved is kept and can still be saved here; it is only refused when it runs.
             if actions(of: node).contains(where: { WidgetAction.runnableKinds.contains($0.kind) && !ActionPolicy.isAllowed($0) }) {
                 issues.append(.disallowedAction(node: node.id))
@@ -127,6 +133,8 @@ enum ActionPolicy {
             UtilityTarget.change(action.target, onWord: "mute", offWord: "unmute") != nil
         case WidgetAction.desktopIcons:
             UtilityTarget.change(action.target, onWord: "hide", offWord: "show") != nil
+        case WidgetAction.lockImmediately:
+            action.target.isEmpty
         case WidgetAction.openTrash, WidgetAction.emptyTrash, WidgetAction.lockScreen, WidgetAction.beep:
             true
         default:

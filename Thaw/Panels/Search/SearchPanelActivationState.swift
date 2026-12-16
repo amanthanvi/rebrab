@@ -7,6 +7,7 @@
 
 import AppKit
 import MenuBarModel
+import NotchCoreUI
 
 /// The showing and environment that admitted an item action outlive its own close.
 struct SearchPanelActivationState {
@@ -45,15 +46,18 @@ struct SearchPanelActivationState {
     private var generation: UInt64 = 0
     private var environment: UInt64 = 0
     private(set) var showing: UInt64?
+    private(set) var pasteTarget: NotchPasteTarget?
 
     @discardableResult
-    mutating func beginShowing() -> UInt64 {
+    mutating func beginShowing(pasteTarget: NotchPasteTarget? = nil) -> UInt64 {
+        self.pasteTarget = pasteTarget
         generation &+= 1
         showing = generation
         return generation
     }
 
     mutating func endShowing() {
+        pasteTarget = nil
         showing = nil
     }
 
@@ -70,10 +74,17 @@ struct SearchPanelActivationState {
         guard environment == admission.environment else { return false }
         return generation == admission.showing
     }
+
+    /// A new showing, Space, display or login session supersedes a pending command,
+    /// even if the replacement panel has already closed again.
+    func canFinishCommand(admittedIn previous: Self) -> Bool {
+        showing == nil && previous.generation == generation && previous.environment == environment
+    }
 }
 
 /// The AppKit and manager edges of Search admission, replaceable by a hosted fixture.
 struct SearchPanelActivationEnvironment {
+    var frontmostTarget: () -> NotchPasteTarget? = { NotchPasteTarget(application: NSWorkspace.shared.frontmostApplication) }
     var readWindowDisplay: (NSWindow) -> CGDirectDisplayID? = { $0.screen?.displayID }
     var displayIsAttached: (CGDirectDisplayID) -> Bool = { NSScreen.screen(for: $0) != nil && CGDisplayIsActive($0) != 0 }
     var waitUntilClosed: (NSPanel) async -> Void = { await $0.waitUntilClosed(timeout: .milliseconds(200)) }

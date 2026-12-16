@@ -33,7 +33,9 @@ enum MenuBarAppearanceItems {
         from snapshot: Snapshot,
         on screenFrame: CGRect,
         displayBounds: [CGRect],
-        context: MenuBarSplitPillGeometry.TrailingPillContext
+        context: MenuBarSplitPillGeometry.TrailingPillContext,
+        groups: MenuBarItemGroupSet? = nil,
+        separateAtSpacers: Bool = true
     ) -> MenuBarGeometryRefresh.Snapshot {
         let items = snapshot.items.filter {
             MenuBarItemGeometry.barScreen(holding: $0.bounds, among: displayBounds) != nil
@@ -52,11 +54,16 @@ enum MenuBarAppearanceItems {
             context: context,
             mapBounds: mirroredFrame
         )
-        let dividers = MenuBarSplitPillGeometry.trailingDividerFrames(
+        var dividers = separateAtSpacers ? MenuBarSplitPillGeometry.trailingDividerFrames(
             from: items,
             context: context,
             mapBounds: mirroredFrame
-        )
+        ) : []
+        if let groups {
+            dividers += MenuBarSplitPillGeometry.groupDividers(
+                items: items, groups: groups, context: context, mapBounds: mirroredFrame
+            )
+        }
         let sourceScreens = Set(items.compactMap {
             MenuBarItemGeometry.barScreen(holding: $0.bounds, among: displayBounds)
         })

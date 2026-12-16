@@ -7,9 +7,9 @@
 
 import AppKit
 import NotchCoreUI
+@testable import NotchIsland
 import SwiftUI
 import Testing
-@testable import NotchIsland
 
 /// Holds every transition step until the test lets it go; a cancelled step returns at once,
 /// as Task.sleep does.
@@ -214,6 +214,40 @@ struct IslandControllerTests {
 
         controller.update(arbitration: .empty)
         #expect(controller.states[1] != .preview, "its activity ended")
+    }
+
+    @Test("A preview leaves the menu bar beside the live ear clickable", arguments: [false, true])
+    func previewAvoidsMenuBar(capsule: Bool) async throws {
+        let box = Box()
+        let controller = makeController(box)
+        controller.traySettings = TrayMachine.Settings(opensOnHover: false, previewsOnHover: true)
+        if capsule {
+            let frame = Self.metrics().screenFrame
+            let screen = try #require(IslandScreen.capsule(
+                displayID: 1, screen: NSScreen.main ?? NSScreen.screens[0],
+                room: (frame.midX - 180) ... (frame.midX + 180), barHeight: 38, screenFrame: frame
+            ))
+            controller.screens = { [screen] }
+        }
+        controller.start()
+        defer { controller.stop() }
+        let unit = try #require(controller.unit(for: 1))
+        let placement = Placement(
+            activity: ActivityID(module: "test", key: "demo"),
+            surface: unit.screen.surfaceID, lane: capsule ? .center : .trailing
+        )
+        controller.update(arbitration: Arbitration(placements: [placement]))
+        controller.showPreview()
+        await settle(unit)
+        try #require(unit.appliedState == .preview)
+        let panel = try #require(unit.panel)
+        let body = unit.model.bodyFrame
+        let point = CGPoint(x: body.minX + 22, y: unit.screen.metrics.screenFrame.maxY - 12)
+        #expect(!unit.earsFrame.contains(point))
+        #expect(!unit.contains(point))
+        #expect(!panel.hostingView.bodyContains(panel.convertPoint(fromScreen: point), slack: 0))
+        #expect(!box.rects.contains { $0.contains(point) })
+        #expect(unit.contains(CGPoint(x: body.midX, y: body.minY + 22)))
     }
 
     @Test("An activity the content says can't be previewed, such as the tour's ear, never shows a preview")
@@ -842,8 +876,15 @@ struct IslandControllerTests {
         #expect(unit.panel?.hostingView.registeredDraggedTypes.isEmpty == true)
         controller.acceptsDrops = { true }
         controller.refreshDrops()
-        #expect(unit.tracking.contentView?.registeredDraggedTypes.contains(.fileURL) == true)
-        #expect(unit.panel?.hostingView.registeredDraggedTypes.contains(.URL) == true)
+        let strip = try #require(unit.tracking.contentView)
+        let host = try #require(unit.panel?.hostingView)
+        for view in [strip, host] {
+            #expect(view.registeredDraggedTypes.contains(.fileURL))
+            #expect(!view.registeredDraggedTypes.contains(.URL))
+            for type in NSFilePromiseReceiver.readableDraggedTypes {
+                #expect(view.registeredDraggedTypes.contains(NSPasteboard.PasteboardType(type)))
+            }
+        }
     }
 
     @Test(
@@ -921,6 +962,38 @@ struct IslandControllerTests {
         let panel = try #require(unit.panel)
         #expect(!panel.canBecomeKey)
         #expect(!unit.isDeliberatelyOpen)
+    }
+
+    @Test(
+        "Hover stays passive until the visible page asks for typing on a button press",
+        .enabled("The host must let a nonactivating panel become key") { await hostMakesPanelsKey() }
+    )
+    func hoverToKeyboard() async throws {
+        let box = Box()
+        let controller = makeController(box)
+        controller.content.pages = {
+            [NotchTrayPage(id: "editor", title: "Editor", systemImage: "circle") { AnyView(EmptyView()) }]
+        }
+        controller.traySettings = TrayMachine.Settings(hoverDelay: 0)
+        controller.start()
+        defer { controller.stop() }
+        let unit = try #require(controller.unit(for: 1))
+        await move(box, to: Self.onNotch, unit)
+        await settle(unit)
+        let panel = try #require(unit.panel)
+        let action = unit.model.trayInteraction
+        #expect(!action.consumePageRequest())
+        #expect(!panel.canBecomeKey)
+        #expect(action.claimKeyboard())
+        #expect(panel.isKeyWindow)
+        #expect(unit.isDeliberatelyOpen)
+        controller.closeTray()
+        #expect(!panel.canBecomeKey)
+        #expect(!action.claimKeyboard())
+        controller.toggleTray(page: "editor")
+        #expect(!action.claimKeyboard())
+        #expect(unit.model.trayInteraction.consumePageRequest())
+        #expect(!unit.model.trayInteraction.consumePageRequest())
     }
 
     @Test("Stopping forgets every Island and every excluded rect")

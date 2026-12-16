@@ -78,9 +78,9 @@ final class LayoutBarScrollView: NSScrollView {
             setContentCompressionResistancePriority(.required, for: .vertical)
         }
 
+        registerForDraggedTypes([.layoutNewSpacer, .layoutBarSelection])
         if let selection {
             selectionInteraction = LayoutSelectionInteraction(scrollView: self, selection: selection)
-            registerForDraggedTypes([.layoutBarSelection])
             selectionObservation = Task { @MainActor [weak self] in
                 for await _ in Observations({ selection.selection }) {
                     self?.showSelection()
@@ -239,14 +239,13 @@ extension LayoutBarScrollView: NSDraggingSource {
 
     override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
         draggedIDs = nil
+        if sender.draggingSource is LayoutSpacerButton { return selectionDragOperation(sender) }
         // While the saved layout is held, refused before the token is read: no marker, no haptic (#474).
         if !LayoutHeldRefusal.refuses(container?.appState), let ids = draggedSelection(sender, consuming: false), let container {
             switch container.dragPlan(for: ids) {
             case .success?:
                 draggedIDs = ids
                 LayoutDragHaptics.enter(container.section)
-            case .failure(.spacerVisibleOnly)?:
-                container.appState?.layoutFeedback.post(LayoutBarFeedbackCenter.spacerVisibleOnly(in: container.section))
             default: break
             }
         }
@@ -266,6 +265,9 @@ extension LayoutBarScrollView: NSDraggingSource {
     }
 
     override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
+        if let button = sender.draggingSource as? LayoutSpacerButton {
+            return ThawHaptics.landing(container?.dropNewSpacer(button, at: sender.draggingLocation) == true)
+        }
         // Checked again at the drop, and the dragged items taken from the token: not the selection as it is now. Held, the
         // drop is refused before the token is taken, which then goes unused (#474).
         guard !LayoutHeldRefusal.refuses(container?.appState), draggedIDs != nil, let container,
@@ -279,6 +281,10 @@ extension LayoutBarScrollView: NSDraggingSource {
 
     /// Shows where the selection would land, or the no-drop cursor when this section cannot take all of it.
     private func selectionDragOperation(_ sender: NSDraggingInfo) -> NSDragOperation {
+        if let button = sender.draggingSource as? LayoutSpacerButton, let container, container.acceptsNewSpacer(button) {
+            container.showGroupDropMarker(at: sender.draggingLocation)
+            return .copy
+        }
         guard draggedIDs != nil, let container else {
             container?.groupDropMarkerX = nil
             return []

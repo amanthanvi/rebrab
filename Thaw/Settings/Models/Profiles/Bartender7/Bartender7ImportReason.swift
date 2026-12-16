@@ -12,11 +12,9 @@ import Foundation
 nonisolated enum Bartender7ImportReason: CaseIterable {
     case topShelf
     case widgets
-    /// Spacers belong to the app, so an imported profile can only say where to add them.
     case spacers
     case noEquivalent
-    /// Rebrab always opens its Bar for items that don’t fit. Bartender has a switch for that.
-    case overflowAlwaysUsesBar
+    case supersededOverflow
     case unrecognized
     case unreadable
     case notInProfiles
@@ -36,8 +34,11 @@ nonisolated enum Bartender7ImportReason: CaseIterable {
     case notApplied
     case presetNotImported
     case shortcutTaken
+    case supersededShortcut
     case hidingMode
 
+    case displayTaken
+    case inactiveDisplayItems
     case disconnectedDisplay
     case unspecifiedBar
     case replacedPreset
@@ -48,7 +49,7 @@ nonisolated enum Bartender7ImportReason: CaseIterable {
     case undersizedGroup
     case shortcutAfterSetup
     case setAfterSetup
-    case multipleDisplays
+    case invalidDisplays
     case hideShownItems
     case rehideRule
     case mouseExitDelay
@@ -56,6 +57,7 @@ nonisolated enum Bartender7ImportReason: CaseIterable {
     case simpleLayoutMode
     case systemItemHiding
     case showPosition
+    case itemPreviews
     case newItemsPlacement
     case iconChoices
     case triggersOff
@@ -95,10 +97,10 @@ nonisolated enum Bartender7ImportReason: CaseIterable {
             NotchModuleRegistry.offersSuite
                 ? "Top Shelf settings and shortcuts don’t carry over. Set up Rebrab’s notch features in Settings."
                 : "Top Shelf settings and shortcuts don’t carry over."
-        case .widgets: "Rebrab's widgets are different; Bartender widgets do not carry over"
-        case .spacers: "Rebrab's profiles don't carry spacers; add them in Settings › Layout › Spacers"
+        case .widgets: "This import skips widget flows and their actions. Review your widgets in Settings › Widgets."
+        case .spacers: "Rebrab couldn’t place this gap or read its contents. Check the spacing in Settings › Layout › Spacers."
         case .noEquivalent: "Rebrab has no matching setting"
-        case .overflowAlwaysUsesBar: "Rebrab always uses its Bar when items don't fit beside the notch"
+        case .supersededOverflow: "Bartender’s newer overflow setting takes precedence."
         case .unrecognized: "Rebrab does not recognize this Bartender setting"
         case .unreadable: "The value could not be read"
         case .notInProfiles: "Rebrab keeps this outside profiles; set it in Settings after importing"
@@ -117,31 +119,35 @@ nonisolated enum Bartender7ImportReason: CaseIterable {
         case .shortcutNotRecognized: "Rebrab does not recognize this shortcut"
         case .notApplied: "Read, but this import does not write it yet; set it in Rebrab's Settings"
         case .presetNotImported: "The preset this shortcut applies wasn't imported, so no profile carries it"
-        case .shortcutTaken: "Rebrab already uses this shortcut, or another imported profile takes it"
+        case .shortcutTaken: "Rebrab or another imported shortcut already uses these keys."
+        case .supersededShortcut: "A newer shortcut for this action replaces the earlier one."
         case .hidingMode: "Rebrab starts in Standard hiding; choose Per-app in Settings to match Compatibility mode"
+        case .displayTaken: "A later profile in this import takes this display assignment."
+        case .inactiveDisplayItems: "macOS shares the same status items across displays. Hiding them here would also hide them on the active display."
         case .disconnectedDisplay: "Rebrab keeps the saved Bar switch for displays whose notch state isn’t known"
         case .unspecifiedBar: "Rebrab keeps the saved Bar switches when the import doesn’t set whether to use the Bar"
         case .replacedPreset: "Bartender 7 replaced this older preset with its own presets, which were imported"
         case .simpleLayoutPreset: "Bartender is in Simple layout mode, which ignores presets"
         case .noSavedLayout: "Bartender has no saved layout to import"
         case .defaultPlacement: "Rebrab places new items by its own default"
-        case .duplicateItem: "Listed more than once; the first place is kept"
+        case .duplicateItem: "Rebrab keeps one position for each item and gives hidden positions priority."
         case .undersizedGroup: "Rebrab groups need at least two items it can name"
         case .shortcutAfterSetup: "Assign a shortcut to apply this profile in Settings › Profiles after setup."
         case .setAfterSetup: "To switch profiles automatically, choose a display or Space in Settings › Profiles after setup."
-        case .multipleDisplays: "A Rebrab profile follows one display; this preset follows several"
-        case .hideShownItems: "This import skips Bartender’s rules for hiding Shown items to make room."
+        case .invalidDisplays: "The saved display identifiers are missing, invalid or repeated."
+        case .hideShownItems: "To make room for hidden items, choose “While Hidden is shown” in Settings › Layout."
         case .rehideRule: "Rebrab rehides by its own rule; choose it in Settings"
         case .mouseExitDelay: "This import skips Bartender’s delay after the pointer leaves the menu bar."
         case .spacingSteps: "Rebrab's spacing uses its own steps; choose it in Settings"
         case .simpleLayoutMode: "This import leaves Rebrab’s Simple Mode setting unchanged."
         case .systemItemHiding: "Rebrab decides which Apple items it can hide from the hiding method"
-        case .showPosition: "Rebrab shows Hidden items in place; Bartender's position choice does not carry over"
+        case .showPosition: "To move clicked items temporarily, choose “Temporary position” in Settings › Rebrab Bar."
+        case .itemPreviews: "Choose app icons or live previews in Settings › Layout › Overflow and previews. Screen Recording access stays unchanged."
         case .newItemsPlacement: "Rebrab reads where new items go from each preset instead"
         case .iconChoices: "Rebrab uses its own icon choices"
         case .triggersOff: "Imported triggers are off until reviewed anyway"
         case .showOnChange: "This import skips Bartender’s update alerts. Choose which icons to watch in Settings › Triggers."
-        case .cloudSync: "Rebrab does not sync settings over iCloud; export a file instead"
+        case .cloudSync: "Choose your own sync folder in Settings › Profiles › Sync between Macs."
         case .barAppearance: "Rebrab's bar has its own look and timing; set them in Settings"
         case .unnamedShortcutItem: "The shortcut's item could not be named"
         case .spaceStyle: "This import uses the style for new Spaces, or the first Space’s style if there’s no default."

@@ -18,6 +18,9 @@ public struct JournalWrite: Codable, Sendable, Equatable {
     public var writer: String?
     /// A reveal for `present`, to be undone right after: the intended state is still hidden.
     public var temporary: Bool?
+    /// A temporary menu item position, written before the system table changes.
+    /// Only its latest write may be reversed. Older journals have no such field.
+    public var placement: TemporaryPosition?
 
     public init(previous: PlistValue?, written: PlistValue?, at: Date, writer: String? = nil, temporary: Bool? = nil) {
         self.previous = previous
@@ -117,14 +120,16 @@ public struct RestorePlan: Sendable, Equatable {
 public struct Journal: Codable, Sendable, Equatable {
     /// 5: a tracked entry can hold only an unconfirmed write (no `writes` yet), which version 4 builds would take
     /// for an entry without an original. Those builds refuse a version 5 journal instead of changing it.
-    public static let currentVersion = 5
-    public var version = Journal.currentVersion
+    /// 6 adds Apple visibility switches and temporary positions. Older builds must refuse the file while either is pending.
+    public static let currentVersion = 6
+    public var version = 5
     public var table = TableJournal()
     public var tracked: [String: JournalEntry] = [:]
+    var appleSwitches: [AppleMenuSwitch: AppleSwitchEntry]?
 
     public init() {}
 
-    public var isEmpty: Bool { table.isEmpty && tracked.isEmpty }
+    public var isEmpty: Bool { table.isEmpty && tracked.isEmpty && appleHides.isEmpty }
 
     // MARK: Order table
 
@@ -149,6 +154,11 @@ public struct Journal: Codable, Sendable, Equatable {
                     }
                 }
                 table.touched[raw] = entry
+            }
+            // A later edit owns this item. Keep the value history for Restore Original
+            // Layout, but drop the superseded presentation's copy of the table.
+            if let last = table.touched[raw]?.writes.indices.last, table.touched[raw]?.writes[last].placement != nil {
+                table.touched[raw]?.writes[last].placement = nil
             }
             table.touched[raw]?.writes.append(JournalWrite(previous: snapshot.raw[raw], written: change.to.map(PlistValue.real), at: at, writer: writer))
         }
@@ -427,9 +437,9 @@ public struct JournalStore: Sendable {
                 if FileManager.default.fileExists(atPath: url.path) { try FileManager.default.removeItem(at: url) }
                 return
             }
-            // What this build saves is in this build's format, whichever version it loaded.
+            // Older builds would lose either marker on their next unrelated save.
             var journal = journal
-            journal.version = Journal.currentVersion
+            journal.version = journal.appleHides.isEmpty && journal.pendingPosition == nil ? 5 : Journal.currentVersion
             let data = try JSONEncoder.journal.encode(journal)
             try AtomicFile.write(data, to: url)
         }

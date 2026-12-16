@@ -113,7 +113,8 @@ struct ThawBarItemView: View {
             // With "Show app icons beside items" on, the owning app's icon sits before the picture (MB-SB-017).
             HStack(spacing: ThawBarAppIconBadge.spacing) {
                 if itemManager.appState?.settings.thawBar.showAppIconsInThawBar == true,
-                   let badge = ThawBarAppIconBadge.icon(for: item) {
+                   let badge = ThawBarAppIconBadge.icon(for: item)
+                {
                     ThawBarAppIconBadgeView(icon: badge)
                 }
                 MenuBarItemGlyph(
@@ -151,10 +152,8 @@ struct ThawBarItemView: View {
                     },
                     thawMenuProvider: thawMenuProvider,
                     onPress: { isPressed = $0 },
-                    tooltipNote: HostedPressRule.overflowMenuNote(
-                        for: item,
-                        folded: itemManager.appState?.nativeOverflowPresence.folded(on: displayID) ?? []
-                    ),
+                    tooltipNote: isFoldedOrigin && GroupFolders.folderID(of: item.tag) == nil && !itemManager.canOpenFoldedItem(item, on: displayID)
+                        ? HostedPressRule.overflowMenuNoteText : nil,
                     appState: itemManager.appState
                 )
             }
@@ -162,7 +161,7 @@ struct ThawBarItemView: View {
             // the autorelease pool drains here; MenuBarItemDisplayName caches.
             // One element, named for the item; the badge is decoration.
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel(MenuBarItemDisplayName.displayName(for: item))
+            .accessibilityLabel(GroupFolders.shownName(of: item, appState: itemManager.appState) ?? MenuBarItemDisplayName.displayName(for: item))
             .accessibilityAddTraits(.isButton)
             .accessibilityAction(.default, leftClickAction)
             .accessibilityAction(named: "Click", leftClickAction)
@@ -207,6 +206,7 @@ struct ThawBarItemClickView: NSViewRepresentable {
             }
             return controller
         }()
+
         private var tooltipTrackingArea: NSTrackingArea?
 
         init(
@@ -276,25 +276,31 @@ struct ThawBarItemClickView: NSViewRepresentable {
         /// Leaving its window (the Bar closing, or its row rebuilt) sends no mouseExited, so it ends the tooltip (06#5).
         override func viewDidMoveToWindow() {
             super.viewDidMoveToWindow()
-            if window == nil { tooltipController.cancel() }
+            if window == nil {
+                leftPress.ended()
+                rightPress.ended()
+                tooltipController.cancel()
+            }
         }
 
         override func mouseDown(with event: NSEvent) {
             super.mouseDown(with: event)
             tooltipController.cancel()
-            leftPress.began(at: NSEvent.mouseLocation)
+            leftPress.began(at: screenPoint(for: event), target: guardedTarget(for: event))
             Self.diagLog.debug("press(left): began on \(item.logString)")
             onPress(true)
         }
 
         override func mouseDragged(with event: NSEvent) {
             super.mouseDragged(with: event)
-            if leftPress.isActive, !leftPress.isClick(at: NSEvent.mouseLocation) {
+            if leftPress.isActive, !leftPress.isClick(at: screenPoint(for: event)) {
+                leftPress.ended()
                 onPress(false)
             }
         }
 
         override func rightMouseDown(with event: NSEvent) {
+            rightPress.ended()
             // Option-right-click is Thaw's own menu for the item; a plain
             // right-click still goes to the app's secondary menu.
             if event.modifierFlags.contains(.option), let menu = thawMenu() {
@@ -304,7 +310,12 @@ struct ThawBarItemClickView: NSViewRepresentable {
             }
             super.rightMouseDown(with: event)
             tooltipController.cancel()
-            rightPress.began(at: NSEvent.mouseLocation)
+            rightPress.began(at: screenPoint(for: event), target: guardedTarget(for: event))
+        }
+
+        override func rightMouseDragged(with event: NSEvent) {
+            super.rightMouseDragged(with: event)
+            if !rightPress.isClick(at: screenPoint(for: event)) { rightPress.ended() }
         }
 
         /// The item menu every Thaw surface offers. See LayoutBarItemMenu.
@@ -317,8 +328,7 @@ struct ThawBarItemClickView: NSViewRepresentable {
         override func mouseUp(with event: NSEvent) {
             super.mouseUp(with: event)
             let pressBegan = leftPress.isActive
-            let isClick = leftPress.isClick(at: NSEvent.mouseLocation)
-            leftPress.ended()
+            let isClick = leftPress.released(at: screenPoint(for: event), target: guardedTarget(for: event))
             onPress(false)
             if isClick {
                 leftClickAction()
@@ -330,8 +340,7 @@ struct ThawBarItemClickView: NSViewRepresentable {
 
         override func rightMouseUp(with event: NSEvent) {
             super.rightMouseUp(with: event)
-            let isClick = rightPress.isClick(at: NSEvent.mouseLocation)
-            rightPress.ended()
+            let isClick = rightPress.released(at: screenPoint(for: event), target: guardedTarget(for: event))
             if isClick {
                 rightClickAction()
             }

@@ -45,6 +45,7 @@ public final class ModuleEventClient: @unchecked Sendable {
     public enum PauseEvent: Sendable {
         case state(TriggerPauseWire, zen: Bool)
         case acknowledgment(Data, after: UInt64)
+        case command(TriggerPauseWire, TriggerControlCommand, issued: Date)
     }
 
     private let pause = OSAllocatedUnfairLock<TriggerPauseWire?>(initialState: nil)
@@ -309,6 +310,14 @@ public extension ModuleEventClient {
         }
     }
 
+    func sendControls(_ controls: TriggerControlState, on wire: TriggerPauseWire) {
+        ioQueue.async { [weak self] in
+            guard let self, self.isCurrent(wire), let connection = self.connection,
+                  let frame = wire.encodeControls(controls) else { return }
+            _ = connection.enqueue(frame)
+        }
+    }
+
     func isCurrent(_ wire: TriggerPauseWire) -> Bool {
         pause.withLock { $0 == wire }
     }
@@ -322,6 +331,10 @@ public extension ModuleEventClient {
                 lastSequence = change.sequence
                 next = change.wire
                 event = .state(next, zen: change.zen)
+            } else if let packet = wire.decodeCommand(from: line, after: lastSequence) {
+                next = wire
+                lastSequence = packet.sequence
+                event = .command(wire, packet.command, issued: packet.issued)
             } else if let sequence = wire.acknowledgmentSequence(line, after: lastSequence) {
                 next = wire
                 event = .acknowledgment(line, after: lastSequence)
@@ -341,6 +354,7 @@ public extension ModuleEventClient {
         DispatchQueue.main.async { [weak self] in
             // Deliver state transitions in FIFO order with active-profile snapshots, even across a quick
             // off/on cycle. Only a current acknowledgment can start sampling or produce new requests.
+            if case .command = event, self?.isCurrent(next) != true { return }
             if case .acknowledgment = event, self?.isCurrent(next) != true { return }
             MainActor.assumeIsolated { onPause(event) }
         }

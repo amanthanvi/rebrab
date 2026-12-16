@@ -13,7 +13,7 @@ import MenuBarModel
 /// revisions, and a moved revision drops the concealed write Organize queued for that section.
 extension RebrabSectionController {
     /// Assigns an item, with the assignments it strands. Returns whether the record holds it in section after the call:
-    /// false when the reveal lock refused it, or the spacer rules kept it where it was.
+    /// false when the reveal lock or the held layout refused it.
     @discardableResult
     func setSection(_ section: MenuBarSectionName, identifier: String) -> Bool {
         // While held, before the hide request and the commit, which would refuse (#474).
@@ -126,7 +126,8 @@ extension RebrabSectionController {
     /// overrides Per-app leaving it alone after a System Settings change.
     private func noteHiddenAssignment(_ identifiers: [String], to section: MenuBarSectionName) {
         guard section != .visible else { return }
-        let owners = Set(identifiers.compactMap { MenuBarItemTag.persistentIdentifierParts($0)?.namespace })
+        let owners = Set(identifiers.compactMap { MenuBarItemTag.persistentIdentifierParts($0)?.namespace }).subtracting(ownBundleIDs)
         if !owners.isEmpty { hider.userWantsHidden(owners) }
+        (hider as? MenuBarMechanism)?.appleItemsLeftAlone.subtract(identifiers.compactMap(AppleMenuItems.identify))
     }
 }

@@ -155,18 +155,28 @@ struct LayoutSettingsPagesRenderTests {
     func controlCenterReplacements() async throws {
         let appState = AppState()
         let layout = appState.settings.layout
+        layout.enableNativeAppHiding = false
         layout.controlCenterReplacements.isOn = false
         let page = page(ThawForm { ControlCenterReplacementsSection(settings: layout) }, appState: appState)
         let off = await shownTexts(page, containing: "Replace Control Center items")
         #expect(!off.contains { $0 == "AirDrop" })
 
+        let labels = ["Focus", "AirDrop", "Now Playing", "Fast User Switching"]
+        #expect(labels.count == ControlCenterReplacements.listed.count)
+        #expect(off.contains { $0.contains("Manage Apple items in Standard") })
+        #expect(off.contains { $0.contains("Manage Apple items in Per-app") })
+        let switches = page.elements().count { OffscreenAccessibility.role(of: $0) == .checkBox }
+        #expect(switches == 3, "two method-specific grants and the replacement switch")
         layout.controlCenterReplacements.isOn = true
-        await page.settle { page.elements().count { OffscreenAccessibility.role(of: $0) == .checkBox } > ControlCenterReplacements.listed.count }
-        let boxes = page.elements().filter { OffscreenAccessibility.role(of: $0) == .checkBox }
-        try #require(boxes.count == ControlCenterReplacements.listed.count + 1, "the switch and one box per item")
+        await page.settle { labels.allSatisfy { page.elements(role: .checkBox, label: $0).count == 1 } }
+        let enabledCount = page.elements().count { OffscreenAccessibility.role(of: $0) == .checkBox }
+        #expect(enabledCount == switches + labels.count)
+        for label in labels {
+            #expect(page.elements(role: .checkBox, label: label).count == 1)
+        }
 
-        // The first box after the switch is Focus.
-        OffscreenAccessibility.press(boxes[1])
+        let focus = try #require(page.elements(role: .checkBox, label: "Focus").first)
+        OffscreenAccessibility.press(focus)
         await page.settle { !layout.controlCenterReplacements.isReplaced(.focus) }
         #expect(!layout.controlCenterReplacements.isReplaced(.focus))
         #expect(layout.controlCenterReplacements.isReplaced(.airDrop), "the others stay replaced")

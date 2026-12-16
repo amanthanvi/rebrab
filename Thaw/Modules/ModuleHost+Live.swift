@@ -25,7 +25,7 @@ extension ModuleHost {
         configuration.addsToRecentItems = false
         configuration.createsNewApplicationInstance = createsNewApplicationInstance
         configuration.allowsRunningApplicationSubstitution = false
-        configuration.arguments = extraArguments
+        configuration.arguments = extraArguments + HelperLanguage.arguments()
         var environment = [ModuleHostAddress.hostProcessIdentifierKey: String(hostProcessIdentifier)]
         environment[ModuleLaunchEnvironment.hostBundleIdentifierKey] = Bundle.main.bundleIdentifier
         if let socketPath, !socketPath.isEmpty {

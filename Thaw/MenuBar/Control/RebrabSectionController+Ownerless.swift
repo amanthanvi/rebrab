@@ -28,11 +28,27 @@ extension RebrabSectionController {
         /// pass nothing filters by liveness, so `layoutListing` has a quit app's snapshot; every list the user reads (Layout,
         /// Search, the Rebrab Bar, the panel) lists only what publication published (#277, #282, `publishedListing`).
         var running: RunningApplicationSnapshot?
+        /// IDs actually observed before retained snapshots joined this pass.
+        var walkedAppleKeys: Set<String>?
+        var publishedAppleKeys: Set<String> = []
     }
 
     /// Takes the running apps a cache pass read, before it rebuckets (`MenuBarItemCache.rebucketedLive`).
     func noteRunning(_ running: RunningApplicationSnapshot) {
         ownerlessInputs.running = running
+    }
+
+    /// A failed handoff or a switch Standard cannot cover may outlive the Per-app
+    /// plan. Its exact retained tile is the way back to Visible, even if its helper quit.
+    var withdrawnAppleIdentifiers: Set<String> {
+        guard !TestingWriteScope.isRestricted else { return [] }
+        var keys = appliedPlan.appleItems.concealed
+        guard let mechanism = hider as? MenuBarMechanism, mechanism.isLiveSystemAllowed,
+              !mechanism.confirmedAppleHides.isEmpty else { return keys }
+        for (key, section) in record.assignment where section != .visible {
+            if let item = AppleMenuItems.identify(key), mechanism.confirmedAppleHides.contains(item) { keys.insert(key) }
+        }
+        return keys
     }
 
     /// The retained snapshot as it's published, judged by the latest pass's read of the running apps:
@@ -54,6 +70,9 @@ extension RebrabSectionController {
     /// - **Rebrab's own and a generic MenuBarAgent title** (`Item-N`) are published as before #283: the PID check doesn't
     ///   apply to them.
     func published(_ snapshot: MenuBarItem) -> MenuBarItem {
+        if AppleMenuItems.identify(snapshot.canonicalIdentifier) != nil, withdrawnAppleIdentifiers.contains(snapshot.canonicalIdentifier) {
+            return Self.withoutProcess(snapshot)
+        }
         guard let running = ownerlessInputs.running else { return snapshot }
         let namespace = snapshot.tag.namespace
         let pid = snapshot.sourcePID ?? snapshot.ownerPID

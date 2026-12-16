@@ -59,12 +59,35 @@ extension IslandUnit {
     /// the last read take it back (ADR 0016 §1). The ear has a tracking area of its own, so the
     /// entry arrives even when the pointer comes from the notch.
     func noteLeftEarEntry() {
-        let inEar = leftEarRect.map { $0.insetBy(dx: 0, dy: -1).contains(controller.pointerLocation()) } ?? false
+        let point = controller.pointerLocation()
+        let inEar = leftEarRect.map { $0.insetBy(dx: 0, dy: -1).contains(point) } ?? false
         let entered = inEar && !pointerInLeftEar
         // Recorded before the re-read, which may take the ear away (and reset this) at once.
         pointerInLeftEar = inEar
         if entered {
             controller.leftEarEntered(self)
+        }
+        // A re-read may have taken the ear away. Below the bar, moving
+        // into the preview itself must not switch it to the other activity.
+        if point.y >= screen.metrics.notch.minY - 1 {
+            selectPreview(leading: pointerInLeftEar && leftEarRect != nil)
+        }
+    }
+
+    func selectPreview(leading: Bool) {
+        guard model.previewsLeading != leading else { return }
+        model.previewsLeading = leading
+        if appliedState == .preview { controller.onVisibleContentChange?() }
+        let wasEligible = machine.canPreview
+        machine.canPreview = model.previewed.map(controller.content.previewable) ?? false
+        guard pointerInside, !machine.isOpen else { return }
+        if machine.canPreview != wasEligible, machine.settings.previewsOnHover {
+            // Moving between an ordinary activity and a non-previewable tour
+            // step changes the hover action without leaving the tracking window.
+            handle(.pointerExited)
+            handle(.pointerEntered)
+        } else if machine.isPreviewing {
+            apply()
         }
     }
 }

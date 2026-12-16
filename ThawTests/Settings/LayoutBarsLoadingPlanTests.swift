@@ -9,65 +9,142 @@ import Foundation
 import Testing
 @testable import Thaw
 
-/// Keeps the Layout pane and Simple Mode off a spinner that never resolves.
-///
-/// The overlay shows "Loading menu bar items…" until a deadline flips it to a
-/// state that explains itself. The deadline is armed by the preload's timeout,
-/// so a path that returns before the preload starts has to arm it on the way
-/// out. The denied-Screen-Recording path is one: the capture cannot run
-/// without the grant, so without the deadline the overlay waits forever.
-///
-/// The modifier's own @State and @Environment put its flag out of reach,
-/// so the branch that decides the flag is what is pinned here.
+/// Full Layout and Simple Mode share the same Accessibility inventory and optional photos.
 @MainActor
 @Suite("Layout bars loading plan")
 struct LayoutBarsLoadingPlanTests {
     static nonisolated let flags = [false, true]
 
-    /// Every combination of the two inputs the plan is derived from.
-    static nonisolated let allInputs: [(Bool, Bool)] = flags.flatMap { items in
-        flags.map { grant in (items, grant) }
+    @MainActor
+    private final class Inventory {
+        var plan = LayoutBarsLoading.PreloadPlan(hasItems: false, hasAccessibility: true)
+        var recording = false
+        var listings = 0
+        var photos = 0
+
+        func open(startup: Task<Void, Never>? = nil, list: () -> Void = {}) async {
+            await LayoutBarsLoading.loadOnce(
+                startup: startup,
+                plan: { self.plan },
+                load: {
+                    self.listings += 1
+                    list()
+                },
+                hasScreenRecording: { self.recording },
+                capture: { self.photos += 1 }
+            )
+        }
     }
 
-    @Test("Screen Recording denied resolves the overlay instead of loading")
-    func deniedGrantResolvesImmediately() {
-        let plan = LayoutBarsLoading.preloadPlan(hasItems: false, hasScreenRecordingPermission: false)
-
-        #expect(plan == .resolveWithoutLoading)
-        #expect(plan.armsDeadlineImmediately, "There is no load to time out, so the spinner has to go now")
+    @Test("Without Screen Recording, Layout waits for delayed startup items and uses app icons")
+    func delayedAccessibilityInventory() async {
+        let inventory = Inventory()
+        let startup = Task { @MainActor in
+            await Task.yield()
+            inventory.plan.hasItems = true
+        }
+        await inventory.open(startup: startup)
+        #expect(inventory.plan.hasItems)
+        #expect(inventory.listings == 0)
+        #expect(inventory.photos == 0)
     }
 
-    @Test("Granted but empty still runs the preload, and leaves the deadline to it")
-    func grantedAndEmptyPreloads() {
-        let plan = LayoutBarsLoading.preloadPlan(hasItems: false, hasScreenRecordingPermission: true)
-
-        #expect(plan == .preload)
-        #expect(
-            !plan.armsDeadlineImmediately,
-            "Arming here would show the failure state over a load that is still running"
-        )
+    @Test("An empty startup inventory gets one more listing, with photos only when allowed", arguments: flags)
+    func emptyStartup(recording: Bool) async {
+        let inventory = Inventory()
+        inventory.recording = recording
+        var startupFinished = false
+        let startup = Task { @MainActor in
+            await Task.yield()
+            startupFinished = true
+        }
+        await inventory.open(startup: startup) {
+            #expect(startupFinished)
+            inventory.plan.hasItems = true
+        }
+        #expect(inventory.plan.hasItems)
+        #expect(inventory.listings == 1)
+        #expect(inventory.photos == (recording ? 1 : 0))
     }
 
-    @Test("A cache that already has items loads nothing", arguments: flags)
-    func cachedItemsSkipTheLoad(hasScreenRecordingPermission: Bool) {
-        let plan = LayoutBarsLoading.preloadPlan(
-            hasItems: true,
-            hasScreenRecordingPermission: hasScreenRecordingPermission
-        )
-
-        // The bars are live either way: a missing grant is worth naming only
-        // when it is the reason there is nothing to drag.
-        #expect(plan == .nothingToLoad)
-        #expect(!plan.armsDeadlineImmediately)
+    @Test("A failed listing stops until Try Again starts a fresh attempt")
+    func retry() async {
+        let inventory = Inventory()
+        inventory.recording = true
+        let original = inventory.plan
+        await inventory.open()
+        #expect(inventory.listings == 1)
+        #expect(inventory.photos == 0)
+        inventory.plan.attempt += 1
+        #expect(inventory.plan != original)
+        await inventory.open { inventory.plan.hasItems = true }
+        #expect(inventory.listings == 2)
+        #expect(inventory.photos == 1)
     }
 
-    @Test("No input leaves the overlay spinning with nothing running", arguments: allInputs)
-    func everyPathEitherLoadsOrResolves(input: (Bool, Bool)) {
-        let plan = LayoutBarsLoading.preloadPlan(hasItems: input.0, hasScreenRecordingPermission: input.1)
+    @Test("Cached items or missing Accessibility skip listing and photos")
+    func noWork() async {
+        let inventory = Inventory()
+        inventory.recording = true
+        inventory.plan.hasItems = true
+        await inventory.open()
+        inventory.plan.hasItems = false
+        inventory.plan.hasAccessibility = false
+        await inventory.open()
+        #expect(inventory.listings == 0)
+        #expect(inventory.photos == 0)
+    }
 
-        // The spinner is only allowed to stay up while a load it can time
-        // out is actually in flight.
-        let spins = !input.0 && !plan.armsDeadlineImmediately
-        #expect(!spins || plan == .preload)
+    @Test("Losing Accessibility during startup prevents a follow-up listing")
+    func revokedAccessibility() async {
+        let inventory = Inventory()
+        inventory.recording = true
+        let startup = Task { @MainActor in inventory.plan.hasAccessibility = false }
+        await inventory.open(startup: startup)
+        #expect(inventory.listings == 0)
+        #expect(inventory.photos == 0)
+    }
+
+    @Test("Losing Screen Recording while listing keeps items without requesting photos")
+    func revokedRecording() async {
+        let inventory = Inventory()
+        inventory.recording = true
+        await inventory.open {
+            inventory.recording = false
+            inventory.plan.hasItems = true
+        }
+        #expect(inventory.plan.hasItems)
+        #expect(inventory.photos == 0)
+    }
+
+    @Test("Leaving Layout during a listing skips photos")
+    func cancelledListing() async {
+        let inventory = Inventory()
+        inventory.recording = true
+        let load = Task { @MainActor in
+            await inventory.open {
+                inventory.plan.hasItems = true
+                withUnsafeCurrentTask { $0?.cancel() }
+            }
+        }
+        await load.value
+        #expect(load.isCancelled)
+        #expect(inventory.listings == 1)
+        #expect(inventory.photos == 0)
+    }
+
+    @Test("Closing Layout during startup leaves the shared scan running and requests no follow-up")
+    func cancelledStartupWait() async {
+        let inventory = Inventory()
+        inventory.recording = true
+        let startup = Task { @MainActor in await Task.yield() }
+        // Join on this actor before the queued startup task can finish.
+        let load = Task.immediate { @MainActor in await inventory.open(startup: startup) }
+        load.cancel()
+        await load.value
+        await startup.value
+        #expect(!startup.isCancelled)
+        #expect(inventory.listings == 0)
+        #expect(inventory.photos == 0)
     }
 }

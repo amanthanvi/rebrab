@@ -422,6 +422,8 @@ final class FakeEnvironment: ActionEnvironment {
     func beep() { calls.append("beep") }
     func openTrash() -> Bool { calls.append("openTrash"); return true }
     func startScreenSaver() -> Bool { calls.append("screensaver"); return true }
+    var canLock = true
+    func lockImmediately() -> Bool { calls.append("lock"); return canLock }
     func setMuted(_ change: UtilityChange) -> Bool { calls.append("mute \(change)"); return muteWorks }
     var authorization = AppleEventResult.done
     var timeouts: [TimeInterval] = []
@@ -477,6 +479,25 @@ final class FakeEnvironment: ActionEnvironment {
 struct ActionRunnerTests {
     private func run(_ kind: String, _ target: String = "", env: FakeEnvironment, files: (any ActionFileSystem)? = nil) async -> ActionOutcome {
         await ActionRunner.run(.init(kind: kind, target: target), in: env, fileSystem: files ?? DiskFileSystem())
+    }
+
+    @Test("An immediate lock requires confirmation every time and never falls back to a screen saver")
+    func lock() async {
+        let env = FakeEnvironment()
+        env.confirmAnswer = false
+        #expect(await run(WidgetAction.lockImmediately, env: env) == .cancelled)
+        #expect(env.calls == ["confirm"])
+        env.confirmAnswer = true
+        #expect(await run(WidgetAction.lockImmediately, env: env) == .ran)
+        env.canLock = false
+        guard case .failed = await run(WidgetAction.lockImmediately, env: env) else {
+            Issue.record("A missing immediate lock command must fail")
+            return
+        }
+        #expect(env.calls == ["confirm", "confirm", "lock", "confirm", "lock"])
+        #expect(!ActionPolicy.isAllowed(.init(kind: WidgetAction.lockImmediately, target: "no-confirm")))
+        #expect(await run("lockScreen", env: env) == .ran)
+        #expect(env.calls.last == "screensaver", "The saved action keeps its old behavior")
     }
 
     @Test("Empty Trash asks first, and sends nothing when the answer is no")

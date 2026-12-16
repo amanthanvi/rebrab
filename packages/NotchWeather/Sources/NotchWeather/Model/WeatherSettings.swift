@@ -26,6 +26,7 @@ public enum WeatherSetting: String, CaseIterable, Sendable {
     case alertsRain
     case alertsSnow
     case alertsIce
+    case postsForecastNotifications
     /// How long an alert shows as a banner, in seconds (NS-SURF-026).
     case alertBannerSeconds
 }
@@ -47,6 +48,7 @@ public struct WeatherSettings: Equatable, Sendable {
     public var alertsRain = true
     public var alertsSnow = true
     public var alertsIce = true
+    public var postsForecastNotifications = false
     public var alertBannerSeconds = WeatherSettings.defaultAlertBannerSeconds
 
     /// Bartender's length for the weather banner.
@@ -77,6 +79,7 @@ public struct WeatherSettings: Equatable, Sendable {
         (.showsFeelsLike, \.showsFeelsLike), (.showsHumidity, \.showsHumidity), (.showsPrecipitationChance, \.showsPrecipitationChance),
         (.showsUV, \.showsUV), (.showsWind, \.showsWind), (.showsPressure, \.showsPressure), (.showsCloudCover, \.showsCloudCover),
         (.showsMoon, \.showsMoon), (.showsSun, \.showsSun), (.alertsRain, \.alertsRain), (.alertsSnow, \.alertsSnow), (.alertsIce, \.alertsIce),
+        (.postsForecastNotifications, \.postsForecastNotifications),
         ]
     }
 

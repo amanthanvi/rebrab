@@ -47,6 +47,7 @@ extension LayoutBackups {
         /// The controller's installation (`MenuBarManager.sectionControllerGeneration`), never its address (#488).
         private let controllerGeneration: UInt64
         private let pins: [Set<String>]
+        private let spacers: [MenuBarSpacer]
         private let display: String?
         private var committed = false
         private var subscription: AnyCancellable?
@@ -55,6 +56,7 @@ extension LayoutBackups {
             let controller = appState.menuBarManager.sectionController
             controllerGeneration = appState.menuBarManager.sectionControllerGeneration
             pins = Self.pins(in: appState)
+            spacers = appState.spacerManager.spacers
             display = appState.profileManager.place().displayUUID
             subscription = controller.layoutChanges.sink { [weak self] _ in
                 MainActor.assumeIsolated { self?.committed = true }
@@ -72,7 +74,7 @@ extension LayoutBackups {
         /// The first change since the watch began, in this order; nil while the layout is the one backed up.
         func change(in appState: AppState) -> PreimageChange? {
             if appState.menuBarManager.sectionControllerGeneration != controllerGeneration { return .controllerReplaced }
-            if committed { return .committed }
+            if committed || spacers != appState.spacerManager.spacers { return .committed }
             if Self.pins(in: appState) != pins { return .pins }
             if appState.profileManager.place().displayUUID != display { return .display }
             return nil
@@ -123,7 +125,7 @@ extension LayoutBackups {
         let manager = appState.itemManager
         return controller.sectionAssignment.isEmpty && controller.sectionItemOrder.values.allSatisfy(\.isEmpty)
             && manager.pinnedHiddenBundleIDs.isEmpty && manager.pinnedAlwaysHiddenBundleIDs.isEmpty
-            && !appState.menuBarManager.swap.hasSavedSwap
+            && appState.spacerManager.spacers.isEmpty && !appState.menuBarManager.swap.hasSavedSwap
     }
 
     /// Waits for a settle and its end work, then a ⌘-drag's membership reading still scheduled, before Restore or Rebuild

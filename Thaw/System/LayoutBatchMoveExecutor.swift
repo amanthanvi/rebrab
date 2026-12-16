@@ -133,8 +133,7 @@ extension LayoutBatchMoveExecutor {
                     isControlItem: item.isControlItem,
                     groupID: groupAtIndex[index],
                     assignableSections: assignableSections(for: item, experimentalSystemItemHiding: systemItemHiding),
-                    reordersInVisible: item.isPhysicallyOrderable(experimentalSystemItemHiding: reorderable),
-                    isSpacer: MenuBarSpacerIdentity.matches(item.tag)
+                    reordersInVisible: item.isPhysicallyOrderable(experimentalSystemItemHiding: reorderable)
                 )
             })
         }))

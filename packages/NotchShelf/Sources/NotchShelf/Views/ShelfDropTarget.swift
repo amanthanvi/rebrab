@@ -13,7 +13,9 @@ import NotchCoreUI
 /// before the drop; a drag from the shelf itself is refused, so dropping a file back on the shelf
 /// never removes it.
 @MainActor
-final class ShelfDropHandler {
+final class ShelfDropHandler: NotchFileDropTarget {
+    /// A drag may outlive the module or its optional AirDrop target.
+    var isActive: () -> Bool = { true }
     /// File URLs dropped; returns whether any was taken.
     var onFiles: ([URL]) -> Bool = { _ in false }
     /// Promised files dropped; returns whether they are being received.
@@ -31,8 +33,13 @@ final class ShelfDropHandler {
         return types
     }
 
+    func accepts(_ info: NSDraggingInfo) -> Bool {
+        isActive() && info.draggingSource == nil && info.draggingSourceOperationMask.contains(.copy)
+            && info.draggingPasteboard.availableType(from: types) != nil
+    }
+
     func entered(_ info: NSDraggingInfo) -> NSDragOperation {
-        let takes = !(info.draggingSource is ShelfTileView) && info.draggingPasteboard.availableType(from: types) != nil
+        let takes = accepts(info)
         onTargeted(takes)
         return takes ? .copy : []
     }
@@ -43,17 +50,24 @@ final class ShelfDropHandler {
 
     func perform(_ info: NSDraggingInfo) -> Bool {
         onTargeted(false)
-        guard !(info.draggingSource is ShelfTileView) else { return false }
+        guard accepts(info) else { return false }
         let pasteboard = info.draggingPasteboard
         // Files on disk first, as bookmarks; promises only when the drag carries no file, so a
         // file is never copied when it could be linked.
-        let urls = (pasteboard.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) ?? []).compactMap { $0 as? URL }
+        let objects = pasteboard.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) ?? []
+        let urls = objects.compactMap { $0 as? URL }
         if !urls.isEmpty {
-            return onFiles(urls)
+            // A remote file URL can otherwise be interpreted as a path on this Mac.
+            return urls.allSatisfy(Self.isLocalFile) && isActive() && onFiles(urls)
         }
         guard takesPromises else { return false }
         let promises = (pasteboard.readObjects(forClasses: [NSFilePromiseReceiver.self]) ?? []).compactMap { $0 as? NSFilePromiseReceiver }
-        return promises.isEmpty ? false : onPromises(promises)
+        return !promises.isEmpty && isActive() && onPromises(promises)
+    }
+
+    private static func isLocalFile(_ url: URL) -> Bool {
+        let host = url.host()?.lowercased() ?? ""
+        return url.isFileURL && (host.isEmpty || host == "localhost") && url.path.hasPrefix("/") && !url.path.contains("\0")
     }
 }
 

@@ -328,15 +328,19 @@ struct ProfileImportFlowTests {
         return try Bartender6Importer.makeImport(domain: domain, environment: ImportFixtures.environment)
     }
 
-    /// Rebrab has no switch for this, so the preview says why rather than "not applied" (#510).
-    @Test("A Bartender 6 import previews the Bar-for-overflow switch as not imported, with why")
+    @Test("A Bartender 6 import previews the shared overflow fallback and carries it on each profile")
     func overflowSwitchFromBartender6() throws {
         var domain = ImportFixtures.bartender6Domain()
         domain["GoldenGateBartenderBarAutoEnablesForOverflow"] = true
         domain["bartenderBar.autoEnablesForOverflow"] = true
         let result = try Bartender6Importer.makeImport(domain: domain, environment: ImportFixtures.environment)
+        let preview = MenuBarAppImportPreview(result)
+        let bar = try #require(preview.groups.first { $0.area == .bartenderBar })
+        #expect(!result.bundle.entries.isEmpty)
+        #expect(result.bundle.entries.allSatisfy { $0.profile.generalSettings.useThawBarOnNativeOverflow == true })
         for key in ["GoldenGateBartenderBarAutoEnablesForOverflow", "bartenderBar.autoEnablesForOverflow"] {
-            #expect(result.report.outcome(for: key) == .notImported(reason: Bartender7ImportReason.overflowAlwaysUsesBar))
+            let line = try #require(bar.imported.first { $0.subject == key })
+            #expect(line.outcome.detail?.key == "Uses the Rebrab Bar to reveal hidden items when macOS shows overflow.")
         }
     }
 

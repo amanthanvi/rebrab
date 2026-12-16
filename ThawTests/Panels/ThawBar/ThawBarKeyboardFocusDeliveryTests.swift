@@ -153,3 +153,95 @@ struct ThawBarKeyboardFocusDeliveryTests {
         #expect(scrollAfterReorder.targetID == ids[2])
     }
 }
+
+@MainActor
+@Suite("Spacers in the Rebrab Bar", .scratchDefaults)
+struct ThawBarSpacerTests {
+    @Test("Bar and preview draw the saved spacer and keep a borrowed title actionable")
+    func spacerIdentityAndImage() throws {
+        let gap = MenuBarSpacer(width: 74, content: .divider)
+        Defaults.set(try JSONEncoder().encode([gap]), forKey: .menuBarSpacers)
+        let title = MenuBarSpacerIdentity.autosavePrefix + gap.id.uuidString
+        let item = LayoutEditorWorld.item(MenuBarItemTag(namespace: .thaw, title: title))
+        let other = LayoutEditorWorld.item(MenuBarItemTag(namespace: .string("com.example.app"), title: title))
+        let app = AppState()
+        let image = try #require(ThawBarItems.spacerImage(for: item, appState: app))
+        #expect(image.size.width == 74)
+        #expect(image.isTemplate)
+        #expect(ThawBarItems.spacerImage(for: other, appState: app) == nil)
+        let listing = ThawBarListing(hidden: [item, other], visible: [])
+        let key = ThawBarKeyboardLayoutKey(renderable: listing, layout: .horizontal, columns: 2, presentation: 0)
+        #expect(key.spacerIDs == [item.uniqueIdentifier])
+        let focus = ThawBarKeyboardFocus()
+        focus.update(itemIDs: key.itemIDs, arrangement: key.arrangement, spacerIDs: key.spacerIDs)
+        focus.begin()
+        #expect(focus.focusedID == other.uniqueIdentifier)
+        focus.pointerEntered(item.uniqueIdentifier)
+        focus.activate()
+        #expect(focus.pendingActivation?.itemID == other.uniqueIdentifier)
+    }
+
+    @Test("A row or column skips leading, adjacent and trailing gaps in either direction")
+    func arrowStops() {
+        for layout in [ThawBarKeyboardFocus.Arrangement.row, .column] {
+            let focus = ThawBarKeyboardFocus()
+            focus.begin()
+            focus.update(itemIDs: ["1", "2"], arrangement: layout, spacerIDs: ["1", "2"])
+            focus.activate()
+            #expect(focus.focusedID == nil && focus.pendingActivation == nil)
+            focus.update(itemIDs: ["1", "a", "2", "3", "b", "4"], arrangement: layout, spacerIDs: ["1", "2", "3", "4"])
+            #expect(focus.focusedID == "a")
+            focus.move(dx: 1, dy: 0)
+            #expect(focus.focusedID == "b")
+            focus.move(dx: 1, dy: 0)
+            #expect(focus.focusedID == "b")
+            focus.move(dx: -1, dy: 0)
+            #expect(focus.focusedID == "a")
+            focus.activate()
+            focus.update(itemIDs: ["a", "b"], arrangement: layout, spacerIDs: ["a"])
+            #expect(focus.focusedID == nil)
+            #expect(focus.pendingActivation == nil)
+        }
+    }
+
+    @Test("A short row made only of spacers preserves the column across the Visible break")
+    func shortSpacerRow() {
+        let focus = ThawBarKeyboardFocus()
+        focus.update(
+            itemIDs: ["a", "b", "c", "spacer", "d", "e", "f"],
+            arrangement: .grid(columns: 3, breakAt: 4),
+            spacerIDs: ["spacer"]
+        )
+        focus.begin()
+        focus.pointerEntered("c")
+        focus.move(dx: 0, dy: 1)
+        #expect(focus.focusedID == "f")
+        focus.move(dx: 0, dy: -1)
+        #expect(focus.focusedID == "c")
+    }
+
+    @Test("A grid keeps spacers in their columns and skips gap-only rows across the Visible break")
+    func gridRows() {
+        let focus = ThawBarKeyboardFocus()
+        focus.update(
+            itemIDs: ["1", "a", "b", "c", "2", "3", "4", "5", "d", "e", "6"],
+            arrangement: .grid(columns: 3, breakAt: 8),
+            spacerIDs: ["1", "2", "3", "4", "5", "6"]
+        )
+        focus.begin()
+        #expect(focus.focusedID == "a" && focus.index == 1)
+        focus.move(dx: 0, dy: 1)
+        #expect(focus.focusedID == "c")
+        focus.move(dx: 0, dy: 1)
+        #expect(focus.focusedID == "d")
+        focus.move(dx: 1, dy: 0)
+        #expect(focus.focusedID == "e")
+        focus.move(dx: 0, dy: -1)
+        #expect(focus.focusedID == "c")
+        focus.move(dx: 0, dy: -1)
+        #expect(focus.focusedID == "a")
+        focus.end()
+        focus.begin(initialItemIDs: ["1"])
+        #expect(focus.focusedID == "1")
+    }
+}

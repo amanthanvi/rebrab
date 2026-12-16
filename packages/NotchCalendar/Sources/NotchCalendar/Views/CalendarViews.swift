@@ -95,7 +95,7 @@ struct CalendarBannerView: View {
                     Text(event.title).font(.headline).lineLimit(1)
                     TimelineView(.everyMinute) { timeline in
                         let left = event.start.timeIntervalSince(timeline.date)
-                        Text(left > 0 ? "Starts in \(AgendaText.span(left))" : "Starting now")
+                        (left > 0 ? Text("Starts in \(AgendaText.span(left))") : Text("Starting now"))
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
                     }
@@ -119,14 +119,13 @@ struct CalendarJoinButton: View {
         Button("Join") { controller.join(event) }
             .buttonStyle(.borderedProminent)
             .controlSize(.small)
-            .help(event.joinLink.map { "Join on \($0.service.displayName)" } ?? "")
+            .fixedSize()
+            .help(event.joinLink.map { String(localized: "Join on \($0.service.displayName)") } ?? "")
             .accessibilityLabel("Join \(event.title)")
     }
 }
 
-/// Calendar's page in the expanded tray: the moment the scrub points at, the meeting in progress with its time left and
-/// progress, the next event and the room before it, then the day's events with a Join button where there is a link; or a
-/// plain state when there is nothing to show (NS-CAL-011).
+/// Calendar's page in the expanded tray, including the empty and permission states (NS-CAL-011).
 struct CalendarTrayView: View {
     let controller: CalendarController
 
@@ -145,75 +144,8 @@ struct CalendarTrayView: View {
             CalendarStateMessage(state: state, openSystemSettings: { controller.openSystemSettings() }, ask: { controller.askForAccess() }, isAsking: controller.isAsking)
                 .foregroundStyle(.white)
         } else {
-            VStack(alignment: .leading, spacing: 10) {
-                CalendarScrubber(controller: controller)
-                let at = AgendaScrub.date(offsetMinutes: controller.scrubMinutes, now: now)
-                moment(at: at)
-                Divider().overlay(Color.white.opacity(0.2))
-                agenda(now: now)
-            }
-            .foregroundStyle(.white)
-        }
-    }
-
-    @ViewBuilder private func moment(at moment: Date) -> some View {
-        let agenda = Agenda.moment(of: controller.events, at: moment)
-        VStack(alignment: .leading, spacing: 6) {
-            if controller.settings.showsCurrentMeeting, let meeting = agenda.headline {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(controller.scrubMinutes == 0 ? "Now" : "Then").font(.caption).foregroundStyle(.secondary)
-                    HStack {
-                        CalendarDot(color: meeting.color, showsColor: controller.settings.showsCalendarColors)
-                        Text(meeting.title).font(.headline).lineLimit(1)
-                        Spacer(minLength: 8)
-                        Text("\(AgendaText.span(Agenda.remaining(of: meeting, at: moment))) left")
-                            .font(.subheadline.monospacedDigit())
-                            .foregroundStyle(.secondary)
-                    }
-                    if controller.settings.showsMeetingProgress {
-                        ProgressView(value: Agenda.progress(of: meeting, at: moment))
-                            .tint(.white)
-                            .accessibilityLabel("Progress through \(meeting.title)")
-                    }
-                }
-            }
-            if let next = agenda.next {
-                HStack(alignment: .firstTextBaseline) {
-                    Text("Next").font(.caption).foregroundStyle(.secondary)
-                    Text(next.title).font(.subheadline).lineLimit(1)
-                    Text(AgendaText.when(next.start, now: moment)).font(.subheadline.monospacedDigit()).foregroundStyle(.secondary)
-                    Spacer(minLength: 8)
-                    if let room = AgendaText.room(agenda.freeBeforeNext) {
-                        Text(room).font(.caption).foregroundStyle(.secondary)
-                    }
-                }
-            } else if agenda.headline == nil {
-                Text("Nothing else today").font(.subheadline).foregroundStyle(.secondary)
-            }
-        }
-    }
-
-    @ViewBuilder private func agenda(now: Date) -> some View {
-        let listed = controller.listed(at: now)
-        VStack(alignment: .leading, spacing: 4) {
-            ForEach(listed.prefix(6)) { event in
-                HStack(spacing: 8) {
-                    CalendarDot(color: event.color, showsColor: controller.settings.showsCalendarColors)
-                    Text(event.shape() == .allDay ? AgendaText.allDayLabel(start: event.start, now: now) : AgendaText.when(event.start, now: now))
-                        .font(.caption.monospacedDigit())
-                        .foregroundStyle(.secondary)
-                        .frame(width: 96, alignment: .leading)
-                    Text(event.title).font(.subheadline).lineLimit(1)
-                    Spacer(minLength: 8)
-                    if event.joinLink != nil, event.shape() != .allDay, event.end > now {
-                        CalendarJoinButton(controller: controller, event: event)
-                    }
-                }
-                .accessibilityElement(children: .contain)
-            }
-            if listed.count > 6 {
-                Text("and \(listed.count - 6) more").font(.caption).foregroundStyle(.secondary)
-            }
+            CalendarAgendaView(controller: controller, now: now)
+                .foregroundStyle(.white)
         }
     }
 }
@@ -221,6 +153,8 @@ struct CalendarTrayView: View {
 /// The scrub (NS-CAL-004): a slider with a stop at 15 minutes back, now, and 15, 30, 45 and 60 minutes ahead.
 struct CalendarScrubber: View {
     let controller: CalendarController
+    @Environment(\.notchTrayInteraction) private var interaction
+    @FocusState private var focused: Bool
 
     private var index: Binding<Double> {
         Binding {
@@ -233,11 +167,19 @@ struct CalendarScrubber: View {
     var body: some View {
         VStack(spacing: 2) {
             Slider(value: index, in: 0 ... Double(AgendaScrub.stops.count - 1), step: 1)
+                .focused($focused)
+                .onAppear {
+                    if interaction.consumePageRequest() { focused = true }
+                }
                 .accessibilityLabel("Time")
                 .accessibilityValue(label(for: controller.scrubMinutes))
-            HStack {
+            HStack(spacing: 0) {
                 ForEach(AgendaScrub.stops, id: \.self) { stop in
-                    Text(shortLabel(stop)).font(.caption2).foregroundStyle(.secondary).frame(maxWidth: .infinity)
+                    if stop != AgendaScrub.stops.first { Spacer(minLength: 0) }
+                    Text(shortLabel(stop))
+                        .font(.caption.monospacedDigit())
+                        .foregroundStyle(stop == controller.scrubMinutes ? .primary : .secondary)
+                        .frame(width: 28)
                 }
             }
             .accessibilityHidden(true)
@@ -245,11 +187,13 @@ struct CalendarScrubber: View {
     }
 
     private func shortLabel(_ stop: Int) -> String {
-        stop == 0 ? "Now" : (stop > 0 ? "+\(stop)" : "\(stop)")
+        stop == 0 ? String(localized: "Now") : stop.formatted(.number.sign(strategy: .always()))
     }
 
     private func label(for stop: Int) -> String {
-        stop == 0 ? "Now" : (stop > 0 ? "\(stop) minutes ahead" : "\(-stop) minutes back")
+        if stop == 0 { return String(localized: "Now") }
+        if stop > 0 { return String(localized: "\(stop) minutes ahead") }
+        return String(localized: "\(-stop) minutes back")
     }
 }
 
@@ -352,7 +296,7 @@ struct CalendarSettingsView: View {
                 set: { value in controller.update(.warningLeadMinutes) { $0.warningLeadMinutes = MeetingWarning.validLead(value) } }
             )) {
                 ForEach(MeetingWarning.leadChoices, id: \.self) { minutes in
-                    Text(minutes == 1 ? "1 minute" : "\(minutes) minutes").tag(minutes)
+                    (minutes == 1 ? Text("1 minute") : Text("\(minutes) minutes")).tag(minutes)
                 }
             }
             .disabled(!controller.settings.warnsBeforeEvents)

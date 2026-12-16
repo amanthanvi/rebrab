@@ -22,7 +22,7 @@ import Foundation
 /// it (`NowPlayingFeed`).
 public struct NowPlayingReport: Codable, Equatable, Sendable {
     /// The notch registry and the Widgets helper must agree on whether this source ships.
-    public static let hasLanded = false
+    public static let hasLanded = true
     #if DEBUG
         public static let isOffered = true
     #else

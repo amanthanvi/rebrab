@@ -46,11 +46,11 @@ nonisolated extension SearchIndex {
             id: "displays.thawBarLocation",
             titleKey: "Location",
             titleText: "\(Constants.displayName) Bar location",
-            descriptionText: String(localized: "Where the \(Constants.displayName) Bar opens: under the pointer, under the \(Constants.displayName) icon, or at the left or right edge of the display."),
+            descriptionText: String(localized: "Open the \(Constants.displayName) Bar under the pointer or the \(Constants.displayName) icon, at either edge, or in the center of the display."),
             pane: .thawBar,
             sectionKey: nil,
             sectionText: nil,
-            keywords: ["ice bar", "thaw bar", "location", "mouse", "pointer", "aligned", "edge", "dynamic", "icon"],
+            keywords: ["ice bar", "thaw bar", "location", "mouse", "pointer", "aligned", "edge", "dynamic", "icon", "center", "middle"],
             property: nil
         ),
         SearchEntry(

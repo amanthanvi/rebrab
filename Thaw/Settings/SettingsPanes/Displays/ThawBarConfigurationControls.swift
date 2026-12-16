@@ -168,6 +168,8 @@ struct ThawBarConfigurationControls<ExtraControls: View>: View {
             Text("Opens under the menu bar at the left edge of the display.")
         case .rightAligned:
             Text("Opens under the menu bar at the right edge of the display.")
+        case .centered:
+            Text("Opens under the menu bar at the center of the display.")
         }
     }
 

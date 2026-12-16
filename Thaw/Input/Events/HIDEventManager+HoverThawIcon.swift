@@ -22,6 +22,7 @@ extension HIDEventManager {
             && isMouseInsideMenuBar(screen: screen)
             && !isMouseInsideNotch(screen: screen)
             && isMouseOnShownThawIcon(appState: appState)
+            && isMouseOverDrawnBar(appState: appState, screen: screen)
     }
 
     /// Whether the pointer is over Thaw's icon, not the collapsed stand-in left

@@ -5,6 +5,7 @@
 //  Copyright (Thaw) © 2026 Toni Förster
 //  Licensed under the GNU GPLv3
 
+import Combine
 import MenuBarModel
 import SwiftUI
 import ThawUI
@@ -19,6 +20,7 @@ struct ProfileSwitchesSection: View {
     @Binding var errorMessage: String?
     /// Set in the settings process, where the app saves the choices.
     var remote: SettingsRemote? = .current
+    @State private var connected: ProfileDisplaySet?
 
     var body: some View {
         ThawSection {
@@ -33,10 +35,11 @@ struct ProfileSwitchesSection: View {
                 .id(profile.id)
             }
             displayPicker
+            displaySetRow
             spaceRow
             focusRow
         } footer: {
-            Text("A Space takes priority over a display, and a Focus filter over both.")
+            Text("A Focus filter takes priority, followed by a Space, an exact display combination and the display with the menu bar.")
                 .font(ThawType.footnote)
                 .foregroundStyle(ThawInk.supporting)
         }
@@ -48,6 +51,51 @@ struct ProfileSwitchesSection: View {
     }
 
     // MARK: Display
+
+    private var displaySetRow: some View {
+        let saved = profileManager.profiles.first { $0.id == profile.id }?.associatedDisplaySet
+        return LabeledContent {
+            HStack {
+                if let connected, saved?.identifiers != connected.identifiers {
+                    Button("Use current displays") {
+                        make(.displaySet(expected: connected.identifiers, profile: profile.id))
+                    }
+                }
+                if saved != nil {
+                    Button("Clear") { make(.displaySet(expected: nil, profile: profile.id)) }
+                        .accessibilityLabel("Clear display combination")
+                }
+            }
+            .buttonStyle(.settingsGlass)
+        } label: {
+            VStack(alignment: .leading, spacing: 3) {
+                Text("Exact display combination")
+                if let saved {
+                    Text("Switches with \(saved.label) and no other displays.")
+                        .font(ThawType.footnote)
+                        .foregroundStyle(ThawInk.supporting)
+                }
+                if let connected {
+                    Text("Connected now · \(connected.label)")
+                        .font(ThawType.footnote)
+                        .foregroundStyle(ThawInk.supporting)
+                    if let owner = profileManager.profiles.first(where: { $0.id != profile.id && $0.associatedDisplaySet?.identifiers == connected.identifiers }) {
+                        Text("Using these displays moves the assignment from \(owner.name) to this profile.")
+                            .font(ThawType.footnote)
+                            .foregroundStyle(ThawInk.supporting)
+                    }
+                } else {
+                    Text("Waiting for the connected displays…")
+                        .font(ThawType.footnote)
+                        .foregroundStyle(ThawInk.supporting)
+                }
+            }
+        }
+        .onAppear { connected = profileManager.connectedDisplaySet() }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didChangeScreenParametersNotification).debounce(for: .milliseconds(500), scheduler: DispatchQueue.main)) { _ in
+            connected = profileManager.connectedDisplaySet()
+        }
+    }
 
     private var displayPicker: some View {
         ThawPicker(selection: displayBinding) {
@@ -79,7 +127,8 @@ struct ProfileSwitchesSection: View {
         connected: [DisplaySettingsManager.DisplayInfo],
         profiles: [ProfileMetadata]
     ) -> [DisplaySettingsManager.DisplayInfo] {
-        var displays = connected
+        let byID = Dictionary(grouping: connected, by: \.id)
+        var displays = connected.filter { byID[$0.id]?.count == 1 }
         for profile in profiles {
             guard let uuid = profile.associatedDisplayUUID, !displays.contains(where: { $0.id == uuid }) else { continue }
             displays.append(DisplaySettingsManager.DisplayInfo(

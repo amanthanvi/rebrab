@@ -192,27 +192,10 @@ struct ProfilePagePerformer {
     }
 
     private func export(id: UUID?) throws -> ProfilePageOutcome {
-        guard let id else {
-            let (json, unreadable) = profileManager.exportAllProfiles()
-            guard let json else {
-                throw ProfilePageFailure(message: String(localized: "Failed to encode profiles for export."))
-            }
-            let notice = unreadable.isEmpty
-                ? nil
-                : String(localized: "Exported, except profiles that couldn't be read: \(unreadable.formatted(.list(type: .and)))")
-            return ProfilePageOutcome(exported: Data(json.utf8), notice: notice)
-        }
-        return try throughTemporaryFile { file in
-            try profileManager.exportProfile(id: id, to: file)
-            return try ProfilePageOutcome(exported: Data(contentsOf: file))
-        }
-    }
-
-    /// The profile store exports to a file, while the page deals in the file's contents: a file the
-    /// person chose may only be open to the process that asked them.
-    private func throughTemporaryFile<Value>(_ body: (URL) throws -> Value) throws -> Value {
-        let file = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).json")
-        defer { try? FileManager.default.removeItem(at: file) }
-        return try body(file)
+        let (data, unreadable) = try profileManager.exportContents(id: id)
+        let notice = unreadable.isEmpty
+            ? nil
+            : String(localized: "Exported, except profiles that couldn't be read: \(unreadable.formatted(.list(type: .and)))")
+        return ProfilePageOutcome(exported: data, notice: notice)
     }
 }

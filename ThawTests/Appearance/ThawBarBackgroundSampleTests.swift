@@ -13,13 +13,16 @@ import Testing
 @MainActor
 @Suite("Rebrab Bar background sampling")
 struct ThawBarBackgroundSampleTests {
-    @Test("Inherited appearance uses the full display sample, not the gray right-edge crop")
-    func inheritedAppearanceMatchesMenuBar() throws {
+    @Test("Inherited appearance uses the full display sample without a dormant shape tint", arguments: [false, true])
+    func inheritedAppearanceMatchesMenuBar(dark: Bool) throws {
         let context = try #require(CGContext(
             data: nil, width: 1920, height: 1, bitsPerComponent: 8, bytesPerRow: 1920 * 4,
             space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
         ))
-        context.setFillColor(CGColor(srgbRed: 0.29, green: 0.45, blue: 0.63, alpha: 1))
+        // The regular sample crosses the white/black threshold only if a dormant tint
+        // leaks in. The darker sample must choose the opposite ink from the gray crop.
+        let regular = CGColor(srgbRed: 0.29, green: 0.45, blue: 0.63, alpha: 1)
+        context.setFillColor(dark ? CGColor(srgbRed: 0.07, green: 0.19, blue: 0.28, alpha: 1) : regular)
         context.fill(CGRect(x: 0, y: 0, width: 1620, height: 1))
         context.setFillColor(CGColor(srgbRed: 0.76, green: 0.78, blue: 0.8, alpha: 1))
         context.fill(CGRect(x: 1620, y: 0, width: 300, height: 1))
@@ -43,7 +46,9 @@ struct ThawBarBackgroundSampleTests {
             palette: nil,
             screen: nil
         )
-        #expect(ink == .white)
+        #expect(gray.isBright(for: nil))
+        #expect(blue.isBright(for: nil) == !dark)
+        #expect(ink == (dark ? Color.white : Color.black))
     }
 
     @Test("The inherited sample belongs to the requested display, or remains unavailable")

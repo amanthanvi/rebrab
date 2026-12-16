@@ -14,6 +14,7 @@ import ThawUI
 /// declares a host.
 struct NotchNetworkRows: View {
     @State private var allowed = Set<ModuleID>()
+    @State private var stopObservation: (() -> Void)?
 
     /// The hosts come from the module types, so nothing is made, in either process.
     private var modules: [(entry: NotchModuleEntry, hosts: [String])] {
@@ -29,11 +30,28 @@ struct NotchNetworkRows: View {
                 Text(module.entry.name)
             }
             .settingsSearchAnchor("privacy.notchNetwork.\(module.entry.id.rawValue)")
-            .annotation("Lets the notch module reach \(module.hosts.formatted(.list(type: .and))).")
+            .annotation(Self.explanation(for: module.entry.id, hosts: module.hosts))
         }
         .onAppear {
-            allowed = Set(NotchModuleRegistry.offered.map(\.id).filter { NotchNetworkAccess.isAllowed($0) })
+            reload()
+            stopObservation?()
+            stopObservation = NotchNetworkAccess.observe { reload() }
         }
+        .onDisappear {
+            stopObservation?()
+            stopObservation = nil
+        }
+    }
+
+    static func explanation(for id: ModuleID, hosts: [String]) -> LocalizedStringResource {
+        if id == ArtworkConsent.module {
+            return "Only for players you select in Notch settings. Looks up missing covers on MusicBrainz, the Cover Art Archive and the Internet Archive."
+        }
+        return "Lets the notch module reach \(hosts.formatted(.list(type: .and)))."
+    }
+
+    private func reload() {
+        allowed = Set(NotchModuleRegistry.offered.map(\.id).filter { NotchNetworkAccess.isAllowed($0) })
     }
 
     private func binding(for id: ModuleID) -> Binding<Bool> {

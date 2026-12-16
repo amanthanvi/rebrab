@@ -19,6 +19,7 @@ struct TriggerEditor: View {
     let itemSource: ThawItemSource
     let profileSource: ThawProfileSource
     @State private var isChoosingApp = false
+    @State private var itemQuery = ""
     @State private var errorMessage: String?
     @State private var testRun: TriggerTestRun?
 
@@ -86,6 +87,7 @@ struct TriggerEditor: View {
                 ConditionRowEditor(
                     row: $row,
                     manager: manager,
+                    itemSource: itemSource,
                     canRemove: draft.rows.count > 1,
                     remove: { draft.rows.removeAll { $0.id == row.id } }
                 )
@@ -133,14 +135,19 @@ struct TriggerEditor: View {
                 }
             }
             ChosenItemsDisclosure(startsExpanded: ChosenItemsList.startsExpanded(chosenCount: draft.items.count)) {
+                let choices = TriggerItemChoices(itemSource.items, including: draft.items)
                 if let problem = itemSource.problem {
                     Text(problem).foregroundStyle(.orange)
-                } else if itemChoices.isEmpty {
+                } else if choices.targets.isEmpty {
                     Text("Launch an app with a menu bar item to make it available here.")
                 }
-                ForEach(itemChoices) { target in
-                    Toggle(target.name, isOn: itemBinding(target))
-                        .accessibilityLabel("Show item \(target.name)")
+                if !choices.targets.isEmpty {
+                    TextField("Find an item", text: $itemQuery)
+                        .accessibilityLabel("Filter menu bar items")
+                }
+                ForEach(choices.matching(itemQuery)) { target in
+                    Toggle(choices.label(for: target), isOn: itemBinding(target))
+                        .accessibilityLabel("Show item \(choices.label(for: target))")
                 }
                 Button("Refresh") { itemSource.refresh() }
                     .accessibilityLabel("Refresh the list of menu bar items")
@@ -164,14 +171,6 @@ struct TriggerEditor: View {
                 draft.app = chosen
             }
         }
-    }
-
-    private var itemChoices: [ItemTarget] {
-        var seen = Set<String>()
-        let available = itemSource.items.filter { seen.insert($0.id).inserted }.map { ItemTarget(id: $0.id, name: $0.name) }
-            .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
-        let present = Set(available.map(\.id))
-        return available + draft.items.filter { !present.contains($0.id) }
     }
 
     private func itemBinding(_ target: ItemTarget) -> Binding<Bool> {

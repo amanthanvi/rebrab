@@ -37,9 +37,9 @@ struct MenuBarGeometryCacheTests {
     func screenWithMouseHoldsPointer() {
         let pointer = NSEvent.mouseLocation
         guard let screen = NSScreen.screenWithMouse else {
-            #expect(!NSScreen.screens.contains { $0.frame.contains(pointer) })
+            #expect(!NSScreen.screens.contains { NSMouseInRect(pointer, $0.frame, false) })
             return
         }
-        #expect(screen.frame.contains(pointer))
+        #expect(NSMouseInRect(pointer, screen.frame, false))
     }
 }

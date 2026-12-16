@@ -19,6 +19,8 @@ final class SettingsProcessHost {
         var openInApp: (String) -> Void
         var pageChanged: (String) -> Void
         var quit: () -> Void
+        /// Restore the row's section and disclosure before opening the app's Settings window.
+        var selectSearchResult: (SearchEntry) -> Void = { _ in }
         /// Each page's live state, commands and reloads.
         var features: [SettingsAppFeature] = []
     }
@@ -257,8 +259,11 @@ final class SettingsProcessHost {
                 app.reloadSettings()
                 app.features.forEach { $0.reload() }
             }
-        case let .openInApp(pane, frame):
+        case let .openInApp(pane, frame, row):
             handedOverFrame = frame
+            if let row, let entry = SearchIndex.entry(withID: row), entry.pane.rawValue == pane {
+                app.selectSearchResult(entry)
+            }
             app.openInApp(pane)
         case let .pageChanged(pane):
             app.pageChanged(pane)

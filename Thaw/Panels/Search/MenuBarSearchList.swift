@@ -83,8 +83,18 @@ private struct MenuBarSearchRow: View {
         .modifier(SearchRowBackground(selected: selected))
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text(verbatim: MenuBarSearchAnnouncement.row(result)))
-        .accessibilityHint(Text(verbatim: command.accessibilityHint))
+        .accessibilityHint(Text(verbatim: hint(for: command)))
         .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
+    }
+
+    private func hint(for command: SearchCommand) -> String {
+        if model.notchScopes.clipboardProvider != nil {
+            return String(localized: "Return pastes into the previous app. Command-Return copies, Command-P toggles the pin and Shift-Command-Delete removes this item.")
+        }
+        if model.notchScopes.requiresExplicitSearch {
+            return String(localized: "Selects the result. Use the button below the list to copy it.")
+        }
+        return command.accessibilityHint
     }
 
     private func itemRow(_ item: MenuBarItem) -> some View {

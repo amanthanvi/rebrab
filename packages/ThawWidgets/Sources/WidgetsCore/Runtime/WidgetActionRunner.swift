@@ -12,9 +12,9 @@ import Foundation
 /// it didn't run. What a widget may do is decided by ActionPolicy, here at the moment it runs.
 enum WidgetActionRunner {
     @MainActor
-    static func run(_ action: WidgetAction) {
+    static func run(_ action: WidgetAction, from source: ActionRunner.Source) {
         Task { @MainActor in
-            let outcome = await ActionRunner.run(action, in: SystemActionEnvironment.shared)
+            let outcome = await ActionRunner.run(action, in: SystemActionEnvironment.shared, from: source)
             switch outcome {
             case .ran, .cancelled: break
             case let .refused(message), let .failed(message): inform(message)

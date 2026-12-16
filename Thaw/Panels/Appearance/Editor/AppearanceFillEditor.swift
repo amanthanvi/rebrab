@@ -50,6 +50,7 @@ struct FillSurfaceFields {
     let glassIsColored: WritableKeyPath<Configuration, Bool>
     let usesAccentColor: WritableKeyPath<Configuration, Bool>
     let glassIsTinted: WritableKeyPath<Configuration, Bool>
+    let mode: WritableKeyPath<Configuration, MenuBarSurfaceMode>
     let materialThickness: WritableKeyPath<Configuration, MenuBarMaterialThickness>
     let color: WritableKeyPath<Configuration, CGColor>
     let gradient: WritableKeyPath<Configuration, ThawGradient>
@@ -75,11 +76,13 @@ enum FillStyle {
 struct UnlabeledAppearanceFillEditor: View {
     @Binding var configuration: MenuBarAppearancePartialConfiguration
     let fillKind: AppearanceFillKind
+    var allowsBorderStyle = true
 
     var body: some View {
         stylePicker
         if style == .gradient {
             gradientAngleSlider
+            AppearanceGradientStops(gradient: binding(fields.gradient))
         }
         if style == .glass {
             GlassFinishPicker(style: binding(fields.glassStyle), isTinted: binding(fields.glassIsTinted))
@@ -87,29 +90,40 @@ struct UnlabeledAppearanceFillEditor: View {
         if style == .material {
             materialThicknessPicker
         }
+        if style == .glass || style == .material {
+            ThawPicker("Appearance", selection: binding(fields.mode)) {
+                ForEach(MenuBarSurfaceMode.allCases, id: \.self) { mode in
+                    Text(mode.localized).tag(mode)
+                }
+            }
+            .help("Match menu bar icons uses their last known shade, then the bar color, then the system appearance.")
+        }
         if showsGlassColor {
             glassTintControls
         }
         if showsOpacity {
             opacitySlider
         }
-        // No style means no surface to shade or outline.
-        if style != .none {
-            Toggle("Shadow", isOn: binding(fields.hasShadow))
-            // Keep border controls together without repeating the label on a second row.
-            LabeledContent("Border") {
-                HStack(spacing: ThawSpacing.base) {
-                    if configuration[keyPath: fields.hasBorder] {
-                        if let borderStyle = fields.borderStyle {
-                            borderStylePicker(borderStyle)
-                        }
-                        borderWidthPicker
-                        ColorPicker("Border color", selection: binding(fields.borderColor), supportsOpacity: true)
-                            .labelsHidden()
+        decorations
+    }
+
+    /// An outline or shadow can be drawn over the unmodified menu bar.
+    @ViewBuilder
+    private var decorations: some View {
+        Toggle("Shadow", isOn: binding(fields.hasShadow))
+        // Keep border controls together without repeating the label on a second row.
+        LabeledContent("Border") {
+            HStack(spacing: ThawSpacing.base) {
+                if configuration[keyPath: fields.hasBorder] {
+                    if allowsBorderStyle, let borderStyle = fields.borderStyle {
+                        borderStylePicker(borderStyle)
                     }
-                    Toggle("Border", isOn: binding(fields.hasBorder))
+                    borderWidthPicker
+                    ColorPicker("Border color", selection: binding(fields.borderColor), supportsOpacity: true)
                         .labelsHidden()
                 }
+                Toggle("Border", isOn: binding(fields.hasBorder))
+                    .labelsHidden()
             }
         }
     }
@@ -150,7 +164,7 @@ struct UnlabeledAppearanceFillEditor: View {
         case .solid:
             accentAwareColorPicker(fields.colorLabel)
         case .gradient:
-            ThawGradientPicker(fields.colorLabel, gradient: binding(fields.gradient), supportsOpacity: false)
+            ThawGradientPicker(fields.colorLabel, gradient: binding(fields.gradient), supportsOpacity: true)
                 .labelsHidden()
         case .none, .glass, .material, .adaptive:
             EmptyView()
@@ -246,6 +260,7 @@ struct UnlabeledAppearanceFillEditor: View {
                 glassIsColored: \.backgroundGlassIsColored,
                 usesAccentColor: \.backgroundUsesAccentColor,
                 glassIsTinted: \.backgroundGlassIsTinted,
+                mode: \.effectiveBackgroundMode,
                 materialThickness: \.backgroundMaterialThickness,
                 color: \.backgroundColor,
                 gradient: \.backgroundGradient,
@@ -262,6 +277,7 @@ struct UnlabeledAppearanceFillEditor: View {
                 glassIsColored: \.tintGlassIsColored,
                 usesAccentColor: \.tintUsesAccentColor,
                 glassIsTinted: \.tintGlassIsTinted,
+                mode: \.effectiveTintMode,
                 materialThickness: \.tintMaterialThickness,
                 color: \.tintColor,
                 gradient: \.tintGradient,

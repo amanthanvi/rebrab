@@ -1,139 +1,152 @@
 # Make your app work with Rebrab
 
-On macOS 27, macOS draws the menu bar in one window. Rebrab uses the information
-your app publishes to recognize each item between launches and keep it in the right section.
-
-This guide adapts Thaw’s advice for app developers. The examples come from
-[an upstream discussion](https://github.com/orgs/thaw-app/discussions/1242)
-and work on [Barometer](https://github.com/mackid1993/Barometer). The reports linked below
-describe that history.
+On macOS 27.2 and later, macOS draws the menu bar in one window. Rebrab reads
+Accessibility information to recognize your app’s items across launches. A stable
+identity keeps each item in the right section and keeps shortcuts aimed at it.
 
 ## In short
 
-1. Give every item a fixed `autosaveName` and accessibility identifier, before it is first shown.
-2. Keep changing text, such as a temperature, out of the button's title. Draw it into the image.
-3. Make each item once, and hide it with `isVisible`.
+1. Give each item a permanent, unique `autosaveName` and Accessibility identifier.
+2. Give the button a short, descriptive label. Publish changing readings separately.
+3. Keep the item alive and use `isVisible` to hide or show it.
 4. Keep your main thread free to answer Accessibility requests.
-5. If independent hiding matters, test a helper app with its own bundle identifier.
-6. Test from `/Applications`, then check each item in **Rebrab → Settings → Layout**.
+5. Test the installed app from `/Applications`, with just one menu bar manager running.
+
+To control Rebrab from your app, see [automation](#automate-rebrab).
 
 ## How Rebrab tells items apart
 
-Rebrab normally pairs your app’s bundle identifier with a stable Accessibility identifier.
-If the identifier is missing or transient, Rebrab can fall back to displayed text. A changing
-title can then look like a new item. Separately, macOS uses the item’s `autosaveName` to
-remember its position. Use the same unique, persistent string for both names.
+Rebrab normally pairs your app’s bundle identifier with a stable Accessibility
+identifier. It can also inspect the status button beneath the item. If a name is
+missing or transient, Rebrab may fall back to displayed text or position.
+A changing title can look like a new item. Two items with the same name can
+exchange identities when you move them.
 
-For the matching logic, see [MenuBarItemAXProvider](../Thaw/Items/Interaction/MenuBarItemAXProvider.swift).
+AppKit uses `autosaveName` to remember the item’s position. Use the same persistent
+string for both names. See [MenuBarItemAXProvider](../Thaw/Items/Interaction/MenuBarItemAXProvider.swift)
+for how Rebrab reads them.
 
 ## Give every item a fixed name
 
+This example creates a CPU meter. Keep a strong reference to the meter for as long
+as the app runs. Configure the item as soon as you create it.
+
 ```swift
-let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
-// Name it before it is first shown, so it is never seen without one.
-item.autosaveName = "com.example.app.cpu"
-if let button = item.button {
-    button.setAccessibilityIdentifier("com.example.app.cpu")
-    button.setAccessibilityLabel("CPU")
+import AppKit
+
+@MainActor
+final class CPUMeter {
+    private let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+
+    init() {
+        let identifier = "org.example.meter.cpu"
+        item.autosaveName = identifier
+        item.button?.setAccessibilityIdentifier(identifier)
+        item.button?.setAccessibilityLabel("CPU temperature")
+        item.button?.image = NSImage(systemSymbolName: "cpu", accessibilityDescription: nil)
+    }
+
+    func setVisible(_ visible: Bool) {
+        item.isVisible = visible
+    }
+
+    func update(image: NSImage, reading: String) {
+        guard let button = item.button else { return }
+        button.title = ""
+        button.imagePosition = .imageOnly
+        button.image = image
+        button.setAccessibilityValue(reading)
+    }
 }
-item.isVisible = true
 ```
 
-- **Name it before it is shown.** Set the autosave name, accessibility identifier and label before the item's first `isVisible`. A manager that sees an unnamed item can pair it with the wrong name.
-- **One name per item, for good.** Give each item its own name and never reuse one for different content. A second item of the same kind gets `.2`, a third `.3`, and so on.
-- **Don't rename an item that has shipped.** macOS keeps the position it saved under the old name, so after a rename your app has two entries for one item. That can make matching an item to its saved position ambiguous.
-- **Make it once.** Keep each item for as long as the app runs, and hide it with `isVisible`. Removing an item and making it again, or using `.removalAllowed`, gives a manager a new item each time. An item that only shows some of the time, such as a music player, is the one this matters for most.
-- **Leave the window's title alone.** Don't set the title of the status item's window.
+Give a GPU meter its own name, such as `org.example.meter.gpu`. Preserve these
+names across launches, reordering, language changes and app updates. Leave the
+status item window’s title alone. Changing an autosave name can leave a second
+entry in the saved order.
 
 ## Keep live values out of the title
 
-A button title such as a temperature or count can become the item’s accessibility title.
-You can draw the text into an image and publish the reading as a separate accessibility value.
-For a rendered `NSImage` named `reading`, set these properties on the button.
-
-```swift
-button.title = ""
-button.imagePosition = .imageOnly
-button.image = reading // the text, drawn into an image
-button.setAccessibilityValue("62 °C")
-```
-
-<details>
-<summary>Examples from upstream bug reports</summary>
-
-### Apps whose names keep changing
-
-Thaw has worked around a number of apps whose item names change all the time:
-
-- **Dato** shows the date and a countdown to your next event, so its name keeps changing, whatever date format you pick ([#1175](https://github.com/thaw-app/Thaw/issues/1175)).
-- **Amphetamine**'s one item switches between `Item-0`, `∞` and `𝗧`.
-- **ThermalForge**, **MacThrottle**, **Macs Fan Control** and **iStat Menus** show live temperatures and readings.
-- **Outlook** puts a countdown to your next meeting in front of its name.
-
-A fixed name in your own app is the fix that lasts. Each app above needed a change in Thaw itself, and Thaw no longer adds workarounds for single apps.
-
-For these apps, Thaw strips out the changing part of the name, or tells the items apart by where they sit. It learns to do the same for an app with a single item that renames itself, such as WeChat with its unread count.
-
-Position only goes so far. When an app has several items, moving one can swap which is which.
-
-### Items with no name
-
-Set an autosave name and an accessibility identifier, as above, and your items never end up as one of these.
-
-An item that publishes no name of its own gets a placeholder from macOS by its position: `Item-0`, `Item-1` and so on. Thaw can tell two of an app's unnamed items apart only by their order, so moving one can make them trade places in Layout, or trade sections.
-
-It happened to Rectangle, whose item became `Item-0` when its old AppKit placeholder name could no longer be read. Little Snitch had it worst, below.
-
-### What Little Snitch went through
-
-Little Snitch's agent shows its item through Control Center, so Thaw saw it as `com.apple.controlcenter:Item-0`, with no name and no app behind it. Thaw had to work out which item was Little Snitch's by matching it indirectly. For months, people saw what looked like Thaw bugs:
-
-1. It wasn't listed by name in Layout, and dragging it there didn't last ([#709](https://github.com/thaw-app/Thaw/issues/709), [#372](https://github.com/thaw-app/Thaw/issues/372)).
-2. It went back to Hidden a few minutes after being moved, and in 2.0.0-beta.13 it wouldn't stay anywhere ([#651](https://github.com/thaw-app/Thaw/issues/651), [#575](https://github.com/thaw-app/Thaw/issues/575), [#643](https://github.com/thaw-app/Thaw/issues/643)).
-3. Clicking it while hidden made Thaw's own icon chase the cursor ([#332](https://github.com/thaw-app/Thaw/issues/332)).
-4. Its agent came back twice after the Mac woke from sleep ([#641](https://github.com/thaw-app/Thaw/issues/641)).
-5. On macOS 27 it was missing from Thaw altogether, and clicking it opened Thaw's hidden items, until its GUI Scripting option was turned on ([#1179](https://github.com/thaw-app/Thaw/issues/1179), [#1220](https://github.com/thaw-app/Thaw/issues/1220)).
-
-These cases illustrate why a stable name from your own app’s process helps.
-
-</details>
+Draw a reading into an image and call `update(image:reading:)` with that image and
+a spoken equivalent such as `"62 °C"`. Keep the label stable. A meeting title,
+temperature or unread count in the button’s title can become its Accessibility
+title. Keep sensitive data out of identifiers. Other apps can receive item names
+and identifiers through approved automation.
 
 ## Answer Accessibility requests quickly
 
-Rebrab asks apps about their menu bar items through Accessibility. Requests have a time
-limit so that a single slow app can’t stall the whole menu bar. Keep long-running work off
-the main thread, especially at launch. Otherwise your items may temporarily disappear from
-Layout.
+Rebrab limits how long it waits for each app. Move expensive work off the main
+thread, especially at launch. If you update a reading asynchronously, deliver the
+finished result to AppKit on the main actor. Check that your menu still opens
+when a refresh is under way.
 
 ## Let each item be hidden on its own
 
-Both of Rebrab’s hiding methods operate on apps. One item in Visible can keep
+Both Standard and Per-app hiding operate on apps. One item in Visible can keep
 [the app’s other items](../FREQUENT_ISSUES.md#several-items-from-one-app) visible too.
+Separate identifiers let Rebrab recognize the items, but macOS still controls
+their visibility together.
 
-The way round it is to show each item that should hide on its own from a separate app, with its own bundle identifier. Barometer tried this in [Barometer#4](https://github.com/mackid1993/Barometer/pull/4), with a small helper app inside the main one that shows a single item:
+If two items need independent visibility, test a helper app for one of them.
 
-1. Build the helper as an app of its own, with its own bundle identifier, such as `com.example.app.gpu`. Set `LSUIElement` to true in its `Info.plist`, so it has no Dock icon.
-2. Put it inside the main app, at `Contents/Library/LoginItems/`.
-3. In the helper, check `Bundle.main.bundleIdentifier` before you touch `NSStatusBar`, and make its one item as described above.
-4. Sign the helper first, under its own identifier, and then the main app, so the main app's signature covers a helper that is already signed.
-5. Start the helper from the main app, for example with `SMAppService.loginItem(identifier:)`, and make sure only one copy of it runs.
-
-Check that macOS identifies the helper separately. For Per-app hiding, it also needs an entry in **System Settings → Menu Bar**.
+1. Give the helper its own bundle ID, such as `org.example.meter.gpuhelper`, and
+   set `LSUIElement` to true in its `Info.plist`.
+2. Embed the helper in `Contents/Library/LoginItems/`. Sign the helper under its
+   own identifier before signing the containing app.
+3. Create the helper’s item inside the helper process. Check its bundle ID and
+   ensure only one copy runs. If you register a login item with
+   `SMAppService.loginItem(identifier:)`, respect the user’s login item choice.
+4. Check that Rebrab sees different owners. Per-app hiding also needs a separate
+   entry for the helper in **System Settings → Menu Bar**.
 
 ## Other things that cost an item its place
 
-- **Don't edit saved positions.** Leave AppKit's visibility and position defaults, and Control Center's preferences, alone. An app that wrote to Control Center's preferences sent its own icon to Hidden in Thaw and other menu bar managers ([#605](https://github.com/thaw-app/Thaw/issues/605)).
-- **Don't reorder items from code.** Leave where an item sits to macOS and the person using it.
-- **Keep your own menu bar hiding off.** If your app can hide other menu bar items itself, turn that off while Rebrab is running, or ask people to use one or the other. Two apps arranging the same bar undo each other's work.
-- **Let `LSUIElement` make it an agent.** Setting the `.accessory` activation policy before the run loop starts gives items no height on macOS 27, and no manager can place them.
-- **Test from `/Applications`.** The same app launched from a build folder can get items with no height. Install it before you judge how it works with a manager.
-- **Run one copy, and expect to be relaunched.** A second launch should hand over to the first one and quit. To apply new menu bar spacing, Rebrab can ask apps with menu bar items to quit and open them again, and an app that also restarts its own helper ends up with two icons.
+- Leave AppKit’s saved positions and Control Center’s preferences alone. Let the
+  person using the Mac choose the order.
+- Use `LSUIElement` for a menu bar agent. Switching to `.accessory` before the
+  run loop starts can leave status items with zero height.
+- Test a copy installed in `/Applications`. Standard hiding can remove menu bar
+  items belonging to apps launched from build folders.
+- Expect a relaunch after a spacing change. If your app also restarts its helper,
+  make sure a second launch doesn’t create a second status item.
+
+## Automate Rebrab
+
+Use [links](URI_SCHEMES.md) for actions and settings, the
+[AppleScript dictionary](APPLESCRIPT.md) for one-time requests with direct replies,
+or [Shortcuts](SHORTCUTS.md) to let people choose items and profiles themselves.
+
+An app can open Search without requesting permission to change settings.
+
+```swift
+import AppKit
+
+@MainActor
+func openRebrabSearch() -> Bool {
+    guard let url = URL(string: "rebrab://search") else { return false }
+    return NSWorkspace.shared.open(url)
+}
+```
+
+This link toggles Search. The return value says whether macOS accepted the URL.
+If your app needs to identify one menu bar item, use
+[`list-items`](URI_SCHEMES.md#launcher-operations) and pass the exact returned
+`id` to the next operation. Treat it as opaque. Even with stable names, an ID
+you construct from your bundle ID and autosave name can select the wrong item.
 
 ## Check it
 
-1. Open **Settings → Layout** in Rebrab and put each of your items in a section.
-2. Quit your app and open it again.
-3. If an item only shows some of the time, hide and show it a few times.
-4. Check that each item is listed once, under its own name, in the section you put it in.
+1. Open **Settings → Layout** in Rebrab. Check that each item appears once.
+2. Arrange the items, change their readings and toggle their visibility.
+3. Quit your app and reopen it. Check the names, sections and order again.
+4. In [Search](SHORTCUTS.md#search-by-keyboard), select each item and use
+   **⇧Return** to reveal it without a click. Test clicks only on items you can
+   operate safely. If Rebrab can’t verify a target, check for duplicate names,
+   missing identifiers and stale helper processes.
 
-If it isn't and you've followed this page, [open an issue](https://github.com/amanthanvi/rebrab/issues/new/choose) with your app's bundle identifier and the autosave names of its items.
+If the issue persists, [open an issue](https://github.com/amanthanvi/rebrab/issues/new/choose)
+with your app’s bundle ID, its autosave names and steps to reproduce it. Omit
+private item values, screenshots and full menu bar dumps.
+
+This guide builds on Thaw’s advice for app developers and the Barometer team’s
+experience with helper apps.

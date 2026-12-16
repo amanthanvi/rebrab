@@ -55,8 +55,8 @@ public enum HUDInputKind: Sendable, Equatable {
 }
 
 /// Whether S10's live checks have confirmed what interception relies on (S10 plan §6). Each is set
-/// by the PR that records its live check, never guessed at run time. Until then that part's keys
-/// go to macOS.
+/// by the PR that records its live check. In the absence of blanket verification, only the
+/// user's session-specific approval of a measured route can enable replacement.
 public enum HUDVerified {
     /// "Play feedback when volume is changed" is `com.apple.sound.beep.feedback`, and its meaning
     /// is confirmed.

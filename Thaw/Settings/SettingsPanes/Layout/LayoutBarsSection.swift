@@ -29,6 +29,20 @@ struct LayoutBarsSection: View {
                 // Grouped Form rows stop growing at a fixed width; size from the scroll view less the Form's 20pt insets, but never set the Form's minimum.
                 .containerRelativeFrame(.horizontal) { width, _ in width - 40 }.frame(minWidth: 0, maxWidth: .infinity)
         } footer: {
+            HStack {
+                LayoutNewSpacer(appState: appState)
+                    .fixedSize()
+                    .accessibilityHint("Drag into a section to position a spacer, or press to add one to Visible.")
+                if !isInLayoutWindow {
+                    Button("Organize", systemImage: "wand.and.rays") {
+                        LayoutDashboardModel.organize(appState: appState)
+                    }
+                    .buttonStyle(.settingsGlass)
+                    .disabled(appState.layoutFeedback.isOrganizing)
+                    .help("Put the items in each section back in their saved order.")
+                    .settingsSearchAnchor("layout.organize")
+                }
+            }
             if isInLayoutWindow {
                 // The window's toolbar has Capture and the notice; one line keeps the bars close to the list.
                 Text("Drag to move items. ⌘- or ⇧-click selects several.")

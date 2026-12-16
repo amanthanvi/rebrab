@@ -31,6 +31,8 @@ protocol SectionControlContext: AnyObject {
     func orderDidCommit()
     /// The sections behind the reveal lock (MB-SEC-056). The plan never shows them, whatever asked.
     var lockedSections: Set<MenuBarSectionName> { get }
+    /// Which sections still need protection after a temporary grant expires.
+    var configuredRevealLocks: Set<MenuBarSectionName> { get }
     /// Whether an item (a record key) of a locked section was opened on its own after Touch ID or the password.
     func isOpenedItem(_ key: String) -> Bool
     /// Whether the one capture lease lets the plan show an item (a record key) its host's own Unlock opens (#499).
@@ -62,6 +64,8 @@ extension SectionControlContext {
     var lockedSections: Set<MenuBarSectionName> {
         []
     }
+
+    var configuredRevealLocks: Set<MenuBarSectionName> { lockedSections }
 
     func isOpenedItem(_: String) -> Bool {
         false
@@ -96,6 +100,10 @@ protocol SectionHiding: AnyObject {
     /// Why nothing can be hidden right now, or nil.
     var unavailableReason: String? { get }
     var isPerApp: Bool { get }
+    /// A stop retires all requests already queued, including a pass waiting for replay.
+    var hidingStopGeneration: UInt64 { get }
+    /// Whether macOS is currently preventing ordinary Clock activation.
+    func requiresClockBridge(for plan: HidingPlan) -> Bool
     /// Makes the bar match the plan, or asks the controller to recompute a superseded plan.
     func apply(_ plan: HidingPlan, presenting: Set<String>) async -> HidingApplyOutcome
     var perAppHidden: Set<String> { get }
@@ -110,6 +118,8 @@ protocol SectionHiding: AnyObject {
 }
 
 extension SectionHiding {
+    var hidingStopGeneration: UInt64 { 0 }
+    func requiresClockBridge(for plan: HidingPlan) -> Bool { !plan.isEmpty }
     func dropHiding() { /* A backend with nothing to drop. */ }
 }
 

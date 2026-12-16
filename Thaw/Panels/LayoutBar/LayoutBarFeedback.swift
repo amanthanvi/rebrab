@@ -20,6 +20,9 @@ import MenuBarModel
 @MainActor
 @Observable
 final class LayoutBarFeedbackCenter {
+    /// Settings and the separate Layout window share a single Organize in progress.
+    var isOrganizing = false
+
     /// What a refusal names, an item, an app or a group's members, so its announcement and ``LayoutRefusalNotice`` screen
     /// it while it's behind a lock, however long the notice stays up (wringer 01#8, 2.7; MB-SEC-056).
     nonisolated struct ScreenTarget: Equatable, Sendable {
@@ -207,19 +210,6 @@ final class LayoutBarFeedbackCenter {
                 comment: "Explanation shown when an Apple item was refused because system item hiding is off"
             ),
             isAboutSystemItems: true
-        )
-    }
-
-    /// Explains a refused move of a spacer, including one in a larger selection.
-    static nonisolated func spacerRefusal(for items: [MenuBarItem], to section: MenuBarSection.Name) -> Refusal? {
-        guard section != .visible, items.contains(where: { MenuBarSpacerIdentity.matches($0.tag) }) else { return nil }
-        return spacerVisibleOnly(in: section)
-    }
-
-    static nonisolated func spacerVisibleOnly(in section: MenuBarSection.Name) -> Refusal {
-        Refusal(
-            title: String(localized: "Couldn’t move to \(section.localizedName)"),
-            message: MenuBarSpacerIdentity.visibleOnlyReason
         )
     }
 

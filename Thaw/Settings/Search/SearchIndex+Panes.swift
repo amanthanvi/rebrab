@@ -123,10 +123,10 @@ nonisolated extension SearchIndex {
         SearchEntry(
             id: "profiles.switching",
             title: "Switch profiles by display, Space or Focus",
-            descriptionText: String(localized: "Choose a profile, then the display, Space or Focus that switches to it."),
+            descriptionText: String(localized: "Choose a display, an exact combination of monitors, a Space or a Focus to switch profiles."),
             pane: .profiles,
             section: "What switches to this profile",
-            keywords: ["switch", "automatic", "display", "space", "focus", "focus filter", "profile switching"],
+            keywords: ["switch", "automatic", "display", "displays", "monitor", "combination", "dock", "space", "focus", "focus filter", "profile switching"],
             property: nil
         ),
         SearchEntry(
@@ -136,6 +136,15 @@ nonisolated extension SearchIndex {
             pane: .profiles,
             section: "Confirmation",
             keywords: ["profile", "confirmation", "applied", "hud", "notify", "switch", "announce"],
+            property: nil
+        ),
+        SearchEntry(
+            id: "profiles.sync",
+            title: "Sync between Macs",
+            descriptionText: String(localized: "Share saved profiles and visibility settings through a folder you choose."),
+            pane: .profiles,
+            section: "Sync between Macs",
+            keywords: ["sync", "iCloud", "folder", "share", "presets", "settings", "conflicts"],
             property: nil
         ),
         SearchEntry(

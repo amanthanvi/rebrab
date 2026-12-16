@@ -57,6 +57,8 @@ extension RebrabSectionController {
         // applications can all run before the first walk lists it, and once its app is concealed no walk lists it
         // again, so a concealed relaunch had nothing to publish (#262). Refreshing stays with applications.
         retainMissing(cache.managedItems)
+        reconcileAppleArrivals(cache.managedItems)
+        rememberZenItems(cache.managedItems)
         noteStandInCandidates(cache)
         observeBar(of: cache)
         // A read can recover without changing a single cached item. Otherwise the new

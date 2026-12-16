@@ -269,6 +269,9 @@ private struct ProfileImportPreviewView: View {
         if profile.followsDisplay {
             parts.append(String(localized: "Applies by itself on one display"))
         }
+        if profile.followsDisplaySet {
+            parts.append(String(localized: "Applies for an exact display combination"))
+        }
         return parts.joined(separator: " · ")
     }
 }
@@ -301,6 +304,7 @@ struct ProfileImportGroupView: View {
     }
 
     private func line(_ entry: Bartender7ImportReport.Entry, symbol: String) -> some View {
+        let subject = entry.title.displayName
         let detail = entry.outcome.detail.map { Text($0) }
         let imported = entry.outcome.isImported
         return HStack(alignment: .firstTextBaseline, spacing: ThawSpacing.tight) {
@@ -308,7 +312,7 @@ struct ProfileImportGroupView: View {
                 .foregroundStyle(imported ? Color.green : Color.secondary)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: ThawSpacing.hairline) {
-                Text(verbatim: entry.subject)
+                Text(verbatim: subject)
                 if let detail {
                     detail
                         .font(ThawType.caption)
@@ -317,7 +321,7 @@ struct ProfileImportGroupView: View {
             }
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(imported ? "Imported: \(entry.subject)" : "Not imported: \(entry.subject)")
+        .accessibilityLabel(imported ? Text("Imported: \(subject)") : Text("Not imported: \(subject)"))
         .accessibilityValue(detail ?? Text(verbatim: ""))
         .accessibilityAddTraits(.isStaticText)
     }

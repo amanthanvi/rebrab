@@ -88,7 +88,7 @@ struct RefreshTests {
         #expect(controller.report?.current.temperature == 9.4)
         #expect(source.forecasts.first == zurich.coordinate)
         let ear = recorder.published.last { $0.id.key == WeatherActivity.conditions }
-        #expect(ear?.lanes == [.trailing])
+        #expect(ear?.lanes == [.trailing, .center])
         #expect(ear?.interruption == .passive)
         #expect(timer.delays == [30 * 60])
         #expect(controller.timerDelay == WeatherController.refreshInterval)
@@ -314,6 +314,35 @@ struct ControllerAlertTests {
         #expect(banner.first?.expiresAt == now0.addingTimeInterval(WeatherSettings.defaultAlertBannerSeconds))
         #expect(controller.alerts.map(\.category) == [.rain])
         #expect(WeatherAlert.basis.contains("Forecast-based"))
+    }
+
+    @Test("One location-free notification per new forecast episode, only after opt-in", arguments: [false, true])
+    func forecastNotifications(optedIn: Bool) async throws {
+        let source = StubSource()
+        source.report = Fixtures.report(hours: [.partlyCloudy, .thunderstorm, .heavySnow, .heavyFreezingRain])
+        var config = withHome()
+        config.postsForecastNotifications = optedIn
+        let place = try #require(config.activePlace)
+        let recorder = Recorder()
+        let timer = ManualTimer()
+        var notices = [String]()
+        let controller = recorder.controller(source: source, timer: timer, settings: config)
+        controller.onForecastNotification = { notices.append($0) }
+        controller.start()
+        defer { controller.stop() }
+        await eventually { controller.alerts.count == 3 }
+        #expect(notices.count == (optedIn ? 1 : 0))
+        if optedIn {
+            let notice = try #require(notices.first)
+            #expect(!notice.contains(place.name))
+            #expect(notice.hasSuffix(WeatherAlert.basis))
+            for alert in controller.alerts {
+                #expect(notice.contains("\(alert.code.title) · \(WeatherText.time(alert.expectedAt, in: .current))"))
+            }
+        }
+        timer.fire()
+        await eventually { source.forecasts.count == 2 && controller.status == .ready }
+        #expect(notices.count == (optedIn ? 1 : 0))
     }
 
     @Test("Reading the same forecast again doesn't alert twice")

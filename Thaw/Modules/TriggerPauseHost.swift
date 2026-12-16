@@ -35,6 +35,7 @@ final class TriggerPauseHost {
 
     let sender: String
     let pid: pid_t
+    let controls: TriggerControlHost
     private(set) var wire: TriggerPauseWire
     private(set) var zen: Bool
     private let isCurrent: @MainActor () -> Bool
@@ -59,11 +60,13 @@ final class TriggerPauseHost {
         zen: Bool,
         isCurrent: @escaping @MainActor () -> Bool,
         send: @escaping @MainActor (@escaping Encode) -> Void,
+        controls: TriggerControlHost = TriggerControlHost(),
         disconnect: @escaping @MainActor () -> Void = {},
         now: @escaping @MainActor () -> UInt64 = TriggerPauseHost.continuousTime,
         release: @escaping @MainActor (Hold.Key, String) -> Void = TriggerPauseHost.release,
         isHeld: @escaping @MainActor (Hold.Key, String) -> Bool = TriggerPauseHost.isHeld
     ) {
+        self.controls = controls
         self.sender = sender
         self.pid = pid
         self.wire = wire
@@ -105,6 +108,7 @@ final class TriggerPauseHost {
     }
 
     private func clear() {
+        controls.clear()
         revision = 0
         pending = nil
         pairTimeout?.cancel()
@@ -129,6 +133,15 @@ final class TriggerPauseHost {
             }
             return
         }
+        if pending == nil, let state = wire.decodeControls(from: line) {
+            guard !zen, revision > 0 else { return }
+            controls.update(
+                state,
+                isCurrent: { [weak self, wire] in self?.accepts(wire.epoch) == true },
+                send: { [weak self] in self?.sendCommand($0) }
+            )
+            return
+        }
         guard let pending else { return }
         self.pending = nil
         pairTimeout?.cancel()
@@ -145,6 +158,17 @@ final class TriggerPauseHost {
         eligible = try? Snapshot(pair.eligible.holds.filter(Self.hasCanonicalKey))
         replaceRegistrations(zen ? [] : retained.holds)
         acknowledge()
+    }
+
+    func run(_ choice: TriggerRunChoice) -> Bool {
+        guard accepts(wire.epoch), revision > 0, controls.consume(choice) else { return false }
+        sendCommand(.run(id: choice.id, token: choice.token))
+        return true
+    }
+
+    private func sendCommand(_ command: TriggerControlCommand) {
+        let issued = Date.now
+        send { [wire] in wire.encodeCommand(command, sequence: $0, issued: issued) }
     }
 
     private func acknowledge() {

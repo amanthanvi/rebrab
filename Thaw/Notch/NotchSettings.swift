@@ -29,6 +29,8 @@ final class NotchSettings {
         case displayChoice = "NotchDisplayChoice"
         case showsWithoutNotch = "NotchShowsWithoutNotch"
         case hotkeyHold = "NotchHotkeyHold"
+        case filesHold = "NotchFilesHold"
+        case clipboardHold = "NotchClipboardHold"
         case appearance = "NotchAppearance"
         case hapticsOnHover = "NotchHapticsOnHover"
         case previewsOnHover = "NotchPreviewsOnHover"
@@ -104,8 +106,27 @@ final class NotchSettings {
         didSet { save(hotkeyHold, .hotkeyHold, changed: oldValue != hotkeyHold) }
     }
 
-    /// How the Island's body is painted (NS-SURF-012): black, or black with glass under the open
-    /// tray.
+    /// A missing override follows the tray's setting, including for existing installations.
+    var filesHold: Double? {
+        didSet { save(filesHold, .filesHold, changed: oldValue != filesHold) }
+    }
+
+    var clipboardHold: Double? {
+        didSet { save(clipboardHold, .clipboardHold, changed: oldValue != clipboardHold) }
+    }
+
+    /// A zero duration means that the page stays open until closed.
+    func shortcutHold(for page: ModuleID? = nil) -> Double? {
+        let seconds: Double
+        switch page?.rawValue {
+        case "shelf": seconds = filesHold ?? hotkeyHold
+        case "clipboard": seconds = clipboardHold ?? hotkeyHold
+        default: seconds = hotkeyHold
+        }
+        return seconds > 0 ? seconds : nil
+    }
+
+    /// How the Island's body is painted.
     var appearance = IslandAppearance.black {
         didSet { save(appearance.rawValue, .appearance, changed: oldValue != appearance) }
     }
@@ -145,6 +166,7 @@ final class NotchSettings {
     @ObservationIgnored var onChange: (() -> Void)?
 
     @ObservationIgnored let store: UserDefaults
+    @ObservationIgnored var resetObservation: NSKeyValueObservation?
     @ObservationIgnored private var isLoading = false
 
     init(store: UserDefaults = Defaults.store) {
@@ -182,24 +204,37 @@ final class NotchSettings {
             isLoading = false
             onChange?()
         }
-        isEnabled = store.object(forKey: Key.isEnabled.rawValue) as? Bool ?? false
-        opensOnHover = store.object(forKey: Key.opensOnHover.rawValue) as? Bool ?? true
+        isEnabled = storedSwitch(.isEnabled, fallback: false)
+        opensOnHover = storedSwitch(.opensOnHover, fallback: true)
         hoverDelay = Self.clampedDelay(store.object(forKey: Key.hoverDelay.rawValue) as? Double, fallback: 0.3)
-        opensOnClick = store.object(forKey: Key.opensOnClick.rawValue) as? Bool ?? true
+        opensOnClick = storedSwitch(.opensOnClick, fallback: true)
         autoHideDelay = Self.clampedDelay(store.object(forKey: Key.autoHideDelay.rawValue) as? Double, fallback: 0.4)
         defaultPage = (store.string(forKey: Key.defaultPage.rawValue)).map(ModuleID.init(rawValue:))
         enabledModules = Set((store.array(forKey: Key.enabledModules.rawValue) as? [String] ?? []).map(ModuleID.init(rawValue:)))
         moduleOrder = (store.array(forKey: Key.moduleOrder.rawValue) as? [String] ?? []).map(ModuleID.init(rawValue:))
         earWidth = Self.clampedEarWidth(store.object(forKey: Key.earWidth.rawValue) as? Double)
         displayChoice = (store.string(forKey: Key.displayChoice.rawValue)).flatMap(NotchDisplayChoice.init(rawValue:)) ?? .default
-        showsWithoutNotch = store.object(forKey: Key.showsWithoutNotch.rawValue) as? Bool ?? true
+        showsWithoutNotch = storedSwitch(.showsWithoutNotch, fallback: true)
         hotkeyHold = Self.clampedHotkeyHold(store.object(forKey: Key.hotkeyHold.rawValue) as? Double)
+        filesHold = storedHold(.filesHold)
+        clipboardHold = storedHold(.clipboardHold)
         appearance = (store.string(forKey: Key.appearance.rawValue)).flatMap(IslandAppearance.init(rawValue:)) ?? .black
-        hapticsOnHover = store.object(forKey: Key.hapticsOnHover.rawValue) as? Bool ?? false
-        previewsOnHover = store.object(forKey: Key.previewsOnHover.rawValue) as? Bool ?? true
+        hapticsOnHover = storedSwitch(.hapticsOnHover, fallback: false)
+        previewsOnHover = storedSwitch(.previewsOnHover, fallback: true)
         trayLeading = NotchTraySlot(stored: store.dictionary(forKey: Key.trayLeading.rawValue))
         trayTrailing = NotchTraySlot(stored: store.dictionary(forKey: Key.trayTrailing.rawValue))
-        showsUnderTheNotch = store.object(forKey: Key.showsUnderTheNotch.rawValue) as? Bool ?? false
+        showsUnderTheNotch = storedSwitch(.showsUnderTheNotch, fallback: false)
+    }
+
+    private func storedSwitch(_ key: Key, fallback: Bool) -> Bool {
+        guard let value = store.object(forKey: key.rawValue) as? NSNumber,
+              CFGetTypeID(value) == CFBooleanGetTypeID() else { return fallback }
+        return value.boolValue
+    }
+
+    private func storedHold(_ key: Key) -> Double? {
+        guard let number = store.object(forKey: key.rawValue) as? Double, Self.hotkeyHolds.contains(number) else { return nil }
+        return number
     }
 
     /// A hold kept between 0 (until closed) and 60 seconds.

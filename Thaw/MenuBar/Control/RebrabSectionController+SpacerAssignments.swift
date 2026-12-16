@@ -55,6 +55,18 @@ extension RebrabSectionController {
         }
         var result = resolver.resolve(proposed, sectionMap: sectionMap)
         let current = resolver.resolve(record)
+        // A legacy layout has no descriptor list. Carry over the placements of local spacers that it never named.
+        if case let .profile(_, input) = origin, input.descriptors == nil {
+            let omitted = Set(resolver.knownIDs.map(MenuBarSpacer.identifier(for:))).subtracting(result.record.assignment.keys)
+            var previous = current.record
+            result.record.restore(previous.forget(omitted))
+            result.concealed.formUnion(current.concealed.filter { omitted.contains(MenuBarSpacer.identifier(for: $0)) })
+        }
+        let concealed = HidingPlan.concealedSections(revealed: unlockedReveal)
+        result.concealed = result.concealed.filter { id in
+            guard let section = result.record.assignedSection(of: MenuBarSpacer.identifier(for: id)) else { return false }
+            return concealed.contains(section)
+        }
         result.corrected.formUnion(current.corrected)
         result.removed.formUnion(current.removed.subtracting(result.record.assignment.keys))
         if result.changesArrangement(from: record) {

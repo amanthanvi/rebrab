@@ -126,6 +126,9 @@ public struct TriggerPauseWire: Equatable, Sendable {
         var revision: UInt64?
         var holds: TriggerHoldSnapshot?
         var eligibility: [String?]?
+        var controls: TriggerControlState?
+        var command: TriggerControlCommand?
+        var issued: Date?
 
         func encoded() -> Data? {
             let encoder = JSONEncoder()
@@ -346,5 +349,36 @@ extension TriggerPauseWire {
               let revision = message.revision, let holds = message.holds,
               Self.matches(line, encodeHolds(revision: revision, holds: holds, sequence: sequence)) else { return nil }
         return sequence
+    }
+}
+
+extension TriggerPauseWire {
+    public func encodeControls(_ state: TriggerControlState) -> Data? {
+        guard state.isValid else { return nil }
+        var message = frame("triggerControls")
+        message.controls = state
+        return message.encoded()
+    }
+
+    public func decodeControls(from line: Data) -> TriggerControlState? {
+        guard let controls = Self.read(line)?.controls, Self.matches(line, encodeControls(controls)) else { return nil }
+        return controls
+    }
+
+    public func encodeCommand(_ command: TriggerControlCommand, sequence: UInt64, issued: Date) -> Data? {
+        guard sequence > 0, command.isValid else { return nil }
+        var message = frame("triggerCommand", sequence: sequence)
+        message.command = command
+        message.issued = issued
+        return message.encoded()
+    }
+
+    public func decodeCommand(
+        from line: Data, after last: UInt64
+    ) -> (command: TriggerControlCommand, sequence: UInt64, issued: Date)? {
+        guard let message = Self.read(line), let command = message.command, let sequence = message.sequence,
+              sequence > last, let issued = message.issued,
+              Self.matches(line, encodeCommand(command, sequence: sequence, issued: issued)) else { return nil }
+        return (command, sequence, issued)
     }
 }

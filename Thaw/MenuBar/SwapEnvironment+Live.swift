@@ -201,7 +201,7 @@ extension SwapEnvironment {
 
     static func canHide(_ identifier: String, item: MenuBarItem?, backend: any MenuBarBackend) -> Bool {
         if ThawMenuBarIdentity.owns(bundleIdentifier: MenuBarItemTag.persistentIdentifierParts(identifier)?.namespace) { return false }
-        if let item { return backend.canAssign(item, to: .hidden, experimentalSystemItemHiding: false) }
+        if let item { return !item.tag.isThawOwnedNamespace && backend.canAssign(item, to: .hidden, experimentalSystemItemHiding: false) }
         // A closed app keeps the recorded rule unless macOS pins its item.
         return !MoveTargeting.namesPinnedSystemItem(identifier)
     }

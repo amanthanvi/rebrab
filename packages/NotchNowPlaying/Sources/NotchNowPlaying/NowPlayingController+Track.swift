@@ -60,7 +60,10 @@ extension NowPlayingController {
     }
 
     func setTrack(_ next: NowPlayingTrack?) {
-        if track?.seekIdentity != next?.seekIdentity { playbackRevision &+= 1 }
+        let newTrack = track?.seekIdentity != next?.seekIdentity
+        let changed = newTrack || track?.hasPlayerArtwork != next?.hasPlayerArtwork || track?.isPlaying != next?.isPlaying
+        if newTrack { playbackRevision &+= 1 }
+        if newTrack || next?.hasPlayerArtwork == true, lookupArtwork != nil { lookupArtwork = nil }
         var kept = next
         kept?.artwork = nil
         track = kept
@@ -71,7 +74,7 @@ extension NowPlayingController {
         if isPlaying != playing {
             isPlaying = playing
         }
-        let label = next.map(NowPlayingCompactView.accessibilityText(for:)) ?? "Now Playing"
+        let label = next.map(NowPlayingCompactView.accessibilityText(for:)) ?? String(localized: "Now Playing")
         if compactLabel != label {
             compactLabel = label
         }
@@ -85,6 +88,7 @@ extension NowPlayingController {
             lastIdentity = next.identity
         }
         updateActivities()
+        if changed { artworkInputsChanged?() }
     }
 
     /// The scripted route's next command is the first Apple Event to its player, so macOS

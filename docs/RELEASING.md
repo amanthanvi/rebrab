@@ -32,9 +32,9 @@ app and disk to Apple and writes exactly three assets in a new directory.
 
 ```sh
 mkdir -p dist
-sh scripts/release/archive.sh .build/xcode-derived dist/Rebrab-1.1.0.xcarchive
+sh scripts/release/archive.sh .build/xcode-derived dist/Rebrab-1.2.0.xcarchive
 python3 -B scripts/release/distribute.py \
-  --archive dist/Rebrab-1.1.0.xcarchive --output dist/1.1.0 \
+  --archive dist/Rebrab-1.2.0.xcarchive --output dist/1.2.0 \
   --notary-profile "YOUR_KEYCHAIN_PROFILE"
 ```
 
@@ -44,9 +44,10 @@ licenses and notes against the checkout, rejects unexpected build paths and meta
 compares the app and XPC service's Git stamps with HEAD. The original archive stays intact.
 
 The packaging command [bundles source](SOURCE_DISTRIBUTION.md), verifies a copy of the app,
-removes Xcode’s compiler-only ThawAXCore module, the experimental MediaRemote adapter and the
-unused agent hook, then re-signs ThawAXCore and the app from the inside out. It checks linked
-libraries and repeats the audit with no compiler metadata allowed. It submits a zipped copy, staples the accepted ticket to the app and runs Gatekeeper and
+removes Xcode’s compiler-only ThawAXCore module, and re-signs ThawAXCore and the app
+from the inside out. It keeps the signed MediaRemote adapter and agent hook. The audit
+checks both helpers, linked libraries, notices and the absence of compiler metadata.
+The script submits a zipped copy, staples the accepted ticket to the app and runs Gatekeeper and
 `syspolicy_check distribution`. It creates a compressed read-only disk with an Applications link,
 signs and notarizes that disk separately, validates its ticket and checksum, and mounts it
 read-only to verify the installed payload. Only complete results are moved into the output folder.
@@ -61,15 +62,16 @@ Keep the archive, debug symbols and logs private.
 1. From the same clean checkout, run the independent disk audit and [user verification](VERIFYING_RELEASES.md).
 
    ```sh
-   python3 -B scripts/release/audit.py dist/1.1.0/Rebrab-1.1.0.dmg
-   (cd dist/1.1.0 && shasum -a 256 -c SHA256SUMS)
+   python3 -B scripts/release/audit.py dist/1.2.0/Rebrab-1.2.0.dmg
+   (cd dist/1.2.0 && shasum -a 256 -c SHA256SUMS)
    ```
 
-2. Tag the verified commit `v1.1.0`. Check that the tag and source manifest agree. Attach
-   **Rebrab-1.1.0.dmg**, **Rebrab-1.1.0-source.tar.gz** and **SHA256SUMS** to the release.
+2. Tag the verified commit `v1.2.0`. Check that the tag and source manifest agree. Attach
+   **Rebrab-1.2.0.dmg**, **Rebrab-1.2.0-source.tar.gz** and **SHA256SUMS** to the release.
    Include setup, recovery, supported macOS and known limitations in the notes. Keep the source
    available wherever the binary is distributed. Do not replace an existing release with new bytes.
 3. Download every asset without authentication, compare bytes and recheck the signatures. Enable
    GitHub Pages with Actions as its source. Start the [Pages workflow](../.github/workflows/pages.yml)
    on main, verify the live download and documentation links and check the demo on a narrow screen.
-   Updates are manual through GitHub Releases.
+   Check that the GitHub release API supplies a SHA-256 digest for the uploaded disk.
+   The in-app verifier requires this digest and a matching notarized Developer ID signature.

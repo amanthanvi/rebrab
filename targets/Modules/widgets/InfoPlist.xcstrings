@@ -1,0 +1,100 @@
+{
+  "sourceLanguage" : "en",
+  "strings" : {
+    "NSAppleEventsUsageDescription" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rebrab Widgets sends Apple events only when you choose a widget action that needs them: Empty the Trash (to Finder) or Switch Light or Dark (to System Events). A program you choose for a widget runs with the same permissions and can send them too."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rebrab Widgets sendet Apple-Events nur, wenn du eine Widget-Aktion auswählst, die sie benötigt. „Papierkorb entleeren“ sendet sie an den Finder, „Zwischen Hell und Dunkel wechseln“ an „System Events“. Ein von dir für ein Widget ausgewähltes Programm läuft mit denselben Berechtigungen und kann ebenfalls Apple-Events senden."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rebrab Widgets solo envía eventos de Apple cuando eliges una acción de widget que los necesita. «Vaciar la papelera» los envía al Finder y «Cambiar al modo claro u oscuro», a Eventos del Sistema. Los programas que elijas para un widget se ejecutan con los mismos permisos y también pueden enviarlos."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rebrab Widgets n’envoie des évènements Apple que si vous choisissez une action de widget qui en a besoin : « Vider la corbeille » (au Finder) ou « Basculer entre les modes clair et sombre » (à System Events). Un programme choisi pour un widget s’exécute avec les mêmes autorisations et peut aussi en envoyer."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rebrab Widgets がAppleイベントを送信するのは、ウィジェットのアクションで「ゴミ箱を空にする」（送信先は Finder）または「ライトとダークを切り替える」（送信先は System Events）を選んだときだけです。ウィジェット用に選択したプログラムも同じ権限で動作するため、Appleイベントを送信できます。"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O Rebrab Widgets só envia eventos Apple quando você escolhe uma das ações de widget que precisam deles: Esvaziar o Lixo (para o Finder) ou Alternar entre os Modos Claro e Escuro (para os Eventos do Sistema). Um programa que você escolher para um widget será executado com as mesmas permissões e também poderá enviar esses eventos."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "仅当你选择需要使用 Apple 事件的小组件操作时，Rebrab Widgets 才会发送 Apple 事件。“清倒废纸篓”会向访达发送，“切换浅色或深色模式”会向“系统事件”发送。你为小组件选取的程序以相同权限运行，也能发送 Apple 事件。"
+          }
+        }
+      }
+    },
+    "NSLocalNetworkUsageDescription" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rebrab Widgets reaches a device on your own network only when you turn on web requests for widgets and give a widget that device's address."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rebrab Widgets greift nur dann auf ein Gerät in deinem lokalen Netzwerk zu, wenn du Webanfragen von Widgets erlaubst und die Adresse dieses Geräts in einem Widget angibst."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rebrab Widgets solo se conecta a un dispositivo de tu red si activas las solicitudes web de los widgets e indicas la dirección de ese dispositivo en un widget."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rebrab Widgets ne contacte un appareil de votre réseau local que si vous activez les requêtes web pour les widgets et indiquez l’adresse de cet appareil à un widget."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rebrab Widgets がローカルネットワーク上のデバイスに接続するのは、ウィジェットのWebリクエストをオンにして、そのデバイスのアドレスをウィジェットに指定した場合だけです。"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O Rebrab Widgets só acessa um dispositivo na sua rede local quando você ativa as solicitações à web para widgets e informa o endereço desse dispositivo a um widget."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "只有在你允许小组件发出网络请求，并向小组件提供本地网络中某台设备的地址后，Rebrab Widgets 才会连接该设备。"
+          }
+        }
+      }
+    }
+  },
+  "version" : "1.1"
+}

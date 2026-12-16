@@ -78,7 +78,12 @@ extension VPNCondition {
 
 extension ScreenWidthCondition {
     func evaluate(_ environment: TriggerEnvironment) -> Truth {
-        environment.activeScreenWidth.map { Truth($0 >= minimumWidth) } ?? .unknown
+        guard let width = environment.activeScreenWidth, width.isFinite, width > 0 else { return .unknown }
+        switch comparison {
+        case .atLeast: return Truth(width >= minimumWidth)
+        case .wider: return Truth(width > minimumWidth)
+        case .narrower: return Truth(width < minimumWidth)
+        }
     }
 }
 

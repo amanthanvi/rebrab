@@ -143,7 +143,7 @@ public final class CalendarModule: NotchModule {
     /// The calendar widget for a side of the tray's Widgets page.
     public var trayWidgets: [NotchTrayWidget] {
         guard let controller else { return [] }
-        let calendar = NotchTrayWidget(key: CalendarModule.calendarWidget, title: "Calendar", systemImage: "calendar") { style in
+        let calendar = NotchTrayWidget(key: CalendarModule.calendarWidget, title: String(localized: "Calendar"), systemImage: "calendar") { style in
             AnyView(CalendarWidget(controller: controller, style: style))
         }
         return [calendar]
@@ -163,7 +163,7 @@ public final class CalendarModule: NotchModule {
 
     public var trayPage: NotchTrayPage? {
         guard let controller else { return nil }
-        return NotchTrayPage(id: id, title: "Calendar", systemImage: "calendar") {
+        return NotchTrayPage(id: id, title: String(localized: "Calendar"), systemImage: "calendar") {
             AnyView(CalendarTrayView(controller: controller))
         }
     }

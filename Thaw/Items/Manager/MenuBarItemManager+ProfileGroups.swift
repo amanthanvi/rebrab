@@ -114,18 +114,23 @@ extension MenuBarItemManager {
         if case let .land(set) = groups {
             appState?.itemGroupManager.apply(set)
         }
-        return commitProfileLayout(
-            itemSectionMap: itemSectionMap,
-            itemOrder: itemOrder,
-            to: controller,
-            groupsChanged: before != appState?.itemGroupManager.groupSet,
-            input: input
-        )
+        let commit = {
+            self.commitProfileLayout(
+                itemSectionMap: itemSectionMap,
+                itemOrder: itemOrder,
+                to: controller,
+                groupsChanged: before != self.appState?.itemGroupManager.groupSet,
+                input: input
+            )
+        }
+        guard let appState else { return commit() }
+        return appState.spacerManager.committingSpacers(input.descriptors, commit)
     }
 
     /// A profile with no item order commits no layout, so its groups land only when they drop no folder: a folder dropped
     /// without a layout would leave its members where it put them, with nothing to put them back (#336).
-    func landProfileGroupsDroppingNoFolder(_ groups: ProfileGroups) {
+    func landProfileGroupsDroppingNoFolder(_ groups: ProfileGroups, spacers: [MenuBarSpacer]? = nil) {
+        if let spacers { appState?.spacerManager.replaceSpacers(spacers) }
         guard case let .land(set) = groups, let appState else { return }
         let manager = appState.itemGroupManager
         let dropped = MenuBarItemGroupSet.droppedGroupIDs(from: manager.groupSet, to: set ?? .empty)

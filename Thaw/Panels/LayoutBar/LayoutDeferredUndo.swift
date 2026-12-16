@@ -27,9 +27,9 @@ enum LayoutDeferredUndo {
     }
 
     /// A group's section move, once it landed.
-    static func groupMove(of members: [MenuBarItem], from source: MenuBarSection.Name, to target: MenuBarSection.Name, appState: AppState) {
+    static func groupMove(of members: [MenuBarItem], from source: MenuBarSection.Name, to target: MenuBarSection.Name, appState: AppState, marker: LayoutNewItemsMarker? = nil) {
         LayoutEditUndo.grouped(appState.layoutUndo, registering: source != target && !members.isEmpty) {
-            LayoutSectionMoveUndo.registerGroupUndo(of: members, from: source, to: target, appState: appState)
+            LayoutSectionMoveUndo.registerGroupUndo(of: members, from: source, to: target, appState: appState, marker: marker)
         }
     }
 
@@ -48,16 +48,16 @@ enum LayoutDeferredUndo {
     }
 
     /// A same-section reorder, once the move was verified.
-    static func reorder(_ order: [MenuBarItem]?, previous: [MenuBarItem]?, of item: MenuBarItem, section: MenuBarSection.Name, appState: AppState) {
+    static func reorder(_ order: [MenuBarItem]?, previous: [MenuBarItem]?, of item: MenuBarItem, section: MenuBarSection.Name, appState: AppState, marker: LayoutNewItemsMarker? = nil) {
         LayoutEditUndo.grouped(appState.layoutUndo, registering: order != nil && previous != nil) {
-            LayoutReorderUndo.register(order, previous: previous, of: item, section: section, appState: appState)
+            LayoutReorderUndo.register(order, previous: previous, of: item, section: section, appState: appState, marker: marker)
         }
     }
 
     /// A reordered group, once its members were placed one after another.
-    static func groupReorder(_ reordered: [MenuBarItem], dragStart: [MenuBarItem]?, members: [MenuBarItem]?, section: MenuBarSection.Name, appState: AppState) {
+    static func groupReorder(_ reordered: [MenuBarItem], dragStart: [MenuBarItem]?, members: [MenuBarItem]?, section: MenuBarSection.Name, appState: AppState, marker: LayoutNewItemsMarker? = nil) {
         LayoutEditUndo.grouped(appState.layoutUndo, registering: !reordered.isEmpty && LayoutReorderUndo.orderBeforeDrag(dragStart, matching: reordered) != nil) {
-            LayoutReorderUndo.registerGroupReorder(reordered, dragStart: dragStart, members: members, section: section, appState: appState)
+            LayoutReorderUndo.registerGroupReorder(reordered, dragStart: dragStart, members: members, section: section, appState: appState, marker: marker)
         }
     }
 }

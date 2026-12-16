@@ -131,15 +131,13 @@ final class ExternalSources: ExternalValuesProviding {
                 latest[key] = .number(ReadingMath.randomValue(settings, draw: Double.random(in: 0 ..< 1)))
             }
         case let .fileContents(settings):
-            if let known = targets[key], known != settings.path { drop(key) }
-            targets[key] = settings.path
-            if due(key, every: 1, now: now) {
-                run(key, every: 1, now: now) { FileContentsReader.firstLine(path: settings.path) }
-            }
+            readFile(settings.path, key: key, now: now)
         case let .script(settings):
             runScript(settings, key: key, now: now)
         case let .urlRequest(settings):
-            fetchPage(settings, key: key, now: now)
+            fetch(settings.url, interval: settings.intervalSeconds, format: .firstLine, key: key, now: now)
+        case let .weather(settings):
+            fetch(settings.address, interval: WeatherSettings.interval, format: .weather, key: key, now: now)
         case let .itemImage(settings):
             readItemImage(settings, key: key, now: now)
         case let .nowPlaying(settings):
@@ -149,6 +147,14 @@ final class ExternalSources: ExternalValuesProviding {
             return false
         }
         return true
+    }
+
+    private func readFile(_ path: String, key: Key, now: Date) {
+        if let known = targets[key], known != path { drop(key) }
+        targets[key] = path
+        if due(key, every: 1, now: now) {
+            run(key, every: 1, now: now) { FileContentsReader.firstLine(path: path) }
+        }
     }
 
     /// The picture of another item comes from Rebrab's own image cache, read-only. Nothing is captured here,
@@ -181,8 +187,8 @@ final class ExternalSources: ExternalValuesProviding {
         run(key, every: interval, now: now, keepsBeat: false) { await settings.read() }
     }
 
-    /// A page is requested at most once per interval, and only while the switch is on.
-    private func fetchPage(_ settings: URLRequestSettings, key: Key, now: Date) {
+    /// A page or weather reading is requested at most once per interval, only with the switch on.
+    private func fetch(_ address: String?, interval seconds: Double, format: WidgetNetwork.Format, key: Key, now: Date) {
         if usesHostSwitch, switchWatcher == nil {
             switchWatcher = NetworkSwitchWatcher(suite: hostSuite) { [weak self] in
                 // The value may now show or go, and a due time may now be waiting or not.
@@ -191,18 +197,18 @@ final class ExternalSources: ExternalValuesProviding {
             }
         }
         let switchOn = networkSwitch
-        guard switchOn() else {
+        guard let address, switchOn() else {
             // With the switch off there is nothing to ask, and nothing from an earlier ask to keep.
             drop(key)
             return
         }
-        if let known = targets[key], known != settings.url { drop(key) }
-        targets[key] = settings.url
-        let interval = max(settings.intervalSeconds, URLRequestSettings.minimumInterval)
+        let target = format.rawValue + ":" + address
+        if targets[key] != target { drop(key) }
+        targets[key] = target
+        let interval = max(seconds, URLRequestSettings.minimumInterval)
         guard due(key, every: interval, now: now, exact: true) else { return }
-        let address = settings.url
         run(key, every: interval, now: now, keepsBeat: false) {
-            await WidgetNetwork.fetch(address, switchOn: switchOn)
+            await WidgetNetwork.fetch(address, switchOn: switchOn, format: format)
         }
     }
 
@@ -324,45 +330,6 @@ final class ExternalSources: ExternalValuesProviding {
             onScheduleChange?()
         }
         reads[key] = Read(token: token, task: task)
-    }
-}
-
-/// Reads the first line of a text file for the file contents source.
-enum FileContentsReader {
-    static let readLimit = 4096
-    static let lineLimit = 200
-
-    /// The file's first line, trimmed, or nothing when it can't be read. Only an ordinary file is
-    /// read, never a device or a pipe, and never more than the first few KB. A link to an ordinary
-    /// file is read as that file. The kind is checked on the open file, so it can't be swapped
-    /// between the check and the read, and opening never waits on a pipe.
-    static func firstLine(path: String) -> FlowValue {
-        let expanded = (path.trimmingCharacters(in: .whitespacesAndNewlines) as NSString).expandingTildeInPath
-        guard expanded.hasPrefix("/"), !expanded.contains("\0") else { return .none }
-        let descriptor = open(expanded, O_RDONLY | O_NONBLOCK | O_CLOEXEC)
-        guard descriptor >= 0 else { return .none }
-        let handle = FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
-        defer { try? handle.close() }
-        var status = stat()
-        guard fstat(descriptor, &status) == 0, status.st_mode & S_IFMT == S_IFREG,
-              let data = try? handle.read(upToCount: readLimit)
-        else { return .none }
-        return line(from: data)
-    }
-
-    /// The text of the bytes, dropping a character the read limit cut in half at the end.
-    private static func utf8Prefix(_ data: Data) -> String {
-        for cut in 0 ... 3 where data.count >= cut {
-            if let text = String(bytes: data.dropLast(cut), encoding: .utf8) { return text }
-        }
-        return ""
-    }
-
-    static func line(from data: Data) -> FlowValue {
-        let text = utf8Prefix(data)
-        let first = text.split(whereSeparator: \.isNewline).first.map(String.init) ?? ""
-        let trimmed = first.trimmingCharacters(in: .whitespaces)
-        return .text(String(trimmed.prefix(lineLimit)))
     }
 }
 

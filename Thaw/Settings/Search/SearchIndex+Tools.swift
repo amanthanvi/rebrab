@@ -75,6 +75,15 @@ nonisolated extension SearchIndex {
             property: nil
         ),
         SearchEntry(
+            id: "tools.settingsBackups",
+            title: "Settings backups",
+            descriptionText: String(localized: "Back up preferences, restore previous settings or transfer settings and profiles between Macs."),
+            pane: .tools,
+            section: "Repair",
+            keywords: ["restore", "backup", "previous", "undo", "settings", "reset", "export settings", "import settings", "transfer", "profiles"],
+            property: nil
+        ),
+        SearchEntry(
             id: "tools.resetAllSettings",
             title: "Reset all settings",
             descriptionText: String(localized: "Restore every \(Constants.displayName) setting to its default value."),
@@ -125,7 +134,7 @@ nonisolated extension SearchIndex {
             descriptionText: String(localized: "Checks the Applications folder, switches in System Settings › Menu Bar, and apps updated while they ran."),
             pane: .tools,
             section: "Repair",
-            keywords: ["checklist", "missing", "applications folder", "system settings", "switch", "update", "tools"],
+            keywords: ["checklist", "missing", "applications folder", "system settings", "switch", "update", "tools", "f.lux", "iStat Menus", "zoom", "magnification"],
             property: nil
         ),
         SearchEntry(

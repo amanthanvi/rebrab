@@ -13,7 +13,7 @@ import Testing
 
 /// Runs body with the intents reading the given app state instead of the live one.
 @MainActor
-private func withIntentAppState<T>(_ appState: AppState?, _ body: () async throws -> T) async rethrows -> T {
+func withIntentAppState<T>(_ appState: AppState?, _ body: () async throws -> T) async rethrows -> T {
     let previous = IntentAppState.provider
     IntentAppState.provider = { appState }
     defer { IntentAppState.provider = previous }
@@ -41,6 +41,9 @@ struct ThawIntentTests {
             let activate = ActivateMenuBarItemIntent()
             activate.item = MenuBarItemEntity(id: "x", name: "X")
             await #expect(throws: ThawIntentError.self) { try await activate.perform() }
+            let show = ShowMenuBarItemIntent()
+            show.item = activate.item
+            await #expect(throws: ThawIntentError.appNotReady) { try await show.perform() }
             let apply = ApplyProfileIntent()
             apply.profile = ProfileEntity(id: UUID().uuidString, name: "Work")
             await #expect(throws: ThawIntentError.self) { try await apply.perform() }
@@ -95,6 +98,9 @@ struct ThawIntentTests {
                 let activate = ActivateMenuBarItemIntent()
                 activate.item = item
                 await #expect(throws: ThawIntentError.accessibilityOff) { try await activate.perform() }
+                let show = ShowMenuBarItemIntent()
+                show.item = item
+                await #expect(throws: ThawIntentError.accessibilityOff) { try await show.perform() }
             }
         }
         ThawIntentError.$trustOverride.withValue(true) {
@@ -223,8 +229,10 @@ struct ThawIntentTests {
         #expect(ThawShortcuts.shortcutTileColor == .blue)
     }
 
-    @Test("Only the entry point is discoverable; the snippet buttons stay hidden")
+    @Test("Show Menu Bar Item takes the picker entity and the snippet buttons stay hidden")
     func discoverability() {
+        #expect(ShowMenuBarItemIntent.isDiscoverable)
+        #expect(ShowMenuBarItemIntent.authenticationPolicy == .requiresAuthentication)
         #expect(!RevealMenuBarItemIntent.isDiscoverable)
         #expect(!RevealHiddenSectionIntent.isDiscoverable)
         #expect(!ConcealHiddenSectionIntent.isDiscoverable)

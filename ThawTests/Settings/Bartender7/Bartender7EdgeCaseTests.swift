@@ -186,11 +186,11 @@ struct Bartender7EdgeCaseTests {
 
     // S7
     @Test(
-        "Older triggers need the exact app type, a running choice and a real bundle identifier",
+        "Older triggers need the exact app type, a supported choice and a real bundle identifier",
         arguments: [
             (["AppFocused"], ["App-BundleID": "com.apple.Music", "App-When": "Running"]),
             (["App"], ["App-BundleID": "Music App", "App-When": "Running"]),
-            (["App"], ["App-BundleID": "com.apple.Music", "App-When": "Focused"]),
+            (["App"], ["App-BundleID": "com.apple.Music", "App-When": "Closed"]),
             (["App"], ["App-BundleID": "not.a bundle", "App-When": "Running"]),
             // Round 2: a trigger that doesn't say when it fires could be watching for anything.
             (["App"], ["App-BundleID": "com.apple.Music"]),

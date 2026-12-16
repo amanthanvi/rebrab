@@ -28,6 +28,12 @@ struct GroupFolderIconRow: View {
                 Text("Folder icon")
                     .font(ThawType.detail)
                     .foregroundStyle(.secondary)
+                if let image = GroupFolders.iconImage(for: style, in: folders.iconDirectory) {
+                    Image(nsImage: image)
+                        .renderingMode(image.isTemplate ? .template : .original)
+                        .frame(minWidth: 20)
+                        .accessibilityHidden(true)
+                }
                 symbolPicker
                 colorControls
                 Spacer()

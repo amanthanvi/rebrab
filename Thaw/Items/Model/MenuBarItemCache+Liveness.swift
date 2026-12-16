@@ -15,7 +15,8 @@ extension MenuBarItemCache {
     /// resurrects the snapshot on every later cache pass.
     func retainingRunningOwners(
         processIDs: Set<pid_t>,
-        bundleIdentifiers: Set<String>
+        bundleIdentifiers: Set<String>,
+        withdrawnAppleItems: Set<String> = []
     ) -> Self {
         var cache = self
         for section in MenuBarSectionName.allCases {
@@ -25,6 +26,11 @@ extension MenuBarItemCache {
                     // A relaunch has a new PID; its old snapshot must not stand
                     // in for the new process's still-unobserved status item.
                     return processIDs.contains(livenessPID)
+                }
+                // Switching off a system extra can terminate the extra's process. Keep its
+                // ownerless tile only while this exact switch is confirmed off by Rebrab.
+                if RebrabSectionController.isOwnerless(item), withdrawnAppleItems.contains(item.canonicalIdentifier) {
+                    return true
                 }
                 // Persisted conceal snapshots deliberately have no PID. Keep
                 // those only while their publishing bundle is actually running.
@@ -50,11 +56,16 @@ extension MenuBarItemCache {
         (hider as? RebrabSectionController)?.noteRunning(running)
         // The walked items, before retained snapshots join them: what the stand-in merge's proof counts (#296).
         (hider as? RebrabSectionController)?.noteWalked(managedItems)
+        (hider as? RebrabSectionController)?.noteAppleWalk(managedItems)
         // #309: no snapshot for an untitled key no item wears; a walked item wearing it again is listed as itself.
         let withheld = (hider?.withheldFromPublication ?? []).subtracting(managedItems.map(\.canonicalIdentifier))
         return backend.rebucket(self, hider: hider, allowsAlwaysHidden: allowsAlwaysHidden)
             .withholding(withheld)
-            .retainingRunningOwners(processIDs: running.processIDs, bundleIdentifiers: running.bundleIdentifiers)
+            .retainingRunningOwners(
+                processIDs: running.processIDs,
+                bundleIdentifiers: running.bundleIdentifiers,
+                withdrawnAppleItems: (hider as? RebrabSectionController)?.withdrawnAppleIdentifiers ?? []
+            )
     }
 
     /// The processes retainingRunningOwners(processIDs:bundleIdentifiers:) checks by PID.

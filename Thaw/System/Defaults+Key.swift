@@ -16,6 +16,7 @@ extension Defaults {
         case showThawIcon = "ShowIceIcon"
         /// Thaw 2's key, so a migrated choice carries over.
         case showDockIconWithSettings = "ShowDockIconWithSettings"
+        case showNotifications = "ShowNotifications"
         case thawIcon = "IceIcon"
         case customThawIconIsTemplate = "CustomIceIconIsTemplate"
         case simpleMode = "SimpleMode"
@@ -30,11 +31,17 @@ extension Defaults {
         case settingsInOwnProcess = "SettingsInOwnProcess"
         case menuBarItemAlertReveals = "MenuBarItemAlertReveals"
         case autoZenWhileSharingScreen = "AutoZenWhileSharingScreen"
+        case zenKeepsControls = "ZenKeepsControls"
+        case zenClearsPerApp = "ZenClearsPerApp"
+        case zenHidesControlIcon = "ZenHidesControlIcon"
         case menuBarAppearanceSpaceOverrides = "MenuBarAppearanceSpaceOverrides"
         case spaceMenuBarChoices = "SpaceMenuBarChoices"
         case lockThawBarPosition = "LockThawBarPosition"
         case openHiddenItemsInMenuBar = "OpenHiddenItemsInMenuBar"
+        case temporaryItemPlacement = "TemporaryItemPlacement"
         case showAppIconsInThawBar = "ShowAppIconsInThawBar"
+        case guardMovingItemClicks = "GuardMovingItemClicks"
+        case useThawBarOnNativeOverflow = "UseThawBarOnNativeOverflow"
         case roundScreenCorners = "RoundScreenCorners"
         case screenCornerRadius = "ScreenCornerRadius"
         case menuBarSpacers = "MenuBarSpacers"
@@ -92,6 +99,8 @@ extension Defaults {
         case diagnosticLogRetentionDays = "DiagnosticLogRetentionDays"
         case diagnosticLogRotationInterval = "DiagnosticLogRotationInterval"
         case enableMenuBarItemOverflow = "EnableMenuBarItemOverflow"
+        case automaticOverflow = "AutomaticOverflow"
+        case makeRoomForOverflow = "MakeRoomForOverflow"
         case enableExperimentalSystemItemHiding = "EnableExperimentalSystemItemHiding"
         /// Who arranges the menu bar: Thaw (MenuBarArrangementMode.automatic)
         /// or the person using it (MenuBarArrangementMode.manual). Manual
@@ -99,6 +108,7 @@ extension Defaults {
         case menuBarArrangementMode = "MenuBarArrangementMode"
         case enableExperimentalOverflowPrevention = "EnableExperimentalOverflowPrevention"
         case alwaysUseAppIconForMenuBarItems = "AlwaysUseAppIconForMenuBarItems"
+        case showAppIconsInLayout = "ShowAppIconsInLayout"
         case menuBarOrderFulfillmentTimeout = "MenuBarOrderFulfillmentTimeout"
         /// Routes menu bar item captures through the MenuBarCaptureService
         /// XPC helper instead of in-process ScreenCaptureKit, containing
@@ -142,6 +152,8 @@ extension Defaults {
         /// and stops without relaunching.
         case enableRecordingWatch = "EnableRecordingWatch"
         case enableNativeAppHiding = "EnableNativeAppHiding"
+        case enablePerAppAppleItems = "EnablePerAppAppleItems"
+        case enableStandardAppleItems = "EnableStandardAppleItems"
         /// Per-extra stand-ins. Read live so flipping one reconciles only the
         /// extra it names.
         case enableModuleStandIns = "EnableModuleStandIns"
@@ -306,6 +318,9 @@ extension Defaults {
         case lastSettledProfileID = "LastSettledProfileID"
         case lastFullyAppliedProfileID = "LastFullyAppliedProfileID"
         case profileSettingsOwnership = "ProfileSettingsOwnershipV1"
+        /// The sync folder bookmark, its revision history and a local recovery ID never go in profiles.
+        case profileSync = "ProfileSyncV1"
+        case profileSyncRecovery = "ProfileSyncRecoveryV1"
         /// The profile a Focus switched away from (FocusProfileSession). Written by the app process only.
         case focusProfileSession = "FocusProfileSessionV1"
 

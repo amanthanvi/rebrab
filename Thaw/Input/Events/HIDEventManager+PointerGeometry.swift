@@ -43,15 +43,10 @@ extension HIDEventManager {
         else {
             return false
         }
-        var region = menuFrame
-        // Extend the frame left to the screen edge to cover the Apple menu.
-        region.origin.x = screen.frame.origin.x
-        region.size.width = menuFrame.maxX - region.origin.x
-        // Cap the right edge at the notch.
-        if let notch = screen.frameOfNotch {
-            region.size.width = min(region.maxX, notch.minX) - region.origin.x
-        }
-        return region.contains(mouseLocation)
+        // A secondary screen can borrow the main screen's menu width. The
+        // caller already verified the local bar, so only compare horizontally.
+        let right = min(menuFrame.maxX, screen.frameOfNotch?.minX ?? menuFrame.maxX)
+        return mouseLocation.x >= screen.frame.minX && mouseLocation.x < right
     }
 
     /// The bounds of the display under location and of every active display, for rebasing the
@@ -201,7 +196,8 @@ extension HIDEventManager {
         guard
             isMouseInsideMenuBar(screen: screen),
             !isMouseInsideNotch(screen: screen),
-            !isMouseInsideRevealExclusion()
+            !isMouseInsideRevealExclusion(),
+            isMouseOverDrawnBar(appState: appState, screen: screen)
         else {
             return false
         }
@@ -297,6 +293,8 @@ extension HIDEventManager {
         else {
             return nil
         }
+        let display = CGDisplayBounds(screen.displayID)
+        guard frames.contains(where: { $0.intersects(display) }) else { return nil }
         return frames.contains { $0.contains(mouseLocation) }
     }
 

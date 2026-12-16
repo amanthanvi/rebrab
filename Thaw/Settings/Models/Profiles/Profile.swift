@@ -19,8 +19,12 @@ nonisolated struct GeneralSettingsSnapshot: Codable {
     var customThawIconIsTemplate: Bool
     var useThawBar: Bool
     var useThawBarOnlyOnNotchedDisplay: Bool
+    /// Older profiles leave the Bar fallback alone. This never authorizes automatic hiding.
+    var useThawBarOnNativeOverflow: Bool?
     var thawBarLocation: ThawBarLocation
     var thawBarLocationOnHotkey: Bool
+    /// Profiles saved before Layout badges leave their setting alone.
+    var showAppIconsInLayout: Bool?
     var showOnClick: Bool
     var showOnHover: Bool
     var showOnScroll: Bool
@@ -57,8 +61,10 @@ nonisolated struct GeneralSettingsSnapshot: Codable {
             customThawIconIsTemplate: settings.general.customThawIconIsTemplate,
             useThawBar: settings.thawBar.useThawBar,
             useThawBarOnlyOnNotchedDisplay: settings.thawBar.useThawBarOnlyOnNotchedDisplay,
+            useThawBarOnNativeOverflow: settings.thawBar.useThawBarOnNativeOverflow,
             thawBarLocation: settings.thawBar.thawBarLocation,
             thawBarLocationOnHotkey: settings.thawBar.thawBarLocationOnHotkey,
+            showAppIconsInLayout: settings.layout.showAppIconsInLayout,
             showOnClick: settings.visibility.showOnClick,
             showOnHover: settings.visibility.showOnHover,
             showOnScroll: settings.visibility.showOnScroll,
@@ -71,21 +77,22 @@ nonisolated struct GeneralSettingsSnapshot: Codable {
 
     @MainActor
     func apply(to settings: AppSettings) {
+        guard hasValidSettings, let strategy = RehideStrategy(rawValue: rehideStrategyRawValue) else { return }
         settings.general.showThawIcon = showThawIcon
         settings.general.lastCustomThawIcon = lastCustomThawIcon
         settings.general.customThawIconIsTemplate = customThawIconIsTemplate
         settings.general.thawIcon = thawIcon
         settings.thawBar.useThawBar = useThawBar
         settings.thawBar.useThawBarOnlyOnNotchedDisplay = useThawBarOnlyOnNotchedDisplay
+        if let useThawBarOnNativeOverflow { settings.thawBar.useThawBarOnNativeOverflow = useThawBarOnNativeOverflow }
         settings.thawBar.thawBarLocation = thawBarLocation
         settings.thawBar.thawBarLocationOnHotkey = thawBarLocationOnHotkey
+        if let showAppIconsInLayout { settings.layout.showAppIconsInLayout = showAppIconsInLayout }
         settings.visibility.showOnClick = showOnClick
         settings.visibility.showOnHover = showOnHover
         settings.visibility.showOnScroll = showOnScroll
         settings.visibility.autoRehide = autoRehide
-        if let strategy = RehideStrategy(rawValue: rehideStrategyRawValue) {
-            settings.visibility.rehideStrategy = strategy
-        }
+        settings.visibility.rehideStrategy = strategy
         settings.visibility.rehideInterval = rehideInterval
         settings.visibility.tempShowInterval = tempShowInterval
     }
@@ -99,8 +106,10 @@ nonisolated struct GeneralSettingsSnapshot: Codable {
         case customThawIconIsTemplate = "customIceIconIsTemplate"
         case useThawBar = "useIceBar"
         case useThawBarOnlyOnNotchedDisplay = "useIceBarOnlyOnNotchedDisplay"
+        case useThawBarOnNativeOverflow
         case thawBarLocation = "iceBarLocation"
         case thawBarLocationOnHotkey = "iceBarLocationOnHotkey"
+        case showAppIconsInLayout = "showAppIconsInLayout"
         case showOnClick
         case showOnHover
         case showOnScroll
@@ -116,33 +125,21 @@ nonisolated extension GeneralSettingsSnapshot {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         showThawIcon = try container.decode(.showThawIcon, default: Self.defaults.showThawIcon)
         thawIcon = try container.decode(.thawIcon, default: Self.defaults.thawIcon)
-        lastCustomThawIcon = try container.decodeIfPresent(
-            ControlItemImageSet.self, forKey: .lastCustomThawIcon
-        )
-        customThawIconIsTemplate = try container.decode(
-            .customThawIconIsTemplate, default: Self.defaults.customThawIconIsTemplate
-        )
+        lastCustomThawIcon = try container.decodeIfPresent(ControlItemImageSet.self, forKey: .lastCustomThawIcon)
+        customThawIconIsTemplate = try container.decode(.customThawIconIsTemplate, default: Self.defaults.customThawIconIsTemplate)
         useThawBar = try container.decode(.useThawBar, default: Self.defaults.useThawBar)
-        useThawBarOnlyOnNotchedDisplay = try container.decode(
-            .useThawBarOnlyOnNotchedDisplay, default: Self.defaults.useThawBarOnlyOnNotchedDisplay
-        )
-        thawBarLocation = try container.decode(
-            .thawBarLocation, default: Self.defaults.thawBarLocation
-        )
-        thawBarLocationOnHotkey = try container.decode(
-            .thawBarLocationOnHotkey, default: Self.defaults.thawBarLocationOnHotkey
-        )
+        useThawBarOnlyOnNotchedDisplay = try container.decode(.useThawBarOnlyOnNotchedDisplay, default: Self.defaults.useThawBarOnlyOnNotchedDisplay)
+        useThawBarOnNativeOverflow = try container.decodeIfPresent(Bool.self, forKey: .useThawBarOnNativeOverflow)
+        thawBarLocation = try container.decode(.thawBarLocation, default: Self.defaults.thawBarLocation)
+        showAppIconsInLayout = try container.decodeIfPresent(Bool.self, forKey: .showAppIconsInLayout)
+        thawBarLocationOnHotkey = try container.decode(.thawBarLocationOnHotkey, default: Self.defaults.thawBarLocationOnHotkey)
         showOnClick = try container.decode(.showOnClick, default: Self.defaults.showOnClick)
         showOnHover = try container.decode(.showOnHover, default: Self.defaults.showOnHover)
         showOnScroll = try container.decode(.showOnScroll, default: Self.defaults.showOnScroll)
         autoRehide = try container.decode(.autoRehide, default: Self.defaults.autoRehide)
-        rehideStrategyRawValue = try container.decode(
-            .rehideStrategyRawValue, default: Self.defaults.rehideStrategyRawValue
-        )
+        rehideStrategyRawValue = try container.decode(.rehideStrategyRawValue, default: Self.defaults.rehideStrategyRawValue)
         rehideInterval = try container.decode(.rehideInterval, default: Self.defaults.rehideInterval)
-        tempShowInterval = try container.decode(
-            .tempShowInterval, default: Self.defaults.tempShowInterval
-        )
+        tempShowInterval = try container.decode(.tempShowInterval, default: Self.defaults.tempShowInterval)
     }
 }
 
@@ -194,17 +191,16 @@ nonisolated struct AdvancedSettingsSnapshot: Codable {
             iconRefreshInterval: settings.layout.iconRefreshInterval,
             autoZenWhileSharingScreen: settings.visibility.autoZenWhileSharingScreen,
             enableDiagnosticLogging: settings.tools.enableDiagnosticLogging,
-            enableMenuBarItemOverflow: Defaults.DefaultValue.enableMenuBarItemOverflow // Gone (M2 S3): not recorded.
+            enableMenuBarItemOverflow: Defaults.DefaultValue.enableMenuBarItemOverflow // Automatic overflow is a global preference.
         )
     }
 
     @MainActor
     func apply(to settings: AppSettings, applyingSectionSwitch: Bool = true) {
+        guard hasValidSettings, let style = SectionDividerStyle(rawValue: sectionDividerStyle) else { return }
         if applyingSectionSwitch { settings.layout.enableAlwaysHiddenSection = enableAlwaysHiddenSection }
         settings.layout.showAllSectionsOnUserDrag = showAllSectionsOnUserDrag
-        if let style = SectionDividerStyle(rawValue: sectionDividerStyle) {
-            settings.layout.sectionDividerStyle = style
-        }
+        settings.layout.sectionDividerStyle = style
         settings.general.hideApplicationMenus = hideApplicationMenus
         settings.general.enableSecondaryContextMenu = enableSecondaryContextMenu
         settings.visibility.showOnHoverDelay = showOnHoverDelay
@@ -213,7 +209,7 @@ nonisolated struct AdvancedSettingsSnapshot: Codable {
         settings.layout.iconRefreshInterval = iconRefreshInterval
         settings.visibility.autoZenWhileSharingScreen = autoZenWhileSharingScreen
         settings.tools.enableDiagnosticLogging = enableDiagnosticLogging
-        // enableMenuBarItemOverflow is only decoded, for older profiles: the setting is gone (M2 S3).
+        // The legacy overflow field is read for compatibility. Profiles never enable automatic hiding.
     }
 }
 

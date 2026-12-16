@@ -5,6 +5,7 @@
 //  Copyright (Thaw) © 2026 Toni Förster
 //  Licensed under the GNU GPLv3
 
+import MenuBarModel
 import SwiftUI
 
 /// Locations where the Thaw Bar can appear.
@@ -26,6 +27,9 @@ nonisolated enum ThawBarLocation: Int, CaseIterable, Codable, Identifiable {
     /// The Thaw Bar will appear aligned to the right edge of the display.
     case rightAligned = 4
 
+    /// Centered below the menu bar on the requested display.
+    case centered = 5
+
     var id: Int {
         rawValue
     }
@@ -37,6 +41,19 @@ nonisolated enum ThawBarLocation: Int, CaseIterable, Codable, Identifiable {
         case .thawIcon: "Under the \(Constants.displayName) icon"
         case .leftAligned: "Left edge"
         case .rightAligned: "Right edge"
+        case .centered: "Center of display"
+        }
+    }
+
+    /// Unclamped horizontal placement. Read the live icon only for an icon anchor.
+    func originX(on display: CGRect, width: CGFloat, pointer: CGPoint?, iconX: () -> CGFloat?) -> CGFloat? {
+        switch self {
+        case .dynamic: nil
+        case .mousePointer: pointer.map { $0.x - width / 2 }
+        case .thawIcon: iconX().map { $0 - width / 2 }
+        case .leftAligned: display.minX + 24
+        case .rightAligned: display.maxX - width - 24
+        case .centered: display.midX - width / 2
         }
     }
 
@@ -54,6 +71,8 @@ nonisolated enum ThawBarLocation: Int, CaseIterable, Codable, Identifiable {
             return .leftAligned
         case "rightAligned", "4":
             return .rightAligned
+        case "centered", "5":
+            return .centered
         default:
             return nil
         }
@@ -89,6 +108,16 @@ nonisolated enum ThawBarShortcutPlacement: CaseIterable, Hashable, Identifiable 
 }
 
 extension ThawBarPanel {
+    /// macOS reports status items on one bar even when their mirrors were clicked
+    /// on another. Ignore parked icons and stale frames left by a disconnected display.
+    static nonisolated func iconAnchor(_ frame: CGRect, on display: CGRect, displays: [CGRect]) -> CGRect? {
+        guard displays.contains(display),
+              let source = MenuBarItemGeometry.barScreen(holding: frame, among: displays)
+        else { return nil }
+        let anchor = MirroredBarGeometry.rebasedFrame(frame, from: source, to: display)
+        return isUsableThawIconAnchor(anchor, screenFrame: display) ? anchor : nil
+    }
+
     /// Nil when placement resolves to an icon that is switched off, sending callers to the right edge.
     /// Its movable 2-point stand-in would make the bar jump between opens.
     static nonisolated func concreteLocation(

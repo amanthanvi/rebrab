@@ -36,6 +36,8 @@ nonisolated enum MacOSChecklist {
         case switchedOffInSystemSettings
         /// Apps updated on disk since they started: their items can stay away until they are relaunched.
         case updatedSinceLaunch
+        /// A known app is running without a listed icon. This is a suggestion, not a version check.
+        case missingLegacyItem
     }
 
     struct Finding: Equatable, Sendable {
@@ -69,12 +71,39 @@ nonisolated enum MacOSChecklist {
             return modified > launched.addingTimeInterval(MacOSChecklist.launchGrace)
         }.map(\.name)
         let off = switchedOff.map { off in apps.filter { off.contains($0.bundleID) }.map(\.name) }
-        return [
+        var checks = [
             Finding(check: .rebrabInApplications, isOK: ItemLocation.isUnderApplications(rebrabPath), apps: []),
             Finding(check: .appsOutsideApplications, isOK: itemsKnown && outside.isEmpty, apps: Array(Set(outside)).sorted(), isKnown: itemsKnown),
             Finding(check: .switchedOffInSystemSettings, isOK: off?.isEmpty ?? false, apps: Array(Set(off ?? [])).sorted(), isKnown: off != nil),
             Finding(check: .updatedSinceLaunch, isOK: itemsKnown && updated.isEmpty, apps: Array(Set(updated)).sorted(), isKnown: itemsKnown),
         ]
+        if itemsKnown {
+            let missing = compatibilityAdvice(apps: apps, switchedOff: switchedOff ?? [])
+            if !missing.isEmpty {
+                checks.append(Finding(check: .missingLegacyItem, isOK: false, apps: missing))
+            }
+        }
+        return checks
+    }
+
+    /// Only suggest an update if a known family has no item at all. An iStat
+    /// helper may own every item while its main app has none. Never inspect the
+    /// user's installation or infer that a specific build is incompatible.
+    static func compatibilityAdvice(apps: [App], switchedOff: Set<String>) -> [String] {
+        let families: [(name: String, ids: Set<String>)] = [
+            ("f.lux", ["org.herf.Flux"]),
+            ("iStat Menus", [
+                "com.bjango.istatmenus", "com.bjango.istatmenus.status",
+                "com.bjango.istatmenus-setapp", "com.bjango.istatmenus-setapp.status",
+                "com.bjango.istatmenus.menubar",
+            ]),
+        ]
+        return families.compactMap { family in
+            guard family.ids.isDisjoint(with: switchedOff) else { return nil }
+            let owners = apps.filter { family.ids.contains($0.bundleID) }
+            guard !owners.isEmpty, !owners.contains(where: \.hasItems) else { return nil }
+            return family.name
+        }
     }
 
     /// Apple's own apps (by where they live or their bundle identifier) and Rebrab's own bundles, which no
@@ -150,6 +179,10 @@ struct MacOSChecklistSection: View {
                         .foregroundStyle(!finding.isKnown ? Color.secondary : finding.isOK ? Color.green : Color.orange)
                 }
             }
+            Text("If you can’t move or click an icon while the screen is magnified, try zooming out in System Settings › Accessibility › Zoom.")
+                .font(ThawType.detail)
+                .foregroundStyle(ThawInk.supporting)
+                .fixedSize(horizontal: false, vertical: true)
             Button("Check Again") {
                 MenuBarAllowState.invalidate()
                 check()
@@ -192,12 +225,19 @@ struct MacOSChecklistSection: View {
         )
     }
 
+    private static func installationStatus(inApplications: Bool) -> String {
+        if inApplications {
+            return String(localized: "\(Constants.displayName) runs from the Applications folder.")
+        }
+        return String(localized: "\(Constants.displayName) isn’t in the Applications folder. Move it there: while Standard hiding hides anything, macOS hides apps elsewhere, \(Constants.displayName)’s own icon included.")
+    }
+
     private static func title(_ finding: MacOSChecklist.Finding) -> String {
         switch (finding.check, finding.isOK, finding.isKnown) {
-        case (.rebrabInApplications, true, _):
-            String(localized: "\(Constants.displayName) runs from the Applications folder.")
-        case (.rebrabInApplications, false, _):
-            String(localized: "\(Constants.displayName) isn’t in the Applications folder. Move it there: while Standard hiding hides anything, macOS hides apps elsewhere, \(Constants.displayName)’s own icon included.")
+        case (.missingLegacyItem, _, _):
+            String(localized: "No menu bar icon was found for these apps. If you expect one, check for an update that supports macOS 27.")
+        case (.rebrabInApplications, _, _):
+            installationStatus(inApplications: finding.isOK)
         case (.appsOutsideApplications, _, false), (.updatedSinceLaunch, _, false):
             String(localized: "Waiting for the menu bar’s items…")
         case (.appsOutsideApplications, true, true):

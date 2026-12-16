@@ -190,14 +190,29 @@ extension RebrabSectionController {
             let concealed = room.room.concealedVisible(in: trial)
             for key in unassigned where concealed.contains(key) { assignment[key] = .visible }
         }
+        var temporary = overflowRoom(in: &assignment, revealed: revealed)
+        if !hider.isPerApp { temporary.formUnion(zenRoom(in: &assignment, switchedOff: switchedOff)) }
+        if hider.isPerApp || AppleMenuItems.hasStandardConsent {
+            // Do not hide a pair of identically named items by changing one switch.
+            for item in context?.liveItems ?? [] where item.tag.instanceIndex > 0 && AppleMenuItems.ambiguousSwitch(item.canonicalIdentifier) != nil {
+                assignment[item.canonicalIdentifier] = .visible
+            }
+        }
         var plan = HidingPlan.make(
             assignment: MenuBarItemAXProvider.hidingAssignment(assignment, switchedOff: switchedOff, concealed: concealed),
             revealed: revealed,
             presenting: presentingBundleIDs,
             presentingIdentifiers: unlockedPresenting,
             ownBundleIDs: ownBundleIDs,
-            room: room.room
+            room: room.room,
+            perApp: hider.isPerApp,
+            standardAppleItems: AppleMenuItems.hasStandardConsent,
+            overflow: temporary
         )
+        plan.perAppZen = perAppZenRoom(in: assignment, revealed: revealed, switchedOff: switchedOff)
+        if !plan.appleItems.identifiers.isEmpty {
+            plan.appleItems.observed = observedAppleSwitches.intersection(plan.appleItems.requested)
+        }
         // Listed items' owners (drawn or retained) that the plan doesn't hide are known to be shown.
         let listedOwners = Set((context?.liveItems ?? []).compactMap(\.tag.namespace.bundleIdentifier))
         plan.shownApps.formUnion(listedOwners.subtracting(plan.hiddenApps).subtracting(ownBundleIDs))
@@ -225,7 +240,7 @@ extension RebrabSectionController {
     /// room in force. Otherwise nothing runs (#132 round 1, item 5). A run only room re-plans asked for, whose effective
     /// plan is unchanged, queues no repair (runApplications).
     func replanRoom() {
-        guard couldMakeRoom || !appliedPlan.madeRoom.isEmpty else { return }
+        guard couldMakeRoom || hasOverflowRoom || !appliedPlan.madeRoom.isEmpty else { return }
         scheduleRoomReplan()
     }
 
@@ -240,6 +255,7 @@ extension RebrabSectionController {
     /// is now or later (#132 r3). Returns whether room was in force.
     @discardableResult
     func endRoom(because why: String) -> Bool {
+        resetOverflowRoom()
         let wasInForce = !appliedPlan.madeRoom.isEmpty
         let couldMake = couldMakeRoom
         // Whatever the setting, the reveal keeps no room after a transition, so a later switch to a room setting can't
@@ -256,7 +272,7 @@ extension RebrabSectionController {
     /// A ⌘-drag began: room is revoked at once, active or pending, and stays off until a plan without it is in force and
     /// the drag is over (#132 round 1, item 7).
     func dragStarted() {
-        guard couldMakeRoom || !appliedPlan.madeRoom.isEmpty else { return }
+        guard couldMakeRoom || hasOverflowRoom || !appliedPlan.madeRoom.isEmpty else { return }
         roomHeldOffForDrag = true
         noRoomInForceSinceDrag = false
         scheduleRoomReplan()
@@ -283,7 +299,7 @@ extension RebrabSectionController {
 
     /// Whether the plan in force still makes room that next doesn't: a reveal that ended, or a gate that closed.
     nonisolated static func roomOutlives(applied: HidingPlan, next: HidingPlan) -> Bool {
-        !applied.madeRoom.isEmpty && !applied.madeRoom.isSubset(of: next.madeRoom)
+        !applied.madeRoom.isEmpty && !applied.madeRoom.isSubset(of: next.madeRoom.union(next.perAppZen))
     }
 
     /// After next failed to install (#76 r2 Sol 1, #132 r1 item 2): Standard keeps the old assertion when an activation

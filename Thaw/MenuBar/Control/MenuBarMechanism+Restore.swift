@@ -142,7 +142,14 @@ extension MenuBarMechanism {
         authorizeOrderStep: (@Sendable () throws -> Void)? = nil
     ) -> MenuBarController.RestoreReport {
         guard let allowed = ownerScope.allowedBundleIDs else {
-            return control.restore(scope: scope, only: selected, authorizeTrackedStep: authorizeTrackedStep, authorizeOrderStep: authorizeOrderStep)
+            let apple = selected.map { Set($0.compactMap(AppleMenuItems.recoverySwitch)) }
+            return control.restore(
+                scope: scope,
+                only: selected?.filter { AppleMenuItems.recoverySwitch($0) == nil },
+                onlyAppleItems: apple,
+                authorizeTrackedStep: authorizeTrackedStep,
+                authorizeOrderStep: authorizeOrderStep
+            )
         }
         let apps = selected.map { $0.intersection(allowed) } ?? allowed
         // With no app in scope there is nothing to restore, and the controller's call would still ask for the tracked grant.
@@ -151,6 +158,9 @@ extension MenuBarMechanism {
         TestingWriteScope.noteLeftAlone(TestingWriteScope.leftAloneCount(journaled: journal.tracked.keys, allowed: allowed))
         if let selected, !selected.isSubset(of: allowed) {
             report.failures.append("\(selected.subtracting(allowed).count) selected app(s) \(TestingWriteScope.refusal)")
+        }
+        if selected == nil, !journal.appleHides.isEmpty {
+            report.failures.append("Apple items \(TestingWriteScope.refusal)")
         }
         if scope == .all, !journal.table.isEmpty { report.failures.append(TestingWriteScope.scopedTableRefusal) }
         return report

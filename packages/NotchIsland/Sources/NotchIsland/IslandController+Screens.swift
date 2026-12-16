@@ -58,6 +58,22 @@ extension IslandController {
 }
 
 public extension IslandController {
+    /// Only what a visible panel is drawing on a settled screen. Do not count a collapsed
+    /// panel, a capsule ordered out for the hidden menu bar, or a placement behind another page.
+    func visibleModules(includingCompact: Bool = true) -> [ModuleID] {
+        guard isRunning, !hudState.recheckPending else { return [] }
+        return units.values.flatMap { unit -> [ModuleID] in
+            guard unit.visibility == .shown, unit.panel?.isVisible == true else { return [] }
+            guard unit.appliedState == .compact else { return unit.drawnModules(for: unit.appliedState) }
+            guard includingCompact else { return [] }
+            // A placement can still belong to a module after the space beside the notch
+            // has disappeared. Only count lanes with actual room in the applied geometry.
+            if unit.screen.isCapsule { return [unit.model.center?.module].compactMap(\.self) }
+            let trailing = unit.appliedBody.maxX > unit.screen.metrics.notch.maxX + 0.5
+            return [unit.drawsLeftEar ? unit.model.leading?.module : nil, trailing ? unit.model.trailing?.module : nil].compactMap(\.self)
+        }
+    }
+
     /// Re-reads whether each screen's bar lets the Island draw.
     func refreshVisibility() {
         // A visibility read can remove Islands or stop the controller; only live ones go on.
@@ -74,6 +90,7 @@ public extension IslandController {
         recheckTask?.cancel()
         // A HUD's admission is unknown until the last recheck has read the bar (S10 plan §4).
         hudState.recheckPending = true
+        onVisibleContentChange?()
         recheckTask = Task { [weak self] in
             // Sleeps of 0, 400 and 800 ms put the rechecks at 0, 0.4 and 1.2 s.
             for delay in [Duration.zero, .milliseconds(400), .milliseconds(800)] {
@@ -82,6 +99,7 @@ public extension IslandController {
                 self?.refreshVisibility()
             }
             self?.hudState.recheckPending = false
+            self?.onVisibleContentChange?()
         }
     }
 }

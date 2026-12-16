@@ -139,7 +139,8 @@ struct SettingsView: View {
             text: $searchModel.searchText,
             placement: .toolbar,
             prompt: "Search",
-            findLabel: "Find"
+            findLabel: "Find",
+            keyboard: searchModel.keyboard(for: navigationState)
         )
         .onChange(of: navigationState.requestedSettingsRow, initial: true) { _, row in searchModel.endSearch(forRowRequest: row) }
     }
@@ -264,7 +265,10 @@ struct SettingsView: View {
         case .displays:
             DisplaySettingsPane(displaySettings: appState.settings.displaySettings)
         case .notch:
-            NotchSettingsPane(suite: appState.notchSuite)
+            // The settings process hands this pane to the app, which owns the modules.
+            if !SettingsProcessApp.isRequested, SettingsRemote.current == nil {
+                NotchSettingsPane(suite: appState.notchSuite)
+            }
         case .general:
             GeneralSettingsPane(settings: appState.settings.general)
         case .privacy:
@@ -321,7 +325,6 @@ private struct SettingsSearchResults: View {
     }
 
     var body: some View {
-        @Bindable var searchModel = searchModel
         if searchModel.displayedGroups.isEmpty {
             SearchEmptyView(query: searchModel.searchText)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -333,12 +336,8 @@ private struct SettingsSearchResults: View {
                     .padding(.horizontal, SettingsDetailLayout.titleHorizontalInset + 6)
                     .padding(.bottom, ThawSpacing.compact)
 
-                SearchResultsList(groups: searchModel.displayedGroups) { entry in
-                    SettingsSearchNavigation.selectSearchResult(
-                        entry,
-                        navigationState: navigationState,
-                        query: &searchModel.searchText
-                    )
+                SearchResultsList(groups: searchModel.displayedGroups, highlighted: searchModel.highlightedID) { entry in
+                    searchModel.openResult(entry.id, in: navigationState)
                 }
                 .frame(maxWidth: SettingsDetailLayout.columnMaxWidth)
                 .padding(.horizontal, SettingsDetailLayout.titleHorizontalInset - 10)
@@ -366,6 +365,7 @@ private struct SettingsSidebar: View {
                 searchModel.updateDisplayedItems()
             }
             .onChange(of: turnedOff, initial: true) { searchModel.turnedOffPanes = $1 }
+            .onChange(of: appState.settings.tools.enableDiagnosticLogging) { searchModel.updateDisplayedItems() }
             .onChange(of: SearchModel.isLayoutTableReadable(appState), initial: true) { searchModel.isLayoutTableReadable = $1 }
     }
 }

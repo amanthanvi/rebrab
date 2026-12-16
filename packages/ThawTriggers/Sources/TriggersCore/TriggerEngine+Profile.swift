@@ -261,7 +261,7 @@ extension TriggerEngine {
         guard let owner = triggers.first(where: { $0.id == session.owner }), owner.isEnabled else { return false }
         // Also while the trigger waits out its delay, which may begin after the hold's own time is up.
         if pending[owner.id]?.wantsActive == true { return true }
-        return isHoldingAdoptedSession && owner.condition.evaluate(in: environment) != .no
+        return isHoldingAdoptedSession && owner.condition.evaluate(in: currentReading) != .no
     }
 
     /// The trigger whose profile is in force now, and that you haven't overridden; nil when none is.
@@ -312,7 +312,7 @@ extension TriggerEngine {
 
     func hasKnownCondition(_ id: UUID) -> Bool {
         guard let trigger = triggers.first(where: { $0.id == id }), trigger.isEnabled else { return true }
-        return trigger.condition.evaluate(in: environment, isActive: active.contains(id)) != .unknown
+        return endedManualRuns.contains(id) || currentTruth(trigger) != .unknown
     }
 
     func requestProfile(_ id: UUID, candidate: TriggerProfileSession? = nil, restoring: TriggerProfileSession? = nil) {
@@ -369,7 +369,7 @@ extension TriggerEngine {
     }
 
     private func canReconcileProfile(_ winner: Trigger?) -> Bool {
-        if let winner, winner.condition.evaluate(in: environment, isActive: true) != .yes { return false }
+        if let winner, currentTruth(winner) != .yes { return false }
         guard let session = profile else { return true }
         return hasKnownCondition(session.owner) && pending[session.owner]?.wantsActive != true
     }

@@ -22,12 +22,18 @@ enum ProfileImportPolicy {
     nonisolated enum ImportError: LocalizedError, Equatable {
         case tooManyProfiles(Int)
         case tooLarge
+        case invalidSpacers
+        case invalidSettings
         case newerFormat(Int)
 
         var errorDescription: String? {
             switch self {
             case let .tooManyProfiles(count):
                 String(localized: "The file holds \(count) profiles; at most \(ProfileImportPolicy.maxEntries) can be imported at once.")
+            case .invalidSettings:
+                String(localized: "This profile contains settings outside the supported range.")
+            case .invalidSpacers:
+                String(localized: "A profile contains invalid spacers or more than \(MenuBarSpacer.importLimit) spacers.")
             case .tooLarge:
                 String(localized: "The file is too large to be a profiles file.")
             case let .newerFormat(version):
@@ -55,10 +61,24 @@ enum ProfileImportPolicy {
     }
 
     /// Refuses a file before any of it is written.
-    static func validate(_ bundle: ProfileExportBundle) throws {
+    static nonisolated func validate(_ bundle: ProfileExportBundle) throws {
+        guard bundle.version <= ProfileExportBundle.supportedVersion else { throw ImportError.newerFormat(bundle.version) }
         guard bundle.entries.count <= maxEntries else {
             throw ImportError.tooManyProfiles(bundle.entries.count)
         }
+        guard bundle.entries.allSatisfy({ $0.profile.menuBarLayout.spacers.map(MenuBarSpacer.validForImport) ?? true }) else {
+            throw ImportError.invalidSpacers
+        }
+        guard bundle.entries.allSatisfy({ $0.profile.hasValidSettings }) else { throw ImportError.invalidSettings }
+    }
+
+    /// Every file Rebrab produces must fit its own importer. Count bytes after encoding, including
+    /// any embedded data, before an existing destination can be overwritten.
+    static nonisolated func encoded(_ bundle: ProfileExportBundle, using encoder: JSONEncoder) throws -> Data {
+        try validate(bundle)
+        let data = try encoder.encode(bundle)
+        guard data.count <= maxBytes else { throw ImportError.tooLarge }
+        return data
     }
 
     /// The content with its hooks off, relaunch confirmation on, and its saved orders cut to a sane length.

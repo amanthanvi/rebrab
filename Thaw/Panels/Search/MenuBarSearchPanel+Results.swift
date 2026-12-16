@@ -5,7 +5,9 @@
 //  Copyright (C) 2026 Rebrab contributors
 //  Licensed under the GNU GPLv3
 
+import Foundation
 import MenuBarModel
+import ThawModuleKit
 
 extension MenuBarSearchPanel {
     /// Gather the reasons to relist into one observation. Opening a retained panel can change
@@ -14,9 +16,30 @@ extension MenuBarSearchPanel {
         let showing: UInt64?
         let query: String
         let scope: String?
+        let scopeAvailable: Bool
+        let commands: CommandInput?
+        let available: Bool
         let immediateSearch: Int
         let inventory: InventoryInput
         let apps: Int
+    }
+
+    /// Module changes can retire a command even with no edit to the field. This
+    /// observation is limited to public names and IDs while searching general commands.
+    struct CommandInput: Equatable {
+        let profiles: [ProfileMetadata]
+        let active: UUID?
+        let triggers: [TriggerRunChoice]
+        let modules: [String]
+        let scopes: [String]
+
+        init(_ appState: AppState) {
+            profiles = appState.profilesFeature.isOn ? appState.profileManager.profiles : []
+            active = appState.profileManager.activeProfileID
+            triggers = appState.menuBarManager.isZenModeActive ? [] : ProfileSwitchAnnouncer.triggerActions
+            modules = appState.notchSuite.menuCommands.flatMap { [$0.id, $0.title] }
+            scopes = appState.notchSuite.searchProviders.flatMap { [$0.scopeID, $0.scopeTitle] }
+        }
     }
 
     /// Only compare the publication here. A new listing always goes through the reveal gate.
@@ -32,10 +55,16 @@ extension MenuBarSearchPanel {
 
     var listInput: ListInput? {
         guard let appState, appState.navigationState.isSearchPresented else { return nil }
+        // A permission transition must retire a protected draft without waiting for a keystroke.
+        _ = appState.permissions.accessibility.hasPermission
+        let available = canRunCommands
         return ListInput(
             showing: activationState.showing,
-            query: model.trimmedQuery,
+            query: model.notchScopes.requiresExplicitSearch ? "" : model.trimmedQuery,
             scope: model.notchScope,
+            scopeAvailable: model.notchScopes.isAvailable,
+            commands: available && searchesApps ? CommandInput(appState) : nil,
+            available: available,
             immediateSearch: model.immediateSearchRevision,
             inventory: InventoryInput(
                 items: appState.itemManager.itemCache,
@@ -66,12 +95,13 @@ extension MenuBarSearchPanel {
         // The initial onChange passes the same value as both old and new.
         let opening = previous == nil || previous?.showing != current.showing || previous == current
         let inventoryChanged = opening || previous?.inventory != current.inventory
-        let appsChanged = previous?.apps != current.apps
+        let appsChanged = previous?.apps != current.apps || previous?.commands != current.commands
+        let visibilityChanged = previous?.scopeAvailable != current.scopeAvailable || previous?.available != current.available
         let queryChanged = previous?.query != current.query
             || previous?.scope != current.scope
             || previous?.immediateSearch != current.immediateSearch
         let oldRows = model.results
-        if inventoryChanged || appsChanged || model.needsQueryRefresh || (queryChanged && appState.menuBarManager.revealGate.isAnyLockOn) {
+        if visibilityChanged || inventoryChanged || appsChanged || model.needsQueryRefresh || (queryChanged && appState.menuBarManager.revealGate.isAnyLockOn) {
             refreshList(reusingInventory: !inventoryChanged)
         }
         // The first catalog completes a pending summary. Later reads may leave this query unchanged.
@@ -89,6 +119,10 @@ extension MenuBarSearchPanel {
 
     private func refreshList(reusingInventory: Bool) {
         guard let appState else { return }
+        if model.notchScope != nil, !canRunCommands {
+            model.notchScopes.leave()
+            model.searchText = ""
+        }
         // A live lock can expire between two keystrokes, even before the view has received
         // its change notification. Always screen again when a lock is enabled.
         let reuse = reusingInventory && !appState.menuBarManager.revealGate.isAnyLockOn
@@ -100,21 +134,24 @@ extension MenuBarSearchPanel {
         )
     }
 
-    /// Only the no-matches message has its own Clear Search button.
     enum ListCover {
-        case needsAccess, reading, noMatches
+        case needsAccess, reading, noMatches, unreachable, awaitingSearch, emptyScope, emptyItems
     }
 
     var listCover: ListCover? {
         guard let appState, appState.navigationState.isSearchPresented else { return nil }
         guard model.isAccessibilityTrusted() else { return .needsAccess }
+        if model.isBarUnreachable { return .unreachable }
         guard !appState.itemManager.hasNoManagedItems else { return .reading }
-        if !model.trimmedQuery.isEmpty, model.results.isEmpty, !isSearching { return .noMatches }
-        return nil
+        if model.notchScopes.awaitsSubmission { return .awaitingSearch }
+        guard model.results.isEmpty, !isSearching, !model.needsQueryRefresh else { return nil }
+        if !model.trimmedQuery.isEmpty { return .noMatches }
+        return model.notchScope == nil ? .emptyItems : .emptyScope
     }
 
     /// A cached row may have outlived its grant.
     func canSelect(_ result: MenuBarSearchResult) -> Bool {
+        guard !model.isBarUnreachable, model.notchScopes.isAvailable else { return false }
         guard let item = result.item else { return true }
         guard let appState else { return false }
         return !appState.menuBarManager.revealGate.isScreened(item.uniqueIdentifier)
@@ -123,6 +160,7 @@ extension MenuBarSearchPanel {
     /// A click names the row the user saw. Resolve its ID against the latest results,
     /// discarding stale clicks while an edit is pending or after the item relocks.
     func currentRow(for id: MenuBarSearchModel.ItemID) -> MenuBarSearchResult? {
+        if appState?.navigationState.isSearchPresented == true, !canRunCommands { return nil }
         guard showsAResultRow, model.renameSession == nil, !model.needsQueryRefresh,
               let row = model.results.first(where: { $0.id == id }), canSelect(row) else { return nil }
         return row
@@ -142,7 +180,8 @@ extension MenuBarSearchPanel {
     }
 
     func announceResults(requested: Bool = true) {
-        guard appState?.navigationState.isSearchPresented == true, !isSearching else { return }
+        guard appState?.navigationState.isSearchPresented == true, !isSearching,
+              !model.notchScopes.awaitsSubmission, canRunCommands else { return }
         // A catalog update must not speak the first match over a keyboard selection.
         if let first = model.results.first {
             guard model.selection == first.id, canSelect(first) else { return }

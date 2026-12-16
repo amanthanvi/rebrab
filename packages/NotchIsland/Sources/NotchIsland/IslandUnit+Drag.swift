@@ -11,6 +11,16 @@ import NotchCoreUI
 /// Drags over the Island, and what counts as over it: the drawn pieces and any child window a
 /// module attaches to the panel (NS-SHELF-002).
 extension IslandUnit {
+    /// Re-reads whether a running module accepts drops; the Island takes drags only then.
+    func refreshDrops() {
+        let accepts = controller.acceptsDrops()
+        tracking.acceptsDrags = accepts
+        panel?.acceptsDrags = accepts
+        if !accepts, machine.isDragging {
+            handle(.dragExited)
+        }
+    }
+
     /// A drag opens the tray only for a module that takes drops, and keeps it open while it
     /// is over the Island. Returns whether the tray is open for it.
     func drag(_ drag: IslandDrag) -> Bool {

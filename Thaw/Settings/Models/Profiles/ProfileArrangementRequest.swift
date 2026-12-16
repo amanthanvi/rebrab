@@ -15,6 +15,7 @@ nonisolated enum ProfileArrangementRequest {
         let groups: MenuBarItemGroupSet
         let alwaysHiddenEnabled: Bool
         let newItemsPlacement: MenuBarItemManager.NewItemsPlacement
+        var spacers: [MenuBarSpacer] = []
     }
 
     static func needsAdmission(_ profile: Profile, current: Current) -> Bool {
@@ -25,6 +26,7 @@ nonisolated enum ProfileArrangementRequest {
             || Set(layout.pinnedHiddenBundleIDs) != current.pinnedHidden
             || Set(layout.pinnedAlwaysHiddenBundleIDs) != current.pinnedAlwaysHidden
             || (layout.itemGroups ?? .empty) != current.groups
+            || layout.spacers.map { $0 != current.spacers } == true
             || profile.advancedSettings.alwaysHiddenEnabled(while: current.alwaysHiddenEnabled, storesSwitch: profile.storesAlwaysHiddenSection) != current.alwaysHiddenEnabled
             || layout.newItemsPlacement.map { $0 != current.newItemsPlacement } == true
     }

@@ -87,6 +87,23 @@ struct ProfileSwitchesSectionTests {
         #expect(pickerValues(in: unchosen) == ["None", "None"], "another profile's display and Space are not this one's")
     }
 
+    @Test("A disconnected combination keeps its names and can be cleared or replaced", .requiresDrawing)
+    func savedCombination() async throws {
+        let tmp = try ProfileTestDirectory.make(seeding: ["Desk"])
+        defer { try? FileManager.default.removeItem(at: tmp) }
+        let manager = ProfileManager(profilesDirectory: tmp)
+        let laptop = ProfileDisplaySet.Display(id: "A", name: "Laptop")
+        let pair = try #require(ProfileDisplaySet([laptop, .init(id: "B", name: "Studio")]))
+        manager.connectedDisplaySet = { pair }
+        try ProfileListEdit.displaySet(expected: pair.identifiers, profile: manager.profiles[0].id).apply(to: manager)
+        manager.connectedDisplaySet = { ProfileDisplaySet([laptop]) }
+        let rendered = await render(manager, manager.profiles[0], appState: AppState())
+        await rendered.settle { !rendered.elements(role: .button, label: "Use current displays").isEmpty }
+        #expect(rendered.texts().contains { $0.contains("Laptop + Studio") })
+        #expect(!rendered.elements(role: .button, label: "Use current displays").isEmpty)
+        #expect(!rendered.elements(role: .button, label: "Clear display combination").isEmpty)
+    }
+
     /// The section as a plain value, with what it reports to the page kept in a box the test can read.
     private func section(
         _ manager: ProfileManager,

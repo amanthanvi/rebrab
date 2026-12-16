@@ -43,7 +43,7 @@ struct ThawBarVisiblePartTests {
         #expect(titles(ThawBarVisiblePart.items(from: bucket, inputs: inputs())) == ["A", "B", "C"])
     }
 
-    @Test("A control item, a clone, a spacer, a folder icon and a stand-in are never listed")
+    @Test("Control items, clones, stale spacers and folders, and stand-ins are omitted")
     func leavesOutWhatCannotBeActedOn() {
         let own = ThawMenuBarIdentity.bundleIdentifier
         let slot = ItemStandInSlot.all[0]
@@ -56,6 +56,22 @@ struct ThawBarVisiblePartTests {
             item(slot.bundleIdentifier, slot.autosaveName, x: 600),
         ]
         #expect(titles(ThawBarVisiblePart.items(from: bucket, inputs: inputs())) == ["A"])
+    }
+
+    @Test("A current folder in the Visible part keeps its position and follows concealment and overflow rules")
+    func listsCurrentFolders() {
+        let name = GroupFolders.autosaveName(for: UUID())
+        let folder = item(ThawMenuBarIdentity.bundleIdentifier, name, x: 200, namespace: .thaw)
+        let bucket = [item("com.a", "A", x: 100), folder, item("com.b", "B", x: 300)]
+        var state = inputs()
+        #expect(titles(ThawBarVisiblePart.items(from: bucket, inputs: state)) == ["A", "B"])
+        state.folderNames = [name]
+        #expect(titles(ThawBarVisiblePart.items(from: bucket, inputs: state)) == ["A", name, "B"])
+        state.folded = [folder.canonicalIdentifier]
+        #expect(titles(ThawBarVisiblePart.items(from: bucket, inputs: state)) == ["A", "B"])
+        state.folded = []
+        state.concealed = [folder.canonicalIdentifier]
+        #expect(titles(ThawBarVisiblePart.items(from: bucket, inputs: state)) == ["A", "B"])
     }
 
     @Test("A concealed item is left out; the set holds canonical identifiers, as the section controller publishes it")

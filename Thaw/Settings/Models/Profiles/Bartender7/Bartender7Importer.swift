@@ -26,11 +26,11 @@ nonisolated enum Bartender7ImportError: LocalizedError, Equatable {
     case notBartenderPreferences
 
     var errorDescription: String? {
-        "These aren't Bartender 7 settings."
+        String(localized: "These aren't Bartender 7 settings.")
     }
 }
 
-/// Builds a Rebrab import from Bartender 7.2.1's preferences.
+/// Builds a Rebrab import from Bartender 7 preferences and configuration exports.
 nonisolated enum Bartender7Importer {
     nonisolated struct Environment {
         /// Bundle identifiers of installed apps, which settle how Bartender's hyphenated
@@ -53,7 +53,7 @@ nonisolated enum Bartender7Importer {
     /// alone don't count, because a converted configuration file always has them;
     /// such a file passes through its format marker instead.
     static let fingerprintKeys = [
-        "ProfileSettings", "GoldenGateProfileSchemaVersion", "GoldenGateHiddenItemOrderKeys",
+        "ProfileSettings", "GoldenGateProfileSchemaVersion", "GoldenGateHiddenItemOrderKeys", "GoldenGateAlwaysHiddenItemOrderKeys",
         "TriggerSettings", "GoldenGateTriggerDocument", "UseBartenderBar", "topShelfEnabled",
         Bartender7Source.configurationMarkerKey,
     ]
@@ -83,14 +83,14 @@ nonisolated enum Bartender7Importer {
         let base = environment.base ?? Bartender7ProfileTemplate.defaultBase
         let settings = Bartender7Settings(domain: domain, general: base.generalSettings, advanced: base.advancedSettings)
         var shortcuts = Bartender7Shortcuts(domain: domain, knownBundleIDs: known)
-        shortcuts.checkPointerShortcut(over: base, saved: environment.savedShortcuts)
+        shortcuts.checkConflicts(over: base, saved: environment.savedShortcuts)
         let (styling, stylingReport) = Bartender7Styling.read(domain: domain)
         let compatibility = Bartender7Compatibility(domain: domain, backups: compatibilityBackups)
         consumed.formUnion(settings.consumedKeys)
         consumed.formUnion(shortcuts.consumedKeys)
         [settings.report, shortcuts.report, stylingReport].forEach { report.append(contentsOf: $0) }
         if shortcuts.actions[Bartender7Shortcuts.showAllAction] != nil {
-            report.imported(.hotkeys, "Always Hidden section", note: "Switched on so the Show all items shortcut has something to reveal")
+            report.imported(.hotkeys, .literal("Always Hidden section"), note: "Switched on so the Show all items shortcut has something to reveal")
         }
 
         var appearanceReport = Bartender7ImportReport()
@@ -129,10 +129,10 @@ nonisolated enum Bartender7Importer {
     ) {
         guard bar.onlyOnNotched == true else { return }
         if bar.isEnabled == true, !Set(base.displayConfigurations.keys).isSubset(of: Set(screens.map(\.uuid))) {
-            report.notImported(.bartenderBar, "Notch restriction for disconnected displays", reason: .disconnectedDisplay)
+            report.notImported(.bartenderBar, .literal("Notch restriction for disconnected displays"), reason: .disconnectedDisplay)
         }
         if bar.isEnabled == nil, base.globalDisplayConfiguration.useThawBar || base.displayConfigurations.values.contains(where: \.useThawBar) {
-            report.notImported(.bartenderBar, "Notch restriction for existing displays", reason: .unspecifiedBar)
+            report.notImported(.bartenderBar, .literal("Notch restriction for existing displays"), reason: .unspecifiedBar)
         }
     }
 
@@ -151,7 +151,7 @@ nonisolated enum Bartender7Importer {
                 report.notImported(.presets, profile.name, reason: .replacedPreset)
             }
             presets.forEach { report.imported(.presets, $0.name) }
-            let selectedID = Bartender7Values.string(domain["GoldenGateSelectedProfileID"])
+            let selectedID = Bartender7Values.string(domain["GoldenGateSelectedProfileID"]).map(Bartender7Layout.presetID)
             return (presets, presets.firstIndex { $0.id == selectedID })
         }
         for preset in presets {
@@ -171,7 +171,7 @@ nonisolated enum Bartender7Importer {
         let current = Bartender7Layout.currentLayout(domain: domain, legacyActive: active) ?? active
         let layouts = [current].compactMap(\.self) + legacy.filter { $0.id != Bartender7Layout.activeProfileKey }
         if layouts.isEmpty {
-            report.notImported(.presets, "layout", reason: .noSavedLayout)
+            report.notImported(.presets, .literal("layout"), reason: .noSavedLayout)
         }
         layouts.forEach { report.imported(.presets, $0.name) }
         return (layouts, current == nil ? nil : 0)
@@ -207,13 +207,21 @@ nonisolated enum Bartender7Importer {
         for combination in Array(template.shortcuts.actions.values) + template.shortcuts.items.values {
             _ = claims.claim(combination)
         }
+        // ProfileAssociations assigns a repeated display to the last profile in write order.
+        let lastDisplayOwners = Dictionary(layouts.enumerated().compactMap { index, layout -> (Set<String>, Int)? in
+            guard let displays = layout.displayIdentifiers, !displays.isEmpty else { return nil }
+            return (displays, index)
+        }, uniquingKeysWith: { _, last in last })
         var refused = [String: ProfileApplyShortcuts.Refusal]()
         var kept = Set<String>()
-        let entries = layouts.map { layout in
-            let (made, layoutReport) = template.entry(for: layout, knownBundleIDs: known)
-            var entry = made
-            let subject = Bartender7Shortcuts.prefix + Bartender7Shortcuts.presetPrefix + layout.id
-            if entry.applyShortcut != nil {
+        let entries = layouts.enumerated().map { index, layout in
+            var (entry, layoutReport) = template.entry(for: layout, knownBundleIDs: known)
+            if let displays = layout.displayIdentifiers, !displays.isEmpty, lastDisplayOwners[displays] != index {
+                entry.associatedDisplayUUID = nil
+                entry.associatedDisplaySet = nil
+                layoutReport.markNotApplied(where: { $0.activation == .association }, reason: .displayTaken)
+            }
+            if let subject = template.shortcuts.presetKeys[layout.id], entry.applyShortcut != nil {
                 if let refusal = claims.claim(entry.applyShortcut) {
                     entry.applyShortcut = nil
                     refused[subject] = refusal
@@ -239,7 +247,7 @@ nonisolated enum Bartender7Importer {
         into report: inout Bartender7ImportReport
     ) {
         let imported = Set(layouts.map(\.id))
-        let lost = Set(shortcuts.presets.keys.filter { !imported.contains($0) }.map { Bartender7Shortcuts.prefix + Bartender7Shortcuts.presetPrefix + $0 })
+        let lost = Set(shortcuts.presets.keys.filter { !imported.contains($0) }.compactMap { shortcuts.presetKeys[$0] })
         report.markNotApplied(where: { $0.area == .hotkeys && lost.contains($0.subject) }, reason: .presetNotImported)
     }
 
@@ -247,13 +255,28 @@ nonisolated enum Bartender7Importer {
         guard !compatibility.isEmpty else { return }
         let note: LocalizedStringResource = "Kept as the original values Rebrab restores"
         if !compatibility.originalAllowedStates.isEmpty {
-            report.imported(.compatibility, "Allow in the Menu Bar originals for \(compatibility.originalAllowedStates.count) app(s)", note: note)
+            let count = compatibility.originalAllowedStates.count
+            report.imported(
+                .compatibility,
+                .init(id: "Allow in the Menu Bar originals for \(count) app(s)", caption: "Allow in the Menu Bar originals for \(count) app(s)"),
+                note: note
+            )
         }
         if !compatibility.originalSystemItemValues.isEmpty {
-            report.imported(.compatibility, "Apple item originals for \(compatibility.originalSystemItemValues.count) item(s)", note: note)
+            let count = compatibility.originalSystemItemValues.count
+            report.imported(
+                .compatibility,
+                .init(id: "Apple item originals for \(count) item(s)", caption: "Apple item originals for \(count) item(s)"),
+                note: note
+            )
         }
         if !compatibility.originalPositions.isEmpty {
-            report.imported(.compatibility, "MenuBarAgent position originals for \(compatibility.originalPositions.count) item(s)", note: note)
+            let count = compatibility.originalPositions.count
+            report.imported(
+                .compatibility,
+                .init(id: "MenuBarAgent position originals for \(count) item(s)", caption: "MenuBarAgent position originals for \(count) item(s)"),
+                note: note
+            )
         }
     }
 
@@ -263,7 +286,7 @@ nonisolated enum Bartender7Importer {
     private static func reportLeftovers(domain: [String: Any], consumed: Set<String>, into report: inout Bartender7ImportReport) {
         let leftovers = domain.keys.filter { !consumed.contains($0) }.sorted()
         if leftovers.count > maxLeftoverEntries {
-            report.notImported(.other, "\(leftovers.count - maxLeftoverEntries) more settings", reason: .unrecognized)
+            report.notImported(.other, .moreSettings(leftovers.count - maxLeftoverEntries), reason: .unrecognized)
         }
         for key in leftovers.prefix(maxLeftoverEntries) {
             // Standard hiding is Rebrab's default, so only Compatibility needs a word.

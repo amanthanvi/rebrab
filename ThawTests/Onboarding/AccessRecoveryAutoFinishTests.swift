@@ -213,7 +213,7 @@ struct AccessRecoveryAutoFinishTests {
     }
 
     @Test("Access lost before the host receives Finish leaves onboarding open and uncommitted until a retry",
-          arguments: [OnboardingDestination.profiles, .settings])
+          arguments: [OnboardingDestination.profiles, .settings, .organize])
     func onboardingFinishRequiresCurrentAccess(destination: OnboardingDestination) {
         let permissions = OnboardingPreview.permissions()
         defer { permissions.stopAllChecks() }
@@ -234,7 +234,12 @@ struct AccessRecoveryAutoFinishTests {
 
                 permissions.accessibility.performRequest()
                 #expect(appState.completeFinish(request).closesWindow)
-                #expect(appState.navigationState.settingsNavigationIdentifier == (destination == .profiles ? .profiles : .privacy))
+                let expected: SettingsNavigationIdentifier = switch destination {
+                case .settings: .privacy
+                case .profiles: .profiles
+                case .organize: .menuBarLayout
+                }
+                #expect(appState.navigationState.settingsNavigationIdentifier == expected)
                 #expect(Defaults.bool(forKey: .hasSeenOnboarding))
                 #expect(Defaults.bool(forKey: .hasCompletedFirstLaunch))
                 #expect(launches.asked == [true])

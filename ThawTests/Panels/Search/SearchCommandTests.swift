@@ -7,8 +7,10 @@
 
 import AppKit
 import Foundation
+import MenuBarModel
 import Testing
 @testable import Thaw
+import ThawModuleKit
 import ThawUI
 
 /// Profiles, actions and apps found beside menu bar items: what is listed, in what order, and how many.
@@ -61,6 +63,75 @@ struct SearchCommandTests {
     }
 
     // MARK: Ranking
+
+    @Test("Only the supplied automations appear, by name, trigger or automation, with a distinct keyboard group")
+    func automationChoices() {
+        let choice = TriggerRunChoice(id: UUID(), title: "Desk lights", token: UUID())
+        let other = TriggerRunChoice(id: UUID(), title: "Quiet", token: UUID())
+        #expect(SearchCommand.automationCommands([]).isEmpty)
+        let rows = SearchCommand.automationCommands([choice, other])
+        for word in ["automation", "automations", "trigger"] {
+            #expect(SearchCommand.results(matching: SearchQuery(word), in: rows) == rows)
+        }
+        let mixed = SearchCommand.profileCommands([profile("Desk")], activeID: nil) + rows + [app("Desk")]
+        let found = SearchCommand.results(matching: SearchQuery("desk"), in: mixed)
+        #expect(found.map(\.group) == [.profiles, .automations, .apps])
+        #expect(found[1].kind == .runAutomation(choice))
+        #expect(found[1].returnTitle == "Run Automation")
+        #expect(!found[1].accessibilityHint.isEmpty)
+        let revised = TriggerRunChoice(id: choice.id, title: choice.title, token: UUID())
+        #expect(SearchCommand.automationCommands([revised]).first?.id != rows.first?.id)
+    }
+
+    @Test("A rule change never transfers a pending Return to a different command", .scratchDefaults)
+    func refreshAutomationSelection() throws {
+        let choices = ["Alpha", "Beta", "Gamma"].map { TriggerRunChoice(id: UUID(), title: $0, token: UUID()) }
+        var offered = choices
+        let model = MenuBarSearchModel()
+        model.commandSource = { SearchCommand.automationCommands(offered) }
+        model.searchText = "triggers"
+        let inventory = MenuBarItemCache(displayID: 1)
+        model.refresh(from: inventory)
+        try #require(model.results.count == 3)
+        model.moveSelection(by: 1)
+        #expect(model.selectedResult?.command?.kind == .runAutomation(choices[1]))
+        offered.removeLast()
+        model.refresh(from: inventory)
+        #expect(model.selectedResult?.command?.kind == .runAutomation(choices[1]))
+        offered[1] = TriggerRunChoice(id: choices[1].id, title: choices[1].title, token: UUID())
+        model.refresh(from: inventory)
+        #expect(model.selectedResult == nil)
+        offered.append(choices[2])
+        model.refresh(from: inventory)
+        #expect(model.selectedResult == nil)
+        #expect(model.moveSelection(by: 1))
+        #expect(model.selectedResult?.command?.kind == .runAutomation(choices[0]))
+        offered.removeFirst()
+        model.refresh(from: inventory)
+        #expect(model.selectedResult == nil)
+        model.searchText = "Beta"
+        model.refresh(from: inventory)
+        #expect(model.selectedResult?.command?.kind == .runAutomation(offered[0]))
+    }
+
+    @Test("An edited, disconnected or Zen-suppressed automation cannot run from its stale row")
+    func staleAutomation() {
+        let choice = TriggerRunChoice(id: UUID(), title: "Desk", token: UUID())
+        let replacement = TriggerRunChoice(id: choice.id, title: choice.title, token: UUID())
+        var sent = [TriggerRunChoice]()
+        func dispatch(_ current: [TriggerRunChoice], zen: Bool = false) -> Bool {
+            SearchCommandRunner.runAutomation(choice, available: current, zen: zen) {
+                sent.append($0)
+                return true
+            }
+        }
+        #expect(!dispatch([]))
+        #expect(!dispatch([replacement]))
+        #expect(!dispatch([choice], zen: true))
+        #expect(dispatch([choice]))
+        #expect(sent == [choice])
+        #expect(!SearchCommandRunner.runAutomation(choice, available: [choice], zen: false) { _ in false })
+    }
 
     @Test("A query shorter than two letters finds no commands, so one key doesn't list half the apps")
     func shortQueries() {

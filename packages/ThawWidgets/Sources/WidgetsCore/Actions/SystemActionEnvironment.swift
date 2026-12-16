@@ -8,10 +8,10 @@
 import AppKit
 import ApplicationServices
 import CoreAudio
+import Darwin
 import ThawModuleKit
 
-/// The real Mac behind ActionEnvironment. Nothing here asks for a permission until the action that needs
-/// it runs, and each utility is a public API: no private calls.
+/// The real Mac behind ActionEnvironment. Nothing asks for a permission until the action that needs it runs.
 @MainActor
 final class SystemActionEnvironment: ActionEnvironment {
     static let shared = SystemActionEnvironment()
@@ -37,6 +37,19 @@ final class SystemActionEnvironment: ActionEnvironment {
     /// There is no public call that locks the screen itself.
     func startScreenSaver() -> Bool {
         NSWorkspace.shared.open(URL(fileURLWithPath: "/System/Library/CoreServices/ScreenSaverEngine.app"))
+    }
+
+    /// The system login framework has no public equivalent for immediate lock. Resolve the same
+    /// optional command as the user switching stand-in, only after the person confirms a press.
+    /// It acts on the current session with the caller's privileges and may disappear on an OS update.
+    func lockImmediately() -> Bool {
+        typealias Lock = @convention(c) () -> Int32
+        let path = "/System/Library/PrivateFrameworks/login.framework/login"
+        guard let framework = dlopen(path, RTLD_NOW | RTLD_LOCAL) else { return false }
+        defer { dlclose(framework) }
+        guard let symbol = dlsym(framework, "SACLockScreenImmediate") else { return false }
+        let lock = unsafeBitCast(symbol, to: Lock.self)
+        return lock() == noErr
     }
 
     func setMuted(_ change: UtilityChange) -> Bool {
@@ -107,8 +120,11 @@ final class SystemActionEnvironment: ActionEnvironment {
                 }
                 // Asks the person if macOS hasn't been asked before, and waits for the answer.
                 let status = AEDeterminePermissionToAutomateTarget(address, typeWildCard, typeWildCard, true)
-                // -1743 is errAEEventNotPermitted. Any other answer, such as the app not running yet, lets the request go on and fail by itself.
-                continuation.resume(returning: status == OSStatus(errAEEventNotPermitted) ? .notAuthorized : .done)
+                switch status {
+                case noErr: continuation.resume(returning: .done)
+                case OSStatus(errAEEventNotPermitted): continuation.resume(returning: .notAuthorized)
+                default: continuation.resume(returning: .failed)
+                }
             }
         }
     }

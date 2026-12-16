@@ -30,6 +30,19 @@ entitlements="${0:A:h}/module-entitlements/$module.entitlements"
 rm -rf "$app"
 mkdir -p "$app/Contents/MacOS"
 cp "$exe" "$app/Contents/MacOS/$executable"
+# The module is an independent process. Its SwiftUI labels resolve in its own main bundle.
+case $module in
+    automation|triggers|widgets)
+        mkdir -p "$app/Contents/Resources"
+        catalogs="${0:A:h:h}/targets/Modules/$module"
+        xcrun xcstringstool compile "$catalogs/Localizable.xcstrings" \
+            --serialization-format binary -o "$app/Contents/Resources"
+        if [[ $module == triggers || $module == widgets ]]; then
+            xcrun xcstringstool compile "$catalogs/InfoPlist.xcstrings" \
+                --serialization-format binary -o "$app/Contents/Resources"
+        fi
+        ;;
+esac
 # A module shares the frameworks Xcode puts in Thaw's own Frameworks folder,
 # five levels up from its executable, and has no rpath of its own to find them.
 hostFrameworks="@executable_path/../../../../../Frameworks"
@@ -40,6 +53,7 @@ cat > "$app/Contents/Info.plist" <<PLIST
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+  <key>CFBundleDevelopmentRegion</key><string>en</string>
   <key>CFBundleExecutable</key><string>$executable</string>
   <key>CFBundleIdentifier</key><string>$bundle</string>
   <key>CFBundleName</key><string>$name</string>

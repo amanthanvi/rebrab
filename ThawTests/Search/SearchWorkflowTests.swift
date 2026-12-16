@@ -194,4 +194,61 @@ struct SearchWorkflowTests {
         model.updateDisplayedItems()
         #expect(model.displayedGroups.flatMap(\.entries).contains { $0.id == diagnostic.id })
     }
+
+    @Test("Settings arrows follow the visible group order, and another edit chooses the new first result")
+    func settingsWalkResults() throws {
+        let model = SearchModel()
+        model.searchText = "layout"
+        let entries = model.displayedGroups.flatMap(\.entries)
+        try #require(model.displayedGroups.count > 1)
+        #expect(model.highlightedID == entries.first?.id)
+        #expect(model.moveHighlight(by: -1) == nil)
+        for entry in entries.dropFirst() {
+            #expect(model.moveHighlight(by: 1)?.id == entry.id)
+        }
+        #expect(model.moveHighlight(by: 1) == nil)
+        #expect(model.moveHighlight(by: -1)?.id == entries[entries.count - 2].id)
+        let selection = model.highlightedID
+        model.updateDisplayedItems()
+        #expect(model.highlightedID == selection)
+        model.searchText = "privacy"
+        #expect(model.highlightedID == model.displayedGroups.first?.entries.first?.id)
+        model.searchText = "     "
+        #expect(model.highlightedID == nil)
+        #expect(model.moveHighlight(by: 1) == nil)
+    }
+
+    @Test("Settings Return uses the highlighted result's pane, section and disclosure and leaves no query")
+    func settingsReturn() throws {
+        let model = SearchModel()
+        let navigation = AppNavigationState()
+        let entry = try #require(SearchIndex.entry(withID: "appearance.shapeFill"))
+        model.searchText = entry.titleText
+        let entries = model.displayedGroups.flatMap(\.entries)
+        let index = try #require(entries.firstIndex { $0.id == entry.id })
+        if index > 0 { _ = model.moveHighlight(by: index) }
+        #expect(model.openResult(model.highlightedID, in: navigation))
+        #expect(navigation.settingsNavigationIdentifier == entry.pane)
+        #expect(navigation.requestedSettingsRow == entry.id)
+        #expect(navigation.requestedSettingsSection == entry.sectionText)
+        #expect(navigation.requestedSettingsDisclosure == entry.disclosure)
+        #expect(model.searchText.isEmpty && model.highlightedID == nil)
+        #expect(!model.openResult(model.highlightedID, in: navigation))
+    }
+
+    @Test("A disabled result or empty search cannot redirect a late press")
+    func settingsRejectsOldRow() throws {
+        let model = SearchModel()
+        let navigation = AppNavigationState()
+        let startingPane = navigation.settingsNavigationIdentifier
+        model.searchText = "profiles"
+        let old = try #require(model.displayedGroups.flatMap(\.entries).first { $0.pane == .profiles })
+        model.turnedOffPanes = [.profiles]
+        #expect(!model.openResult(old.id, in: navigation))
+        #expect(model.highlightedID != old.id)
+        #expect(model.searchText == "profiles")
+        model.searchText = "zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz"
+        #expect(!model.openResult(model.highlightedID, in: navigation))
+        #expect(navigation.settingsNavigationIdentifier == startingPane)
+    }
 }

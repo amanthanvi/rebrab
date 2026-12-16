@@ -22,7 +22,9 @@ final class IslandUnit {
             if machine.phase != oldValue.phase { controller.trayPhaseChanged() }
         }
     }
+
     let tracking: NotchTrackingWindow
+    private lazy var fileDrop = IslandFileDrop(unit: self)
     var panel: IslandPanel?
     private(set) var visibility = IslandVisibility.shown
     private(set) var pointerInside = false
@@ -37,7 +39,7 @@ final class IslandUnit {
     var transitionTask: Task<Void, Never>?
     private(set) var pointerTask: Task<Void, Never>?
     /// Whether the open tray was opened on purpose and so takes the keyboard.
-    private(set) var wantsKeyboard = false
+    var wantsKeyboard = false
     var appliedState = IslandState.collapsed
     /// The body frame the applied state calls for, set at once; the drawn body follows it
     /// a frame later, animated.
@@ -64,7 +66,7 @@ final class IslandUnit {
         self.model = IslandModel(content: controller.content, notch: screen.metrics.notch, barHeight: screen.barHeight)
         model.isCapsule = screen.isCapsule
         model.displayID = screen.displayID
-        model.drawsGlass = controller.feel.drawsGlass
+        model.appearance = controller.feel.effectiveAppearance
         self.machine = TrayMachine(settings: controller.traySettings)
         self.tracking = NotchTrackingWindow(
             frame: IslandGeometry.trackingFrame(screen.metrics),
@@ -76,7 +78,7 @@ final class IslandUnit {
         tracking.onPointerEvent = { [weak self] in self?.notePointerMotion() }
         tracking.onClick = { [weak self] in self?.handle(.clicked) }
         tracking.onPress = { [weak self] in self?.press() ?? false }
-        tracking.onDrag = { [weak self] drag in self?.drag(drag) ?? false }
+        tracking.fileDrop = fileDrop
         tracking.acceptsDrags = controller.acceptsDrops()
         tracking.drawsPill = screen.isCapsule
         // A capsule's pill orders in once its first visibility check says the bar is shown.
@@ -140,16 +142,6 @@ final class IslandUnit {
             return true
         }
         return panel.hostingView.bodyContains(panel.convertPoint(fromScreen: location), slack: 1)
-    }
-
-    /// Re-reads whether a running module accepts drops; the Island takes drags only then.
-    func refreshDrops() {
-        let accepts = controller.acceptsDrops()
-        tracking.acceptsDrags = accepts
-        panel?.acceptsDrags = accepts
-        if !accepts, machine.isDragging {
-            handle(.dragExited)
-        }
     }
 
     /// What reveals ignore here: the tracking window (the notch, or the capsule's pill), the
@@ -257,7 +249,7 @@ final class IslandUnit {
     }
 
     /// A tray opened on purpose takes the keyboard as it opens, so Escape closes it; see
-    /// IslandPanel. Only that transition takes it, and closing gives it back at once.
+    /// IslandPanel. An explicit press inside an open tray can also request it.
     private func syncKeyboard(opened: Bool) {
         guard let panel else { return }
         if wantsKeyboard, machine.isOpen {
@@ -294,6 +286,7 @@ final class IslandUnit {
                 return
             }
         } else {
+            selectPreview(leading: false)
             handle(.pointerExited)
             return
         }
@@ -331,6 +324,7 @@ final class IslandUnit {
         panel.onPointer = { [weak self] _ in self?.recheckPointer() }
         panel.onPointerEvent = { [weak self] in self?.notePointerMotion() }
         panel.onDrag = { [weak self] drag in self?.drag(drag) ?? false }
+        panel.hostingView.fileDrop = fileDrop
         panel.acceptsDrags = controller.acceptsDrops()
         panel.hoverRects = { [weak self] in self?.drawnRects ?? [] }
         panel.onCancel = { [weak self] in

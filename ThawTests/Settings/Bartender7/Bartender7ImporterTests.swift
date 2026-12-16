@@ -38,11 +38,14 @@ struct Bartender7ImporterTests {
         let layout = try Self.onlyProfile(result).menuBarLayout
 
         #expect(layout.itemOrder?["visible"] == [Self.focus, Self.battery, Self.wifi])
+        let gap = try #require(layout.spacers?.first)
+        #expect(gap.width == 20)
         #expect(layout.itemOrder?["hidden"] == [
             Self.canonical("com.example.monitor:MeterA"),
             Self.canonical("com.example.my-app:Item-0"),
             Self.canonical("com.example.monitor:MeterB"),
             Self.canonical("com.example.monitor:MeterC"),
+            gap.identifier,
             Self.canonical("com.apple.systemuiserver:TimeMachine.TMMenuExtraHost"),
         ])
         #expect(layout.itemOrder?["alwaysHidden"] == [Self.canonical("com.example.monitor:Charge")])
@@ -82,14 +85,14 @@ struct Bartender7ImporterTests {
         #expect(result.report.outcome(for: "Monitors")?.isImported == true)
     }
 
-    @Test("Bartender's own icon and its spacers are reported, not placed")
+    @Test("Bartender's own icon is skipped and its placed gaps become Rebrab spacers")
     func ownItemsAndSpacersAreReported() throws {
         let result = try Bartender7Fixtures.makeImport(domain: Bartender7Fixtures.simpleLayoutDomain())
         #expect(result.report.outcome(for: "com.surteesstudios.Bartender-setapp-statusItem")
             == .notImported(reason: Bartender7ImportReason.ownItem))
         let spacers = result.report.entries(in: .spacers)
         #expect(spacers.map(\.subject) == ["Profile: 1 spacer(s)"])
-        #expect(spacers.first?.outcome == .notImported(reason: Bartender7ImportReason.spacers))
+        #expect(spacers.first?.outcome.isImported == true)
         let placed = try Self.onlyProfile(result).menuBarLayout.itemOrder?.values.flatMap(\.self) ?? []
         #expect(!placed.contains { $0.contains("surteesstudios") })
     }
@@ -108,18 +111,23 @@ struct Bartender7ImporterTests {
         #expect(result.report.outcome(for: "GoldenGateHidingMode") == nil)
     }
 
-    /// Rebrab has no switch for this: macOS's own overflow always opens the Rebrab Bar (#510).
-    @Test("Bartender's Bar-for-overflow switch is reported as not imported, with why")
+    @Test("Turning off the overflow fallback carries over without disabling the ordinary Bar")
     func overflowSwitchIsReported() throws {
         var domain = Bartender7Fixtures.simpleLayoutDomain()
         domain["GoldenGateBartenderBarAutoEnablesForOverflow"] = false
         domain["bartenderBar.autoEnablesForOverflow"] = false
         let result = try Bartender7Fixtures.makeImport(domain: domain)
-        let shown = result.appImport(as: .bartender7).report
+        let candidate = result.appImport(as: .bartender7)
+        let decoded = try ThawProfileImporter.decoder().decode(ProfileExportBundle.self, from: candidate.exportData())
+        let profile = try #require(decoded.entries.first?.profile)
+        #expect(profile.generalSettings.useThawBarOnNativeOverflow == false)
+        #expect(profile.generalSettings.useThawBar)
+        let bar = try #require(MenuBarAppImportPreview(candidate).groups.first { $0.area == .bartenderBar })
         for key in ["GoldenGateBartenderBarAutoEnablesForOverflow", "bartenderBar.autoEnablesForOverflow"] {
-            #expect(result.report.outcome(for: key) == .notImported(reason: Bartender7ImportReason.overflowAlwaysUsesBar))
-            #expect(shown.outcome(for: key) == .notImported(reason: Bartender7ImportReason.overflowAlwaysUsesBar), "the preview's reason")
-            #expect(result.report.entries(in: .bartenderBar).contains { $0.subject == key })
+            let lines = bar.imported.filter { $0.subject == key }
+            #expect(lines.count == 1)
+            #expect(lines.first?.outcome.detail?.key == "Allows hidden items to open in the menu bar when they fit, even if macOS shows overflow.")
+            #expect(!bar.notImported.contains { $0.subject == key })
         }
     }
 
@@ -278,7 +286,9 @@ struct Bartender7ImporterTests {
         let result = try Bartender7Fixtures.makeImport(domain: Bartender7Fixtures.presetDomain())
         let entry = result.bundle.entries[1]
         let layout = entry.profile.menuBarLayout
-        #expect(layout.itemOrder?["visible"] == [Self.wifi, Self.clock])
+        let gap = try #require(layout.spacers?.first)
+        #expect(gap.width == 12 && gap.content == nil)
+        #expect(layout.itemOrder?["visible"] == [gap.identifier, Self.wifi, Self.clock])
         #expect(layout.itemOrder?["hidden"] == [Self.battery])
         #expect(layout.pinnedHiddenBundleIDs.isEmpty)
         #expect(result.report.outcome(for: "slot:com.example.chat:com.example.chat:1")
@@ -291,7 +301,8 @@ struct Bartender7ImporterTests {
         let shortcut = try JSONDecoder().decode(KeyCombination.self, from: try #require(entry.applyShortcut))
         #expect(shortcut.key.rawValue == 18)
         #expect(shortcut.modifiers == [.command, .option])
-        #expect(result.report.entries(in: .spacers).count == 1)
+        #expect(result.report.entries(in: .spacers).count == 2)
+        #expect(result.report.entries(in: .spacers).first?.outcome.detail?.key == "Applying this profile removes existing spacers.")
         #expect(result.report.outcome(for: "Work: controlCentreAllowedStates")
             == .notImported(reason: Bartender7ImportReason.perPresetApprovals))
     }
@@ -407,7 +418,7 @@ struct Bartender7ImporterTests {
         #expect(try Self.onlyProfile(result).appearanceConfiguration.staticConfiguration.tintKind == .noTint)
     }
 
-    @Test("A spacer's reason says what a profile lacks and where Rebrab's spacers are added; the gap pop-up has no match")
+    @Test("The reason for skipping a spacer links to its settings and the gap pop-up has no match")
     func spacerReasonNamesWhereSpacersLive() throws {
         // Rebrab has spacers (Settings › Layout › Spacers), so the reason must not say it has none.
         #expect(Bartender7ImportReason.spacers.localized.key.contains("Settings › Layout › Spacers"))

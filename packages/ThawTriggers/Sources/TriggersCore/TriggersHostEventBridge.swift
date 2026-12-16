@@ -66,6 +66,10 @@ public final class TriggersHostEventBridge {
         client?.sendSync(wire, desired: desired, eligibility: eligibility)
     }
 
+    public func sendControls(_ wire: TriggerPauseWire, _ controls: TriggerControlState) {
+        client?.sendControls(controls, on: wire)
+    }
+
     public func isCurrent(_ wire: TriggerPauseWire) -> Bool {
         client?.isCurrent(wire) == true
     }

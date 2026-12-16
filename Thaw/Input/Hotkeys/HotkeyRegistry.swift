@@ -11,8 +11,16 @@ import Combine
 import MenuBarModel
 import ThawUI
 
+/// The lifetime of one listener, including a registration lost after menu tracking.
+@MainActor
+protocol HotkeyRegistering: AnyObject {
+    func register(hotkey: Hotkey, eventKind: HotkeyRegistry.EventKind, handler: @escaping () -> Void) -> UInt32?
+    func whenDropped(_ id: UInt32, _ action: @escaping () -> Void)
+    func unregister(_ id: UInt32)
+}
+
 /// Registers global hotkeys with Carbon and routes IDs to closures through one shared dispatcher handler.
-final class HotkeyRegistry {
+final class HotkeyRegistry: HotkeyRegistering {
     private let diagLog = DiagLog(category: "HotkeyRegistry")
 
     /// The point in a key press at which a handler runs.
@@ -109,6 +117,12 @@ final class HotkeyRegistry {
 
         guard let carbonCodes = Self.carbonCodes(for: keyCombination) else {
             diagLog.error("Hotkey key code \(keyCombination.key.rawValue) is out of range; skipping it")
+            return nil
+        }
+
+        // While a menu tracks, Carbon sees the chord as free. A profile chosen from that menu
+        // must still leave it to its owner unless the switch explicitly released the binding.
+        guard !bindings.values.contains(where: { $0.carbonKeyCode == carbonCodes.keyCode && $0.carbonModifiers == carbonCodes.modifiers }) else {
             return nil
         }
 

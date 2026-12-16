@@ -22,6 +22,17 @@ nonisolated enum ProfileAssociations {
         profiles[targetIndex].associatedDisplayName = uuid != nil ? name : nil
     }
 
+    /// A display can belong to several combinations. Only the exact same set changes hands.
+    static func assignDisplaySet(_ set: ProfileDisplaySet?, to profileID: UUID, in profiles: inout [ProfileMetadata]) {
+        guard let target = profiles.firstIndex(where: { $0.id == profileID }) else { return }
+        if let identifiers = set?.identifiers {
+            for index in profiles.indices where profiles[index].associatedDisplaySet?.identifiers == identifiers {
+                profiles[index].associatedDisplaySet = nil
+            }
+        }
+        profiles[target].associatedDisplaySet = set
+    }
+
     /// Gives the Space to the profile, clearing it from any other profile that held it.
     static func assignSpace(_ key: String?, name: String?, to profileID: UUID, in profiles: inout [ProfileMetadata]) {
         guard let targetIndex = profiles.firstIndex(where: { $0.id == profileID }) else { return }

@@ -8,6 +8,17 @@
 import Foundation
 import NotchCoreUI
 
+/// A submitted city belongs to one field, even when both fields contain the same name.
+struct WeatherCitySearch: Equatable {
+    let slot: WeatherSlot
+    let name: String
+
+    init(_ query: String, for slot: WeatherSlot) {
+        self.slot = slot
+        name = query.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+}
+
 extension WeatherController {
     // MARK: Settings
 
@@ -40,18 +51,15 @@ extension WeatherController {
             let held = Set([settings.home, settings.away].compactMap { $0?.id })
             if let old = before.place(in: slot), !held.contains(old.id) { engines[old.id] = nil }
             if settings.place(in: slot) != nil { reports = reports.filter { held.contains($0.key) } }
-            guard settings.activePlace != before.activePlace else { return }
-            report = settings.activePlace.flatMap { reports[$0.id] }
-            showEarForReport()
-            refreshRespectingSpacing(placeChanged: true)
-        case .activeSlot:
-            guard settings.activePlace != before.activePlace else { return }
-            report = settings.activePlace.flatMap { reports[$0.id] }
-            showEarForReport()
-            refreshRespectingSpacing(placeChanged: true)
         default:
             break
         }
+        guard settings.activePlace != before.activePlace else { return }
+        // Never interpret an old episode in the new forecast's time zone.
+        endAlerts()
+        report = settings.activePlace.flatMap { reports[$0.id] }
+        showEarForReport()
+        refreshRespectingSpacing(placeChanged: true)
     }
 
     /// Picks a searched place for the home or away slot, and clears the search.
@@ -59,11 +67,11 @@ extension WeatherController {
         locationTasks.removeValue(forKey: slot)?.cancel()
         locationNotes[slot] = nil
         update(slot == .home ? .home : .away) { $0.setPlace(place, in: slot) }
-        searchResults = []
-        searchState = .idle
+        cancelSearch(for: slot)
     }
 
     public func clearPlace(in slot: WeatherSlot) {
+        cancelSearch(for: slot)
         locationTasks.removeValue(forKey: slot)?.cancel()
         locationNotes[slot] = nil
         update(slot == .home ? .home : .away) { $0.setPlace(nil, in: slot) }
@@ -79,17 +87,45 @@ extension WeatherController {
 extension WeatherController {
     // MARK: Search
 
-    /// Looks a city up. A request goes out only for a typed name, and not while the network switch is off.
-    public func search(_ query: String) {
+    func resetSearch(failure: WeatherFailure? = nil) {
         searchTask?.cancel()
-        let name = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !name.isEmpty else {
-            searchResults = []
-            searchState = .idle
+        searchTask = nil
+        searchResults = []
+        if failure == nil { submittedSearch = nil }
+        searchState = failure.map(WeatherSearchState.failed) ?? .idle
+    }
+
+    func cancelSearch(for slot: WeatherSlot) {
+        if submittedSearch?.slot == slot { resetSearch() }
+    }
+
+    func matchesSearch(_ query: String, for slot: WeatherSlot) -> Bool {
+        submittedSearch == WeatherCitySearch(query, for: slot)
+    }
+
+    func queryChanged(_ query: String, for slot: WeatherSlot) {
+        if !matchesSearch(query, for: slot) { cancelSearch(for: slot) }
+    }
+
+    /// The list may have changed while a button was being pressed.
+    func chooseResult(_ place: WeatherPlace, query: String, for slot: WeatherSlot) -> Bool {
+        guard searchState == .results, matchesSearch(query, for: slot), searchResults.contains(place) else { return false }
+        choose(place, for: slot)
+        return true
+    }
+
+    /// At most one request, bound to the field and the submitted text until either changes.
+    public func search(_ query: String, for slot: WeatherSlot = .home) {
+        let submitted = WeatherCitySearch(query, for: slot)
+        guard !submitted.name.isEmpty else {
+            cancelSearch(for: slot)
             return
         }
+        resetSearch()
+        locationTasks.removeValue(forKey: slot)?.cancel()
+        locationNotes[slot] = nil
+        submittedSearch = submitted
         guard services.source.isAvailable else {
-            searchResults = []
             searchState = .failed(.networkOff)
             return
         }
@@ -102,14 +138,12 @@ extension WeatherController {
                 if wait > 0 { try await self?.services.wait(wait) }
                 guard let self, !Task.isCancelled else { return }
                 lastSearchAt = services.clock()
-                let places = try await source.search(name)
-                guard !Task.isCancelled else { return }
+                let places = try await source.search(submitted.name)
+                guard !Task.isCancelled, submitted == submittedSearch else { return }
                 searchResults = places
                 searchState = places.isEmpty ? .noMatches : .results
-            } catch is CancellationError {
-                return
             } catch {
-                guard let self, !Task.isCancelled else { return }
+                guard let self, !Task.isCancelled, submitted == submittedSearch else { return }
                 searchResults = []
                 searchState = .failed((error as? WeatherFailure) ?? .unreachable)
             }
@@ -121,6 +155,7 @@ extension WeatherController {
     /// "Use my location", for a slot. The only place Weather ever asks for Location, and only because the person chose it.
     public func useCurrentLocation(for slot: WeatherSlot) {
         guard isRunning else { return }
+        cancelSearch(for: slot)
         locationTasks[slot]?.cancel()
         locationNotes[slot] = nil
         locationTasks[slot] = Task { @MainActor [weak self] in

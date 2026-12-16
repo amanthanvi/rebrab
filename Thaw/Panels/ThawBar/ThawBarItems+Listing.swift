@@ -5,8 +5,7 @@
 //  Copyright (C) 2026 Rebrab contributors
 //  Licensed under the GNU GPLv3
 
-import CoreGraphics
-import Foundation
+import AppKit
 import MenuBarModel
 
 /// The Rebrab Bar's listing in two parts (MB-SB-011). Kept out of ThawBarItems.swift, whose type is at its SwiftLint length.
@@ -62,7 +61,7 @@ extension ThawBarItems {
             itemManager: itemManager,
             switchedOff: menuBarManager.nativeAppHidingExperiment.userSwitchedOffBundleIDs,
             replacedOriginals: menuBarManager.systemExtraTakeover.replacedOriginalIdentifiers,
-            overflowConcealed: presence?.folded(on: displayID) ?? [],
+            overflowConcealed: (presence?.folded(on: displayID) ?? []).union(itemManager.automaticOverflowIdentifiers(on: displayID)),
             visiblePart: visiblePartInputs(
                 section: section,
                 folderMembers: folderMembers,
@@ -118,8 +117,19 @@ extension ThawBarItems {
             folded: folded,
             notShown: itemManager.itemsNotShownOnBarTags,
             overflowBounds: overflowControlBounds(presence: presence, barDisplay: displayID, cacheDisplay: itemManager.itemDisplayID),
-            screens: screens ?? BarAxis.liveDisplayBounds()
+            screens: screens ?? BarAxis.liveDisplayBounds(),
+            folderNames: currentFolderNames(in: menuBarManager.appState)
         )
+    }
+
+    /// Folder icons are presentations owned by the app. An old UUID-shaped title in the cache
+    /// is not sufficient to include a tile after its group or folder has gone away.
+    static func currentFolderNames(in appState: AppState?) -> Set<String> {
+        guard let appState else { return [] }
+        let ids = appState.groupFolders.folderIDs
+        return Set(appState.itemGroupManager.groupSet.groups.compactMap { group in
+            ids.contains(group.id) ? GroupFolders.autosaveName(for: group.id) : nil
+        })
     }
 
     /// The frames of macOS's overflow controls, in one global coordinate space: every display's the engine has answered for, and
@@ -177,5 +187,43 @@ extension ThawBarItems {
             visibleItems = filtered(ThawBarVisiblePart.items(from: listing[.visible], inputs: inputs))
         }
         return ThawBarListing(hidden: filtered(sectionItems), visible: visibleItems)
+    }
+}
+
+extension ThawBarItems {
+    /// A Bar tile can be one of Rebrab's own folder buttons. Resolve the current
+    /// group again before presenting it. A stale icon must never open a replacement item.
+    static func openFolder(_ item: MenuBarItem, appState: AppState, on screen: NSScreen) -> Bool {
+        guard let id = GroupFolders.folderID(of: item.tag),
+              appState.groupFolders.isFolder(.user(id)),
+              let group = appState.itemGroupManager.groupSet.group(id: id),
+              !appState.menuBarManager.revealGate.isScreened(item.uniqueIdentifier)
+        else { return false }
+        let panel = appState.menuBarManager.thawBarPanel
+        return panel.show(
+            section: .hidden,
+            on: screen,
+            triggeredByHotkey: panel.acceptsKeyboard ? .section : nil,
+            presentation: .folder,
+            folderMembers: group.memberIdentifiers
+        )
+    }
+
+    static func folderImage(for item: MenuBarItem, appState: AppState) -> NSImage? {
+        guard let id = GroupFolders.folderID(of: item.tag),
+              appState.groupFolders.isFolder(.user(id)),
+              appState.itemGroupManager.groupSet.group(id: id) != nil
+        else { return nil }
+        let folders = appState.groupFolders
+        return GroupFolders.iconImage(for: folders.style(for: id), in: folders.iconDirectory)
+    }
+
+    /// A concealed spacer has no live window to capture. Use its descriptor in both the Bar
+    /// and the preview, including a blank spacer whose transparent image is intentional.
+    static func spacerImage(for item: MenuBarItem, appState: AppState) -> NSImage? {
+        guard item.tag.isThawOwnedNamespace, MenuBarSpacerManager.isSpacerTag(item.tag),
+              let spacer = appState.spacerManager.spacer(for: item) ?? MenuBarSpacerIdentity.storedSpacer(for: item.tag)
+        else { return nil }
+        return MenuBarSpacerManager.spacerImage(for: spacer)
     }
 }

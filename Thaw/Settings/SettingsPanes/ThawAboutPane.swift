@@ -30,6 +30,7 @@ struct ThawAboutPane: View {
             ),
             moreMenu: [
                 [
+                    AboutMenuItem("Check for Updates…", systemImage: "arrow.triangle.2.circlepath") { UpdateCenter.shared.show(checkNow: true) },
                     AboutMenuItem("Releases on GitHub", systemImage: "arrow.down.circle", url: Constants.releasesURL),
                     AboutMenuItem("Frequent Issues", systemImage: "questionmark.circle", url: Constants.frequentIssuesURL),
                     AboutMenuItem("Show Welcome Screens Again", systemImage: "hand.wave") { appState.replayOnboarding() },
@@ -44,5 +45,6 @@ struct ThawAboutPane: View {
             showWhatsNew: { appState.openWindow(.whatsNew) },
             showCredits: { appState.openWindow(.acknowledgements) }
         )
+        .modifier(UpdateBeforeReporting())
     }
 }

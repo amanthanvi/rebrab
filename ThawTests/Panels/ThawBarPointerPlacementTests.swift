@@ -78,6 +78,18 @@ struct ThawBarPointerPlacementTests {
         }
     }
 
+    @Test("Centered placement stays at the display midpoint as the Bar fills")
+    func centerFollowsDisplay() throws {
+        try withPanel(location: .centered) { fixture in
+            fixture.show()
+            fixture.pointer.location = nil
+            for width: CGFloat in [160, 321] {
+                fixture.resize(width: width)
+                #expect(abs(fixture.panel.frame.midX - fixture.screen.frame.midX) < 1)
+            }
+        }
+    }
+
     @Test("An opening icon takes precedence over a recorded pointer")
     func openingIconOverridesPointer() throws {
         try withPanel { fixture in

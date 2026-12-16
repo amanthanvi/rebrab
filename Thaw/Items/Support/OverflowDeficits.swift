@@ -41,6 +41,7 @@ nonisolated struct OverflowDeficits {
     }
 
     private(set) var notchOcclusion: Held?
+    private var notchDisplay: Display?
     /// The parked-lane shortfall learned on each display, and the display width it was learned at.
     private(set) var parkedLanes: [CGDirectDisplayID: (displayWidth: CGFloat, width: CGFloat)] = [:]
 
@@ -62,7 +63,7 @@ nonisolated struct OverflowDeficits {
     /// profile baseline. Below the trust threshold the item is charged a nominal
     /// status-item width instead; otherwise the measured width is used as-is.
     static func budgetWidth(forMeasuredWidth measured: CGFloat) -> CGFloat {
-        measured < MenuBarItemImageCache.minimumTrustedGlyphWidth ? nominalStatusItemWidth : measured
+        !measured.isFinite || measured < MenuBarItemImageCache.minimumTrustedGlyphWidth ? nominalStatusItemWidth : measured
     }
 
     /// The width a held deficit carries into this pass: all of it while the same items
@@ -131,11 +132,13 @@ nonisolated struct OverflowDeficits {
     mutating func updateNotchOcclusion(
         occludedControlWidth: CGFloat,
         visibleUIDs: Set<String>,
-        overflowUIDs: Set<String>
+        overflowUIDs: Set<String>,
+        display: Display? = nil
     ) -> Update {
         let previousWidth = notchOcclusion?.width
+        defer { notchDisplay = display }
         notchOcclusion = Self.notchOcclusionDeficit(
-            previous: notchOcclusion,
+            previous: notchDisplay == display ? notchOcclusion : nil,
             occludedControlWidth: occludedControlWidth,
             visibleUIDs: visibleUIDs,
             overflowUIDs: overflowUIDs

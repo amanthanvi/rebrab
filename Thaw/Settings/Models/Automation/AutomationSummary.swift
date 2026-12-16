@@ -32,6 +32,9 @@ nonisolated enum AutomationSummary {
     /// The display and then the Space that switch to a profile.
     private static func places(of profile: ProfileMetadata) -> [String] {
         var places = [String]()
+        if let set = profile.associatedDisplaySet {
+            places.append(String(localized: "Only \(set.label)"))
+        }
         if profile.associatedDisplayUUID != nil {
             places.append(profile.associatedDisplayName ?? String(localized: "a display"))
         }

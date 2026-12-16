@@ -10,11 +10,11 @@ import MenuBarControl
 import MenuBarControlCore
 import MenuBarModel
 
-/// Which hiding backend is active (ADR 0014, Decision 3, Hide). Only one ever is.
+/// Which backend owns section visibility (ADR 0014). Zen can temporarily cover shown items.
 enum HidingBackendMode: String, CaseIterable, Sendable {
     /// Assessment mode: fast and crash-safe, no Control Center grant.
     case standard
-    /// trackedApplications: needs the Control Center grant, keeps Apple items visible.
+    /// trackedApplications and, with separate consent, the individual Apple visibility switches.
     case perApp
 }
 
@@ -51,6 +51,7 @@ final class MenuBarMechanism {
 
     /// Serialized leftover Per-app replay coordination state (wringer 01#6, Sol 2, Opus S1).
     var leftoverReplay = LeftoverReplayState()
+    private(set) var hidingStopGeneration: UInt64 = 0
 
     /// Why Rebrab stopped writing, or nil while it may write.
     var standDownReason: String? {
@@ -71,6 +72,7 @@ final class MenuBarMechanism {
     /// Apps switched back on in System Settings after Rebrab hid them: Per-app
     /// leaves them on until Rebrab quits.
     var perAppLeftAlone: Set<String> = []
+    var appleItemsLeftAlone: Set<AppleMenuSwitch> = []
     var explicitHideSequence: UInt64 = 0
     var explicitHideRequests: [String: UInt64] = [:]
     /// Raised while stood down, for work running off the main thread.
@@ -193,6 +195,7 @@ final class MenuBarMechanism {
 
     func noteAccessLapsed(_ target: GrantTarget) {
         guard lapsedGrants.insert(target).inserted else { return }
+        if target == .tracked { dropTemporaryZenAssertion() }
         diagLog.error("Access to \(target.rawValue) lapsed and re-resolving the bookmark did not bring it back")
         onStateChange?()
     }
@@ -248,7 +251,7 @@ final class MenuBarMechanism {
             leftoverReplay.pending = true
             perAppHidden = []
         }
-        if mode == .standard {
+        if mode == .standard || standard.isTemporaryZen {
             standard.stop()
         }
         if newMode == .perApp { leavingPerAppSignal.isRaised = false }
@@ -262,8 +265,10 @@ final class MenuBarMechanism {
 
     /// Makes the bar match the plan. Presenting apps are shown whatever the plan says.
     func apply(_ plan: HidingPlan, presenting: Set<String>) async -> HidingApplyOutcome {
-        reserveLeftoverReplayForApply(plan)
-        guard await waitForReplayWhilePlanIsCurrent() else { return .superseded }
+        if plan.perAppZen.isEmpty || !permitsPerAppZen { dropTemporaryZenAssertion() }
+        let revision = advanceAppleRevision()
+        if !plan.isClockRelease { reserveLeftoverReplayForApply(plan) }
+        guard await waitForReplayWhilePlanIsCurrent(), isCurrentAppleRevision(revision) else { return .superseded }
         claimReplayYieldForApply()
         defer { resumeReplayAfterApply() }
         guard isHidingAllowed, standDownReason == nil else { return .applied(HidingPlan()) }
@@ -272,17 +277,19 @@ final class MenuBarMechanism {
             return .applied(HidingPlan())
         }
         let plan = TestingWriteScope.scoped(plan)
+        if plan.isClockRelease { return applyClockRelease(plan) }
         switch mode {
         case .standard:
-            return await applyStandard(plan, presenting: presenting)
+            return await applyStandard(plan, presenting: presenting, revision: revision)
         case .perApp:
-            await applyPerApp(hide: plan.hiddenApps.subtracting(presenting))
-            return .applied(plan.restricted(toApps: perAppHidden))
+            return await applyPerAppWithZen(plan, presenting: presenting, revision: revision)
         }
     }
 
     /// Hides nothing any more (Standard: drops the assertion; Per-app: leaves its journal).
     func stopHiding() {
+        hidingStopGeneration &+= 1
+        stopStandardAppleItems()
         standard.stop()
     }
 
@@ -348,11 +355,15 @@ final class MenuBarMechanism {
     private(set) lazy var hasJournaledChanges: Bool = journal.map { !$0.isEmpty } ?? true
 
     /// Whether Per-app hides are journaled, with the same caching.
-    private(set) lazy var hasJournaledPerAppHides: Bool = journal.map { !$0.tracked.isEmpty } ?? true
+    private(set) lazy var hasJournaledPerAppHides: Bool = journal.map { !$0.tracked.isEmpty || !$0.appleHides.isEmpty } ?? true
+    private(set) lazy var confirmedAppleHides = Self.confirmedAppleHides(in: control.journal.peek())
+    private(set) lazy var hasJournaledAppleHides: Bool = control.journal.peek().map { !$0.appleHides.isEmpty } ?? true
 
     private var cachedJournaledHides: Set<String>?
     private var journaledHidesSignature: JournalStore.FileSignature?
+}
 
+extension MenuBarMechanism {
     /// The apps the journal says Rebrab switched off (MenuBarAllowState.rebrabHides), so the switch reads every
     /// two seconds never take the journal lock. Nil while it can't be read. Rebrab's own writes refresh it
     /// (noteJournalChanged); a write by another build or rebrabctl-mechanism shows as a new file signature (one
@@ -377,7 +388,9 @@ final class MenuBarMechanism {
         journaledHidesSignature = control.journal.fileSignature()
         let current = journal
         let changes = current.map { !$0.isEmpty } ?? true
-        let perApp = current.map { !$0.tracked.isEmpty } ?? true
+        if let current { confirmedAppleHides = Self.confirmedAppleHides(in: current) }
+        hasJournaledAppleHides = current.map { !$0.appleHides.isEmpty } ?? true
+        let perApp = hasJournaledAppleHides || (current.map { !$0.tracked.isEmpty } ?? true)
         if changes != hasJournaledChanges { hasJournaledChanges = changes }
         if perApp != hasJournaledPerAppHides { hasJournaledPerAppHides = perApp }
         cachedJournaledHides = current.map(Self.hides)

@@ -120,5 +120,6 @@ extension NotchSuiteController {
     /// the Rebrab Bar, or Quiet the notch.
     func hudInputsChanged(_ kind: HUDInputKind) {
         for handler in hudInputHandlers.values { handler(kind) }
+        artworkLookup?.update()
     }
 }

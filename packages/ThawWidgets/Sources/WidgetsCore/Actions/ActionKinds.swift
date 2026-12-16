@@ -14,14 +14,16 @@ extension WidgetAction {
     static let desktopIcons = "desktopIcons"
     static let openTrash = "openTrash"
     static let emptyTrash = "emptyTrash"
+    /// The original action starts the screen saver. Keep its on-disk name and behavior.
     static let lockScreen = "lockScreen"
+    static let lockImmediately = "lockImmediately"
     static let appearance = "appearance"
     static let mute = "mute"
     static let beep = "beep"
 
     /// The kinds this version runs, in the order the editor lists them.
     static let runnableKinds = [
-        openURL, openFile, runScript, performShortcut, openTrash, emptyTrash, lockScreen, appearance, mute, desktopIcons, beep,
+        openURL, openFile, runScript, performShortcut, openTrash, emptyTrash, lockScreen, lockImmediately, appearance, mute, desktopIcons, beep,
     ]
 
     /// What the action does to the Mac that a person should know before adding it, or nil for one that is harmless.
@@ -31,6 +33,7 @@ extension WidgetAction {
         case performShortcut: String(localized: "Posts keyboard events to whatever app is in front. Needs Accessibility for Rebrab Widgets.")
         case runScript: String(localized: "Runs the program you choose, with no arguments, for up to 10 seconds. It acts with the permissions Rebrab Widgets holds (Automation, Accessibility), so only choose a program you trust.")
         case emptyTrash: String(localized: "Empties the Trash for good, after asking. Asks to control Finder the first time.")
+        case lockImmediately: String(localized: "Asks for confirmation each time, then locks your Mac immediately. Some versions of macOS may not support this action.")
         case lockScreen: String(localized: "Starts the screen saver, which locks the Mac if your lock settings ask for a password at once.")
         case appearance: String(localized: "Switches between Light and Dark. Asks to control System Events the first time.")
         case mute: String(localized: "Mutes or unmutes the sound output.")
@@ -50,22 +53,19 @@ extension WidgetAction {
         performShortcut: String(localized: "Perform a keyboard shortcut"),
         openTrash: String(localized: "Open the Trash"),
         emptyTrash: String(localized: "Empty the Trash"),
-        lockScreen: String(localized: "Lock the screen"),
+        lockScreen: String(localized: "Start the screen saver"),
+        lockImmediately: String(localized: "Lock the screen now"),
         appearance: String(localized: "Switch Light or Dark"),
         mute: String(localized: "Mute or unmute"),
         desktopIcons: String(localized: "Hide or show desktop icons"),
         beep: String(localized: "Play the system beep"),
     ]
 
-    /// What the action's target means, for the editor's field label, or nil when the action has no target.
+    /// The label for an action that uses a text field.
     static func targetLabel(forKind kind: String) -> String? {
         switch kind {
         case openURL: String(localized: "URL")
         case openFile, runScript: String(localized: "Path")
-        case performShortcut: String(localized: "Shortcut, such as cmd+shift+4")
-        case appearance: String(localized: "dark, light or toggle")
-        case mute: String(localized: "mute, unmute or toggle")
-        case desktopIcons: String(localized: "hide, show or toggle")
         default: nil
         }
     }

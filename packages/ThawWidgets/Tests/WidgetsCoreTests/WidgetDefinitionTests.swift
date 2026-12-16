@@ -17,6 +17,33 @@ struct WidgetDefinitionTests {
         NodeKind.sourceChoices(includingNowPlaying: true) + NodeKind.logicChoices + NodeKind.outputChoices
     }
 
+    @Test("Ambiguous saved widget or step IDs are preserved without activating a flow")
+    func duplicateIdentities() throws {
+        let first = WidgetTemplate.controls.draft(among: [])
+        var second = first
+        second.title = "Copy"
+        var duplicateNode = WidgetTemplate.gpu.draft(among: [])
+        duplicateNode.nodes.append(duplicateNode.nodes[0])
+        var duplicateEntry = WidgetTemplate.controls.draft(among: [])
+        let entry = MenuEntry(id: "x", title: "Action")
+        duplicateEntry.nodes.append(WidgetNode(id: "menu", name: "Menu", kind: .menu(MenuSettings(entries: [entry, entry]))))
+        let valid = WidgetTemplate.gpu.draft(among: [])
+        let library = WidgetLibrary(widgets: [first, second, duplicateNode, duplicateEntry, valid])
+        let restored = WidgetLibrary.decode(try library.encoded())
+        #expect(restored.widgets == [valid])
+        #expect(restored.unreadable.count == 4)
+        #expect(try WidgetLibrary.decode(restored.encoded()) == restored)
+        #expect(!WidgetValidator.issues(in: duplicateNode, among: []).isEmpty)
+        #expect(!WidgetValidator.issues(in: duplicateEntry, among: []).isEmpty)
+    }
+
+    @Test("The editor and template list include Now playing in the shipping build")
+    func offeredInRelease() {
+        #expect(NowPlayingReport.isOffered)
+        #expect(NodeKind.sourceChoices.contains(.nowPlaying(NowPlayingSettings())))
+        #expect(WidgetTemplate.available().contains(.nowPlaying))
+    }
+
     @Test("The editor offers Now playing only when the host supports it")
     func availableSources() {
         let node = NodeKind.nowPlaying(NowPlayingSettings())
@@ -51,8 +78,8 @@ struct WidgetDefinitionTests {
     @Test("The saved names of the kinds never change")
     func savedTypeNames() {
         #expect(everyKind().map(\.typeName) == [
-            "cpu", "memory", "network", "battery", "wifi", "audio", "itemImage", "random", "script", "urlRequest", "nowPlaying", "timer",
-            "fileContents",
+            "cpu", "gpu", "memory", "network", "battery", "wifi", "audio", "itemImage", "random", "script", "urlRequest", "nowPlaying", "timer",
+            "fileContents", "weather",
             "variable", "onOff", "switch", "delay", "forDuration", "icon", "text", "graph", "menu",
         ])
     }

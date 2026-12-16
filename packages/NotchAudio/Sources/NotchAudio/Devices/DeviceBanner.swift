@@ -21,9 +21,10 @@ struct DeviceBanner: Sendable, Equatable {
         case connected(name: String?, kind: DeviceKind, levels: DeviceBatteryLevels?)
         case disconnected(name: String?, kind: DeviceKind)
         case pluggedIn(level: Int)
+        case charging(level: Int)
         case charged
         /// A device's components below its threshold, all in one banner.
-        case deviceLow(name: String?, components: [Low])
+        case deviceLow(name: String, components: [Low], isAccessory: Bool = true)
         /// The Mac below its threshold.
         case macLow(level: Int)
     }

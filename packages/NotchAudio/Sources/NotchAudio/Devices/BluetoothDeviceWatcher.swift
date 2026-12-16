@@ -213,10 +213,7 @@ final class IOBluetoothDeviceSource: BluetoothDeviceSource {
     }
 }
 
-/// An AirPods or Beats device's battery levels, from public IOKit registry properties read
-/// in-process (S10 plan §9). The first spike found none; the scan with AirPods connected is on the
-/// user's list. Until it names properties, nothing is read and the banner shows the connection
-/// without levels.
+/// Explicit percentages exposed by a Bluetooth device. An absent reading is unknown.
 struct DeviceBatteryLevels: Sendable, Equatable {
     var left: Int?
     var right: Int?
@@ -231,11 +228,4 @@ struct DeviceBatteryLevels: Sendable, Equatable {
 @MainActor
 protocol DeviceBatteryReader {
     func levels(of device: DeviceIdentity) -> DeviceBatteryLevels?
-}
-
-/// No public battery property is known yet: every read is nil.
-struct NoDeviceBatteryReader: DeviceBatteryReader {
-    func levels(of _: DeviceIdentity) -> DeviceBatteryLevels? {
-        nil
-    }
 }

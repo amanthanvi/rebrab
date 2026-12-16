@@ -14,11 +14,11 @@ extension NodeKind {
 
     static func sourceChoices(includingNowPlaying: Bool) -> [NodeKind] {
         var sources: [NodeKind] = [
-            .cpu, .memory, .network(NetworkSettings()), .battery(BatterySettings()), .wifi(WiFiSettings()),
+            .cpu, .gpu, .memory, .network(NetworkSettings()), .battery(BatterySettings()), .wifi(WiFiSettings()),
             .audio(AudioSettings()), .itemImage(ItemImageSettings()), .random(RandomSettings()), .script(ScriptSettings()), .urlRequest(URLRequestSettings()),
         ]
         if includingNowPlaying { sources.append(.nowPlaying(NowPlayingSettings())) }
-        return sources + [.timer(TimerSettings()), .fileContents(FileContentsSettings())]
+        return sources + [.timer(TimerSettings()), .fileContents(FileContentsSettings()), .weather(WeatherSettings())]
     }
 
     static let logicChoices: [NodeKind] = [
@@ -33,6 +33,7 @@ extension NodeKind {
     var title: String {
         switch self {
         case .cpu: String(localized: "CPU usage")
+        case .gpu: String(localized: "GPU usage")
         case .memory: String(localized: "Memory usage")
         case .network: String(localized: "Network speed")
         case .battery: String(localized: "Battery")
@@ -45,6 +46,7 @@ extension NodeKind {
         case .script: String(localized: "Script output")
         case .urlRequest: String(localized: "Web page")
         case .nowPlaying: String(localized: "Now playing")
+        case .weather: String(localized: "Weather")
         case .variable: String(localized: "Variable")
         case .onOff: String(localized: "On/off")
         case .switch: String(localized: "Switch")

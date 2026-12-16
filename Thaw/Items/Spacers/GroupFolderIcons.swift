@@ -118,10 +118,11 @@ nonisolated enum GroupFolderIcons {
     static func image(named name: String, in directory: URL = directory) -> NSImage? {
         guard let url = fileURL(forName: name, in: directory), let image = NSImage(contentsOf: url) else { return nil }
         // About a menu bar glyph's height, as item icons are drawn (MenuBarItemIconChoices.glyphHeight).
-        let height: CGFloat = 16
-        image.size = image.size.height > 0
-            ? CGSize(width: image.size.width * height / image.size.height, height: height)
-            : CGSize(width: height, height: height)
+        let size = image.size
+        guard size.width > 0, size.height > 0 else { return nil }
+        // A very wide picture must not consume the whole menu bar.
+        let scale = min(16 / size.height, 48 / size.width)
+        image.size = CGSize(width: size.width * scale, height: size.height * scale)
         return image
     }
 

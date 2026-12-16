@@ -8,15 +8,36 @@
 import SwiftUI
 import ThawUI
 
+extension SearchModel {
+    /// ThawUI already owns Find, Escape and text editing. Its search field can
+    /// also forward arrow keys and Return while filtered rows are visible.
+    func keyboard(for navigation: AppNavigationState) -> SettingsSearchKeyboard {
+        SettingsSearchKeyboard(
+            isSearching: !displayedGroups.isEmpty,
+            previousLabel: "Previous search result",
+            nextLabel: "Next search result",
+            move: { offset in
+                guard let entry = self.moveHighlight(by: offset), NSWorkspace.shared.isVoiceOverEnabled else { return }
+                let title = String(localized: entry.titleKey)
+                let pane = String(localized: entry.pane.localized)
+                AccessibilityAnnouncements.post(String(localized: "\(title), \(pane)", comment: "Settings search result and the page containing it."))
+            },
+            submit: { self.openResult(self.highlightedID, in: navigation) }
+        )
+    }
+}
+
 /// Scrollable, grouped search results for the settings sidebar.
 struct SearchResultsList: View {
     let groups: [SearchGroup]
+    let highlighted: String?
     let onSelect: (SearchEntry) -> Void
 
     var body: some View {
         SettingsSearchResultsList(
             groups: groups,
             entries: \.entries,
+            highlighted: highlighted,
             onSelect: onSelect,
             groupTitle: { Text($0.pane.localized) },
             result: { entry in

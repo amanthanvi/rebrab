@@ -84,6 +84,9 @@ struct HUDWriterHost: Sendable {
     var mayCommit: @Sendable (HUDTarget, HUDPart) -> Bool
     /// The oldest request in flight or pending changed (nil once there's none), for liveness.
     var oldestUnanswered: @Sendable (ContinuousClock.Instant?) -> Void
+    /// A live source, including when the tap receives no further event. Notify outside the lock.
+    var secureInput: @Sendable () -> Bool = { false }
+    var onSecureInput: @Sendable () -> Void = { /* No live tap. */ }
 }
 
 /// What the HUD shows for one press.
@@ -108,6 +111,7 @@ final class HUDWriter: @unchecked Sendable {
     private(set) var controls: [HUDPart: any HUDLevelControl]
     private var pending: [HUDWriteRequest] = []
     private var inFlight: HUDWriteRequest?
+    private(set) var interrupted = false
     private var isDraining = false
     /// Per press, while it has work: where its first step moved it, the route it resolved, and
     /// whether it passes from here. A press released or abandoned with no work left is forgotten.
@@ -159,6 +163,22 @@ final class HUDWriter: @unchecked Sendable {
         }
     }
 
+    /// Cancel even already-released keys still waiting for a write. An in-flight read may
+    /// finish, but its claim stays refused even if Secure Input has already ended by then.
+    func interruptForSecureInput() {
+        lock.withLock {
+            if let inFlight {
+                interrupted = true
+                abandoned.insert(inFlight.press)
+            }
+            pending.removeAll()
+            routes.removeAll()
+            retargeted.removeAll()
+            released.removeAll()
+            reportUnanswered()
+        }
+    }
+
     /// On a route change, a device change or stop: everything pending of `part` (every part if nil),
     /// and the request in flight, applies nothing more. Each press says "couldn't change" (unless
     /// `silently`, at stop or quit), passes from here, and its part leaves the snapshot for now.
@@ -194,6 +214,7 @@ final class HUDWriter: @unchecked Sendable {
             process(request)
             lock.withLock {
                 inFlight = nil
+                interrupted = false
                 retire(request.press)
                 reportUnanswered()
             }

@@ -21,7 +21,7 @@ import ThawAXCore
 final class MenuBarPointerAXCache {
     private struct ForeignWidgetAnswer {
         let location: CGPoint
-        let isForeign: Bool
+        let hit: MenuBarAXQueries.PointerHit
         let answeredAt: ContinuousClock.Instant
     }
 
@@ -64,7 +64,7 @@ final class MenuBarPointerAXCache {
     /// A read older than this describes a bar that has changed since.
     private var drawnBarChangedAt: ContinuousClock.Instant
     private let readDrawnBar: @Sendable () async -> [MenuBarAgentWindow.Entry]?
-    private let hitTest: @Sendable (CGPoint) async -> Bool
+    private let hitTest: @Sendable (CGPoint) async -> MenuBarAXQueries.PointerHit
     /// The clock every age is measured on. Tests move it by hand.
     private let now: @Sendable () -> ContinuousClock.Instant
 
@@ -72,7 +72,7 @@ final class MenuBarPointerAXCache {
         readDrawnBar: @escaping @Sendable () async -> [MenuBarAgentWindow.Entry]? = {
             await MenuBarItemAXProvider.drawnBarConcurrent()
         },
-        hitTest: @escaping @Sendable (CGPoint) async -> Bool = { await MenuBarAXQueries.isForeignWidget(at: $0) },
+        hitTest: @escaping @Sendable (CGPoint) async -> MenuBarAXQueries.PointerHit = { await MenuBarAXQueries.pointerHit(at: $0) },
         now: @escaping @Sendable () -> ContinuousClock.Instant = { .now }
     ) {
         self.readDrawnBar = readDrawnBar
@@ -90,8 +90,12 @@ final class MenuBarPointerAXCache {
     /// The cached answer for location, or nil when there is none yet, in
     /// which case a refresh is started for it.
     func foreignWidget(at location: CGPoint) -> Bool? {
+        pointerHit(at: location).map { $0 == .foreign }
+    }
+
+    func pointerHit(at location: CGPoint) -> MenuBarAXQueries.PointerHit? {
         if let answer = foreignWidget, answer.location.distance(to: location) <= Self.locationTolerance, answer.answeredAt.duration(to: now()) < Self.foreignWidgetLifetime {
-            return answer.isForeign
+            return answer.hit
         }
         refreshForeignWidget(at: location)
         return nil
@@ -106,9 +110,9 @@ final class MenuBarPointerAXCache {
             return
         }
         foreignWidgetTask = Task { [weak self, hitTest] in
-            let isForeign = await hitTest(location)
+            let hit = await hitTest(location)
             guard let self else { return }
-            foreignWidget = ForeignWidgetAnswer(location: location, isForeign: isForeign, answeredAt: now())
+            foreignWidget = ForeignWidgetAnswer(location: location, hit: hit, answeredAt: now())
             foreignWidgetTask = nil
             if let next = queuedForeignWidgetLocation {
                 queuedForeignWidgetLocation = nil
@@ -119,9 +123,9 @@ final class MenuBarPointerAXCache {
 
     /// A fresh answer for location, for callers that can wait for it.
     func isForeignWidget(at location: CGPoint) async -> Bool {
-        let isForeign = await hitTest(location)
-        foreignWidget = ForeignWidgetAnswer(location: location, isForeign: isForeign, answeredAt: now())
-        return isForeign
+        let hit = await hitTest(location)
+        foreignWidget = ForeignWidgetAnswer(location: location, hit: hit, answeredAt: now())
+        return hit == .foreign
     }
 
     // MARK: Application menu

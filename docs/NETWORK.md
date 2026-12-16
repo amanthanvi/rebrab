@@ -1,64 +1,126 @@
 # What Rebrab sends over the network
 
-Rebrab collects no analytics or usage data. Rebrab 1.1.0 uses [manual updates](VERSIONS.md)
-and reads What’s New from the app bundle. It doesn’t contact an update server or download
-release notes.
-
-The release build can fetch a **Web page** for a widget if you allow it. Debug builds also
-offer optional Weather requests. Both are off by default.
+Rebrab sends no analytics or usage reports. Automatic update checks, widget web
+requests, weather and album cover searches are **off by default**. Each has its own
+switch. You can check for updates and download a release manually.
 
 ## Switch it all off
 
-1. Right-click Rebrab’s icon and choose **Settings…**. If you see a single page, click
-   **All Settings**.
-2. Open **Privacy → Network access** and turn off **Let widgets make web requests**.
-   In Debug builds, turn off **Weather** there too.
+1. Right-click Rebrab’s icon, choose **Settings…** and click **All Settings** if needed.
+2. Under **Privacy → Network access**, turn off **Check for updates automatically**,
+   **Let widgets make web requests**, **Weather** and **Now Playing**. Cancel any manual
+   transfer in **Software Update**.
+3. If you set up [Sync between Macs](FILE_LOCATIONS.md#sync-between-macs), choose
+   **Profiles → Sync between Macs → Disconnect** on each Mac. The shared files remain in your chosen folder.
 
-The switches block new requests by those features. Other programs have their own network
-access. For example, opening a link in your browser, running a script or launching a program
-from a widget can still contact a server. Only run [programs you trust](PERMISSIONS.md#widgets).
+These switches stop future requests by those features. A server may already have received
+an earlier request. Your file provider, macOS services such as AirDrop and Gatekeeper,
+links you open in other apps and [programs you run](PERMISSIONS.md#automatic-scripts)
+have their own network access.
+
+## What a server sees
+
+Rebrab uses HTTPS GET requests. The server sees your IP address, the path and query,
+the requested response type and normal connection headers. macOS may include your
+preferred languages. The User-Agent is `Rebrab` except during an album search or image
+request, which includes Rebrab’s version and public project URL. Rebrab adds no cookies,
+account credentials, device identifier or request body. The network sessions use no
+persistent response cache.
+
+## Software updates
+
+**Check for Updates…** in About’s **More** menu and **Check Now** in Software Update
+request the public release list from
+`https://api.github.com/repos/amanthanvi/rebrab/releases?per_page=100`. The same request
+runs automatically if enabled, at launch when due and then about every 24 hours on power
+or 48 hours on battery. The interval starts at the last attempt. Rebrab refuses redirects
+and responses over 2 MiB.
+
+Rebrab compares versions on your Mac. It keeps the selected channel (**Stable** by
+default, or **Include previews**), automatic check preference, last attempt, last
+confirmation that the installed version is current and any known newer version in local
+settings. Update requests include neither your installed version nor your channel.
+Software Update displays release notes from GitHub as text. **What’s New** reads the
+installed app’s notes.
+
+Reporting a problem can show an available version or offer a check if Rebrab hasn’t
+confirmed your version is current in the past six hours. **Continue to GitHub** opens
+the issue tracker directly. Only **Check for Updates…** starts a manual check.
+
+**Download and Verify…** requests the selected disk image from
+`github.com/amanthanvi/rebrab/releases/download/` after you choose a new file. This
+reveals which version you requested. Only this transfer may follow an HTTPS redirect to
+`release-assets.githubusercontent.com/github-production-release-asset/`. Rebrab
+[verifies the download](VERIFYING_RELEASES.md) and leaves installation to you.
 
 ## Widgets
 
-**Let widgets make web requests** controls the built-in **Web page** source. The same
-switch is available under **Settings → Widgets** and **Privacy → Network access**. A
-[program you select](PERMISSIONS.md#automatic-scripts) can use the network independently.
+**Let widgets make web requests** also appears in **Settings → Widgets**. It covers
+both built-in network sources. Each checks the switch and address on requests and
+redirects. Redirects must keep HTTPS, the same host and the same port. Requests time out
+after 10 seconds and stop reading past 64 KiB.
 
-A web server sees your IP address and the path and query in the URL. Avoid putting sensitive
-information such as access tokens in the address.
-
-Each Web page step sends an HTTPS GET to the address you entered, every five minutes by
-default and at most once every 30 seconds. The request times out after 10 seconds. Rebrab
-stops reading a response that exceeds 64 KiB.
-
-- **Headers.** Rebrab sends `Accept` and `User-Agent: Rebrab`. macOS adds normal connection
-  headers such as `Host` and `Accept-Encoding`, and may include your preferred languages in
-  `Accept-Language`. Rebrab adds no cookies, credentials, body or device identifier and keeps
-  no response cache.
-- **Addresses.** Rebrab rejects URLs with a username or password, `localhost`, loopback
-  addresses such as `127.0.0.1` and `::1`, and link-local addresses. It checks the address
-  as written. It cannot detect a name that DNS resolves to this Mac. Other local network
-  addresses and `.local` names are allowed and may trigger macOS’s Local Network prompt.
-- **Redirects.** Rebrab rechecks the switch and address for each request and redirect.
-  Redirects must keep HTTPS, the host and the port.
+- **Web page** requests the address you enter every five minutes by default, with a
+  minimum interval of 30 seconds. Keep secrets out of the URL. Rebrab rejects embedded
+  usernames or passwords, localhost, loopback and link-local addresses as written. A
+  hostname can still resolve to this Mac. Other local addresses and `.local` names are
+  allowed and may trigger a macOS Local Network prompt.
+- **Weather** sends your manually entered latitude and longitude, rounded to two decimal
+  places, to `api.open-meteo.com/v1/forecast`. It requests current temperature, apparent
+  temperature, condition, daylight, humidity, precipitation and UV index when the connected
+  widget starts and every 30 minutes. It uses no Location Services grant. Turning off the
+  separate notch Weather switch leaves this source available.
 
 ## Notch suite
 
-The notch modules are available for development in Debug builds. Weather is the only one that makes network requests.
+### Missing album covers
 
-When a module does, every request goes through one gate. The gate allows only https to the hosts the module declares, and only while that module's switch under **Network access** is on. A redirect is checked the same way and isn't followed to any other host. Requests keep no cookies, cache or credentials.
+Now Playing works offline. To look up a missing cover, open **Settings → Notch →
+Now Playing → Missing album covers**. Turn on **Allow network access for Now Playing**
+and **Look up missing album covers online**, then choose individual players. No player
+is selected by default. **Now Playing** in **Privacy → Network access** controls the
+same network permission. Turning either switch off cancels requests and clears the
+in-memory cache.
+
+Rebrab waits two seconds for the player’s own image. While an eligible track is
+playing, the session is unlocked and a cover can be shown, it can make these requests.
+
+| Destination | What goes there |
+|---|---|
+| `musicbrainz.org` | Artist and album from the player. Rebrab asks for release groups and accepts one unambiguous match. |
+| `coverartarchive.org` | The matched release-group ID and a request for a front cover thumbnail. |
+| `archive.org` and its numbered storage hosts | The archive’s release ID and image filename from the approved redirect. |
+
+Rebrab sets the requested language to English. It doesn’t send a separate song title,
+file path or player name. **A web page can choose the artist and album**, even for a
+private tab or local file. Those fields can reveal what you’re listening to. Each
+service sees your IP address. [MetaBrainz](https://metabrainz.org/privacy) keeps
+request logs with no stated time limit. See the [Internet Archive terms](https://archive.org/about/terms.php).
+
+Rebrab allows up to 30 searches and 60 thumbnail requests per hour while it runs.
+It waits at least 1.1 seconds between searches. A lookup has a 20-second deadline.
+Responses are limited to 512 KiB for the search and 256 KiB for each JPEG. The
+in-memory cache holds up to 64 covers within 1 MiB, plus up to 64 recent misses.
+Stopping the module discards the cache. Player choices and consent stay on this Mac.
 
 ### Weather
 
-Weather is the one notch module that calls a server. It goes online only while Weather is switched on **and** its switch under **Network access** (in Privacy) is on, which is off until you turn it on. Both are checked again for every request, so turning the switch off stops the next one, and a request already on its way is dropped. With the switch off Weather makes no request at all, not for a refresh, a wake, a search or a change of place.
+Enable **Settings → Notch → Weather** and **Privacy → Network access → Weather** to
+go online. The module checks access during the request and on redirects. It allows only
+HTTPS to the two hosts below, times out after 10 seconds and caps responses at 512 KiB.
 
-| Call | Goes to | What it carries | When |
-|---|---|---|---|
-| Forecast | `api.open-meteo.com`, path `/v1/forecast` | Your place as a latitude and longitude **rounded to 2 decimal places** (about a kilometre, never the exact spot), the names of the weather values it wants (including sea-level pressure, `pressure_msl`), `forecast_days=10` and `forecast_hours=48`, `timezone=auto` (Open-Meteo works out the time zone from the position) and `timeformat=unixtime`. Values come back in metric units and are converted on your Mac, so changing the unit makes no request | When Weather starts, every 30 minutes, when the Mac wakes and the last forecast is more than 10 minutes old or the last read failed (at the earliest a minute after the last request; if that read fails it is tried once more 30 seconds later, and then the 5, 10, 20 and 30-minute waits start again), when you change the place, press Refresh or switch between Home and Away (no more than one request a minute, counted from the last one, failed ones included) or turn the switch on. After a failure it tries again after 5, 10, 20 and then every 30 minutes. |
-| City search | `geocoding-api.open-meteo.com`, path `/v1/search` | **What you typed** in the city box, at most 80 characters, with `count=8`, `language=en` and `format=json` | Only when you press Search or Return in that box, and no more than one a second (a newer search replaces one still waiting) |
+| Destination | What goes there | When |
+|---|---|---|
+| `geocoding-api.open-meteo.com/v1/search` | Up to 80 characters of your city search, requesting up to eight results in English | When you press Search or Return, at most once a second |
+| `api.open-meteo.com/v1/forecast` | Latitude and longitude rounded to two decimal places, requested readings including sea-level pressure, 10 days, 48 hours, automatic time zone and Unix timestamps | At startup and every 30 minutes, on a place change or refresh, when enabled, and on waking if stale or the last request failed |
 
-Each request is a plain https GET. It sends the header `User-Agent: Rebrab` (no version and no name of your Mac) and `Accept: application/json`; macOS's networking adds the usual connection headers, such as `Host` and `Accept-Encoding`, and may add `Accept-Language`. No cookies, credentials, body or identifier are sent, and none are kept, nor is any cache (the session keeps no cookie jar, no credential store and no cache; the connections and TLS sessions it opens are reused in memory for the app's life, which is transport state, not cookies or a cache). Open-Meteo sees your Mac's IP address, as any server does. A redirect is followed only to one of these two hosts. A request gives up after 10 seconds, and an answer larger than 512 KiB is thrown away (that size is checked once the answer has arrived; capping it while it downloads is a follow-up in the shared gate). Nothing is written to disk except the places you chose, rounded to 2 decimals, in Rebrab's own settings.
+**Use my location** takes a one-time [Location](PERMISSIONS.md#notch-suite) reading.
+You can search for a city instead. Even rounded coordinates can identify your neighborhood.
+Rebrab saves the selected places locally and converts units on your Mac. Failed forecasts
+retry after 5, 10, 20 and then 30 minutes, with one earlier retry after a wake. Rebrab
+derives rain, snow and ice alerts locally from the forecast. For official warnings,
+consult your local weather authority.
 
-A searched city is the default way to choose a place. **Use my location** is optional: only when you press it does Rebrab ask macOS for Location, and the position it reads is rounded to 2 decimals before anything uses or stores it. The alerts for rain, snow and ice are worked out on your Mac from the forecast it fetched and are labelled forecast-based: Open-Meteo has no official weather warnings, and none are fetched.
-
-The data is Open-Meteo's, under CC BY 4.0, and is credited in Weather's tray page and in About. Open-Meteo's free service is for non-commercial use, at under 10,000 calls a day; Weather makes about 50 a day.
+Weather data for both features comes from [Open-Meteo](https://open-meteo.com/) under
+[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The free service has
+[non-commercial use and request limits](https://open-meteo.com/en/terms).

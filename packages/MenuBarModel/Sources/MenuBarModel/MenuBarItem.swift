@@ -427,11 +427,11 @@ extension MenuBarItem {
         String(s).replacing(TagRegex.camelBoundary) { $0.output.1 + " " + $0.output.2 }
     }
 
-    /// A SystemUIServer item's name. On macOS 27 Time Machine's live title can be
-    /// a bare "Item-0", so its identity in the tag names it when the title doesn't.
+    /// Prefer an identified VPN or Time Machine tag over a generic SystemUIServer title.
     static func systemUIServerDisplayName(title: String, tagTitle: String) -> String {
-        if let match = title.firstMatch(of: TagRegex.timeMachine) ?? tagTitle.firstMatch(of: TagRegex.timeMachine) {
-            return titleCased(match.output)
+        if tagTitle == "com.apple.menuextra.vpn" { return "VPN" }
+        if tagTitle == MenuBarItemTag.timeMachine.title || title == MenuBarItemTag.timeMachine.title {
+            return "Time Machine"
         }
         return titleCased(title)
     }

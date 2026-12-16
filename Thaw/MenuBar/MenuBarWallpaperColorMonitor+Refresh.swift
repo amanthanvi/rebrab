@@ -30,6 +30,11 @@ extension MenuBarWallpaperColorMonitor {
             needsAverageColor || needsPalette
         }
 
+        init(displays: [Self]) {
+            needsAverageColor = displays.contains(where: \.needsAverageColor)
+            needsPalette = displays.contains(where: \.needsPalette)
+        }
+
         init(configuration: MenuBarAppearancePartialConfiguration, thawBarConfiguration: MenuBarAppearancePartialConfiguration? = nil) {
             let configurations = [configuration] + (thawBarConfiguration.map { [$0] } ?? [])
             needsAverageColor = configurations.contains { $0.backgroundKind == .adaptive || $0.tintKind.isAdaptive }

@@ -80,6 +80,9 @@ struct HUDSnapshot: Sendable {
     /// The parts switched on and verified. A cancelled press takes its part out for now; the next
     /// `syncParts()` puts it back.
     var enabled: Set<HUDPart> = []
+    /// Parts followed only after macOS handles their keys. Disjoint from enabled.
+    var observed: Set<HUDPart> = []
+    var guides: [HUDPart: HUDGuide] = [:]
     /// Parts whose real read or write failed: volume until the output changes, brightness until
     /// restart. Kept here, so a `syncParts()` already queued can't put a failed part back.
     var failed: Set<HUDPart> = []

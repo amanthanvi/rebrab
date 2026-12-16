@@ -16,10 +16,10 @@ enum IslandDrag {
     case ended
 }
 
-/// The drag types the Island takes while a module accepts drops: files, URLs, and the file
+/// The drag types the Island takes while a module accepts drops: files and the file
 /// promises apps like Photos and Mail offer instead of files.
 let islandDraggedTypes: [NSPasteboard.PasteboardType] =
-    [.fileURL, .URL] + NSFilePromiseReceiver.readableDraggedTypes.map { NSPasteboard.PasteboardType($0) }
+    [.fileURL] + NSFilePromiseReceiver.readableDraggedTypes.map { NSPasteboard.PasteboardType($0) }
 
 /// Whether a drag event ends the drag the tray opened for. Pure, for tests.
 enum IslandDragRules {

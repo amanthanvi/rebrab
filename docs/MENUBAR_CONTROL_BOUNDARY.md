@@ -33,9 +33,9 @@ document records every seam, who implements it and who calls it.
     (system menu bar presentation, spotlighting and item sessions; S4 replaced it with
     `PresentationController.swift`),
     `UnavailableChevronProbe.swift` (the chevron hit-test, S3) and
-    `UnavailableModuleDirectory.swift` (the module directory; S7 keeps it, since Rebrab
-    never hides Apple's modules by switching them off, so none is "governable"). M1 left the old
-    layout table, presser and planner stubs with no caller, so S0 removed them.
+    `UnavailableModuleDirectory.swift`. Individual switches in 1.2 use a fixed, validated
+    list through the mechanism. The unavailable directory gives callers no general power
+    to change a Control Center module.
 
 ## Control Center
 
@@ -62,35 +62,114 @@ and `scripts/tests/test-control-command-names.sh`.
 | `MenuBarObservedOrderAdopting` | `RebrabSectionController` | `controller as? any MenuBarObservedOrderAdopting` | Adopting the order the bar was seen in (⌘-drag within a section) |
 | `HidingApplying` | `RebrabSectionController` | `controller as? any HidingApplying` | Waiting for the hiding backend: `applyNow()` asks for a pass and waits for the queue (reveal clicks); `applyTicket()` and `waitForApply(through:within:)` (Search's move report, #520) wait, for at most the bound, for the pass that covers a commit's own request, which a later request's pass doesn't hold up, and ask for none. A superseded pass finishes no ticket; one that failed or found hiding unavailable does. Expiry and cancellation take the waiter off |
 
-### Spacer assignments
+### Spacers and groups
 
-The controller resolves spacer assignments when a profile, Repair restore, Rebuild,
-or Layout edit commits its record. A concealed assignment for a proved spacer is
-removed without assigning a Visible order slot. A spacer already assigned to Visible
-keeps its authored slot. Layout startup and observed-order mirroring keep their input.
-Profile preview and commit use the same rule. Only an imported profile or a backup
-can use a declared saved alias for a known local spacer. Restore checks that proof
-again in the apply lane and uses the same descriptor snapshot for the commit.
-Other items keep their return slots.
+A spacer is a Rebrab-owned status item. Its UUID, width, fill and contents belong to
+`MenuBarSpacerManager`. Section and rank belong to `SectionLayoutRecord`. In Layout,
+a click on the spacer button adds a Visible gap. Dragging it uses the insertion index
+in the chosen section. Both paths check the current presentation’s grant. Editing a
+spacer, undoing a removal or restoring a profile must resolve its descriptor again.
+`RebrabMenuBarBackend` requires the current owner, a known UUID and instance zero.
 
-An edit skips physical order work only if it removes a concealed spacer from the
-live record, the resolved records agree, and the edit names no other move targets.
-Once a commit changes another part of the arrangement, later commits in the edit
-cannot skip that work. Re-applying a profile still restores drift, and Rebuild
-still repairs the targets it finds in the lane.
+`MenuBarSpacerPlacement` registers the status item only while its section is shown and
+unlocked. Withdrawal keeps its preferred position. A withdrawn item has no physical
+slot to move. `MenuBarItemManager+LayoutProjection` supplies a tile to Layout and the
+published inventory, leaving the physical inventory alone. A reveal restores order
+under the current arrangement policy. Rebrab’s own process is never a hide target.
 
-The position store refuses a plan that would write a corrected spacer's key.
-An unresolved positional key of this build stays fixed while a spacer is protected.
-The overflow follow-up retains that protection and uses automatic write permissions.
-Concealed order writes exclude local spacers from their targets. Swap and both
-recorded Swap Back paths use the assignment gate for a concealed destination,
-including for listed items owned by this Rebrab build.
+`SpacerAssignmentResolver` validates aliases and descriptors in the apply lane.
+Profiles and layout backups carry both descriptors and placement. Older snapshots
+without descriptors preserve local spacers. An explicit empty collection removes
+them. Invalid identities get no permission to write a physical position. Group
+members travel together. A folder in the Bar exposes its live members and each
+press still goes through the ordinary reveal, permission and lock checks.
 
-Restore and Rebuild include the spacer notice in their Tools summary when the
-correction changes the live record. A person-started profile switch can add the
-notice to its HUD confirmation, subject to the preference, Settings-front and
-launch gates. Automatic switches omit the spacer notice. Shortcuts and URL
-applies show the named confirmation without the spacer notice.
+Tests include `MenuBarSpacerSectionTests`, `MenuBarSpacerIdentityTests`,
+`MenuBarSpacerUndoLifetimeTests`, `SpacerAssignmentCommitTests`,
+`LayoutDropCommitTests`, `FolderRestoreEdgeTests` and `OrderPassGuardTests`.
+
+The New Items marker stores a gap between neighbors. `LayoutNewItemsMarker`
+captures the preview while both rows still exist. The edit commits the new anchor
+only on an accepted move under the same profile, marker and presentation grant.
+A move out of the source row prefers the surviving neighbor on the right and then
+the one on the left. Undo and redo restore the gap with the item order. See
+`LayoutNewItemsMarkerTests` for closed Hidden, spacer and group moves.
+
+`LayoutBarsLoading` joins the first Accessibility scan and retries an empty inventory
+once. Closing the editor cancels its wait, leaving the shared scan alive. Only picture
+capture depends on Screen Recording. `LayoutBarsLoadingPlanTests` covers cancellation,
+retry and losing access between reads.
+
+### Apple item switches and presentation lifetime
+
+`AppleMenuItems` binds exact published names to known owners. A bare slot on
+SystemUIServer cannot identify Time Machine or VPN. The inventory avoids position-based
+renaming on that host. Duplicate names, ambiguous instances and shown aliases veto a
+switch hide. A retained tile can identify the requested action but cannot authorize a
+first Standard write. `noteAppleWalk` records on-screen evidence and a new confirmed
+arrival schedules a pass. The dedicated Siri, Weather, Spotlight and Input menu owners
+have their own narrow identity rules.
+
+In Layout, Per-app can separately opt into Siri, Spotlight, Time Machine, Weather,
+the Input menu and VPN. Standard has its own opt-in for Siri, Weather and Time Machine.
+Neither option transfers between methods or comes from an import. `AppleItemPlan`
+operates on switches independently of the app list. `HidingPlan` reports only confirmed
+switch coverage. SystemUIServer and Control Center stay out of whole-owner writes.
+The optional Control Center grant, live trust, active method, consent, owner and plan
+revision are checked again around writes. A restricted test launch excludes Apple writes.
+
+`MenuBarController.reconcileAppleItems` saves the original value, including an absent
+key, before a change. It verifies each result and leaves external changes alone.
+`MenuBarMechanism+AppleItems` keeps an uncovered switch protected during a handoff.
+Only a reliable replacement assertion covering that item can take over. Locks are
+remembered even during a temporary unlock. An opening needs a current grant and a
+unique live target. Its final presentation token closing can re-hide a verified item
+before the next walk. The Clock lift never reconciles a switch.
+
+`finishPresentationsForExit` retires temporary reveals before normal exit or restart.
+Standard releases the switches it owns. Per-app retains its persistent hides and ends
+temporary openings. A method change retires old presentations before reconciling the
+new plan. The journal survives a denied write, interrupted handoff or crash.
+Restore Original Layout and Quit and the recovery tools can then retry. See
+[recovery](RESET_AND_UNINSTALL.md), `AppleMenuItemsTests`, `AXGeometryCatalogTests`,
+`RetitledItemIdentitiesTests`, `AccessibilityReplayOrderingTests` and
+`PressDispatchRevocationTests`.
+
+### Overflow, temporary placement and clicks
+
+`OverflowBudget` and `AutomaticOverflow` use current geometry. Optional automatic
+Standard hiding applies to eligible items on a single screen. A global assertion on
+a multi-display setup could hide the same item on a roomy display. Each display
+therefore keeps its own native overflow. A drag, display change or stale inventory
+invalidates temporary room. Room changes no saved rank or section. The separate Bar
+preference can request inline display when space is known to be sufficient.
+
+`OverflowPlacement` and `MenuBarItemManager+OpenOverflow` require a current
+display and a unique, newly drawn and reachable target. Temporary room uses the
+existing presentation tokens, arrangement lane and restoration retries. A folded
+stack is never a click target. A mirrored row in the Bar resolves its destination
+again. The Bar can place itself at the pointer or in the center of the display.
+Its visible-item entries, folders and spacer tiles respect the same screen and locks.
+
+Optional left or right placement during an interactive opening also requires Automatic,
+a live third-party owner, one stable key, a single authorized presentation and a fresh
+read in the repair lane. `TemporaryPosition` saves a verified undo in the shared journal.
+Restoration checks numeric position and rank among surviving neighbors. A user move or
+subsequent layout edit wins. Closing the menu, resuming automatic ordering, completing
+a drag or profile switch and launch and exit recovery can retry a pending undo.
+
+The Bar can refuse a press on a tile that moved. `NativeMoveAdmission` can defer a
+scheduled edit during a physical interaction. System-wide pointer input is never
+blocked for a position-table write. A one-click widget press with a confirmed
+Rebrab owner stops retrying even if the action opens no menu. Right-click retains
+the menu. Top-edge blank-space actions check the physical screen and a shown bar.
+Auto-hidden and full-screen bars also need a positive cached Accessibility hit.
+
+Regression coverage includes `OverflowPlacementTests`, `OverflowDeficitsTests`,
+`TemporaryPositionTests`, `TemporaryPlacementStoreTests`, `NativeMoveAdmissionTests`,
+`ThawBarMovingClickTests`, `ClockActivationHitTests` and `WidgetItemIntegrationTests`.
+Live checks still include wide and narrow screens together, mirrored displays,
+actual menu placement, third-party menu timing and returning from sleep.
 
 ### The one writer (ADR 0014, Writer)
 
@@ -445,7 +524,7 @@ These were concrete types and functions, not protocol requirements.
 | Named profile apply | `ProfileApplication` admits an arrangement with a verified before-apply backup and a lease before it changes settings, publishes a hook or stops a swap. It checks admission again in the existing layout lane. `LayoutApplyReport` captures order-writer evidence for that request, including preimages from write calls whose results could not be confirmed. The verifier reads the authored assignment and available bar and table evidence without changing the layout. A refused, failed or unverified arrangement cannot make a profile fully active. Repair's Restore and Rebuild use separate apply sources. |
 | Per-app hiding controller, journal and recovery | `NativeAppHidingExperiment` switches `MenuBarMechanism` to Per-app; MenuBarControl's journal records every flip; leftover Per-app hides are replayed at launch. A write that changes Control Center's list first saves a copy of it, inside the mechanism lock (`ControlCenterListBackups` in MenuBarControl's `AppAllowanceStore`, newest 10). When no copy can be kept, a write that switches any app off refuses, one that only switches apps on goes ahead, and a restore that would do both switches apps on only, leaving the rest journaled (`RestoreOutcome.noCopyKept`). The visibility-recovery screen lists the journal's own hides (switched from on to off, last written off) with their dates, all selected, and switches only the selected ones back on, never an app off; others are listed for System Settings. It asks for the Control Center grant only while the journal has hides, and a quarantined or newer journal shows its unreadable-record flow. |
 | Control Center allow-switch reader | `MenuBarAllowState` reads `trackedApplications` with the explicit Control Center grant, through `MenuBarMechanism.withAccess`, with Rebrab's hides from the mechanism's cached journal (`journaledHides`), or answers "cannot be told". The settings process never reads it: it mirrors the set the app sends in `ToolsAppStatus`. Layout warns about running apps switched off in System Settings (`SystemSwitchWatch`, `SystemSwitchWarning`). |
-| Native takeover of Time Machine, Timer and the Input menu | None. Standard hiding never hides Time Machine or the Input menu (L2), so a stand-in would add a second icon: Layout lists only the four Control Center modules and says why (`SystemExtraTakeoverNotice`). Timer stays out. |
+| Native takeover of Time Machine, Timer and the Input menu | These have no stand-ins. The separate Apple switch policy can manage an identified Time Machine in either method and the Input menu in Per-app. Layout offers replacements only for the four Control Center modules (`SystemExtraTakeoverNotice`). Timer stays out. |
 | Reduced-mode hider session | `ReducedModeHider` is unavailable |
 
 `StoreWritePermit` and `RepairLane` carry the write hold (see [The one writer](#the-one-writer-adr-0014-writer)); `StoreWritePermit.unsequenced` is gone.
@@ -454,7 +533,17 @@ These were concrete types and functions, not protocol requirements.
 
 `ProfileManager.applyStartupProfile` claims the launch once through `ProfileLaunchGate`.
 The Focus filter and any session ending at launch take precedence. Otherwise the current
-Space wins over the display. Only an unbound launch can reach `StartupProfile.apply`.
+Space wins over an exact set of connected display UUIDs, then the active menu bar
+display. A one-screen set matches only when that screen is alone. `DisplayProfileSwitch`
+also observes attachment and detachment when the active menu bar does not move.
+`ActiveMenuBarDisplayWatcher` follows a change of menu bar owner without a topology
+event when Profiles has an applicable single-display assignment. The first sample
+establishes a baseline. A screen transition uses the normal settle path. Disabling
+Profiles cancels a pending switch. See `ActiveDisplayProfileMoveTests`.
+
+`ProfileListEdit` checks the current displays before transferring a binding. See
+`ProfileDisplaySetTests`, `ProfileDisplaySetIntegrationTests` and
+`BartenderDisplaySetImportTests`. Only an unbound launch can reach `StartupProfile.apply`.
 An unreadable Focus, an unknown place with possible bindings, an ambiguous selection
 or an intervening switch prevents the fallback. Rebrab checks the profile file and ID
 even when the launch gate can keep the live layout. The fallback uses the ordinary
@@ -479,6 +568,14 @@ write queues no triggers. See [draft limits and handoff](URI_SCHEMES.md#trigger-
 `Bartender7TriggerMigrationTests` and `ProfileImportOutcomeTests` cover these paths.
 Remaining live checks include a bound and unbound relaunch and the handoff from setup
 through review to an explicit apply.
+
+On apply, `ProfileHotkeyMerge` checks the final assignment before re-registering
+shortcuts. Owners changing their keys release them before either new owner tries to
+register. An unchanged owner keeps its reservation during menu tracking. Recording
+and disabled keys stay paused. A refused Zen shortcut must leave an icon to exit
+Zen. The fake registry in `ProfileHotkeyRegistrationTests` exercises transfers,
+swaps and refusals. A successful Carbon registration does not prove exclusive
+ownership across applications.
 
 ## Requirements and their callers
 
@@ -1388,6 +1485,42 @@ installation (`MenuBarManager.sectionControllerGeneration`, #480), which a later
 one's address. A Zen started during a drag's wait keeps the owed records only while nothing was opened since;
 otherwise what is open then replaces them whole, since the bar shows one thing at a time.
 
+### Zen and manual actions
+
+`setZenConcealment` retires temporary presentations, remembers eligible live Visible
+items and schedules a new plan. In Standard, `zenRoom` adds only temporary targets.
+Dedicated Siri and Weather owners may participate even when Standard switch control
+is enabled. Shared hosts and unknown indicators are excluded. The return path drops
+these targets and recomputes the current record. Users can keep Clock and Control
+Center. Hiding Rebrab’s own escape requires an enabled, registered Toggle Zen shortcut.
+
+Zen withdraws folder icons temporarily and retains their preferred positions.
+Dissolving a folder or pruning a missing group removes just its two publication
+flags, even if Zen has already withdrawn the icon. Undo publishes both flags
+again. Unreadable groups keep their data. `GroupFolderIconDefaultsTests` and
+`GroupFoldersTests` cover the stored state and cancellation of the observers.
+
+Per-app can opt into a separate temporary assertion. `perAppZenRoom` works on a
+copy. `applyPerAppWithZen` drops those targets before computing any persistent switch
+writes. It installs the overlay only after checking the current revision, mode, grants,
+consent and live trust. Stand-down, cancellation, changing methods and exit retire the
+assertion. No Zen-only target enters journal replay. See `PerAppZenTests`,
+`RebrabSectionControllerTests`, `PreferenceModelsTests` and `ZenRestoreProvenanceTests`.
+
+[AppleScript](APPLESCRIPT.md) and the Show Menu Bar Item shortcut enter the existing
+screened list, reveal and action paths. Showing an item starts a timed presentation
+without a press. A list requires its own approval. Scripts identify the signed sender
+and unlocked session before dispatch. A request cannot write an arbitrary layout
+key or silently change a privacy option. The URL routes retain independent approval.
+
+A manual rule in Search needs a current invitation on the authenticated Triggers
+connection. It starts the actions without the initial delay. The host sends the
+current menu bar display width and serves bounded image requests only while needed.
+A previous-image change lasts ten seconds. An expired sample cannot trigger a
+delayed action. Reference comparisons require an available picture. An unknown
+Wi-Fi name never counts as a match outside the selected networks. See
+`TriggerPauseHostTests`, `ShowMenuBarItemIntentTests` and the Triggers package tests.
+
 ### Triggers during Zen Mode
 
 `MenuBarManager` tells `ProfileSwitchAnnouncer` about each Zen transition. The
@@ -1826,14 +1959,13 @@ is made. It's a privacy screen, not a security boundary: quitting Rebrab shows e
   The lock only ever adds hiding: an app the plan hides stays hidden. Owners come from the record's assignments, never
   from the last applied plan. An unassigned item follows its app's assigned sections and never counts as Visible.
   Lists use the same rule (`RevealLockOwners.lockSections`).
-- **The Clock bridge is the accepted exception.** Opening or closing Notification Center (a Clock click, its keyboard
-  shortcut, or the click that closes it) lifts the restriction, locked sections too. Keeping a locked section concealed
-  through it stopped Notification Center from opening (live, 2026-11-27, #108 round 2). The lease ends when Notification
-  Center presents, about 0.4 s after the click (`NotificationCenterActivation` waits for the panel, then 150 ms of grace);
-  the 1.2 s `lockedClockBridgeLimit` only caps a panel that never presents, and never engaged. Rebrab re-asserts at once
-  (11 ms), and macOS then takes about 1.5 s more to conceal again, which no lease tuning reaches. So a locked item was
-  drawn for about 1.9 to 2.1 s from the click, and the click that closes the panel does the same again (measured
-  2026-11-29, #146, left open for the user to sign off).
+- **Clock and Notification Center.** The Privacy switch allows an ordinary completed
+  click or matching shortcut to lift an active Standard assertion. This can expose even
+  locked items while the panel opens or closes. On a November 2026 setup a roughly
+  0.4-second lift left an icon drawn for 1.9 to 2.1 seconds. That observation predates
+  the current release. The 1.2-second lock limit caps the requested lift, never the
+  time macOS takes to draw the change. Users can disable the bridge. Neither Zen mode
+  lifts its assertion, even if the clock is kept on screen.
 - **Lists.** These leave out every item behind a lock, by assignment, whatever bucket it is drawn in (Always Hidden
   switched off, say):
   - search;
@@ -1925,7 +2057,8 @@ which Island draws it, and lets a page be offered only on some Islands.
 ### The notch's "Under the notch" page (NS-SURF-019)
 
 An app-owned tray page (`Thaw/Notch/UnderTheNotch/`) that lists the
-Visible items macOS folded behind its » on the main display. Debug builds only until `UnderTheNotchRules.pageHasLanded`.
+Visible items macOS folded behind its » on the main display. The page is available
+in Release on the main display’s physical notch. The floating capsule omits it.
 It asks for no permission, takes no picture, presses nothing and makes no Accessibility or event call of its own; a
 source scan (`UnderTheNotchSourceScanTests`) holds its three files to that. Its calls:
 - **`NativeOverflowPresence`:** the folded listing (`listings`, `matches(on:)`), `keyedMatches(on:)`, `isListing` and
@@ -1976,7 +2109,17 @@ source scan (`UnderTheNotchSourceScanTests`) holds its three files to that. Its 
   and right inset only if there is no local clock frame. The hit area is clipped to the
   bar, so an oversized Accessibility frame cannot claim the app below. See
   `ClockActivationHitTests`. Top-edge clicks on displays with different clock widths
-  still need a live check.
+  still need a live check. `SectionHiding.requiresClockBridge(for:)` reads the live
+  assertion. A switch-only plan or an absent target does not intercept a click.
+  A held click, cancelled drag, modified press or changed target cannot trigger a
+  plain synthesized click. After mouse-up, the queue waits for the minimum settle
+  period, then checks release, current target and trust again before sending.
+  `HidingPlan.isClockRelease` allows only a Standard assertion drop. Verified Apple
+  items, presentation tokens and configured locks survive. Both replay providers use
+  the ordinary plan. An expired lease, changed method or new Zen session cancels the
+  release. Restoration follows the panel with a monotonic timeout. See
+  `NotificationCenterTapRevocationTests`, `NotificationCenterActivationTests` and
+  `AppleMenuItemsTests`.
   `HIDActiveTaps.tap(_:)` checks `!isStoodDown && isTrusted()` before returning a cached tap, `EventTap.enable()`
   checks `admitsCreation` (zero TCC reads for passive `.listenOnly` mouse taps), `standDownActiveTaps` immediately
   cancels `notificationCenterActivation` (restoring concealment), marks any swallowed Clock press balance-only
@@ -2045,8 +2188,8 @@ change it.
 - With the Control Center grant, Layout can name running apps switched off in System Settings
   when that warning takes priority (`SystemSwitchWatch`, `SystemSwitchWarning`). Rebrab needs
   access to `trackedApplications` to tell which apps are switched off.
-- Native Always-Hidden, Time Machine and Input menu stand-ins (macOS never hides the originals), and the
-  Control Center module directory.
+- Time Machine and Input menu stand-ins remain unavailable. The independently
+  consented switch path above manages identified originals.
 
 ## Tests
 

@@ -6,8 +6,8 @@
 //  Licensed under the GNU GPLv3
 
 import Foundation
+@testable import NotchAgents
 import NotchCoreUI
-import NotchAgents
 import NotchModuleTestSupport
 import Testing
 
@@ -28,7 +28,7 @@ struct AgentsModuleTests {
         #expect(!AgentsModule.acceptsDrops)
     }
 
-    @Test func startLogsOnceAndStartsNothing() throws {
+    @Test func startWithoutAHostDoesNotListenOrRequestAccess() throws {
         let recorder = try ContextRecorder(module: "agents")
         defer { recorder.tearDown() }
         let module = AgentsModule()

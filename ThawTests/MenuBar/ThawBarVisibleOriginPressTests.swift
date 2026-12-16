@@ -100,6 +100,7 @@ struct ThawBarVisibleOriginPressTests {
     /// bar drawn as `drawn`. Every sink is a counter: nothing real is pressed or posted.
     private func press(
         _ listed: MenuBarItem, button: CGMouseButton, cached: [MenuBarItem]? = nil, freshItems: [MenuBarItem], drawn: [MenuBarAgentWindow.Entry],
+        on barDisplay: CGDirectDisplayID? = nil,
         whileTheBarCloses: (@MainActor (RevealGate) -> Void)? = nil
     ) async throws -> Press {
         let (state, controller) = try world(items: cached ?? [a2, a1])
@@ -129,7 +130,8 @@ struct ThawBarVisibleOriginPressTests {
             }
         )
         let quiet = MenuBarItemManager.SyntheticPointerHook(warp: { _ in }, hide: {}, show: {}, settle: {})
-        let foldedOrigin = state.nativeOverflowPresence.folded(on: 1).contains(listed.canonicalIdentifier)
+        let displayID = barDisplay ?? MenuBarItemManager.currentActiveMenuBarDisplayID
+        let foldedOrigin = state.nativeOverflowPresence.folded(on: displayID).contains(listed.canonicalIdentifier)
         let concealed = isConcealed(listed, in: (state, controller))
         // The Bar's own admission, taken before it hides itself (`ThawBarItemView.triggerClick`).
         let gate = state.menuBarManager.revealGate
@@ -142,7 +144,7 @@ struct ThawBarVisibleOriginPressTests {
                             await ClickBoundsRead.$testReader.withValue(reader) {
                                 await MenuBarItemDirectPresser.$testHooks.withValue(hooks) {
                                     await ThawBarItemView.performClick(
-                                        item: listed, button: button, displayID: 1, foldedOrigin: foldedOrigin,
+                                        item: listed, button: button, displayID: displayID, foldedOrigin: foldedOrigin,
                                         itemManager: state.itemManager, admission: admission, isConcealed: concealed
                                     ) {
                                         state.itemManager.itemCache[.visible] = freshItems
@@ -189,6 +191,25 @@ struct ThawBarVisibleOriginPressTests {
                 #expect(result.notices == 1, "\(label), \(button): the refusal is visible")
             }
         }
+    }
+
+    @Test("A Visible tile on another display aims the verified click there, bypassing the active bar's AX press",
+          arguments: [CGMouseButton.left, .right])
+    func anotherDisplay(button: CGMouseButton) async throws {
+        let seat = MenuBarAgentWindow.Entry(ownerPID: Self.pid, frame: a2.bounds)
+        let aims = OSAllocatedUnfairLock(initialState: [CGDirectDisplayID]())
+        let result = try await ConcealedPress.$activeMenuBarDisplayID.withValue({ 77 }) {
+            try await ClickAim.$pointOverride.withValue({ rect in
+                let display = MainActor.assumeIsolated { ClickAim.barDisplay }
+                aims.withLock { $0.append(display ?? 0) }
+                return CGPoint(x: rect.midX, y: rect.midY)
+            }) {
+                try await press(a2, button: button, cached: [a2], freshItems: [a2], drawn: [seat], on: 88)
+            }
+        }
+        #expect(result.presses == 0)
+        #expect(aims.withLock { !$0.isEmpty && $0.allSatisfy { $0 == 88 } })
+        #expect(ClickAim.barDisplay == nil)
     }
 
     @Test("The Bar's admission for a Visible tile is an authorization, and it is what the press carries")

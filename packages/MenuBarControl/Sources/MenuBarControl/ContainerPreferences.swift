@@ -25,7 +25,16 @@ public struct PreferenceContainer: Sendable, Hashable {
         PreferenceContainer(domain: "group.com.apple.controlcenter", groupIdentifier: "group.com.apple.controlcenter", homeDirectory: home)
     }
 
-    public var containerPath: String { homeDirectory + "/Library/Group Containers/" + groupIdentifier }
+    /// The Input menu agent observes a regular user preference in its own domain.
+    public static func textInputMenu(home: String = NSHomeDirectory()) -> PreferenceContainer {
+        PreferenceContainer(domain: "com.apple.TextInputMenu", groupIdentifier: "", homeDirectory: home)
+    }
+
+    var isTextInputMenu: Bool { self == .textInputMenu(home: homeDirectory) }
+
+    public var containerPath: String {
+        isTextInputMenu ? homeDirectory : homeDirectory + "/Library/Group Containers/" + groupIdentifier
+    }
     public var preferencesDirectory: String { containerPath + "/Library/Preferences" }
     public var plistPath: String { preferencesDirectory + "/\(domain).plist" }
 }
@@ -116,12 +125,13 @@ public struct ContainerPreferences: PreferenceStore {
 
     /// Whether container goes through the public calls on its plist's path.
     public static func usesPublicPath(_ container: PreferenceContainer) -> Bool {
-        container.domain == PreferenceContainer.menuBar(home: container.homeDirectory).domain
+        container.isTextInputMenu || container.domain == PreferenceContainer.menuBar(home: container.homeDirectory).domain
     }
 
-    /// The plist's absolute path without its extension: the domain the public calls take for a file.
+    /// The Input menu uses the user domain. The table uses the absolute plist path without its extension.
     static func pathDomain(_ container: PreferenceContainer) -> CFString {
-        (container.preferencesDirectory + "/" + container.domain) as CFString
+        if container.isTextInputMenu { return container.domain as CFString }
+        return (container.preferencesDirectory + "/" + container.domain) as CFString
     }
 
     /// Whether this process can open the container's plist right now (an active grant or Full Disk Access).

@@ -11,6 +11,8 @@ import SwiftUI
 /// The HUDs and AirPods module (S10). This part is the volume and display-brightness HUDs from
 /// a media-key tap (NS-AUD-001, 002, 005). Whenever Rebrab won't
 /// show the HUD, the key goes to macOS untouched, so the system's HUD shows (ADR 0016 §3).
+/// Opt-in listening leaves every key with macOS unless the user approves replacement after
+/// Rebrab verifies matching steps on that route. Keyboard backlight is always read-only.
 /// AirPods, Bluetooth devices and the Mac's battery are `DevicesController` (NS-AUD-008 to 012).
 ///
 /// Rebrab never posts a key. A press it takes but can't apply applies nothing more, its HUD says
@@ -130,26 +132,69 @@ struct HUDSettingsView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            row("Volume HUD", isOn: $settings.showsVolume, seconds: $settings.volumeSeconds, verified: verification.volume)
-            row("Brightness HUD", isOn: $settings.showsBrightness, seconds: $settings.brightnessSeconds, verified: verification.brightness)
+            if !verification.volume || !verification.brightness {
+                Toggle("Show hardware levels", isOn: $settings.showsSystemLevels)
+                Text("By default macOS handles the keys and Rebrab shows the resulting levels alongside the system indicator.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            if verification.volume || settings.showsSystemLevels {
+                row("Volume HUD", isOn: $settings.showsVolume, seconds: $settings.volumeSeconds)
+            }
+            if verification.brightness || settings.showsSystemLevels {
+                row("Brightness HUD", isOn: $settings.showsBrightness, seconds: $settings.brightnessSeconds)
+            }
+            if settings.showsSystemLevels {
+                row("Keyboard backlight HUD", isOn: $settings.showsKeyboard, seconds: $settings.keyboardSeconds)
+                if settings.showsKeyboard {
+                    Text("Requires keyboard illumination keys and a single keyboard that reports its backlight level.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            }
             if let controller, controller.isPaused {
                 HStack {
                     Text("HUDs paused, keys go to macOS").font(.caption).foregroundStyle(.orange)
                     Spacer()
                     Button("Resume") { controller.resume() }
                 }
-            } else if let reason = controller?.blockedReason {
-                Text(reason).font(.caption).foregroundStyle(.secondary)
+            } else if let controller, settings.showsSystemLevels || verification.volume || verification.brightness {
+                listenerStatus(controller)
             }
-            Text("When Rebrab's HUD can't be seen, as in full screen, with an auto-hidden bar or while a Focus quiets the notch, the key goes to macOS and its own HUD shows.")
-                .font(.caption)
-                .foregroundStyle(.secondary)
         }
+        .onChange(of: settings.showsSystemLevels) { controller?.syncParts() }
+        .onChange(of: settings.showsKeyboard) { controller?.syncParts() }
         .onChange(of: settings.showsVolume) { controller?.syncParts() }
         .onChange(of: settings.showsBrightness) { controller?.syncParts() }
     }
 
-    private func row(_ title: LocalizedStringKey, isOn: Binding<Bool>, seconds: Binding<TimeInterval>, verified: Bool) -> some View {
+    @ViewBuilder
+    private func listenerStatus(_ controller: HUDController) -> some View {
+        if let reason = controller.blockedReason {
+            Text(reason).font(.caption).foregroundStyle(.secondary)
+        } else if controller.isListening {
+            Label("Listening for media keys", systemImage: "keyboard")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            if settings.showsSystemLevels, settings.showsVolume || settings.showsBrightness {
+                HUDReplacementView(controller: controller)
+            }
+            if controller.systemLevels.unavailable.contains(.keyboard) {
+                Text("The keyboard backlight level is unavailable.").font(.caption).foregroundStyle(.secondary)
+            }
+            if controller.systemLevels.unavailable.contains(.volume) {
+                Text("The current output does not report an adjustable volume.").font(.caption).foregroundStyle(.secondary)
+            }
+            if controller.systemLevels.unavailable.contains(.brightness) {
+                Text("Rebrab could not read the built-in display brightness.").font(.caption).foregroundStyle(.secondary)
+            }
+        }
+        Text("In full screen, with an auto-hidden menu bar or when a Focus quiets the notch, only the macOS indicator appears.")
+            .font(.caption)
+            .foregroundStyle(.secondary)
+    }
+
+    private func row(_ title: LocalizedStringKey, isOn: Binding<Bool>, seconds: Binding<TimeInterval>) -> some View {
         HStack {
             Toggle(title, isOn: isOn)
             Spacer()
@@ -159,9 +204,6 @@ struct HUDSettingsView: View {
             .fixedSize()
             .disabled(!isOn.wrappedValue)
             .accessibilityLabel(Text("Show for"))
-            if !verified {
-                Text("Not yet checked on this Mac; keys go to macOS").font(.caption).foregroundStyle(.secondary)
-            }
         }
     }
 }

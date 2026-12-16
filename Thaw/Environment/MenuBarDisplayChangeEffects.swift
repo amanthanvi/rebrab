@@ -14,7 +14,7 @@ final class MenuBarDisplayChangeEffects: DisplayChangeEffects {
     let profiles: ProfileManager
     let presentationMonitor: PresentationMonitor
     let menuBarManager: MenuBarManager
-    let displayProfileSwitch = DisplayProfileSwitch()
+    let displayProfileSwitch: DisplayProfileSwitch
 
     init(
         itemManager: MenuBarItemManager,
@@ -30,6 +30,10 @@ final class MenuBarDisplayChangeEffects: DisplayChangeEffects {
         self.imageCache = imageCache
         self.displaySettings = displaySettings
         self.profiles = profiles
+        displayProfileSwitch = DisplayProfileSwitch(
+            displayUUID: profiles.place().displayUUID,
+            connectedUUIDs: profiles.connectedDisplaySet()?.identifiers
+        )
         self.presentationMonitor = presentationMonitor
         self.menuBarManager = menuBarManager
     }

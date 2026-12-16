@@ -137,7 +137,8 @@ struct Bartender7PartsTests {
         #expect(report.outcome(for: "KeyboardShortcuts_toggleTray") == .notImported(reason: Bartender7ImportReason.topShelf))
         #expect(report.outcome(for: "KeyboardShortcuts_somethingNew") == .notImported(reason: Bartender7ImportReason.shortcutUnknown))
         #expect(report.outcome(for: "KeyboardShortcuts_showAllItems") == .notImported(reason: Bartender7ImportReason.shortcutUnreadable))
-        #expect(report.outcome(for: "hotkeyKeyboardNav") == .notImported(reason: Bartender7ImportReason.noEquivalent))
+        #expect(report.outcome(for: "hotkeyKeyboardNav") == .imported(note: HotkeyAction.showItemHints.title))
+        #expect(shortcuts.actions[HotkeyAction.showItemHints.rawValue] != nil)
     }
 
     @Test("The names Bartender's shortcuts map to are Rebrab's action names")

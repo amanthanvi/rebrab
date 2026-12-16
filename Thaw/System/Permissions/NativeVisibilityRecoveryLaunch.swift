@@ -100,22 +100,29 @@ enum NativeVisibilityRecoveryLaunch {
         }
     }
 
-    static func openRecovery(session: MenuBarControlSession = .shared) async throws {
+    /// The journal stays in place across the handoff.
+    private static func launchRecoveryWindow() async throws {
+        let configuration = NSWorkspace.OpenConfiguration()
+        configuration.createsNewApplicationInstance = true
+        configuration.arguments = [argument]
+        configuration.activates = true
+        _ = try await NSWorkspace.shared.openApplication(at: Bundle.main.bundleURL, configuration: configuration)
+    }
+
+    static func openRecovery(
+        session: MenuBarControlSession = .shared,
+        launch: @MainActor () async throws -> Void = launchRecoveryWindow
+    ) async throws {
         guard session.beginExclusiveOperation(.openingRecovery) else {
             throw MaintenanceTools.ToolError.maintenanceOperationInProgress
         }
         do {
-            // Rebrab's record is MenuBarControl's journal, which stays where it is
-            // across the handoff, so there is nothing to preserve first.
-            let configuration = NSWorkspace.OpenConfiguration()
-            configuration.createsNewApplicationInstance = true
-            configuration.arguments = [argument]
-            configuration.activates = true
-            _ = try await NSWorkspace.shared.openApplication(at: Bundle.main.bundleURL, configuration: configuration)
+            try await launch()
             isHandingOff = true
             ApplicationTermination.request()
         } catch {
             session.endExclusiveOperation(.openingRecovery)
+            await session.resumeControl()
             throw error
         }
     }

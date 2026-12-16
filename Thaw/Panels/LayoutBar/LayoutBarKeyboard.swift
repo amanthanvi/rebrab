@@ -323,20 +323,14 @@ enum LayoutBarKeyboard {
         section: MenuBarSection.Name,
         appState: AppState,
         undoManager: UndoManager?,
+        marker: LayoutNewItemsMarker? = nil,
         actionName: @autoclosure @escaping LayoutEditUndo.StepName
     ) {
+        let inverse = marker?.apply(to: appState)
         if let undoManager {
             undoManager.registerUndo(withTarget: appState) { [weak undoManager] appState in
                 guard let undoManager else { return }
-                applySectionOrder(
-                    previousOrder,
-                    previousOrder: order,
-                    moved: moved,
-                    section: section,
-                    appState: appState,
-                    undoManager: undoManager,
-                    actionName: actionName()
-                )
+                applySectionOrder(previousOrder, previousOrder: order, moved: moved, section: section, appState: appState, undoManager: undoManager, marker: inverse, actionName: actionName())
             }
             undoManager.setActionName(actionName())
         }

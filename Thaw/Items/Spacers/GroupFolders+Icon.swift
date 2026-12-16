@@ -62,8 +62,12 @@ extension GroupFolders {
     static func iconImage(for style: Style, in directory: URL = GroupFolderIcons.directory) -> NSImage? {
         switch style.icon(in: directory) {
         case let .image(url):
-            let image = GroupFolderIcons.image(named: url.lastPathComponent, in: directory)
-            image?.isTemplate = false
+            guard let image = GroupFolderIcons.image(named: url.lastPathComponent, in: directory) else {
+                var fallback = style
+                fallback.imageName = nil
+                return iconImage(for: fallback, in: directory)
+            }
+            image.isTemplate = false
             return image
         case let .text(text):
             return textImage(text, color: style.color)
@@ -104,5 +108,26 @@ nonisolated extension Character {
     var isEmojiGlyph: Bool {
         guard let first = unicodeScalars.first else { return false }
         return first.properties.isEmojiPresentation || (first.properties.isEmoji && unicodeScalars.count > 1)
+    }
+}
+
+extension NSColor {
+    /// #RRGGBB in sRGB, for storing a color in defaults.
+    var hexString: String? {
+        guard let rgb = usingColorSpace(.sRGB) else { return nil }
+        let components = [rgb.redComponent, rgb.greenComponent, rgb.blueComponent]
+            .map { Int(($0 * 255).rounded()).clamped(to: 0 ... 255) }
+        return String(format: "#%02X%02X%02X", components[0], components[1], components[2])
+    }
+
+    convenience init?(hexString: String) {
+        let hex = hexString.hasPrefix("#") ? String(hexString.dropFirst()) : hexString
+        guard hex.count == 6, let value = Int(hex, radix: 16) else { return nil }
+        self.init(
+            srgbRed: CGFloat((value >> 16) & 0xFF) / 255,
+            green: CGFloat((value >> 8) & 0xFF) / 255,
+            blue: CGFloat(value & 0xFF) / 255,
+            alpha: 1
+        )
     }
 }

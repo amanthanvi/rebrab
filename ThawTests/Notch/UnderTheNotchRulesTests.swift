@@ -234,7 +234,7 @@ struct UnderTheNotchRulesTests {
         #expect(UnderTheNotchRules.pageOffered(debug: false, landed: true))
         #expect(UnderTheNotchRules.pageOffered(debug: true, landed: true))
         #expect(!UnderTheNotchRules.pageOffered(debug: false, landed: false))
-        #expect(!UnderTheNotchRules.pageHasLanded, "not landed yet: Release offers neither the page nor its switch")
+        #expect(UnderTheNotchRules.pageHasLanded, "Release offers the page when enabled")
     }
 
     @Test("Only the main display's notch offers the page: never the Capsule, never another display")

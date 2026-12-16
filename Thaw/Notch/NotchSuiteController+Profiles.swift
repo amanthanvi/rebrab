@@ -21,19 +21,22 @@ extension NotchSuiteController {
     }
 
     /// Why a profile switch may not turn `id` on, or nil when it may. A switch never raises a
-    /// permission prompt: a module that would ask (its permissions not all granted) stays as it
-    /// was, as does one whose network access is off or that safe mode keeps off.
+    /// permission prompt. Only access needed at startup counts. Optional network and
+    /// user-initiated controls retain their own authorization checks.
     func profileMayNotTurnOn(_ id: ModuleID) -> String? {
         guard let entry = entry(id) else { return nil }
         let name = String(localized: entry.name)
+        if id == "clipboard" || id == "agents" {
+            return String(localized: "Turn on \(name) yourself in Notch settings.")
+        }
         if safeMode.isKeptOff(id.rawValue) || failedModules.contains(id) {
             return String(localized: "\(name) wasn't turned on: it stays off after a crash.")
         }
-        if !entry.type.networkHosts.isEmpty, !NotchNetworkAccess.isAllowed(id) {
+        if !entry.type.worksWithoutNetwork, !NotchNetworkAccess.isAllowed(id, store: settings.store) {
             return String(localized: "\(name) wasn't turned on: its network access is off.")
         }
         // Making a module reads nothing, so its permissions can be read before it starts.
-        let permissions = running[id]?.permissions ?? entry.make().permissions
+        let permissions = running[id]?.permissionsAtStart ?? entry.make().permissionsAtStart
         if permissions.contains(where: { permissionStatus($0) != .granted }) {
             return String(localized: "\(name) wasn't turned on: it needs a permission \(Constants.displayName) hasn't been given.")
         }
@@ -48,9 +51,7 @@ extension NotchSuiteController {
         guard registry.isAvailable else { return [] }
         let part = part.restricted(toModuleKeys: profileModuleKeys)
         let store = settings.store
-        for (key, value) in part.suite where key != NotchProfilePart.enabledModulesKey {
-            store.set(value.plist, forKey: key)
-        }
+        applySuiteValues(part, to: store)
         var changed = Set<ModuleID>()
         for (module, values) in part.modules {
             for (key, value) in values {
@@ -78,6 +79,19 @@ extension NotchSuiteController {
         }
         apply()
         return skipped
+    }
+
+    private func applySuiteValues(_ part: NotchProfilePart, to store: UserDefaults) {
+        for (key, value) in part.suite where key != NotchProfilePart.enabledModulesKey {
+            if NotchProfilePart.pageHolds.contains(key) {
+                if value == NotchProfilePart.followsTray {
+                    store.removeObject(forKey: key)
+                    continue
+                }
+                guard case let .number(seconds) = value, NotchSettings.hotkeyHolds.contains(seconds) else { continue }
+            }
+            store.set(value.plist, forKey: key)
+        }
     }
 
     /// Applies the profile's notch part, if it has one; a profile without leaves the notch alone.

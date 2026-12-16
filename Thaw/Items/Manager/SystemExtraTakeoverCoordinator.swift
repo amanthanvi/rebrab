@@ -28,11 +28,8 @@ extension InertSectionController: StandInSectionControlling {}
 /// macOS hides those modules when any third-party item is hidden, even in Visible; enabled stand-ins assign originals Hidden,
 /// and disabling restores their stand-in sections.
 ///
-/// Rebrab stands in for no item macOS won't hide. Standard hiding never hides Time Machine or the Input menu (L2), so a
-/// stand-in would put a second icon beside the original: Layout says so instead (SystemExtraTakeoverNotice, MB-SEC-020,
-/// 021). To offer an Input menu stand-in once the original can be hidden, key it by the tag the live bar gives it (on
-/// macOS 27.2 probably `com.apple.TextInputMenuAgent` / `Item-0`, not a MenuBarAgent module), keep the original
-/// concealed while Hidden is revealed, and add it to moduleOriginals and isChosen.
+/// Only Standard uses replacements. Per-app leaves these originals in place and manages other
+/// Apple items through individual switches, so running a replacement there would duplicate the original.
 @MainActor
 @Observable
 final class SystemExtraTakeoverCoordinator {
@@ -104,7 +101,11 @@ final class SystemExtraTakeoverCoordinator {
 
         observationTasks.append(Task { @MainActor [weak self] in
             let enabled = Observations { [weak self] in
-                (self?.settings?.enableModuleStandIns ?? false, self?.settings?.skippedModuleStandIns ?? [])
+                (
+                    self?.settings?.enableModuleStandIns ?? false,
+                    self?.settings?.skippedModuleStandIns ?? [],
+                    self?.settings?.enableNativeAppHiding ?? false
+                )
             }
             for await _ in enabled {
                 guard !Task.isCancelled else { return }
@@ -133,7 +134,8 @@ final class SystemExtraTakeoverCoordinator {
             // Once the original is assigned Hidden its preference reads as off,
             // so the assignment is what says the module is still wanted.
             let isWanted = originalSection != .visible || isShownInMenuBar(original)
-            let isChosen = Self.isChosen(standIn, enabled: settings.enableModuleStandIns, skipped: settings.skippedModuleStandIns)
+            let enabled = settings.enableModuleStandIns && !settings.enableNativeAppHiding
+            let isChosen = Self.isChosen(standIn, enabled: enabled, skipped: settings.skippedModuleStandIns)
             guard isChosen, isWanted else {
                 let wasActive = activeModuleStandIns.contains(standIn)
                 if wasActive {
@@ -153,6 +155,7 @@ final class SystemExtraTakeoverCoordinator {
             // one starts where the original was.
             let section = saved.contains(standInID) ? controller.authoredSection(for: standInID) : originalSection
             Task { [weak self, launcher] in
+                guard self?.activeModuleStandIns.contains(standIn) == true, self?.settings?.enableNativeAppHiding == false else { return }
                 do {
                     try await launcher.launch(standIn, replacing: original, in: section)
                     // A stand-in placed in Visible changes no assignment, so
@@ -189,7 +192,7 @@ final class SystemExtraTakeoverCoordinator {
 
     /// Keep originals Hidden regardless of stand-in section; only placed stand-ins have taken over.
     private func mirrorStandInSections() {
-        guard let controller else { return }
+        guard let controller, settings?.enableNativeAppHiding == false else { return }
         for (standIn, original) in Self.moduleOriginals where launcher.placed.contains(standIn) {
             let originalID = MenuBarItemTag.canonicalPersistentIdentifier(original)
             if controller.authoredSection(for: originalID) == .visible {

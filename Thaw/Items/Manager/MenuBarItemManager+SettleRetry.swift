@@ -54,6 +54,7 @@ enum SettledEdit {
         paired: [MenuBarItem],
         liveItems: [MenuBarItem],
         store: some Store,
+        admission: NativeMoveAdmission = .unrestricted,
         walk: () async -> [MenuBarItem]?,
         failed: T,
         merge: (T, T) -> T,
@@ -61,7 +62,7 @@ enum SettledEdit {
     ) async -> T {
         // Drift correction (DriftCorrectionScope) writes the user's keys as an edit does, so it pairs as one does.
         let needsWalk = (ExplicitLayoutEdit.isActive || DriftCorrectionScope.live != nil) && store.needsFreshWalk(for: paired)
-        guard let list = await pairingList(liveItems, walkIf: needsWalk, walk: walk) else { return failed }
+        guard let list = await admission.prepare({ await pairingList(liveItems, walkIf: needsWalk, walk: walk) }) else { return failed }
         let first = list.run { edit($0, list.walked) }
         guard let deadline = store.takeSettleDeadline() else { return first }
         defer { store.endRetry() }
@@ -71,7 +72,7 @@ enum SettledEdit {
             return first
         }
         // The retry always walks the bar again: the list the first attempt used is older than the order that stood.
-        guard let fresh = await pairingList(liveItems, walkIf: true, walk: walk) else { return first }
+        guard let fresh = await admission.prepare({ await pairingList(liveItems, walkIf: true, walk: walk) }) else { return first }
         return merge(first, SettleRetryScope.$isRetry.withValue(true) { fresh.run { edit($0, true) } })
     }
 
@@ -133,6 +134,7 @@ extension MenuBarItemManager {
             paired: ordered,
             liveItems: liveItems,
             store: store,
+            admission: .protecting(ordered, in: appState),
             walk: SettledEdit.freshWalk(for: ordered),
             failed: [],
             merge: { first, second in first + second.filter { !first.contains($0) } },
@@ -163,6 +165,7 @@ extension MenuBarItemManager {
             paired: named,
             liveItems: liveItems,
             store: store,
+            admission: .protecting(named, in: appState),
             walk: SettledEdit.freshWalk(for: named),
             failed: false,
             merge: { $0 || $1 },
@@ -194,6 +197,7 @@ extension MenuBarItemManager {
             paired: named,
             liveItems: liveItems,
             store: store,
+            admission: .protecting(named, in: appState),
             walk: SettledEdit.freshWalk(for: named),
             failed: false,
             merge: { $0 || $1 },

@@ -10,7 +10,6 @@ import json
 import os
 from pathlib import Path
 import re
-import shutil
 import sys
 import tempfile
 import time
@@ -18,8 +17,8 @@ import time
 from audit import (ARCHIVE_METADATA, AX_FRAMEWORK, AX_MODULES, DISK_ID, ROOT, TEAM, ReleaseError, check_signature, check_ticket, require, run,
                    source_revision, verify_app, verify_disk)
 
-VERSION = "1.1.0"
-BUILD = "5"
+VERSION = "1.2.0"
+BUILD = "6"
 
 
 def signing_identity():
@@ -91,15 +90,13 @@ def strip_compiler_metadata(app):
 
 
 def prepare_distribution(app, identity):
-    """Remove unshipped notch helpers from the staging copy and sign inside out."""
+    """Keep the signed helpers and re-sign the staged app after removing compiler metadata."""
     framework = app / AX_FRAMEWORK
     adapter = app / "Contents/Frameworks/MediaRemoteAdapter.framework"
     hook = app / "Contents/Helpers/rebrab-agent-hook"
     require(adapter.is_dir() and not adapter.is_symlink() and hook.is_file() and not hook.is_symlink(),
-            "The archive's development files changed.")
+            "Missing or unexpected media adapter or agent helper.")
     changed = strip_compiler_metadata(app)
-    shutil.rmtree(adapter)
-    hook.unlink()
     for bundle in ([framework, app] if changed else [app]):
         run("Re-sign staged bundle", "codesign", "--force", "--sign", identity, "--options", "runtime",
             "--timestamp", "--preserve-metadata=identifier,entitlements,requirements", bundle)

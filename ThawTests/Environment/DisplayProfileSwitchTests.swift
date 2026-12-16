@@ -51,6 +51,57 @@ struct DisplayProfileSwitchTests {
         #expect(profileSwitch.lastDisplayUUID == "BUILTIN")
     }
 
+    @Test("Plugging in a second screen switches once, and unplugging it restores the single-display rule")
+    func attachAndDetachWithoutMovingMenuBar() throws {
+        let set = try #require(ProfileDisplaySet([.init(id: "A", name: "Studio"), .init(id: "B", name: "Laptop")]))
+        let target = RecordingTarget()
+        let laptop = target.addProfile(display: "B")
+        let desk = target.addProfile(set: set)
+        let changes = DisplayProfileSwitch(displayUUID: "B", connectedUUIDs: ["B"])
+        changes.settle(displayUUID: "A", activeSpaceKey: nil, connectedUUIDs: nil, on: target)
+        changes.settle(displayUUID: "OLD", activeSpaceKey: nil, connectedUUIDs: ["A", "B"], on: target)
+        changes.settle(displayUUID: nil, activeSpaceKey: nil, connectedUUIDs: ["A", "B"], on: target)
+        #expect(target.applied.isEmpty)
+        #expect(changes.lastConnectedUUIDs == ["B"])
+        changes.settle(displayUUID: "B", activeSpaceKey: nil, connectedUUIDs: ["B", "A"], on: target)
+        #expect(target.applied == [desk])
+        target.activeProfileID = UUID()
+        changes.settle(displayUUID: "A", activeSpaceKey: nil, connectedUUIDs: ["A", "B"], on: target)
+        changes.settle(displayUUID: "B", activeSpaceKey: nil, connectedUUIDs: ["B", "A"], on: target)
+        #expect(target.applied == [desk], "A manual choice lasts while the combination remains connected")
+        changes.settle(displayUUID: "B", activeSpaceKey: nil, connectedUUIDs: ["B"], on: target)
+        #expect(target.applied == [desk, laptop])
+        changes.settle(displayUUID: "B", activeSpaceKey: nil, connectedUUIDs: ["B", "A"], on: target)
+        #expect(target.applied == [desk, laptop, desk])
+        changes.settle(displayUUID: nil, activeSpaceKey: nil, connectedUUIDs: ["B"], on: target)
+        target.activeProfileID = UUID()
+        changes.settle(displayUUID: "B", activeSpaceKey: nil, connectedUUIDs: ["A", "B"], on: target)
+        #expect(target.applied == [desk, laptop, desk, desk], "An unplug without a menu bar owner still ends the old episode")
+    }
+
+    @Test("A combination reached during a Focus does not switch on an unrelated resize")
+    func yieldedSetStillCounts() throws {
+        let target = RecordingTarget()
+        let set = try #require(ProfileDisplaySet([.init(id: "A", name: nil)]))
+        target.addProfile(set: set)
+        let changes = DisplayProfileSwitch(displayUUID: "A", connectedUUIDs: ["A", "B"])
+        target.focusFilterActive = true
+        changes.settle(displayUUID: "A", activeSpaceKey: nil, connectedUUIDs: ["A"], on: target)
+        target.focusFilterActive = false
+        changes.settle(displayUUID: "A", activeSpaceKey: nil, connectedUUIDs: ["A"], on: target)
+        #expect(target.applied.isEmpty)
+    }
+
+    @Test("An incomplete initial reading leaves the first confirmed combination eligible")
+    func incompleteBaseline() throws {
+        let target = RecordingTarget()
+        let set = try #require(ProfileDisplaySet([.init(id: "A", name: nil)]))
+        let laptop = target.addProfile(set: set)
+        let changes = DisplayProfileSwitch(displayUUID: nil, connectedUUIDs: ["A"])
+        changes.settle(displayUUID: "A", activeSpaceKey: nil, connectedUUIDs: ["A"], on: target)
+        #expect(target.applied == [laptop])
+    }
+
     @Test("A display reached while a Space's profile wins is not switched to on the next change")
     func yieldedDisplayStillCounts() {
         let target = RecordingTarget()
@@ -152,14 +203,165 @@ private final class RecordingTarget: DisplayProfileTarget {
     private(set) var applied: [UUID] = []
 
     @discardableResult
-    func addProfile(display: String? = nil, space: String? = nil) -> UUID {
-        let meta = ProfileMetadata(id: UUID(), name: "Profile", createdAt: .now, modifiedAt: .now, associatedDisplayUUID: display, associatedSpaceKey: space)
+    func addProfile(display: String? = nil, set: ProfileDisplaySet? = nil, space: String? = nil) -> UUID {
+        let meta = ProfileMetadata(id: UUID(), name: "Profile", createdAt: .now, modifiedAt: .now, associatedDisplayUUID: display, associatedDisplaySet: set, associatedSpaceKey: space)
         profiles.append(meta)
         return meta.id
     }
 
-    func applyResolvedDisplayProfile(id: UUID) {
-        applied.append(id)
-        activeProfileID = id
+    func applyResolvedDisplayProfile(_ match: DisplayProfileResolution.Match) {
+        applied.append(match.id)
+        activeProfileID = match.id
+    }
+}
+
+@MainActor
+@Suite("Active menu bar profile moves")
+struct ActiveDisplayProfileMoveTests {
+    @MainActor
+    private final class Screens {
+        let target = RecordingTarget()
+        let changes = DisplayProfileSwitch(displayUUID: "A", connectedUUIDs: ["A", "B"])
+        var displayID: UInt32? = 1
+        var connected: Set<String>? = ["A", "B"]
+        var space: String?
+        var enabled = true
+        var settling = false
+        var reads = 0
+        var presentationChanges = 0
+        var presentationNeeded = false
+        lazy var watcher = ActiveMenuBarDisplayWatcher(readDisplayID: { [unowned self] in
+            reads += 1
+            return displayID
+        }, idleGate: IdleGate(center: NotificationCenter()))
+
+        func start() {
+            watcher.isNeeded = { [unowned self] in presentationNeeded }
+            watcher.onChange = { [unowned self] in presentationChanges += 1 }
+            changes.watchOwners(
+                using: watcher,
+                on: target,
+                enabled: { [unowned self] in enabled },
+                settling: { [unowned self] in settling },
+                connected: { [unowned self] in connected },
+                place: { [unowned self] in (space, displayID.map { $0 == 1 ? "A" : "B" }) }
+            )
+        }
+
+        func move(_ id: UInt32?) {
+            displayID = id
+            watcher.check()
+        }
+    }
+
+    @Test("1 to 2 to 2 to 1 needs no screen change notification or presentation rule")
+    func ownerChanges() {
+        let screens = Screens()
+        let laptop = screens.target.addProfile(display: "A")
+        let desk = screens.target.addProfile(display: "B")
+        screens.start()
+        #expect(screens.watcher.isTimerArmed)
+        #expect(screens.target.applied.isEmpty, "Startup owns the first decision")
+        screens.move(2)
+        #expect(screens.target.applied == [desk])
+        screens.target.activeProfileID = UUID()
+        screens.move(2)
+        screens.move(nil)
+        screens.move(2)
+        #expect(screens.target.applied == [desk], "Duplicate checks preserve a manual choice")
+        screens.move(1)
+        #expect(screens.target.applied == [desk, laptop])
+        #expect(screens.presentationChanges == 0)
+    }
+
+    @Test("An exact set owns both screens even while the notch or Always Show follows the active display")
+    func combinationTakesPriority() throws {
+        let screens = Screens()
+        screens.presentationNeeded = true
+        screens.target.addProfile(display: "A")
+        screens.target.addProfile(display: "B")
+        let pair = try #require(ProfileDisplaySet([.init(id: "B", name: nil), .init(id: "A", name: nil)]))
+        screens.target.addProfile(set: pair)
+        screens.start()
+        screens.move(2)
+        screens.move(1)
+        #expect(screens.target.applied.isEmpty)
+        #expect(screens.presentationChanges == 2)
+        screens.presentationNeeded = false
+        screens.watcher.updateTimer()
+        #expect(!screens.watcher.isTimerArmed)
+    }
+
+    @Test("Only connected display claims need checks, and enabling a rule seeds without replaying the old owner")
+    func demand() {
+        let screens = Screens()
+        screens.target.addProfile(display: "disconnected")
+        screens.start()
+        #expect(!screens.watcher.isTimerArmed)
+        screens.move(2)
+        #expect(screens.reads == 0)
+        let laptop = screens.target.addProfile(display: "A")
+        screens.watcher.updateTimer()
+        #expect(screens.target.applied.isEmpty)
+        screens.move(1)
+        #expect(screens.target.applied == [laptop])
+        screens.enabled = false
+        screens.watcher.updateTimer()
+        #expect(!screens.watcher.isTimerArmed)
+        screens.move(2)
+        screens.target.activeProfileID = UUID()
+        screens.enabled = true
+        screens.watcher.updateTimer()
+        #expect(screens.target.applied == [laptop])
+        screens.move(1)
+        #expect(screens.target.applied == [laptop, laptop])
+        screens.connected = ["A"]
+        screens.watcher.updateTimer()
+        #expect(!screens.watcher.isTimerArmed)
+    }
+
+    @Test("A Space or Focus wins a move and a stale move never replays after the displays settle")
+    func guardedMoves() {
+        let screens = Screens()
+        screens.target.addProfile(display: "A")
+        let desk = screens.target.addProfile(display: "B")
+        screens.target.addProfile(space: "office")
+        screens.start()
+        screens.target.focusFilterActive = true
+        screens.move(2)
+        screens.target.focusFilterActive = false
+        screens.space = "office"
+        screens.move(1)
+        screens.space = nil
+        screens.settling = true
+        screens.move(2)
+        screens.move(1)
+        screens.settling = false
+        screens.move(1)
+        #expect(screens.target.applied.isEmpty)
+        screens.connected = nil
+        screens.move(2)
+        screens.connected = ["A", "B", "C"]
+        screens.move(2)
+        #expect(screens.target.applied.isEmpty, "Only a topology settle may consume a changed or partial set")
+        screens.connected = ["B", "A"]
+        screens.move(2)
+        #expect(screens.target.applied == [desk])
+        screens.changes.settle(displayUUID: "B", activeSpaceKey: nil, connectedUUIDs: ["A", "B"], on: screens.target)
+        #expect(screens.target.applied == [desk], "The same settle cannot apply the profile twice")
+    }
+
+    @Test("A screen settle that sees the other owner between samples still permits the return move")
+    func settleBetweenSamples() {
+        let screens = Screens()
+        let laptop = screens.target.addProfile(display: "A")
+        let desk = screens.target.addProfile(display: "B")
+        screens.start()
+        screens.displayID = 2
+        screens.changes.settle(displayUUID: "B", activeSpaceKey: nil, connectedUUIDs: ["A", "B"], on: screens.target)
+        screens.watcher.profileOwnerSettled()
+        #expect(screens.target.applied == [desk])
+        screens.move(1)
+        #expect(screens.target.applied == [desk, laptop])
     }
 }

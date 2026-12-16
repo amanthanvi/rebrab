@@ -85,6 +85,11 @@ public enum AudioOutputKind: String, CaseIterable, Sendable {
 
     /// The kind in words, shown under the device's name.
     public var label: String {
+        String(localized: labelResource)
+    }
+
+    /// The English key doubles as a fixed diagnostic category, never a user's device name.
+    var labelResource: LocalizedStringResource {
         switch self {
         case .builtInSpeakers: "Built-in speakers"
         case .headphones: "Headphones"

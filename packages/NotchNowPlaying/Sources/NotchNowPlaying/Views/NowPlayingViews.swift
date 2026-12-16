@@ -57,7 +57,7 @@ struct NowPlayingCompactView: View {
     }
 
     static func accessibilityText(for track: NowPlayingTrack) -> String {
-        let state = track.isPlaying ? "Playing" : "Paused"
+        let state = track.isPlaying ? String(localized: "Playing") : String(localized: "Paused")
         return [state, track.title, track.artist].compactMap(\.self).joined(separator: ", ")
     }
 }

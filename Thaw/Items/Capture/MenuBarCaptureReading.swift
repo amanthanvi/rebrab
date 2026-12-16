@@ -88,7 +88,14 @@ nonisolated struct LiveMenuBarCaptureReader: MenuBarCaptureReading {
     }
 
     func hostingCapture(displayID: CGDirectDisplayID) async -> ScreenCapture.MenuBarHostingCapture? {
-        await ScreenCapture.captureMenuBarHostingWindowAsync(displayID: displayID)
+        let publish = await MenuBarIconShades.active?.start(on: displayID)
+        let capture = await ScreenCapture.captureMenuBarHostingWindowAsync(displayID: displayID)
+        if let publish, let capture, !Task.isCancelled, ScreenCapture.acceptsCaptures,
+           let shade = MenuBarIconShade.shade(of: capture.image)
+        {
+            await publish(shade)
+        }
+        return capture
     }
 
     func barWindowCapture(ownerPID: pid_t, displayID: CGDirectDisplayID) async -> ScreenCapture.MenuBarHostingCapture? {

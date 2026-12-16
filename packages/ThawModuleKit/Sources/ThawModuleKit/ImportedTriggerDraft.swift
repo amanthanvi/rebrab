@@ -22,16 +22,19 @@ public struct ImportedTriggerDraft: Codable, Equatable, Sendable {
 
     public enum Condition: Codable, Equatable, Sendable {
         case appRunning(bundleID: String, name: String)
+        case appFrontmost(bundleID: String, name: String)
         case batteryLevel(comparison: Comparison, percent: Int)
         case onBatteryPower
+        case onExternalPower
+        case charging
         case wifiDisconnected
 
         var isValid: Bool {
             switch self {
-            case let .appRunning(bundleID, name):
+            case let .appRunning(bundleID, name), let .appFrontmost(bundleID, name):
                 ImportedTriggerDraftLimits.isBundleID(bundleID) && ImportedTriggerDraftLimits.isName(name)
             case let .batteryLevel(_, percent): (1 ... 99).contains(percent)
-            case .onBatteryPower, .wifiDisconnected: true
+            case .onBatteryPower, .onExternalPower, .charging, .wifiDisconnected: true
             }
         }
     }
@@ -97,9 +100,9 @@ public struct ImportedTriggerDraft: Codable, Equatable, Sendable {
             }
             let expected: Set<String>
             switch tag.stringValue {
-            case "appRunning": expected = ["bundleID", "name"]
+            case "appRunning", "appFrontmost": expected = ["bundleID", "name"]
             case "batteryLevel": expected = ["comparison", "percent"]
-            case "onBatteryPower", "wifiDisconnected": expected = []
+            case "onBatteryPower", "onExternalPower", "charging", "wifiDisconnected": expected = []
             case "showItems": expected = ["targets"]
             case "switchProfile": expected = ["profileID", "name", "restorePrevious"]
             default: throw DecodingError.dataCorruptedError(forKey: tag, in: tags, debugDescription: "Unknown trigger choice")
@@ -127,8 +130,11 @@ public struct ImportedTriggerDraft: Codable, Equatable, Sendable {
 
     public enum Test: Hashable, Sendable {
         case app(String)
+        case frontmost(String)
         case battery(Comparison, Int)
         case onBatteryPower
+        case onExternalPower
+        case charging
         case wifiDisconnected
     }
 
@@ -154,8 +160,11 @@ public struct ImportedTriggerDraft: Codable, Equatable, Sendable {
         let tests = conditions.map { condition -> Test in
             switch condition {
             case let .appRunning(bundleID, _): .app(bundleID)
+            case let .appFrontmost(bundleID, _): .frontmost(bundleID)
             case let .batteryLevel(comparison, percent): .battery(comparison, percent)
             case .onBatteryPower: .onBatteryPower
+            case .onExternalPower: .onExternalPower
+            case .charging: .charging
             case .wifiDisconnected: .wifiDisconnected
             }
         }

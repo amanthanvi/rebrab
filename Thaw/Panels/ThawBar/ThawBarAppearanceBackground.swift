@@ -14,6 +14,13 @@ struct ThawBarAppearanceBackground: View {
     let adaptiveColor: CGColor?
     let palette: WallpaperPalette?
     let shape: ThawBarBorderShape
+    var iconShade: MenuBarIconShade?
+
+    @Environment(\.colorScheme) private var systemScheme
+
+    private func scheme(_ mode: MenuBarSurfaceMode) -> ColorScheme? {
+        mode.scheme(iconShade: iconShade, sample: adaptiveColor ?? sampledColor)
+    }
 
     private var sample: Color {
         sampledColor.map { Color(cgColor: $0) } ?? Color.defaultLayoutBar
@@ -52,17 +59,20 @@ struct ThawBarAppearanceBackground: View {
         case .solid:
             Color(cgColor: appearance.backgroundColor).opacity(appearance.backgroundOpacity)
         case .gradient:
-            appearance.backgroundGradient.withAlpha(appearance.backgroundOpacity).swiftUIView(using: .displayP3)
+            appearance.backgroundGradient.applyingOpacity(appearance.backgroundOpacity).swiftUIView(using: .displayP3)
         case .adaptive:
             adaptive.opacity(appearance.backgroundOpacity)
         case .material:
             Rectangle().fill(appearance.backgroundMaterialThickness.swiftUIMaterial)
+                .environment(\.colorScheme, scheme(appearance.effectiveBackgroundMode) ?? systemScheme)
         case .glass:
-            glass(
+            ThawBarGlassSurface(
+                scheme: scheme(appearance.effectiveBackgroundMode),
                 style: appearance.backgroundGlassFinish,
                 colored: appearance.backgroundGlassIsColored,
                 color: appearance.backgroundColor,
-                opacity: appearance.backgroundOpacity
+                opacity: appearance.backgroundOpacity,
+                shape: shape
             )
         }
     }
@@ -75,7 +85,7 @@ struct ThawBarAppearanceBackground: View {
         case .solid:
             Color(cgColor: appearance.tintColor).opacity(appearance.tintOpacity)
         case .gradient:
-            appearance.tintGradient.withAlpha(appearance.tintOpacity).swiftUIView(using: .displayP3)
+            appearance.tintGradient.applyingOpacity(appearance.tintOpacity).swiftUIView(using: .displayP3)
         case .adaptive:
             adaptive.opacity(appearance.tintOpacity)
         case .adaptiveGradient:
@@ -93,22 +103,22 @@ struct ThawBarAppearanceBackground: View {
             }
         case .material:
             Rectangle().fill(appearance.tintMaterialThickness.swiftUIMaterial)
+                .environment(\.colorScheme, scheme(appearance.effectiveTintMode) ?? systemScheme)
         case .glass:
-            glass(
+            ThawBarGlassSurface(
+                scheme: scheme(appearance.effectiveTintMode),
                 style: appearance.tintGlassFinish,
                 colored: appearance.tintGlassIsColored,
                 color: appearance.tintColor,
-                opacity: appearance.tintOpacity
+                opacity: appearance.tintOpacity,
+                shape: shape
             )
         }
-    }
-
-    private func glass(style: MenuBarGlassFinish, colored: Bool, color: CGColor, opacity: Double) -> some View {
-        ThawBarGlassSurface(style: style, colored: colored, color: color, opacity: opacity, shape: shape)
     }
 }
 
 private struct ThawBarGlassSurface: NSViewRepresentable, Equatable {
+    let scheme: ColorScheme?
     let style: MenuBarGlassFinish
     let colored: Bool
     let color: CGColor
@@ -118,7 +128,8 @@ private struct ThawBarGlassSurface: NSViewRepresentable, Equatable {
     /// ThawBarBorderShape is outside this file, so its fields are compared
     /// directly rather than conforming it to Equatable from here.
     static func == (lhs: Self, rhs: Self) -> Bool {
-        lhs.style == rhs.style
+        lhs.scheme == rhs.scheme
+            && lhs.style == rhs.style
             && lhs.colored == rhs.colored
             && lhs.color == rhs.color
             && lhs.opacity == rhs.opacity
@@ -135,6 +146,7 @@ private struct ThawBarGlassSurface: NSViewRepresentable, Equatable {
     func updateNSView(_ view: SurfaceView, context _: Context) {
         guard view.configuration != self else { return }
         view.configuration = self
+        view.appearance = MenuBarSurfaceMode.appearance(scheme)
         view.needsLayout = true
     }
 

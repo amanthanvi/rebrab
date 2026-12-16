@@ -28,6 +28,7 @@ nonisolated struct MenuBarAppearanceConfigurationV2: Hashable {
     /// With the split shape, whether the icons get one pill for each run of items between spacers
     /// rather than one pill around them all.
     var separatesPills = false
+    var separatesGroups = false
 
     /// Only the selected shape's info determines rounding; other shape settings are ignored.
     var hasRoundedShape: Bool {
@@ -60,13 +61,7 @@ nonisolated struct MenuBarAppearanceConfigurationV2: Hashable {
                 fillConfiguration: thawBarAppearance.fillConfiguration
             )
         }
-        // The menu bar strokes its border along its shape, so with no shape
-        // it draws none; the Thaw Bar must not either.
-        var fill = current
-        if shapeKind == .noShape {
-            fill.hasBorder = false
-        }
-        return ResolvedThawBarAppearance(cornerRoundness: shapeRoundness, fillConfiguration: fill)
+        return ResolvedThawBarAppearance(cornerRoundness: shapeRoundness, fillConfiguration: menuBarFill())
     }
 }
 
@@ -107,6 +102,7 @@ nonisolated extension MenuBarAppearanceConfigurationV2: Codable {
         case isDynamic
         case thawBarAppearance
         case separatesPills
+        case separatesGroups
     }
 
     init(from decoder: any Decoder) throws {
@@ -130,7 +126,8 @@ nonisolated extension MenuBarAppearanceConfigurationV2: Codable {
             notchMargin: stored.value(forKey: .notchMargin, or: fallback.notchMargin),
             isDynamic: stored.value(forKey: .isDynamic, or: fallback.isDynamic),
             thawBarAppearance: stored.decodeIfPresent(ThawBarAppearance.self, forKey: .thawBarAppearance) ?? fallback.thawBarAppearance,
-            separatesPills: stored.value(forKey: .separatesPills, or: fallback.separatesPills)
+            separatesPills: stored.value(forKey: .separatesPills, or: fallback.separatesPills),
+            separatesGroups: stored.value(forKey: .separatesGroups, or: fallback.separatesGroups)
         )
     }
 
@@ -150,6 +147,7 @@ nonisolated extension MenuBarAppearanceConfigurationV2: Codable {
         try values.encode(isDynamic, forKey: .isDynamic)
         try values.encode(thawBarAppearance, forKey: .thawBarAppearance)
         try values.encode(separatesPills, forKey: .separatesPills)
+        try values.encode(separatesGroups, forKey: .separatesGroups)
     }
 }
 
@@ -191,6 +189,10 @@ nonisolated struct MenuBarAppearancePartialConfiguration: Hashable {
     var backgroundMaterialThickness = MenuBarMaterialThickness.default
     /// How thick the shape fill's Material blur is.
     var tintMaterialThickness = MenuBarMaterialThickness.default
+
+    /// Absent until the user chooses an appearance, preserving each finish's historical default.
+    var backgroundMode: MenuBarSurfaceMode?
+    var tintMode: MenuBarSurfaceMode?
 
     var backgroundGlassFinish: MenuBarGlassFinish {
         get { MenuBarGlassFinish(style: backgroundGlassStyle, isTinted: backgroundGlassIsTinted) }
@@ -326,5 +328,24 @@ nonisolated extension ThawBarAppearance: Codable {
         try values.encode(overridesMenuBar, forKey: .overridesMenuBar)
         try ThawBarCornerRoundness.encode(cornerRoundness, to: encoder)
         try fill.encode(to: encoder, includesBorderStyle: false)
+    }
+}
+
+extension MenuBarAppearanceConfigurationV2 {
+    /// Match the menu bar until the first independent edit. Switching back and forth keeps the saved Bar look.
+    @MainActor
+    mutating func setOwnBarLook(_ enabled: Bool) {
+        if enabled, thawBarAppearance == .defaultConfiguration {
+            thawBarAppearance = ThawBarAppearance(seededFrom: resolvedThawBarAppearance)
+        } else {
+            thawBarAppearance.overridesMenuBar = enabled
+        }
+    }
+
+    /// Reset Appearance affects only the menu bar. The secondary bar has its own page.
+    nonisolated func resettingMenuBar() -> Self {
+        var reset = Self.defaultConfiguration
+        reset.thawBarAppearance = thawBarAppearance
+        return reset
     }
 }

@@ -14,7 +14,10 @@ extension NSScreen {
 
     /// The screen the pointer is currently over.
     static var screenWithMouse: NSScreen? {
-        screens.first { $0.frame.contains(NSEvent.mouseLocation) }
+        // The shared edge of vertically stacked displays is the lower one's
+        // top row. AppKit's unflipped coordinates include maxY and exclude minY.
+        let point = NSEvent.mouseLocation
+        return screens.first { NSMouseInRect(point, $0.frame, false) }
     }
 
     /// The screen whose menu bar is currently the active one.
@@ -25,7 +28,7 @@ extension NSScreen {
         return screen(for: activeDisplayID)
     }
 
-    /// The screen whose menu bar is active, else the main screen: where hover, scroll and tooltips act,
+    /// The screen whose menu bar is active, else the main screen: used for tooltips,
     /// so nothing reveals on an inactive bar where clicks would do nothing.
     static var activeMenuBarScreenOrMain: NSScreen? {
         screenWithActiveMenuBar ?? main
@@ -318,7 +321,7 @@ extension NSScreen {
     /// its own display's. A bar that won't report its frame counts as here.
     static nonisolated func hasMenuBar(among onScreenBarFrames: [CGRect?], on displayBounds: CGRect) -> Bool {
         onScreenBarFrames.contains { frame in
-            frame.map { displayBounds.contains(CGPoint(x: $0.midX, y: $0.midY)) } ?? true
+            frame.map { barIsShown($0, on: displayBounds) } ?? true
         }
     }
 

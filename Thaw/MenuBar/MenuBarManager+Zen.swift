@@ -6,7 +6,9 @@
 //  Licensed under the GNU GPLv3
 
 import AppKit
+import Combine
 import MenuBarModel
+import Observation
 
 /// Turning Zen Mode on and off, by hand or for the sources that ask for it. While it is on, nothing reveals unless the
 /// person asks at the Mac through Rebrab's own UI or a hotkey (MB-REV-016): gestures, links, Control Center, Shortcuts
@@ -34,6 +36,22 @@ extension MenuBarManager {
         case .withdraw: deactivateZenMode()
         case .none: break
         }
+    }
+
+    /// Until a drag finishes we keep the same escape route. Outside Zen, use the normal preference.
+    var zenControlIconOverride: Bool? {
+        guard automaticRevealsHeldForZen else { return nil }
+        return appState?.settings.visibility.zenHidesControlIcon != true || !hasZenExitShortcut
+    }
+
+    /// Hiding the last visible way out requires a working shortcut in the host process.
+    var hasZenExitShortcut: Bool {
+        Self.canExitZen(using: appState?.settings.hotkeys.hotkey(withAction: .toggleZenMode))
+    }
+
+    static func canExitZen(using hotkey: Hotkey?) -> Bool {
+        guard let hotkey, hotkey.action == .toggleZenMode else { return false }
+        return hotkey.keyCombination != nil && hotkey.isEnabled && !hotkey.registrationFailed && !hotkey.isRecording
     }
 
     func activateZenMode() {
@@ -68,6 +86,35 @@ extension MenuBarManager {
         showOnHoverAllowed = false
         // Items a module holds shown go too, with their holders kept for Zen's end (#245).
         HeldItemReveals.current?.suspendReveals()
+        applyZenVisibility()
+    }
+
+    /// The same transition owns the app's spacers and folders. Reconcile them without changing
+    /// their descriptors or using a layout edit to signal a temporary change.
+    func applyZenVisibility() {
+        guard let controller = sectionController as? RebrabSectionController else { return }
+        controller.setZenConcealment(
+            automaticRevealsHeldForZen,
+            keepingControls: appState?.settings.visibility.zenKeepsControls ?? false,
+            clearingPerApp: appState?.settings.visibility.zenClearsPerApp ?? false
+        )
+        appState?.spacerManager.reconcileStatusItems()
+        appState?.groupFolders.reconcile()
+    }
+
+    func observeZenVisibility(into bag: inout Set<AnyCancellable>) {
+        guard let settings = appState?.settings.visibility else { return }
+        let task = Task { @MainActor [weak self] in
+            for await _ in Observations({ (settings.zenKeepsControls, settings.zenClearsPerApp) }) {
+                guard let self else { return }
+                if automaticRevealsHeldForZen { applyZenVisibility() }
+            }
+        }
+        AnyCancellable { task.cancel() }.store(in: &bag)
+    }
+
+    @objc func leaveZenFromMenu() {
+        if isZenModeActive { toggleZenMode() }
     }
 
     /// Whether Zen Mode, on now, refuses an open any program asked for: the item isn't on show (MB-REV-016). Logs it.
@@ -116,6 +163,7 @@ extension MenuBarManager {
     /// What Zen's end reveals again: the reveals open before it with independent proof, section panels first, then the
     /// holds from the holders registered now, and Always Show (#416). A Zen begun by anything this runs stops the rest.
     private func restoreAfterZen() {
+        applyZenVisibility()
         if alwaysShowHiddenItemsController?.shouldRestorePreZenReveals == false {
             zenRestore.drop()
         }

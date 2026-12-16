@@ -77,7 +77,7 @@ struct LayoutHoldScanTests {
         let selection = try body("Thaw/Panels/LayoutBar/LayoutSelectionActions.swift", from: "func performMove(", to: "static func recordMoveUndo(")
         #expect(inOrder(selection, [Self.check, "moveRestoringUnmoved(", "recordMoveUndo("]))
         let organize = try body("Thaw/Panels/LayoutDashboard/LayoutDashboardModel.swift", from: "static func organize(", to: "/// The profile in use")
-        #expect(inOrder(organize, [Self.check, "model.isOrganizing = true", "await run("]), "Organize")
+        #expect(inOrder(organize, [Self.check, "feedback.isOrganizing = true", "await run("]), "Organize")
         let keyboard = "Thaw/Panels/LayoutBar/LayoutBarKeyboard.swift"
         let within = try body(keyboard, from: "static func moveWithinSection(", to: "static func moveAcrossSection(")
         #expect(inOrder(within, [Self.check, "applySectionOrder("]))

@@ -76,7 +76,10 @@ nonisolated enum NotchNetworkAccess {
     static func check(_ request: URLRequest, module: ModuleID, hosts: [String], isAllowed: (ModuleID) -> Bool) -> Refusal? {
         guard isAllowed(module) else { return .accessOff }
         let host = request.url?.host()?.lowercased()
-        guard request.url?.scheme?.lowercased() == "https", let host, hosts.map({ $0.lowercased() }).contains(host) else {
+        guard let url = request.url, url.scheme?.lowercased() == "https", url.user == nil, url.password == nil,
+              url.port == nil || url.port == 443, request.httpMethod == "GET", request.httpBody == nil, request.httpBodyStream == nil,
+              let host, !ArtworkRoute.isArchiveHost(host), hosts.contains(where: { $0.lowercased() == host })
+        else {
             return .undeclaredHost(host)
         }
         return nil
@@ -89,17 +92,62 @@ nonisolated enum NotchNetworkAccess {
         hosts: [String],
         store: UserDefaults = Defaults.store,
         transport: URLSession = NotchNetworkAccess.session,
+        access: NotchModuleAccess = NotchModuleAccess(),
+        artwork: ArtworkPermit? = nil,
         perform: (@Sendable (URLRequest) async throws -> (Data, URLResponse))? = nil
     ) -> NotchNetworkGate {
         nonisolated(unsafe) let store = store
-        let check = RedirectCheck(module: module, hosts: hosts, isAllowed: { isAllowed($0, store: store) })
-        let perform = perform ?? { try await transport.data(for: $0, delegate: check) }
+        let check = RedirectCheck(module: module, hosts: hosts, artwork: artwork?.origin) { id in
+            guard access.isActive, isAllowed(id, store: store) else { return false }
+            guard id == ArtworkConsent.module else { return true }
+            guard let artwork else { return false }
+            return artwork.current() && ArtworkConsent.allows(artwork.player, in: store)
+        }
+        let perform = perform ?? { try await boundedResponse(for: $0, transport: transport, check: check) }
         return NotchNetworkGate { request in
             if let refusal = check.refusal(for: request) {
                 throw refusal
             }
-            return try await perform(request)
+            let result = try await perform(request)
+            if let refusal = check.refusal(for: request) { throw refusal }
+            guard result.0.count <= check.limit else { throw URLError(.dataLengthExceedsMaximum) }
+            return result
         }
+    }
+
+    /// The host grants a single origin for one track, only while the playing session and its player remain approved.
+    struct ArtworkPermit: Sendable {
+        let player: String
+        let origin: URL
+        let current: @Sendable () -> Bool
+    }
+
+    /// Match the Weather client's maximum even for a compressed or chunked response.
+    static let responseLimit = 512 * 1024
+
+    private static func boundedResponse(
+        for request: URLRequest,
+        transport: URLSession,
+        check: RedirectCheck
+    ) async throws -> (Data, URLResponse) {
+        let (bytes, response) = try await transport.bytes(for: request, delegate: check)
+        defer { bytes.task.cancel() }
+        if check.artwork != nil, let http = response as? HTTPURLResponse, http.statusCode != 200 {
+            // Misses and rate limits need headers only. Never download an error page.
+            return (Data(), response)
+        }
+        let limit = check.limit
+        guard response.expectedContentLength <= limit else { throw URLError(.dataLengthExceedsMaximum) }
+        var data = Data()
+        for try await byte in bytes {
+            guard data.count < limit else { throw URLError(.dataLengthExceedsMaximum) }
+            if data.count.isMultiple(of: 8192) {
+                try Task.checkCancellation()
+                if let refusal = check.refusal(for: request) { throw refusal }
+            }
+            data.append(byte)
+        }
+        return (data, response)
     }
 
     /// No cookies, cache or credentials kept between requests or shared with the rest of the app.
@@ -113,38 +161,52 @@ nonisolated enum NotchNetworkAccess {
         return URLSession(configuration: configuration)
     }()
 
-    /// Checks every redirect as it checks the first request, so a declared host can't hand a
-    /// module's request on to one it didn't declare. A refused redirect isn't followed: the
-    /// module gets the redirect response itself.
+    /// Weather is restricted to declared hosts. Artwork permits only the two predefined
+    /// thumbnail redirects and rebuilds their headers. A refused redirect returns the 3xx.
     final class RedirectCheck: NSObject, URLSessionTaskDelegate, Sendable {
         let module: ModuleID
         let hosts: [String]
         let isAllowed: @Sendable (ModuleID) -> Bool
+        let artwork: URL?
 
-        init(module: ModuleID, hosts: [String], isAllowed: @escaping @Sendable (ModuleID) -> Bool) {
+        var limit: Int {
+            artwork?.host(percentEncoded: true)?.lowercased() == "coverartarchive.org" ? 256 * 1024 : responseLimit
+        }
+
+        init(module: ModuleID, hosts: [String], artwork: URL? = nil, isAllowed: @escaping @Sendable (ModuleID) -> Bool) {
+            self.artwork = artwork
             self.module = module
             self.hosts = hosts
             self.isAllowed = isAllowed
         }
 
         func refusal(for request: URLRequest) -> Refusal? {
-            check(request, module: module, hosts: hosts, isAllowed: isAllowed)
+            if let refusal = check(request, module: module, hosts: hosts, isAllowed: isAllowed) { return refusal }
+            if module == ArtworkConsent.module {
+                guard let artwork, artwork == request.url, ArtworkRoute.acceptsOrigin(request) else { return .accessOff }
+            }
+            return nil
         }
 
         /// The redirect to follow, or nil to stop at the redirect response.
-        func follow(_ request: URLRequest) -> URLRequest? {
-            refusal(for: request) == nil ? request : nil
+        func follow(_ request: URLRequest, from previous: URL? = nil) -> URLRequest? {
+            if module == ArtworkConsent.module {
+                guard artwork?.host(percentEncoded: true)?.lowercased() == "coverartarchive.org", isAllowed(module), let url = request.url,
+                      ArtworkRoute.allowsRedirect(from: previous, to: request) else { return nil }
+                return ArtworkRoute.request(for: url)
+            }
+            return refusal(for: request) == nil ? request : nil
         }
 
         // The completion-handler form: Swift 6.4.2 crashes emitting the async form's thunk.
         func urlSession(
             _: URLSession,
             task _: URLSessionTask,
-            willPerformHTTPRedirection _: HTTPURLResponse,
+            willPerformHTTPRedirection response: HTTPURLResponse,
             newRequest request: URLRequest,
             completionHandler: @escaping @Sendable (URLRequest?) -> Void
         ) {
-            completionHandler(follow(request))
+            completionHandler(follow(request, from: response.url))
         }
     }
 }

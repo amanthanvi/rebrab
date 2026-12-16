@@ -114,23 +114,21 @@ struct ConcealedOrderRequeueAndSpacerTests {
         #expect(!once.wrote && once.requeues.isEmpty)
     }
 
-    @Test("A correction-only spacer edit that empties a spacer out of Hidden re-queues the waiting write instead of losing it")
-    func spacerCorrectionDuringQueuedWriteRequeues() async throws {
+    @Test("A reordered spacer re-queues the waiting write without changing its physical targets")
+    func spacerReorderDuringQueuedWriteRequeues() async throws {
         let spacer = try LayoutEditorWorld.spacer()
         let itemA = World.item("A", pid: 311), itemB = World.item("B", pid: 312)
         let (manager, controller, store, permitted) = World.make(hidden: [itemB, spacer, itemA])
         let members = Set([itemB, itemA].map(\.uniqueIdentifier))
-        #expect(controller.record.members(of: .hidden).contains(spacer.uniqueIdentifier), "set up outside an explicit edit, so not corrected")
+        #expect(controller.record.members(of: .hidden) == [itemB, spacer, itemA].map(\.uniqueIdentifier))
         let revision = controller.sectionEditRevision(for: .hidden)
         let token = manager.concealedWriteState.issue(for: .hidden)
 
-        // An explicit edit that changes nothing but strips the spacer (#412): Hidden's record moves, its non-spacer
-        // members don't, and scheduleSectionOrderApply queues no write for a correction-only edit.
         ExplicitLayoutEdit.perform {
-            controller.setSectionOrder([itemB.uniqueIdentifier, spacer.uniqueIdentifier, itemA.uniqueIdentifier], for: .hidden)
-            #expect(SpacerOrderProtection.current?.onlyCorrection == true)
+            controller.setSectionOrder([spacer.uniqueIdentifier, itemB.uniqueIdentifier, itemA.uniqueIdentifier], for: .hidden)
+            #expect(SpacerOrderProtection.current?.onlyCorrection == false)
         }
-        #expect(!controller.record.members(of: .hidden).contains(spacer.uniqueIdentifier))
+        #expect(controller.record.members(of: .hidden).first == spacer.uniqueIdentifier)
         #expect(controller.sectionEditRevision(for: .hidden) != revision)
 
         let run = await runQueuedWrite(manager: manager, controller: controller, store: permitted, revision: revision, members: members, token: token)
@@ -139,17 +137,16 @@ struct ConcealedOrderRequeueAndSpacerTests {
         #expect(store.recordedOrders.isEmpty)
     }
 
-    @Test("A layout edit's revision follows the spacer-resolved record: a refused spacer move into Hidden moves nothing")
+    @Test("Moving a spacer into Hidden revises the target, and a reorder leaves Visible alone")
     func revisionFollowsTheSpacerResolvedRecord() throws {
         let spacer = try LayoutEditorWorld.spacer()
         let itemA = World.item("A", pid: 321), itemB = World.item("B", pid: 322), itemV = World.item("V", pid: 323)
         let controller = World.controller(hidden: [itemB, itemA], visible: [itemV, spacer])
         let hiddenBefore = controller.sectionEditRevision(for: .hidden)
 
-        // The resolver keeps the spacer in Visible, so Hidden's resolved members don't change and its revision stays.
-        #expect(!ExplicitLayoutEdit.perform { controller.setSection(.hidden, identifier: spacer.uniqueIdentifier) })
-        #expect(controller.section(for: spacer.uniqueIdentifier) == .visible)
-        #expect(controller.sectionEditRevision(for: .hidden) == hiddenBefore, "a refused spacer move leaves Hidden's revision")
+        #expect(ExplicitLayoutEdit.perform { controller.setSection(.hidden, identifier: spacer.uniqueIdentifier) })
+        #expect(controller.section(for: spacer.uniqueIdentifier) == .hidden)
+        #expect(controller.sectionEditRevision(for: .hidden) != hiddenBefore)
 
         // Control: a real Hidden reorder moves Hidden's revision and only Hidden's.
         let visibleBefore = controller.sectionEditRevision(for: .visible)
@@ -215,7 +212,7 @@ struct ConcealedOrderRequeueAndSpacerTests {
         #expect(store.recordedOrders.count == 1)
     }
 
-    @Test("Spacers never join a concealed order, and the write runs under a child of the edit's spacer protection")
+    @Test("Withdrawn spacers keep their slots in the record but are omitted from a physical write")
     func spacersStayOutAndTheWriteCarriesAChildProtection() async throws {
         let spacer = try LayoutEditorWorld.spacer()
         let itemA = World.item("A", pid: 351), itemC = World.item("C", pid: 353)

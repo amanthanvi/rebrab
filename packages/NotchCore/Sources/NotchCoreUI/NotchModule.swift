@@ -5,6 +5,7 @@
 //  Copyright (C) 2026 Rebrab contributors
 //  Licensed under the GNU GPLv3
 
+import AppKit
 @_exported import NotchCore
 import SwiftUI
 
@@ -23,10 +24,13 @@ public protocol NotchModule: AnyObject {
     /// The hosts the module calls. A module with any gets a switch in Privacy › Network
     /// access, off until the user turns it on; without one, its context has no network.
     static var networkHosts: [String] { get }
+    /// A profile can start the offline part with the network switch off.
+    /// This never grants access or changes the rules for individual requests.
+    static var worksWithoutNetwork: Bool { get }
     /// A line in About › Acknowledgements for code or data the module uses. Listed
     /// whether the module is on or off, since the code ships either way.
     static var acknowledgement: NotchAcknowledgement? { get }
-    /// Whether the module takes files or URLs dropped on the notch.
+    /// Whether the module takes files dropped on the notch.
     static var acceptsDrops: Bool { get }
     /// The keys of the module's own defaults that are presentation, which a profile's notch
     /// part may carry: never content, places, identifiers or anything a permission guards.
@@ -36,6 +40,9 @@ public protocol NotchModule: AnyObject {
     var id: ModuleID { get }
     /// The permissions the module may ask for once on. Shown in Settings and Privacy.
     var permissions: [NotchPermission] { get }
+    /// Permissions a profile must already have to start this module without a prompt.
+    /// User-initiated actions can still request their own declared permissions later.
+    var permissionsAtStart: [NotchPermission] { get }
     /// A fixed upper bound on what the module may ever ask for, for a module whose `permissions`
     /// changes while it runs. The suite allows a request only inside this bound and the live
     /// declaration both. Nil, the default, means the declaration at start is the bound.
@@ -72,11 +79,13 @@ public protocol NotchModule: AnyObject {
 
 public extension NotchModule {
     static var networkHosts: [String] { [] }
+    static var worksWithoutNetwork: Bool { networkHosts.isEmpty }
     static var acknowledgement: NotchAcknowledgement? { nil }
     static var acceptsDrops: Bool { false }
     static var profileKeys: [String] { [] }
     var id: ModuleID { Self.moduleID }
     var permissions: [NotchPermission] { [] }
+    var permissionsAtStart: [NotchPermission] { permissions }
     static var mayRequest: [NotchPermission]? { nil }
     func compactView(for _: ActivityID, lane _: ActivityLane) -> AnyView? { nil }
     func bannerView(for _: ActivityID) -> AnyView? { nil }
@@ -89,12 +98,23 @@ public extension NotchModule {
     var searchProviders: [any NotchSearchProvider] { [] }
 }
 
+/// A running module's destination for files released before the page is drawn or outside
+/// its own drop views. Keep the same object until the module stops.
+@MainActor
+public protocol NotchFileDropTarget: AnyObject {
+    /// Inspect offered types only. A drag may still be cancelled.
+    func accepts(_ info: NSDraggingInfo) -> Bool
+    /// Read the payload now. Return true only for files taken or promises started.
+    func perform(_ info: NSDraggingInfo) -> Bool
+}
+
 /// A page of the expanded tray. Pages are in the user's order, not arbitrated.
 public struct NotchTrayPage: Identifiable {
     public var id: ModuleID
     public var title: String
     public var systemImage: String
     public var content: () -> AnyView
+    public var fileDropTarget: (any NotchFileDropTarget)?
     /// Whether an Island on this surface and display offers the page. Every page is offered
     /// everywhere unless it says otherwise.
     public var isAvailable: (NotchSurfaceKind, CGDirectDisplayID?) -> Bool
@@ -103,12 +123,14 @@ public struct NotchTrayPage: Identifiable {
         id: ModuleID,
         title: String,
         systemImage: String,
+        fileDropTarget: (any NotchFileDropTarget)? = nil,
         isAvailable: @escaping (NotchSurfaceKind, CGDirectDisplayID?) -> Bool = { _, _ in true },
         content: @escaping () -> AnyView
     ) {
         self.id = id
         self.title = title
         self.systemImage = systemImage
+        self.fileDropTarget = fileDropTarget
         self.isAvailable = isAvailable
         self.content = content
     }
@@ -130,7 +152,9 @@ public protocol NotchSearchProvider: AnyObject {
     var scopeID: String { get }
     var scopeTitle: String { get }
     func results(for query: String) async -> [NotchSearchResult]
-    func activate(_ result: NotchSearchResult)
+    /// True only if the selected action actually succeeded.
+    @discardableResult
+    func activate(_ result: NotchSearchResult) -> Bool
     /// The scope closed; drop anything decrypted or cached for it.
     func scopeDidClose()
 }
@@ -139,4 +163,19 @@ public extension NotchSearchProvider {
     func scopeDidClose() {
         // Most scopes keep nothing.
     }
+}
+
+/// A protected scope. Only an explicit Search may request results. Selection and
+/// double-click never activate a result. Clipboard offers additional named actions.
+@MainActor
+public protocol NotchExplicitSearchProvider: NotchSearchProvider {
+    /// Observable. Replace this on loss of access or ownership, even on a rapid regrant.
+    /// Result identifiers must be fresh for each publication.
+    var publicationID: UUID { get }
+    var actionTitle: String { get }
+    var actionHint: String { get }
+
+    /// Revoke the previous selection and any pending search when the draft changes.
+    /// Keep the scope open and its publication ID unchanged.
+    func discardResults()
 }

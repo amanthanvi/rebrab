@@ -64,6 +64,7 @@ extension MaintenanceTools {
                 restorePerAppHides: { try await mechanism.restorePerAppHidesForPermissionReset(isCoexistenceActive: $0) },
                 revokeGrants: { try await mechanism.revokePickedFileGrants() },
                 onGrantsRevoked: {
+                    activeAppState?.profileSync.disconnect()
                     activeAppState?.permissions.fullDiskAccess.refreshStatus()
                     activeAppState?.permissions.controlCenterAppList.refreshStatus()
                 },
@@ -78,6 +79,7 @@ extension MaintenanceTools {
                 runTCCUtil: { try await MaintenanceTools.run(path: "/usr/bin/tccutil", arguments: $0) },
                 hasFullDiskAccess: { GrantStore.hasFullDiskAccess },
                 displayNameForBundleID: { bundleID in
+                    if let item = AppleMenuItems.recoverySwitch(bundleID) { return AppleMenuItems.name(item) }
                     let appURL = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID)
                     return NativeVisibilityRecoveryLaunch.displayName(forBundleID: bundleID, applicationURL: appURL)
                 },
@@ -101,12 +103,6 @@ extension MaintenanceTools {
         guard session.beginExclusiveOperation(.resettingPermissions) else {
             throw ToolError.maintenanceOperationInProgress
         }
-        var keepExclusiveUntilExit = false
-        defer {
-            if !keepExclusiveUntilExit {
-                session.endExclusiveOperation(.resettingPermissions)
-            }
-        }
 
         // Preserve any prior `.resettingPermissions` stand-down (e.g. from an earlier partial TCC failure)
         // so an early failure on retry never clears it or restarts resilience.
@@ -127,6 +123,9 @@ extension MaintenanceTools {
                 laneHold: laneHold
             )
         } catch {
+            // A cancelled reset may be the only chance to restore a placement
+            // that closed during maintenance. Never release a newer owner's slot.
+            session.endExclusiveOperation(.resettingPermissions)
             await rollbackPermissionReset(
                 session: session,
                 mechanism: mechanism,
@@ -141,11 +140,12 @@ extension MaintenanceTools {
             // Keep `.resettingPermissions` stand-down and any persisted still-hidden notice active after
             // a partial TCC failure, while releasing the lane hold and exclusive gate for safe retry.
             if let laneHold { environment.releaseRepairLane(laneHold) }
+            session.endExclusiveOperation(.resettingPermissions)
             throw error
         }
 
         if let laneHold { environment.releaseRepairLane(laneHold) }
-        keepExclusiveUntilExit = true
+        // Success keeps the exclusive slot through termination.
         return permissionResetCompletionMessage(
             perAppResult: perAppResult,
             pendingNotice: deferredNotice,

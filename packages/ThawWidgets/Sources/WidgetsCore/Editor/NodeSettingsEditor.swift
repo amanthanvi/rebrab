@@ -20,6 +20,9 @@ struct NodeSettingsEditor: View {
         switch node.kind {
         case .cpu, .memory, .unknown:
             EmptyView()
+        case .gpu:
+            Text("Shows the busiest graphics processor. If the driver supplies no reading, the widget shows a dash.")
+                .font(ThawType.caption).foregroundStyle(ThawInk.supporting)
         case .network:
             Picker("Direction", selection: settings({ if case let .network(value) = $0 { value } else { nil } }, NodeKind.network, NetworkSettings()).direction) {
                 Text("Download").tag(NetworkSettings.Direction.download)
@@ -53,6 +56,8 @@ struct NodeSettingsEditor: View {
             script
         case .urlRequest:
             urlRequest
+        case .weather:
+            WeatherEditor(settings: settings({ if case let .weather(value) = $0 { value } else { nil } }, NodeKind.weather, WeatherSettings()))
         case .nowPlaying:
             if NowPlayingReport.isOffered {
                 nowPlaying
@@ -237,11 +242,7 @@ private struct MenuEntryEditor: View {
     private var kind: Binding<String> {
         Binding(
             get: { entry.action?.kind ?? "" },
-            set: { newKind in
-                // A kind that takes no target doesn't keep the last one's, such as a path left behind a beep.
-                let target = WidgetAction.targetLabel(forKind: newKind) == nil ? "" : (entry.action?.target ?? "")
-                entry.action = newKind.isEmpty ? nil : WidgetAction(kind: newKind, target: target)
-            }
+            set: { entry.chooseAction($0) }
         )
     }
 
@@ -256,8 +257,8 @@ private struct MenuEntryEditor: View {
             }
         }
         if let action = entry.action {
-            if let label = WidgetAction.targetLabel(forKind: action.kind) {
-                TextField(label, text: Binding(get: { action.target }, set: { entry.action?.target = $0 }))
+            if let binding = Binding($entry.action) {
+                ActionTargetEditor(action: binding).id(action.kind)
             }
             if let warning = WidgetAction.warning(forKind: action.kind) {
                 Text(warning).font(ThawType.caption).foregroundStyle(ThawInk.supporting)

@@ -8,6 +8,14 @@
 import AppKit
 import MenuBarModel
 
+extension MenuBarManager {
+    func usesBarForOverflow(on displayID: CGDirectDisplayID, section: MenuBarSection.Name, forAlwaysShow: Bool) -> Bool {
+        if !forAlwaysShow, self.section(withName: section)?.isPresentedInBar == true { return true }
+        guard forAlwaysShow || appState?.settings.thawBar.useThawBarOnNativeOverflow != false else { return false }
+        return sectionController.isNativeOverflowActive(on: displayID)
+    }
+}
+
 extension MenuBarSection {
     var isPresentedInBar: Bool {
         let presentedName = name == .alwaysHidden ? Name.alwaysHidden : Name.hidden
@@ -31,7 +39,13 @@ extension MenuBarSection {
         restore: (@MainActor () -> Bool)? = nil
     ) {
         guard restore?() != false else { return }
-        if !fit.prefersRebrabBar { diagLog.info("show(\(name.logString)): the items do not fit inline; using the Rebrab Bar") }
+        if !fit.prefersRebrabBar {
+            if fit.automaticRebrabBar {
+                diagLog.info("Using the Rebrab Bar for macOS overflow")
+            } else {
+                diagLog.info("Using the Rebrab Bar because an inline reveal may not fit")
+            }
+        }
         // A held inline Hidden this panel displaces, whoever opened it, waits behind it and comes back when it closes (#416).
         if menuBarManager.sectionController.revealedSection == .hidden { HeldSectionReveals.current?.waitBehindPanel() }
         if menuBarManager.sectionController.revealedSection != nil { menuBarManager.sectionController.hideRevealedSections() }

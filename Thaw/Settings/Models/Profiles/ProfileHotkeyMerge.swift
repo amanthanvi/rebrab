@@ -7,11 +7,13 @@
 
 import Foundation
 import MenuBarModel
+import ThawUI
 
 /// The shortcuts a profile leaves in place when applied.
 nonisolated enum ProfileHotkeyMerge {
     struct Result {
         var bindings: [String: Data]
+        var combinations: [String: KeyCombination] = [:]
         var unreadable: Set<String> = []
     }
 
@@ -31,8 +33,9 @@ nonisolated enum ProfileHotkeyMerge {
         var result = Result(bindings: current)
         for action in scope {
             do {
-                if let data = profile[action], try HotkeyBindingStore.combination(from: data) != nil {
+                if let data = profile[action], let combination = try HotkeyBindingStore.combination(from: data) {
                     result.bindings[action] = data
+                    result.combinations[action] = combination
                 } else {
                     result.bindings[action] = nil
                 }
@@ -43,30 +46,45 @@ nonisolated enum ProfileHotkeyMerge {
         return result
     }
 
+    /// Actions and items share a registry. Release every changing owner before any new claims,
+    /// so a swap works in either order. A working shortcut that stays put keeps its registration.
     @MainActor
-    static func applyActions(_ profile: [String: Data], knownActions: [String]?, to settings: HotkeysSettings) {
-        let store = HotkeyBindingStore.actions
-        let result = validated(current: store.rawBindings(), profile: profile, scope: Set(knownActions ?? Array(profile.keys)))
-        reportUnreadable(result.unreadable.count, isItem: false)
-        guard let unknown = store.replaceReadableBindings(result.bindings) else { return }
-        let preserved = result.unreadable.union(unknown)
-        for hotkey in settings.hotkeys where !preserved.contains(hotkey.action.rawValue) {
-            do {
-                hotkey.keyCombination = try result.bindings[hotkey.action.rawValue].flatMap(HotkeyBindingStore.combination(from:))
-            } catch {
-                diagLog.warning("Could not read a saved action shortcut")
+    static func apply(_ profile: Profile, to settings: HotkeysSettings, items manager: MenuBarManager) {
+        let scope = Set(profile.hotkeyActions ?? Array(profile.hotkeys.keys))
+        let actions = save(profile.hotkeys, to: .actions, scope: scope)
+        let items = save(profile.menuBarLayout.itemHotkeys ?? [:], to: .items, scope: nil)
+        var targets = [(hotkey: Hotkey, combination: KeyCombination?)]()
+        if let actions {
+            for hotkey in settings.hotkeys {
+                let id = hotkey.action.rawValue
+                guard scope.contains(id), !actions.unreadable.contains(id) else { continue }
+                targets.append((hotkey, actions.combinations[id]))
             }
+        }
+        if let items {
+            for (id, hotkey) in manager.itemHotkeys where !items.unreadable.contains(id) {
+                targets.append((hotkey, items.combinations[id]))
+            }
+        }
+        let changes = targets.filter { $0.hotkey.keyCombination != $0.combination || $0.hotkey.registrationFailed }
+        for (hotkey, _) in changes {
+            hotkey.releaseRegistration()
+        }
+        for (hotkey, combination) in changes {
+            hotkey.keyCombination = combination
+        }
+        if let items {
+            manager.rebuildItemHotkeys(preserving: items.unreadable.intersection(manager.itemHotkeys.keys))
         }
     }
 
-    @MainActor
-    static func applyItems(_ profile: [String: Data], to manager: MenuBarManager) {
-        let store = HotkeyBindingStore.items
+    private static func save(_ profile: [String: Data], to store: HotkeyBindingStore, scope: Set<String>?) -> Result? {
         let current = store.rawBindings()
-        let result = validated(current: current, profile: profile, scope: Set(current.keys).union(profile.keys))
-        reportUnreadable(result.unreadable.count, isItem: true)
-        guard store.replaceReadableBindings(result.bindings) != nil else { return }
-        manager.rebuildItemHotkeys()
+        var result = validated(current: current, profile: profile, scope: scope ?? Set(current.keys).union(profile.keys))
+        reportUnreadable(result.unreadable.count, isItem: scope == nil)
+        guard let unknown = store.replaceReadableBindings(result.bindings) else { return nil }
+        result.unreadable.formUnion(unknown)
+        return result
     }
 
     private static func reportUnreadable(_ count: Int, isItem: Bool) {

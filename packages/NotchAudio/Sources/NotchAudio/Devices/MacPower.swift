@@ -34,6 +34,7 @@ enum MacPowerParser {
     static let maxCapacityKey = "Max Capacity"
     static let stateKey = "Power Source State"
     static let acPower = "AC Power"
+    static let batteryPower = "Battery Power"
     static let chargingKey = "Is Charging"
     static let chargedKey = "Is Charged"
     // "Charged to N%" isn't shown: the key some code reads for Optimized Charging isn't in the
@@ -49,14 +50,22 @@ enum MacPowerParser {
     static func parse(_ source: [String: Any]) -> MacPowerState? {
         guard source[typeKey] as? String == internalBattery,
               (source[presentKey] as? Bool) ?? true,
-              let current = (source[currentCapacityKey] as? NSNumber)?.intValue,
-              let maximum = (source[maxCapacityKey] as? NSNumber)?.intValue, maximum > 0
+              let power = source[stateKey] as? String, power == acPower || power == batteryPower,
+              let current = capacity(source[currentCapacityKey]),
+              let maximum = capacity(source[maxCapacityKey]), maximum > 0, current <= maximum
         else { return nil }
-        let level = min(100, max(0, Int((Double(current) / Double(maximum) * 100).rounded())))
-        let pluggedIn = source[stateKey] as? String == acPower
-        let charging = (source[chargingKey] as? Bool) ?? false
+        let level = Int((Double(current) / Double(maximum) * 100).rounded())
+        let pluggedIn = power == acPower
+        let charging = pluggedIn && source[chargingKey] as? Bool == true
         // Only the affirmative flag: a capacity that rounds to 100% with the flags missing isn't enough.
         let charged: MacPowerState.Charged? = pluggedIn && !charging && (source[chargedKey] as? Bool) == true ? .full : nil
         return MacPowerState(level: level, isPluggedIn: pluggedIn, isCharging: charging, charged: charged)
+    }
+
+    private static func capacity(_ value: Any?) -> Int? {
+        guard let number = value as? NSNumber, CFGetTypeID(number) != CFBooleanGetTypeID(),
+              let capacity = Int(exactly: number.doubleValue), capacity >= 0
+        else { return nil }
+        return capacity
     }
 }

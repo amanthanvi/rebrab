@@ -200,6 +200,14 @@ struct MenuEntry: Codable, Equatable, Identifiable, Sendable {
     var title = ""
     var input: String?
     var action: WidgetAction?
+
+    var primaryAction: WidgetAction? {
+        guard !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+              let action, WidgetAction.runnableKinds.contains(action.kind),
+              action.kind != WidgetAction.runScript || action.programSelection != nil else { return nil }
+        return action
+    }
+
     /// Fields a later version added, kept as they were.
     var extras: [String: JSONValue] = [:]
 
@@ -236,7 +244,23 @@ struct MenuEntry: Codable, Equatable, Identifiable, Sendable {
 /// (S6: scripts, shortcuts) that this one skips instead of failing to read.
 struct WidgetAction: Codable, Equatable, Sendable {
     var kind: String
-    var target: String
+    var target: String {
+        didSet {
+            if !target.utf8.elementsEqual(oldValue.utf8) { programSelection = nil }
+        }
+    }
+
+    /// A path, including one restored from a backup, grants no one-click approval.
+    private(set) var programSelection: ScriptSelection?
+
+    mutating func chooseProgram(_ url: URL) {
+        guard kind == Self.runScript else { return }
+        var settings = ScriptSettings()
+        settings.chooseProgram(url)
+        target = settings.path
+        programSelection = settings.selection
+    }
+
     /// Fields a later version added, kept as they were.
     var extras: [String: JSONValue] = [:]
 

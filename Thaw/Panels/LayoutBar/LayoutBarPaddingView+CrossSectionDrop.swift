@@ -18,7 +18,8 @@ extension LayoutBarPaddingView {
         from sourceSection: MenuBarSection.Name,
         to targetSection: MenuBarSection.Name,
         orderedAs orderedForCommit: [MenuBarItem],
-        controller: (any MenuBarSectionControlling)?
+        controller: (any MenuBarSectionControlling)?,
+        marker: LayoutNewItemsMarker?
     ) async {
         await container.appState?.itemManager.seatItemsForSectionTransition(
             members,
@@ -26,7 +27,7 @@ extension LayoutBarPaddingView {
             orderedAs: orderedForCommit
         ) {
             if let groupMembers {
-                return commitCrossSectionGroupDrop(groupMembers, from: sourceSection, to: targetSection)
+                return commitCrossSectionGroupDrop(groupMembers, from: sourceSection, to: targetSection, marker: marker)
             }
             return Self.commitCrossSectionItemDrop(
                 item,
@@ -35,7 +36,8 @@ extension LayoutBarPaddingView {
                 to: targetSection,
                 orderedAs: orderedForCommit,
                 controller: controller,
-                appState: container.appState
+                appState: container.appState,
+                marker: marker
             )
         }
         await container.appState?.itemManager.cacheItemsRegardless(skipRecentMoveCheck: true)
@@ -45,13 +47,15 @@ extension LayoutBarPaddingView {
     private func commitCrossSectionGroupDrop(
         _ groupMembers: [MenuBarItem],
         from sourceSection: MenuBarSection.Name,
-        to targetSection: MenuBarSection.Name
+        to targetSection: MenuBarSection.Name,
+        marker: LayoutNewItemsMarker?
     ) -> Bool {
         if let refusal = LayoutSectionMoveUndo.assignGroup(
             groupMembers,
             to: targetSection,
             from: sourceSection,
-            appState: container.appState
+            appState: container.appState,
+            marker: marker
         ), let appState = container.appState {
             let sourceItems = appState.itemManager.itemCache.managedItems(for: sourceSection)
             appState.layoutFeedback.post(
@@ -80,7 +84,8 @@ extension LayoutBarPaddingView {
         to targetSection: MenuBarSection.Name,
         orderedAs orderedForCommit: [MenuBarItem],
         controller: (any MenuBarSectionControlling)?,
-        appState: AppState?
+        appState: AppState?,
+        marker: LayoutNewItemsMarker? = nil
     ) -> Bool {
         guard LayoutSectionMoveUndo.setSection(
             targetSection,
@@ -88,7 +93,8 @@ extension LayoutBarPaddingView {
             from: sourceSection,
             controller: controller,
             appState: appState,
-            undoManager: appState?.layoutUndo
+            undoManager: appState?.layoutUndo,
+            marker: marker
         ) else { return false }
         OverflowOrderPolicy.commitPaneOrder(
             orderedForCommit,

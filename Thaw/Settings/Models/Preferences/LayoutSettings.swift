@@ -95,29 +95,28 @@ final class LayoutSettings: SettingsURIHandling {
         }
     }
 
-    /// Move non-fitting Visible items to Hidden only on notched displays.
-    /// didSet rebalances only on changes; item-cache updates handle the launch-time pass.
+    /// A fresh opt-in. An old EnableMenuBarItemOverflow value never authorized
+    /// Standard to hide whole apps.
     var enableMenuBarItemOverflow = Defaults.DefaultValue.enableMenuBarItemOverflow {
         didSet {
             guard oldValue != enableMenuBarItemOverflow else { return }
-            Defaults.set(enableMenuBarItemOverflow, forKey: .enableMenuBarItemOverflow)
-            Task { @MainActor [weak self] in
-                guard let itemManager = self?.appState?.itemManager else { return }
-                itemManager.repairs.request(.overflowRebalance, cause: .settingChanged)
-                guard let hold = await itemManager.repairs.enter(.overflowRebalance, priority: .user) else {
-                    return
-                }
-                let aftermath = RepairTurn.Aftermath()
-                let didRebalance = await itemManager.rebalanceOverflowIfNeeded(
-                    reason: .settingChange,
-                    aftermath: aftermath,
-                    permit: StoreWritePermit(hold)
-                )
-                itemManager.repairs.leave(hold)
-                // One read covers both the pass's own closing read and the one a change asks for.
-                if didRebalance || aftermath.needsCachePass {
-                    await itemManager.cacheItemsRegardless(skipRecentMoveCheck: true)
-                }
+            Defaults.set(enableMenuBarItemOverflow, forKey: .automaticOverflow)
+            guard let manager = appState?.itemManager else { return }
+            if enableMenuBarItemOverflow {
+                manager.scheduleOverflowRebalance(cause: .settingChanged, reason: .settingChange, immediate: true)
+            } else {
+                manager.resetAutomaticOverflow()
+            }
+        }
+    }
+
+    var makeRoomForOverflow = Defaults.DefaultValue.makeRoomForOverflow {
+        didSet {
+            guard oldValue != makeRoomForOverflow else { return }
+            Defaults.set(makeRoomForOverflow, forKey: .makeRoomForOverflow)
+            if !makeRoomForOverflow, let controller = appState?.menuBarManager.sectionController as? RebrabSectionController {
+                controller.clearPresentationRoom()
+                controller.scheduleRoomReplan()
             }
         }
     }
@@ -137,14 +136,44 @@ final class LayoutSettings: SettingsURIHandling {
         didSet {
             guard oldValue != enableNativeAppHiding else { return }
             Defaults.set(enableNativeAppHiding, forKey: .enableNativeAppHiding)
+            appState?.itemManager.resetAutomaticOverflow()
+            if !enableNativeAppHiding, enableMenuBarItemOverflow {
+                appState?.itemManager.scheduleOverflowRebalance(cause: .settingChanged, reason: .settingChange, immediate: true)
+            }
             appState?.menuBarManager.sectionController.refresh()
         }
     }
 
-    /// Clock, Control Center and Siri need the assertion native hiding releases, so this is on exactly when native hiding is off.
+    /// Separate consent for the individual Apple switches. Imports and URL commands cannot enable it.
+    var enablePerAppAppleItems = Defaults.DefaultValue.enablePerAppAppleItems {
+        didSet {
+            guard oldValue != enablePerAppAppleItems else { return }
+            Defaults.set(enablePerAppAppleItems, forKey: .enablePerAppAppleItems)
+            appState?.menuBarManager.sectionController.refresh()
+        }
+    }
+
+    /// Standard borrows only these original switches and restores them on quit.
+    var enableStandardAppleItems = Defaults.DefaultValue.enableStandardAppleItems {
+        didSet {
+            guard oldValue != enableStandardAppleItems else { return }
+            Defaults.set(enableStandardAppleItems, forKey: .enableStandardAppleItems)
+            appState?.menuBarManager.sectionController.refresh()
+        }
+    }
+
+    /// Clock and Control Center need Standard hiding's assertion.
     /// Derived, not stored: a value an older build saved under its Defaults key is never read.
     var enableExperimentalSystemItemHiding: Bool {
         HidingMethod(nativeAppHidingEnabled: enableNativeAppHiding).hidesAppleItems
+    }
+
+    /// Displays a small app icon beside a captured item in Layout.
+    var showAppIconsInLayout = Defaults.DefaultValue.showAppIconsInLayout {
+        didSet {
+            guard oldValue != showAppIconsInLayout else { return }
+            Defaults.set(showAppIconsInLayout, forKey: .showAppIconsInLayout)
+        }
     }
 
     /// App-icon rendering avoids macOS 27 overflow-control bleed in Thaw Bar and layout captures.
@@ -234,10 +263,14 @@ final class LayoutSettings: SettingsURIHandling {
         Defaults.ifPresent(key: .showAllSectionsOnUserDrag, assign: &showAllSectionsOnUserDrag)
         newAppArrival = Defaults.string(forKey: .newAppArrival).flatMap(NewAppArrival.init(rawValue:)) ?? Defaults.DefaultValue.newAppArrival
         Defaults.ifPresent(key: .iconRefreshInterval, assign: &iconRefreshInterval)
-        Defaults.ifPresent(key: .enableMenuBarItemOverflow, assign: &enableMenuBarItemOverflow)
+        Defaults.ifPresent(key: .automaticOverflow, assign: &enableMenuBarItemOverflow)
+        Defaults.ifPresent(key: .makeRoomForOverflow, assign: &makeRoomForOverflow)
         Defaults.ifPresent(key: .enableNativeAppHiding, assign: &enableNativeAppHiding)
+        Defaults.ifPresent(key: .enablePerAppAppleItems, assign: &enablePerAppAppleItems)
+        Defaults.ifPresent(key: .enableStandardAppleItems, assign: &enableStandardAppleItems)
         Defaults.ifPresent(key: .enableExperimentalOverflowPrevention, assign: &enableExperimentalOverflowPrevention)
         Defaults.ifPresent(key: .alwaysUseAppIconForMenuBarItems, assign: &alwaysUseAppIconForMenuBarItems)
+        Defaults.ifPresent(key: .showAppIconsInLayout, assign: &showAppIconsInLayout)
         Defaults.ifPresent(key: .enableModuleStandIns, assign: &enableModuleStandIns)
         skippedModuleStandIns = Defaults.stringArray(forKey: .skippedModuleStandIns).map(Set.init) ?? skippedModuleStandIns
         Defaults.ifPresent(key: .enableTimeMachineTakeover, assign: &enableTimeMachineTakeover)
@@ -264,8 +297,11 @@ final class LayoutSettings: SettingsURIHandling {
     private static let uriBoolKeys: [String: ReferenceWritableKeyPath<LayoutSettings, Bool>] = [
         "enableAlwaysHiddenSection": \.enableAlwaysHiddenSection,
         "showAllSectionsOnUserDrag": \.showAllSectionsOnUserDrag,
+        "enableMenuBarItemOverflow": \.enableMenuBarItemOverflow,
+        "makeRoomForOverflow": \.makeRoomForOverflow,
         "enableExperimentalOverflowPrevention": \.enableExperimentalOverflowPrevention,
         "alwaysUseAppIconForMenuBarItems": \.alwaysUseAppIconForMenuBarItems,
+        "showAppIconsInLayout": \.showAppIconsInLayout,
     ]
 
     /// The rebrab:// keys of this page's Double settings.

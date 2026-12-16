@@ -246,6 +246,7 @@ struct NotchSuiteControllerTests {
         controller.startForTesting()
         #expect(controller.running["alpha"] == nil)
         #expect(controller.failedModules.contains("alpha"))
+        #expect(recorder.stopped == ["alpha"])
         #expect(controller.safeMode.record.failedToStart.contains("alpha"))
         #expect(controller.store.activities.isEmpty)
         #expect(markers().isEmpty)
@@ -560,6 +561,27 @@ struct NotchSuiteControllerTests {
         #expect(await context.requestPermission(.location) == false)
     }
 
+    @Test("A stopped instance can't affect a replacement that has the same module ID")
+    func replacementHasNewContext() async throws {
+        defer { cleanUp() }
+        let controller = controller(["alpha"])
+        controller.startForTesting()
+        let previous = try #require(recorder.contexts["alpha"])
+        let retained = try #require(controller.running["alpha"])
+        controller.stopModule("alpha")
+        controller.startModule("alpha")
+        #expect(controller.running["alpha"] !== retained)
+        previous.end(key: "live")
+        previous.publish(Activity(id: previous.activityID("stale"), createdAt: Date()))
+        #expect(Set(controller.store.activities.keys) == [previous.activityID("live")])
+        #expect(await previous.requestPermission(.location) == false)
+        #expect(previous.network == nil)
+        let current = try #require(recorder.contexts["alpha"])
+        current.defaults.set(true, forKey: "owned")
+        #expect(store.bool(forKey: "Notch.alpha.owned"))
+        controller.prepareForTermination()
+    }
+
     @Test("A running module can't ask for a permission it didn't declare")
     func undeclaredPermissionRefused() async throws {
         defer { cleanUp() }
@@ -584,14 +606,15 @@ struct NotchSuiteControllerTests {
     @Test("Restarting clears the notch markers before the process exits")
     func restartIsNotACrash() throws {
         let root = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        // restartSelf runs prepareForRestartExit before it exits (#51 moved the teardown there).
+        // The relaunch entry point delegates to AppRelaunch, which must tear down before exiting.
         let source = try String(contentsOf: root.appending(path: "Thaw/App/AppState.swift"), encoding: .utf8)
-        let body = try #require(source.range(of: "func restartSelf()").map { String(source[$0.upperBound...]) })
-        let prepare = try #require(body.range(of: "await prepareForRestartExit()"))
+        let entry = try #require(source.range(of: "func restartSelf()").map { String(source[$0.upperBound...]) })
+        #expect(entry.prefix { $0 != "}" }.contains("relaunch.restart(self)"))
+        let teardown = try String(contentsOf: root.appending(path: "Thaw/App/AppState+Restart.swift"), encoding: .utf8)
+        let body = try #require(teardown.range(of: "func restart(_ state: AppState)").map { String(teardown[$0.upperBound...]) })
+        let prepare = try #require(body.range(of: "await state.prepareForRestartExit()"))
         let exit = try #require(body.range(of: "exit(0)"))
         #expect(prepare.lowerBound < exit.lowerBound)
-        // and prepareForRestartExit clears the notch suite's markers.
-        let teardown = try String(contentsOf: root.appending(path: "Thaw/App/AppState+Restart.swift"), encoding: .utf8)
         let restartExit = try #require(teardown.range(of: "func prepareForRestartExit()").map { String(teardown[$0.upperBound...]) })
         #expect(restartExit.contains("notchSuite.prepareForTermination()"))
     }
@@ -650,6 +673,21 @@ struct NotchSuiteControllerTests {
         #expect(controller.store.arbitration.unplaced[alpha] == .laneFull)
     }
 
+    @Test("Only a running suite set to follow focus asks for active-display checks")
+    func activeDisplayDemand() {
+        let suite = controller(["a"])
+        defer {
+            suite.prepareForTermination()
+            cleanUp()
+        }
+        suite.settings.displayChoice = .followActive
+        #expect(!suite.followsActiveDisplay)
+        suite.startForTesting()
+        #expect(suite.followsActiveDisplay)
+        suite.settings.displayChoice = .notchOnly
+        #expect(!suite.followsActiveDisplay)
+    }
+
     @Test("The Widgets page shows first once a side names a running module's widget, and stands for that module")
     func widgetsPage() {
         defer { cleanUp() }
@@ -664,6 +702,7 @@ struct NotchSuiteControllerTests {
         controller.settings.trayLeading = NotchTraySlot(widget: "alpha.wide", style: NotchTrayWidgetStyle(showsGradient: false))
         #expect(controller.widgetsPage?.id == NotchSuiteController.widgetsPageID)
         #expect(controller.trayPages.first?.id == NotchSuiteController.widgetsPageID, "the tray opens on it first")
+        #expect(controller.defaultPageChoices.map(\.id) == [NotchSuiteController.widgetsPageID], "modules without pages are not destinations")
         #expect(controller.modulesDrawn(by: [NotchSuiteController.widgetsPageID, "beta"]) == ["alpha", "beta"])
     }
 
@@ -730,6 +769,34 @@ struct NotchSuiteControllerTests {
         #expect(controller.settings.isModuleEnabled("beta"), "granted, it turns on")
         #expect(!controller.settings.isModuleEnabled("alpha"), "one that failed to start stays off")
         #expect(again.count == 1 && again[0].contains("crash"))
+    }
+
+    @Test("A profile can't restart Clipboard History or agent observation, even with prior system grants")
+    func privateModulesRequireDirectIntent() {
+        defer { cleanUp() }
+        let controller = controller(["clipboard", "agents"], enabled: [])
+        controller.startForTesting()
+        controller.permissionStatus = { _ in .granted }
+        let part = NotchProfilePart(suite: ["NotchEnabledModules": .strings(["clipboard", "agents"])], modules: [:])
+        #expect(controller.applyNotchProfilePart(part).count == 2)
+        #expect(controller.settings.enabledModules.isEmpty)
+        #expect(controller.running.isEmpty)
+        #expect(recorder.started.isEmpty)
+    }
+
+    @Test("A captured hold can return to the tray default while an older profile leaves the hold alone")
+    func profileFollowsHold() {
+        defer { cleanUp() }
+        let controller = controller(["alpha"], enabled: [])
+        let following = controller.notchProfilePart()
+        controller.settings.clipboardHold = 3
+        controller.settings.filesHold = 30
+        controller.applyNotchProfilePart(NotchProfilePart(suite: [:], modules: [:]))
+        #expect(controller.settings.filesHold == 30)
+        #expect(controller.settings.clipboardHold == 3)
+        controller.applyNotchProfilePart(following)
+        #expect(controller.settings.filesHold == nil)
+        #expect(controller.settings.clipboardHold == nil)
     }
 
     @Test("A profile without a notch part leaves the notch alone")

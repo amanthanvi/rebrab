@@ -149,23 +149,31 @@ struct IslandFeelTests {
         #expect(box.taps == 0)
     }
 
-    @Test("Glass shows only as Black to glass, and never with Reduce Transparency or Increase Contrast")
+    @Test("Glass can cover the whole Island or just an open tray and respects the display options")
     func appearanceFollowsTheOptions() throws {
         let box = Box()
         let controller = makeController(box)
         controller.start()
         defer { controller.stop() }
         let unit = try #require(controller.unit(for: 1))
-        #expect(!unit.model.drawsGlass, "Black is the default")
+        #expect(unit.model.glassInset == nil, "Black is the default")
         controller.feel.appearance = .blackToGlass
-        #expect(unit.model.drawsGlass)
+        unit.model.state = .compact
+        #expect(unit.model.glassInset == nil)
+        unit.model.state = .expanded
+        #expect(unit.model.glassInset == unit.model.barHeight)
+        controller.feel.appearance = .glass
+        for state in [IslandState.compact, .preview, .banner, .expanded] {
+            unit.model.state = state
+            #expect(unit.model.glassInset == 0)
+        }
         controller.feel.displayOptions = IslandDisplayOptions(reduceTransparency: true, increaseContrast: false)
-        #expect(!unit.model.drawsGlass)
+        #expect(unit.model.glassInset == nil)
         controller.feel.displayOptions = IslandDisplayOptions(reduceTransparency: false, increaseContrast: true)
-        #expect(!unit.model.drawsGlass)
+        #expect(unit.model.glassInset == nil)
         controller.feel.displayOptions = IslandDisplayOptions(reduceTransparency: false, increaseContrast: false)
-        #expect(unit.model.drawsGlass)
+        #expect(unit.model.glassInset == 0)
         controller.feel.appearance = .black
-        #expect(!unit.model.drawsGlass)
+        #expect(unit.model.glassInset == nil)
     }
 }

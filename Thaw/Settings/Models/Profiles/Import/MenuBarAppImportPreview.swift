@@ -19,6 +19,7 @@ nonisolated struct MenuBarAppImportPreview: Equatable {
         let hiddenCount: Int
         let alwaysHiddenCount: Int
         let followsDisplay: Bool
+        var followsDisplaySet = false
 
         var itemCount: Int {
             visibleCount + hiddenCount + alwaysHiddenCount
@@ -57,7 +58,8 @@ nonisolated struct MenuBarAppImportPreview: Equatable {
                 visibleCount: order["visible"]?.count ?? 0,
                 hiddenCount: order["hidden"]?.count ?? 0,
                 alwaysHiddenCount: order["alwaysHidden"]?.count ?? 0,
-                followsDisplay: entry.associatedDisplayUUID != nil
+                followsDisplay: entry.associatedDisplayUUID != nil,
+                followsDisplaySet: entry.associatedDisplaySet != nil
             )
         }
         groups = Bartender7ImportReport.Area.allCases.compactMap { area in

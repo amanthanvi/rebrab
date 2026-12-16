@@ -55,6 +55,28 @@ extension MenuBarAppearanceEditor {
         editedPartialConfiguration.wrappedValue = partial
     }
 
+    var perSpaceControls: some View {
+        LabeledContent("This Space") {
+            VStack(alignment: .trailing, spacing: ThawSpacing.tight) {
+                if appearanceManager.activeSpaceHasOverride {
+                    Button("Stop Using Own Look") {
+                        appearanceManager.removeOverrideForActiveSpace()
+                    }
+                } else {
+                    Button("Give This Space Its Own Look") {
+                        appearanceManager.saveOverrideForActiveSpace()
+                    }
+                }
+                if appearanceManager.spaceOverrides.count > 1 {
+                    Button("Remove from All \(appearanceManager.spaceOverrides.count) Spaces") {
+                        appearanceManager.removeAllSpaceOverrides()
+                    }
+                }
+            }
+        }
+        .annotation("A Space with its own look shows your edits only there. Every other Space keeps the shared look.")
+    }
+
     var classicLookButton: some View {
         ClassicLookButton(appearanceManager: appearanceManager)
     }
@@ -65,6 +87,9 @@ extension MenuBarAppearanceEditor {
             Toggle("Separate pills at spacers", isOn: $appearanceManager.editedConfiguration.separatesPills)
                 .settingsSearchAnchor("appearance.separatesPills")
                 .annotation("Gives each run of icons between spacers its own pill. Add spacers in Layout.")
+            Toggle("Separate pills for groups", isOn: $appearanceManager.editedConfiguration.separatesGroups)
+                .settingsSearchAnchor("appearance.separatesGroups")
+                .annotation("Outlines each group of adjacent icons, including icons from the same app.")
         }
     }
 }

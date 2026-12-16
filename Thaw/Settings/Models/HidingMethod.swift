@@ -46,9 +46,9 @@ nonisolated enum HidingMethod: Int, CaseIterable, Identifiable {
     var explanation: LocalizedStringResource {
         switch self {
         case .native:
-            "Hides apps’ items and leaves Apple’s items, Live Activities and the camera indicator on the menu bar."
+            "Hides apps through System Settings. Choose which system icons to manage in the Apple’s Items tab."
         case .standard:
-            "Hides any item, including Clock, Control Center and Siri, and macOS removes Live Activities and the camera indicator while it does."
+            "Can hide Clock and Control Center. While anything is hidden, macOS also removes Live Activities and the camera indicator."
         }
     }
 }

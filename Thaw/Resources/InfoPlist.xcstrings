@@ -1,0 +1,288 @@
+{
+  "sourceLanguage" : "en",
+  "strings" : {
+    "NSAppleEventsUsageDescription" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rebrab can send commands to Music and Spotify for media controls, to Finder and System Events for widget actions, and to apps you choose through scripts or triggers."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rebrab kann zur Mediensteuerung Befehle an „Musik“ und Spotify senden, für Widget-Aktionen an den Finder und „System Events“ sowie über Skripte oder Auslöser an Apps deiner Wahl."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rebrab puede enviar comandos a Música y Spotify para controlar la reproducción, al Finder y a Eventos del Sistema para ejecutar acciones de widgets y a las apps que elijas mediante scripts o activadores."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rebrab peut envoyer des commandes à Musique et Spotify pour contrôler la lecture, au Finder et à System Events pour les actions des widgets et aux apps que vous choisissez via des scripts ou des déclencheurs."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rebrab はメディアを操作するためにミュージックと Spotify に、ウィジェットのアクションを実行するために Finder と System Events にコマンドを送信できます。スクリプトやトリガーで選択したアプリにもコマンドを送信できます。"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O Rebrab pode enviar comandos ao Música e ao Spotify para controlar a reprodução, ao Finder e aos Eventos do Sistema para executar ações de widgets e aos apps que você escolher por meio de scripts ou gatilhos."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rebrab 可以向“音乐”和 Spotify 发送命令以控制媒体播放，向访达和“系统事件”发送命令以执行小组件操作，也可以通过脚本或触发器向你选取的 App 发送命令。"
+          }
+        }
+      }
+    },
+    "NSBluetoothAlwaysUsageDescription" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rebrab sees which of your paired Bluetooth devices are connected, only for triggers you add that depend on one, and shows when your AirPods or other Bluetooth devices connect or disconnect, only when you switch that on in the notch."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rebrab prüft nur für von dir eingerichtete geräteabhängige Auslöser, welche deiner gekoppelten Bluetooth-Geräte verbunden sind. Wenn deine AirPods oder andere Bluetooth-Geräte eine Verbindung herstellen oder trennen, zeigt Rebrab das nur an, wenn du diese Funktion in der Notch aktivierst."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rebrab solo consulta qué dispositivos Bluetooth enlazados están conectados si añades activadores que dependan de alguno de ellos. Solo avisa cuando tus AirPods u otros dispositivos Bluetooth se conectan o desconectan si activas esta opción en la muesca."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rebrab détecte lesquels de vos appareils Bluetooth jumelés sont connectés uniquement pour les déclencheurs que vous ajoutez et qui dépendent de ces appareils. Il signale la connexion ou la déconnexion de vos AirPods ou d’autres appareils Bluetooth uniquement si vous activez cette option dans les réglages de l’encoche."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rebrab は、Bluetoothデバイスを条件とするトリガーを追加した場合にだけ、ペアリング済みのどのデバイスが接続中かを確認します。AirPodsなどのBluetoothデバイスの接続時や接続解除時に表示するのは、ノッチでその機能をオンにした場合だけです。"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O Rebrab só verifica quais dispositivos Bluetooth emparelhados estão conectados para os gatilhos que você adiciona e que dependem de um desses dispositivos. Ele só avisa quando seus AirPods ou outros dispositivos Bluetooth se conectam ou desconectam se você ativar esse recurso no entalhe."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "仅当你添加了依赖蓝牙设备的触发器时，Rebrab 才会查看已配对的蓝牙设备中有哪些已连接。只有在你开启相应的刘海功能后，Rebrab 才会在 AirPods 或其他蓝牙设备连接或断开时显示提示。"
+          }
+        }
+      }
+    },
+    "NSCalendarsFullAccessUsageDescription" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Calendar in the notch reads your events to show upcoming meetings, reminders and Join links. macOS requires full access to read calendars. Rebrab never edits events."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "„Kalender“ in der Notch liest deine Ereignisse, um bevorstehende Meetings, Erinnerungen und Links zur Teilnahme anzuzeigen. Zum Lesen von Kalendern verlangt macOS Vollzugriff. Rebrab ändert nie Ereignisse."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Calendario en la muesca lee tus eventos para mostrar próximas reuniones, recordatorios y enlaces para unirte. macOS requiere acceso completo para leer los calendarios. Rebrab nunca edita eventos."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le module Calendrier de l’encoche lit vos évènements pour afficher les prochaines réunions, les rappels et les liens de participation. macOS exige un accès complet pour lire les calendriers. Rebrab ne modifie jamais les évènements."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ノッチの「カレンダー」は、今後の会議、リマインダー、参加用リンクを表示するために予定を読み取ります。macOS ではカレンダーの読み取りにフルアクセスが必要です。Rebrab が予定を編集することはありません。"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O Calendário no entalhe lê seus eventos para mostrar próximas reuniões, lembretes e links para participar. O macOS exige acesso total para ler calendários. O Rebrab nunca edita eventos."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "刘海中的“日历”会读取你的日程，以显示即将开始的会议、提醒和加入链接。macOS 要求获得完全访问权限才能读取日历。Rebrab 绝不会编辑日程。"
+          }
+        }
+      }
+    },
+    "NSLocalNetworkUsageDescription" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rebrab reaches a device on your own network only when you turn on web requests for widgets and give a widget that device's address."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rebrab greift nur dann auf ein Gerät in deinem lokalen Netzwerk zu, wenn du Webanfragen von Widgets erlaubst und die Adresse dieses Geräts in einem Widget angibst."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rebrab solo se conecta a un dispositivo de tu red si activas las solicitudes web de los widgets e indicas la dirección de ese dispositivo en un widget."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rebrab ne contacte un appareil de votre réseau local que si vous activez les requêtes web pour les widgets et indiquez l’adresse de cet appareil à un widget."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rebrab がローカルネットワーク上のデバイスに接続するのは、ウィジェットのWebリクエストをオンにして、そのデバイスのアドレスをウィジェットに指定した場合だけです。"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O Rebrab só acessa um dispositivo na sua rede local quando você ativa as solicitações à web para widgets e informa o endereço desse dispositivo a um widget."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "只有在你允许小组件发出网络请求，并向小组件提供本地网络中某台设备的地址后，Rebrab 才会连接该设备。"
+          }
+        }
+      }
+    },
+    "NSLocationUsageDescription" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rebrab shows the weather where you are in the notch, only when Weather is set to Use my location."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rebrab zeigt in der Notch nur dann das Wetter an deinem Standort an, wenn du unter „Wetter“ die Option „Meinen Standort verwenden“ gewählt hast."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rebrab solo muestra en la muesca el tiempo de tu zona si seleccionas «Usar mi ubicación» en Tiempo."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rebrab affiche la météo de votre position dans l’encoche uniquement si vous choisissez « Utiliser ma position » dans Météo."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rebrab は「天気」で「現在地を使用」を選択した場合にだけ、現在地の天気をノッチに表示します。"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O Rebrab só mostra o tempo da sua região no entalhe quando a opção Usar minha localização está ativada em Tempo."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "只有在“天气”设为“使用我的位置”时，Rebrab 才会在刘海处显示你所在位置的天气。"
+          }
+        }
+      }
+    },
+    "NSLocationWhenInUseUsageDescription" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rebrab shows the weather where you are in the notch, only when Weather is set to Use my location."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rebrab zeigt in der Notch nur dann das Wetter an deinem Standort an, wenn du unter „Wetter“ die Option „Meinen Standort verwenden“ gewählt hast."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rebrab solo muestra en la muesca el tiempo de tu zona si seleccionas «Usar mi ubicación» en Tiempo."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rebrab affiche la météo de votre position dans l’encoche uniquement si vous choisissez « Utiliser ma position » dans Météo."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rebrab は「天気」で「現在地を使用」を選択した場合にだけ、現在地の天気をノッチに表示します。"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O Rebrab só mostra o tempo da sua região no entalhe quando a opção Usar minha localização está ativada em Tempo."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "只有在“天气”设为“使用我的位置”时，Rebrab 才会在刘海处显示你所在位置的天气。"
+          }
+        }
+      }
+    }
+  },
+  "version" : "1.1"
+}

@@ -17,8 +17,8 @@ public enum WeatherUnit: String, CaseIterable, Codable, Sendable, Identifiable {
 
     public var title: String {
         switch self {
-        case .celsius: "Celsius"
-        case .fahrenheit: "Fahrenheit"
+        case .celsius: String(localized: "Celsius")
+        case .fahrenheit: String(localized: "Fahrenheit")
         }
     }
 
@@ -42,7 +42,7 @@ public enum WeatherUnit: String, CaseIterable, Codable, Sendable, Identifiable {
     func pressureText(hectopascals: Double) -> String {
         switch self {
         case .celsius: "\(WeatherText.whole(hectopascals)) hPa"
-        case .fahrenheit: String(format: "%.2f inHg", hectopascals * 0.02953)
+        case .fahrenheit: String(format: "%.2f inHg", locale: Locale.current, hectopascals * 0.02953)
         }
     }
 }

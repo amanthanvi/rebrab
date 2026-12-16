@@ -194,9 +194,10 @@ struct NativeVisibilityRecoveryView: View {
 
     /// The bundle identifier, and when Rebrab switched the app off.
     static func detail(_ entry: NativeVisibilityRecoveryModel.Entry) -> String {
-        guard let date = entry.switchedOffAt else { return entry.id }
+        let name = AppleMenuItems.recoverySwitch(entry.id).map(AppleMenuItems.name) ?? entry.id
+        guard let date = entry.switchedOffAt else { return name }
         let when = date.formatted(date: .abbreviated, time: .shortened)
-        return String(localized: "\(entry.id), switched off \(when)")
+        return String(localized: "\(name), switched off \(when)")
     }
 }
 

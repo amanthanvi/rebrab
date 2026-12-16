@@ -276,6 +276,7 @@ public struct MenuBarController: Sendable {
     public struct RestoreReport: Sendable {
         public var table: PositionTableStore.OrderRestoreOutcome?
         public var tracked: AppAllowanceStore.RestoreOutcome?
+        public var restoredAppleItems: Set<AppleMenuSwitch> = []
         /// Drawn restored keys whose order AX confirmed / could not check (not drawn or no unique signature).
         public var confirmedByAX: [ItemKey] = []
         public var notChecked: [ItemKey] = []
@@ -301,6 +302,7 @@ public struct MenuBarController: Sendable {
     /// applies to trackedApplications entries changed since Rebrab wrote them. `only` limits the trackedApplications
     /// replay to those apps, and to switching them back on (AppAllowanceStore.restore).
     public func restore(scope: RestoreScope = .all, force: Bool = false, only selected: Set<String>? = nil,
+                        onlyAppleItems: Set<AppleMenuSwitch>? = nil,
                         authorizeTrackedStep: (@Sendable () throws -> Void)? = nil,
                         authorizeOrderStep: (@Sendable () throws -> Void)? = nil) -> RestoreReport {
         var report = RestoreReport()
@@ -309,7 +311,15 @@ public struct MenuBarController: Sendable {
             report.failures.append("journal: \(error)")
             return report
         }
-        if !pending.tracked.isEmpty {
+        let apple = Set(pending.appleHides.keys).filter { onlyAppleItems?.contains($0) ?? (selected == nil) }
+        if !apple.isEmpty {
+            do {
+                let result = try reconcileAppleItems(hiding: [], only: apple, authorizeBeforeWrite: authorizeTrackedStep)
+                report.restoredAppleItems = try apple.subtracting(journal.load().appleHides.keys)
+                report.failures.append(contentsOf: result.failures)
+            } catch { report.failures.append("Apple items: \(error)") }
+        }
+        if !pending.tracked.isEmpty, selected?.isEmpty != true {
             do {
                 try authorizeTrackedStep?()
                 try requireWriteGrant(.tracked)

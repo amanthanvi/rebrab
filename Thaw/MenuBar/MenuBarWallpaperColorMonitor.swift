@@ -63,13 +63,16 @@ final class MenuBarWallpaperColorMonitor {
     @ObservationIgnored
     var captureGeneration = 0
 
+    @ObservationIgnored let adaptiveRetry = TaskSlot()
+    @ObservationIgnored let sampleRefresh = TaskSlot()
+
     /// Per-screen colors cached before sleep, restored on wake to avoid stale/white flash.
     @ObservationIgnored
     private var sleepColorCache: [CGDirectDisplayID: MenuBarAverageColorInfo]?
 
     /// Skip sampling sleeping displays: captures cost work and do not reflect the wallpaper.
     @ObservationIgnored
-    private var displaysAreAsleep = false
+    private(set) var displaysAreAsleep = false
 
     /// Polling state for adaptive wake stabilization.
     @ObservationIgnored
@@ -152,7 +155,8 @@ final class MenuBarWallpaperColorMonitor {
 
     /// Space and display changes can replace the wallpaper; resample only with an active consumer.
     private func observeEnvironmentChanges(into bag: inout Set<AnyCancellable>) {
-        Publishers.Merge(
+        Publishers.Merge3(
+            NSApp.publisher(for: \.effectiveAppearance).dropFirst().replace(with: ()),
             NSWorkspace.shared.notificationCenter
                 .publisher(for: NSWorkspace.activeSpaceDidChangeNotification)
                 .replace(with: ()),
@@ -160,9 +164,11 @@ final class MenuBarWallpaperColorMonitor {
                 .publisher(for: NSApplication.didChangeScreenParametersNotification)
                 .replace(with: ())
         )
-        .receive(on: DispatchQueue.main)
+        .debounce(for: .milliseconds(150), scheduler: DispatchQueue.main)
         .sink { [weak self] in
             guard let self else { return }
+            captureGeneration += 1
+            retainDisplays(Set(NSScreen.managedScreens.map(\.displayID)))
             // Count it even with no consumer, so a palette kept from before is not reused later.
             wallpaperGeneration += 1
             guard settingsWindow?.isVisible == true || isAdaptiveAppearanceActive else {
@@ -181,6 +187,10 @@ final class MenuBarWallpaperColorMonitor {
             .sink { [weak self] _ in
                 guard let self else { return }
                 displaysAreAsleep = true
+                appState?.appearanceManager.iconShades.invalidate()
+                captureGeneration += 1
+                adaptiveRetry.cancel()
+                sampleRefresh.cancel()
                 sleepColorCache = averageColors
             }
             .store(in: &bag)
@@ -301,10 +311,12 @@ final class MenuBarWallpaperColorMonitor {
                     }
                     wallpaperChangeMonitor.onChange = { [weak self] in
                         self?.wallpaperGeneration += 1
+                        self?.appState?.appearanceManager.iconShades.invalidate()
                         self?.captureAdaptiveColorWithRetry()
                     }
                     wallpaperChangeMonitor.start()
                 case .stop:
+                    adaptiveRetry.cancel()
                     adaptiveColorRefreshCancellable?.cancel()
                     adaptiveColorRefreshCancellable = nil
                     wallpaperChangeMonitor.stop()
@@ -313,6 +325,21 @@ final class MenuBarWallpaperColorMonitor {
         }
         AnyCancellable { task.cancel() }
             .store(in: &bag)
+    }
+}
+
+extension MenuBarWallpaperColorMonitor {
+    /// A disconnected display must not accumulate a palette or a restart snapshot across hot-plug cycles.
+    func retainDisplays(_ live: Set<CGDirectDisplayID>) {
+        if !Set(averageColors.keys).isSubset(of: live) {
+            averageColors = averageColors.filter { live.contains($0.key) }
+        }
+        if !Set(wallpaperPalettes.keys).isSubset(of: live) {
+            wallpaperPalettes = wallpaperPalettes.filter { live.contains($0.key) }
+        }
+        paletteRefreshStates = paletteRefreshStates.filter { live.contains($0.key) }
+        sleepColorCache = sleepColorCache?.filter { live.contains($0.key) }
+        wakePollPrevColors = wakePollPrevColors?.filter { live.contains($0.key) }
     }
 
     /// Publishes one display's sample, writing only values that changed so observers do not repaint.
@@ -332,9 +359,7 @@ final class MenuBarWallpaperColorMonitor {
         }
         paletteRefreshStates[displayID] = capture.state
     }
-}
 
-extension MenuBarWallpaperColorMonitor {
     /// Takes the samples another process read. For the settings process, where nothing reads the
     /// screen: its previews draw what the app sampled.
     func adopt(

@@ -31,6 +31,7 @@ private final class RecordingHider: SectionHiding {
     }
 
     var succeeds = true
+    var retainsOldAssertion = false
     private(set) var wantedHidden: [Set<String>] = []
 
     func userWantsHidden(_ bundleIDs: Set<String>) {
@@ -61,6 +62,7 @@ private final class RecordingHider: SectionHiding {
             suspends = false
             await withCheckedContinuation { held = $0 }
         }
+        if !succeeds, retainsOldAssertion { return .failed }
         return .applied(succeeds ? plan : HidingPlan())
     }
 }
@@ -74,6 +76,8 @@ private final class FakeContext: SectionControlContext {
     var openMenus: Set<String> = []
     private(set) var hidingChanges = 0
     private(set) var restoredOrders: [MenuBarSectionName] = []
+    var roomGates = RevealRoomGates()
+    func revealRoomGates(on _: CGDirectDisplayID?) -> RevealRoomGates { roomGates }
 
     func isMenuOpen(forItem identifier: String) async -> Bool {
         openMenus.contains(identifier)
@@ -624,6 +628,75 @@ struct RebrabSectionControllerTests {
         #expect(hider.last?.hiddenApps == ["com.fx"])
     }
 
+    @Test("Quitting Per-app closes overlapping presentations and ignores late requests")
+    func exitDuringPresentation() async throws {
+        let (controller, hider, context, _) = try make(saved: ["hidden": ["com.fx:FX", "com.fy:FY"]])
+        hider.isPerApp = true
+        controller.show(.hidden)
+        let first = controller.beginTemporaryItemReveal("com.fx:FX", grantID: 15)
+        _ = controller.beginTemporaryItemReveal("com.fx:FX", grantID: 16)
+        controller.scheduleTemporaryItemConceal("com.fx:FX", token: first)
+        await controller.applyNow()
+        #expect(hider.last?.hiddenApps == [])
+        await controller.finishPresentationsForExit()
+        #expect(hider.last?.hiddenApps == ["com.fx", "com.fy"])
+        #expect(controller.activeTemporaryReveals.isEmpty)
+        #expect(context.endedPresentations == ["com.fx:FX", "com.fx:FX"])
+        controller.endTemporaryItemReveal("com.fx:FX", token: first)
+        controller.revealItemTemporarily("com.fx:FX")
+        controller.show(.hidden)
+        #expect(controller.revealedSection == nil)
+        #expect(controller.presenting.isEmpty)
+        #expect(context.endedPresentations.count == 2)
+        #expect(context.committedOrders == 0)
+    }
+
+    @Test("A switch or quit never puts an item back in a section it left while open")
+    func editedDuringPresentation() async throws {
+        let (controller, hider, _, _) = try make(saved: ["hidden": ["com.fx:FX", "com.fy:FY"]])
+        hider.isPerApp = true
+        let old = controller.beginTemporaryItemReveal("com.fx:FX")
+        controller.setSection(.visible, identifier: "com.fx:FX")
+        controller.endPresentationsForModeChange()
+        await controller.applyNow()
+        #expect(hider.last?.hiddenApps == ["com.fy"])
+        let fresh = controller.beginTemporaryItemReveal("com.fx:FX")
+        controller.endTemporaryItemReveal("com.fx:FX", token: old)
+        #expect(controller.presenting.contains("com.fx:FX"))
+        #expect(fresh != old)
+        await controller.finishPresentationsForExit()
+        #expect(hider.last?.hiddenApps == ["com.fy"])
+        #expect(controller.section(for: "com.fx:FX") == .visible)
+    }
+
+    @Test("A recovery handoff cannot re-hide anything at exit")
+    func exitDuringStandDown() async throws {
+        let (controller, hider, _, _) = try make(saved: ["hidden": ["com.fx:FX"]])
+        hider.isPerApp = true
+        controller.revealItemTemporarily("com.fx:FX")
+        await controller.applyNow()
+        hider.unavailableReason = "Restoring"
+        let count = hider.plans.count
+        await controller.finishPresentationsForExit()
+        #expect(hider.plans.count == count)
+        #expect(hider.last?.hiddenApps == [])
+    }
+
+    @Test("A slow switch write cannot hold quit indefinitely, and its eventual pass conceals the item")
+    func pendingQuitWrite() async throws {
+        let (controller, hider, _, _) = try make(saved: ["hidden": ["com.fx:FX"]])
+        hider.isPerApp = true
+        hider.suspends = true
+        controller.revealItemTemporarily("com.fx:FX")
+        try await waitForPlans(hider, beyond: 0)
+        #expect(hider.isSuspended)
+        await controller.finishPresentationsForExit(within: .milliseconds(10))
+        #expect(controller.applyTickets.waiterCount == 0)
+        hider.release()
+        await controller.applyNow()
+        #expect(hider.last?.hiddenApps == ["com.fx"])
+    }
+
     @Test("The layout survives a relaunch: a new controller on the same defaults reads the same record")
     func layoutPersists() async throws {
         let (controller, hider, _, defaults) = try make(saved: ["visible": ["com.a:A", "com.b:B"]])
@@ -1041,9 +1114,16 @@ struct MechanismRoundOneTests {
         session.presentRestoreFailure = { shown = $0 }
         session.terminate = { quit = true }
         session.runningApplicationsForCoexistence = { [] }
+        var recoveries = 0
+        session.restorePendingPlacement = { [unowned session] _ in
+            #expect(session.activeExclusiveOperation == nil)
+            #expect(MenuBarControlSession.restoring == 0)
+            recoveries += 1
+        }
 
         await session.restoreAndQuit()
 
+        #expect(recoveries == 1)
         #expect(!quit)
         #expect(!shown.isEmpty)
         #expect(mechanism.standDownReason == nil, "hiding resumes after the failed restore")
@@ -1052,6 +1132,7 @@ struct MechanismRoundOneTests {
         mechanism.standDown(because: "Another menu bar manager is running (Bartender)")
         await session.restoreAndQuit()
         #expect(mechanism.standDownReason == "Another menu bar manager is running (Bartender)")
+        #expect(recoveries == 1, "a conflicting manager still blocks the recovery pass")
     }
 
     @Test("Per-app's plan in force names only the apps it switched off, and leaves Apple items alone")
@@ -2666,5 +2747,220 @@ struct CaptureLeasePlanTests {
         await RevealLockFixture.yield { hider.plans.count > plans && controller.hidingPlanIsInForce(hider.last ?? HidingPlan()) }
         #expect(hider.plans.count == plans + 1 && hider.presented.last?.isEmpty == true, "M29")
         #expect(hider.last?.hiddenApps.contains("com.fx") == true)
+    }
+}
+
+// MARK: - Zen in Standard hiding
+
+extension RebrabSectionControllerTests {
+    @Test("Zen clears Visible until the end of a drag, without authoring a section or an order")
+    func zenClearsShownUntilDrop() async throws {
+        let (controller, hider, context, defaults) = try make(saved: [
+            "visible": ["com.fx:FX", "com.rebrab:Own"], "hidden": ["com.hidden:H"],
+        ])
+        let before = controller.record
+        let shown = item("com.fx", "FX")
+        let arrival = item("com.new", "New")
+        context.liveItems = [shown, item("com.rebrab", "Own"), item("com.hidden", "H"), arrival]
+        let manager = MenuBarManager()
+        manager.sectionController = controller
+        manager.activateZenMode()
+        await controller.applyNow()
+        #expect(hider.last?.hiddenApps == ["com.fx", "com.hidden", "com.new"])
+        #expect(hider.last?.madeRoom == ["com.fx:FX", "com.new:New"])
+        #expect(controller.section(for: arrival) == .visible)
+        #expect(controller.isEffectivelyConcealed(arrival))
+        #expect(controller.retained[arrival.canonicalIdentifier] == nil)
+        let cache = RebrabMenuBarBackend().rebucket(MenuBarItemCache(displayID: nil), hider: controller, allowsAlwaysHidden: true)
+        #expect(Set(cache[.visible].map(\.canonicalIdentifier)) == [shown.canonicalIdentifier, arrival.canonicalIdentifier])
+        manager.deactivateZenMode(dragging: true)
+        controller.dragStarted()
+        await controller.applyNow()
+        #expect(hider.last?.hiddenApps.contains("com.fx") == true)
+        manager.finishZenRestoreIfPending()
+        controller.dragEnded()
+        await controller.applyNow()
+        #expect(hider.last?.hiddenApps == ["com.hidden"])
+        #expect(controller.zenSnapshots.isEmpty)
+        #expect(controller.record == before)
+        #expect(context.committedOrders == 0)
+        #expect(SectionLayoutRecord.loadState(from: defaults).record == nil)
+    }
+
+    @Test("Zen preserves an escape, never hides a generic system host and keeps optional controls")
+    func zenSystemControls() async throws {
+        let (controller, hider, context, _) = try make()
+        let system = SharedConstants.menuBarHostingBundleID
+        let wifi = item(system, "com.apple.menuextra.wifi")
+        let clock = item(system, "com.apple.menuextra.clock")
+        let control = item(system, "com.apple.menuextra.controlcenter")
+        context.liveItems = [
+            item("com.rebrab", "Own"), item("com.apple.systemuiserver", "VPN"),
+            item("com.apple.controlcenter", "Weather"), item(system, "InternalCaptureIndicator"),
+            item("com.apple.Unknown", "Item-0"), item(system, "Item-0"), wifi, clock, control,
+            item("com.apple.Siri", "Siri"),
+        ]
+        controller.setZenConcealment(true)
+        await controller.applyNow()
+        #expect(hider.last?.hiddenApps == ["com.apple.Siri"])
+        #expect(hider.last?.hiddenSystemTitles == [wifi.tag.title, clock.tag.title, control.tag.title])
+        #expect(hider.last?.madeRoom.contains(clock.canonicalIdentifier) == true)
+        #expect(!controller.shouldBridgeClockActivation)
+        #expect(!controller.beginClockActivationBridge(scope: .global))
+        controller.setZenConcealment(true, keepingControls: true)
+        await controller.applyNow()
+        #expect(hider.last?.hiddenSystemTitles == [wifi.tag.title])
+        #expect(!controller.isEffectivelyConcealed(clock))
+        #expect(!controller.isEffectivelyConcealed(control))
+        #expect(!controller.beginClockActivationBridge(scope: .global))
+        controller.setZenConcealment(false)
+        await controller.applyNow()
+        #expect(hider.last?.isEmpty == true)
+    }
+
+    @Test("Zen can cover dedicated visible Apple owners without a switch write", .scratchDefaults)
+    func zenPreservesStandardAppleSwitches() async throws {
+        Defaults.set(true, forKey: .enableStandardAppleItems)
+        let (controller, hider, context, _) = try make()
+        context.liveItems = [
+            item("com.apple.Siri", "Siri"), item("com.apple.weather.menu", "Item-0"),
+            item("com.apple.systemuiserver", "TimeMachine"), item("com.apple.controlcenter", "Weather"),
+        ]
+        let original = controller.record
+        controller.setZenConcealment(true)
+        await controller.applyNow()
+        let plan = try #require(hider.last)
+        #expect(plan.hiddenApps == ["com.apple.Siri", "com.apple.weather.menu"])
+        #expect(plan.standardAppleItems && plan.appleItems.requested.isEmpty)
+        #expect(!controller.beginClockActivationBridge(scope: .global))
+        controller.setZenConcealment(false)
+        await controller.applyNow()
+        #expect(hider.last?.isEmpty == true)
+        #expect(controller.record == original)
+    }
+
+    @Test("The chosen and effective hiding methods must both be Standard for Zen to clear Visible")
+    func zenNeverWritesPerApp() async throws {
+        let (controller, hider, context, _) = try make(saved: ["visible": ["com.fx:FX"], "hidden": ["com.hidden:H"]])
+        context.liveItems = [item("com.fx", "FX"), item("com.new", "New")]
+        controller.setZenConcealment(true)
+        for (chosen, effective) in [(true, false), (true, true), (false, true), (false, false)] {
+            hider.isPerApp = effective
+            context.roomGates.perAppChosen = chosen
+            await controller.applyNow()
+            let allowed = !chosen && !effective
+            #expect(hider.last?.hiddenApps.contains("com.fx") == allowed)
+            #expect(hider.last?.hiddenApps.contains("com.new") == allowed)
+            #expect(hider.last?.hiddenApps.contains("com.hidden") == true)
+            #expect(hider.last?.appleItems.identifiers.isEmpty == true)
+        }
+        hider.unavailableReason = "test"
+        #expect(controller.currentPlan().madeRoom.isEmpty)
+    }
+
+    @Test("Opt-in Per-app Zen keeps temporary owners outside the persistent hiding request")
+    func zenTemporaryLayer() async throws {
+        let (controller, hider, context, defaults) = try make(saved: [
+            "visible": ["com.fx:FX", "com.other:O"], "hidden": ["com.fx:Second", "com.hidden:H"],
+        ])
+        hider.isPerApp = true
+        context.roomGates.perAppChosen = true
+        let wifi = item(SharedConstants.menuBarHostingBundleID, "com.apple.menuextra.wifi")
+        let clock = item(SharedConstants.menuBarHostingBundleID, "com.apple.menuextra.clock")
+        context.liveItems = [
+            item("com.fx", "FX"), item("com.hidden", "Sibling"), item("com.new", "New"),
+            item("com.rebrab", "Own"), item("com.apple.systemuiserver", "VPN"), wifi, clock,
+        ]
+        let before = controller.currentPlan()
+        controller.setZenConcealment(true, keepingControls: true, clearingPerApp: true)
+        await controller.applyNow()
+        var plan = try #require(hider.last)
+        #expect(plan.perAppZen == ["com.fx:FX", "com.other:O", "com.new:New", wifi.canonicalIdentifier])
+        #expect(plan.madeRoom.isEmpty)
+        #expect(!RebrabSectionController.roomOutlives(applied: HidingPlan(madeRoom: ["com.fx:FX"]), next: plan))
+        plan.perAppZen = []
+        #expect(plan == before)
+
+        let lease = controller.beginTemporaryItemReveal("com.fx:FX")
+        await controller.applyNow()
+        #expect(hider.last?.perAppZen.contains("com.fx:FX") == false)
+        controller.endTemporaryItemReveal("com.fx:FX", token: lease)
+        context.roomGates.perAppChosen = false
+        #expect(controller.currentPlan().perAppZen.isEmpty)
+        context.roomGates.perAppChosen = true
+        controller.setZenConcealment(true, clearingPerApp: false)
+        await controller.applyNow()
+        #expect(hider.last == before)
+        controller.setZenConcealment(false)
+        #expect(SectionLayoutRecord.loadState(from: defaults).record == nil)
+        #expect(context.committedOrders == 0)
+    }
+
+    @Test("Zen remembers a new arrival once and excludes unassigned siblings of locked apps")
+    func zenExtendsWithNewApps() async throws {
+        let (controller, hider, context, _) = try make(saved: ["hidden": ["com.hidden:H"]])
+        context.lockedSections = [.hidden]
+        controller.setZenConcealment(true)
+        await controller.applyNow()
+        let fresh = item("com.fresh", "New")
+        let sibling = item("com.hidden", "New")
+        var cache = MenuBarItemCache(displayID: nil)
+        cache[.visible] = [fresh, sibling]
+        context.liveItems = cache.managedItems
+        controller.cacheDidPublish(cache)
+        await controller.applyNow()
+        let requested = controller.applyTickets.requested
+        controller.cacheDidPublish(cache)
+        #expect(controller.applyTickets.requested == requested)
+        #expect(hider.last?.madeRoom == [fresh.canonicalIdentifier])
+        #expect(controller.zenSnapshots.map(\.canonicalIdentifier) == [fresh.canonicalIdentifier])
+        controller.show(.hidden)
+        controller.revealItemTemporarily(sibling.canonicalIdentifier)
+        await controller.applyNow()
+        #expect(hider.last?.hiddenApps == ["com.hidden", "com.fresh"])
+        #expect(controller.section(for: sibling) == .hidden)
+        controller.concealTemporarilyRevealedItem(sibling.canonicalIdentifier)
+    }
+
+    @Test("Zen ends older item and clock leases but allows a deliberate single-owner presentation")
+    func zenScopedPresent() async throws {
+        let (controller, hider, context, _) = try make(saved: [
+            "visible": ["com.fx:FX", "com.fx:Second", "com.other:O"], "hidden": ["com.fx:Third", "com.hidden:H"],
+        ])
+        context.liveItems = [item("com.fx", "FX"), item("com.fx", "Second")]
+        await controller.applyNow()
+        #expect(controller.beginClockActivationBridge(scope: .global))
+        let old = controller.beginTemporaryItemReveal("com.hidden:H")
+        controller.setZenConcealment(true)
+        await controller.applyNow()
+        #expect(!controller.bridgingClock)
+        #expect(controller.presenting.isEmpty)
+        #expect(hider.last?.hiddenApps == ["com.fx", "com.other", "com.hidden"])
+        let press = controller.beginTemporaryItemReveal("com.fx:FX")
+        controller.endTemporaryItemReveal("com.hidden:H", token: old)
+        await controller.applyNow()
+        #expect(hider.last?.hiddenApps == ["com.other", "com.hidden"])
+        controller.endTemporaryItemReveal("com.fx:FX", token: press)
+        await controller.applyNow()
+        #expect(hider.last?.hiddenApps == ["com.fx", "com.other", "com.hidden"])
+    }
+
+    @Test("An unsuccessful Zen release retains the last plan for a retry without weakening a reveal lock")
+    func zenFailedRelease() async throws {
+        let (controller, hider, context, _) = try make(saved: ["visible": ["com.fx:FX"], "hidden": ["com.hidden:H"]])
+        context.lockedSections = [.hidden]
+        context.isAnyRevealLockOn = true
+        controller.setZenConcealment(true)
+        await controller.applyNow()
+        hider.succeeds = false
+        hider.retainsOldAssertion = true
+        controller.setZenConcealment(false)
+        await controller.applyNow()
+        #expect(controller.roomState.lastActivationFailed)
+        #expect(controller.appliedPlan.hiddenApps == ["com.fx", "com.hidden"])
+        hider.succeeds = true
+        await controller.applyNow()
+        #expect(controller.appliedPlan.hiddenApps == ["com.hidden"])
+        #expect(!controller.roomState.lastActivationFailed)
     }
 }

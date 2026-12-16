@@ -25,6 +25,20 @@ struct RetitledItemIdentitiesTests {
         )
     }
 
+    @Test func systemUIServerCannotLendItsLastSlotsNameToAnotherExtra() {
+        var memory = RetitleIdentityMemory()
+        let rect = CGRect(x: 80, y: 0, width: 20, height: 24)
+        let first = RawItem(
+            namespace: .systemUIServer, identityTitle: MenuBarItemTag.timeMachine.title,
+            displayTitle: "Time Machine", bounds: rect, ownerPID: 42
+        )
+        _ = RetitledItemIdentities.resolve([first], with: &memory)
+        for title in ["Item-0", "VPN"] {
+            let next = RawItem(namespace: .systemUIServer, identityTitle: title, displayTitle: title, bounds: rect, ownerPID: 42)
+            #expect(RetitledItemIdentities.resolve([next], with: &memory).first?.identityTitle == title)
+        }
+    }
+
     @Test("Raycast's calendar item keeps calendar-events when a read sees only its countdown")
     func keepsTheIdentifierAcrossAFallbackRead() {
         var memory = RetitleIdentityMemory()

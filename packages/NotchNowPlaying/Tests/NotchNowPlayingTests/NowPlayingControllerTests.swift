@@ -194,6 +194,67 @@ struct NowPlayingControllerTests {
         PlayerAnnouncement(player: .music, fields: PlayerAnnouncement.Fields(name: title, state: playing ? "Playing" : "Paused"), at: .now)
     }
 
+    @Test func missingCoverBelongsOnlyToItsTrackAndAlwaysYieldsToPlayerArt() {
+        let harness = ControllerHarness()
+        let controller = harness.controller()
+        controller.start()
+        defer { controller.stop() }
+        var changed = 0
+        controller.artworkInputsChanged = { changed += 1 }
+        var first = NowPlayingTrack(bundleIdentifier: "org.example.Player", title: "A", artist: "Artist", album: "First", isPlaying: true)
+        controller.setTrack(first)
+        let old = controller.coverRevision
+        let cover = NSImage(size: NSSize(width: 40, height: 40))
+        controller.setMissingCover(cover, for: old)
+        #expect(controller.artworkImage === cover)
+        #expect(controller.artworkShownID == nil)
+        first.elapsed = 1
+        controller.setTrack(first)
+        #expect(changed == 1)
+        #expect(controller.artworkImage === cover)
+        var second = first
+        second.title = "B"
+        controller.setTrack(second)
+        #expect(controller.artworkImage == nil)
+        controller.setMissingCover(cover, for: old)
+        #expect(controller.artworkImage == nil)
+        controller.setMissingCover(cover, for: controller.coverRevision)
+        #expect(controller.artworkImage === cover)
+        second.artworkID = "player"
+        controller.setTrack(second)
+        #expect(controller.artworkImage == nil)
+        controller.setMissingCover(cover, for: controller.coverRevision)
+        #expect(controller.artworkImage == nil)
+        #expect(controller.artworkShownID == "player")
+        #expect(changed == 3)
+    }
+
+    @Test func invalidPlayerDataAndVisualizerChangesRevokeLookup() {
+        let harness = ControllerHarness()
+        let controller = harness.controller()
+        controller.start()
+        defer { controller.stop() }
+        var changed = 0
+        controller.artworkInputsChanged = { changed += 1 }
+        var track = NowPlayingTrack(title: "A", artist: "Artist", album: "Album", isPlaying: true)
+        controller.setTrack(track)
+        let cover = NSImage(size: NSSize(width: 40, height: 40))
+        controller.setMissingCover(cover, for: controller.coverRevision)
+        #expect(controller.artworkImage === cover)
+        track.refusedArtwork = true
+        controller.setTrack(track)
+        controller.setMissingCover(cover, for: controller.coverRevision)
+        #expect(controller.artworkImage == nil)
+        #expect(changed == 2)
+        controller.visualizerStyle = .wave
+        controller.earContent = .visualizer
+        #expect(controller.showsVisualizerInEar)
+        #expect(changed == 4)
+        controller.visualizerStyle = .off
+        #expect(!controller.showsVisualizerInEar)
+        #expect(changed == 5)
+    }
+
     @Test func theStreamDrivesTheTrackAndTheEarShowsItOnce() async {
         let harness = ControllerHarness()
         let controller = harness.controller()

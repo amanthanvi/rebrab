@@ -43,10 +43,11 @@ final class ControlItemMenuController: NSObject {
         addNotices(to: menu, appState: appState)
 
         // The appearance editor's entry is in ControlItemMenu+Appearance.swift.
-        [settingsItem(), appearanceEditorItem(), whatsNewItem()].forEach(menu.addItem)
+        [settingsItem(), appearanceEditorItem(), whatsNewItem(), updatesItem()].forEach(menu.addItem)
         menu.addItem(.separator())
         menu.addItem(searchItem(appState: appState))
         menu.addItem(swapBarItem(appState: appState))
+        menu.addItem(zenItem(appState: appState))
 
         menu.addItem(.separator())
         sectionToggleItems(appState: appState).forEach(menu.addItem)
@@ -76,6 +77,18 @@ final class ControlItemMenuController: NSObject {
             action: #selector(AppDelegate.openWhatsNewWindow),
             keyEquivalent: ""
         )
+    }
+
+    private func updatesItem() -> NSMenuItem {
+        let title = UpdateCenter.shared.availableVersion.map { String(localized: "Update to \($0)…") }
+            ?? String(localized: "Check for Updates…")
+        let item = NSMenuItem(title: title, action: #selector(checkForUpdates), keyEquivalent: "")
+        item.target = self
+        return item
+    }
+
+    @objc private func checkForUpdates() {
+        UpdateCenter.shared.show(checkNow: true)
     }
 
     /// Untargeted for the same reason as whatsNewItem().
@@ -128,7 +141,7 @@ final class ControlItemMenuController: NSObject {
             action: #selector(showSearchPanel),
             keyEquivalent: ""
         )
-        item.setSymbolImage(systemName: "magnifyingglass", accessibilityDescription: "Search Items")
+        item.setSymbolImage(systemName: "magnifyingglass", accessibilityDescription: String(localized: "Search Items"))
         apply(
             keyCombination: appState.settings.hotkeys.hotkey(withAction: .searchMenuBarItems)?.keyCombination,
             to: item
@@ -313,5 +326,23 @@ final class ControlItemMenuController: NSObject {
                 self?.appState?.restartSelf()
             }
         }
+    }
+}
+
+extension ControlItemMenuController {
+    private func zenItem(appState: AppState) -> NSMenuItem {
+        let active = appState.menuBarManager.isZenModeActive
+        let item = NSMenuItem(
+            title: active ? String(localized: "Leave Zen Mode") : String(localized: "Enter Zen Mode"),
+            action: #selector(toggleZen),
+            keyEquivalent: ""
+        )
+        apply(keyCombination: appState.settings.hotkeys.hotkey(withAction: .toggleZenMode)?.keyCombination, to: item)
+        item.target = self
+        return item
+    }
+
+    @objc private func toggleZen() {
+        appState?.menuBarManager.toggleZenMode()
     }
 }

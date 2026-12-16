@@ -16,6 +16,10 @@ struct MenuBarShapePicker: View {
     var body: some View {
         if configuration.shapeKind != .noShape {
             cornersRow
+            if configuration.shapeKind == .full {
+                Toggle("Round only the bottom corners", isOn: $configuration.fullShapeInfo.roundsBottomOnly)
+                    .disabled(roundness.wrappedValue == 0)
+            }
             marginsRow
         }
     }
@@ -39,7 +43,9 @@ struct MenuBarShapePicker: View {
             get: { MenuBarShapeRoundness.value(of: parts) },
             set: { value in
                 let info = MenuBarShapeRoundness.info(for: value)
-                configuration.fullShapeInfo = info
+                var full = info
+                full.roundsBottomOnly = configuration.fullShapeInfo.roundsBottomOnly
+                configuration.fullShapeInfo = full
                 configuration.splitShapeInfo = MenuBarSplitShapeInfo(leading: info, trailing: info)
                 configuration.notchShapeInfo.leading = info
                 configuration.notchShapeInfo.trailing = info

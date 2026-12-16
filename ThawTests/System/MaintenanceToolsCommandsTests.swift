@@ -77,7 +77,7 @@ struct MaintenanceToolsCommandsTests {
     @Test("Every picked file Rebrab asks for has its grant cleared")
     func pickedFileKeysCoverEveryPicker() {
         #expect(Set(MaintenanceTools.pickedFileBookmarkKeys) == [
-            "MenuBarLayoutTableBookmark", "NativeAppHidingAppListBookmark", "NativeVisibilityRecoveryFileBookmark",
+            "MenuBarLayoutTableBookmark", "NativeAppHidingAppListBookmark", "NativeVisibilityRecoveryFileBookmark", "ProfileSyncV1",
         ])
     }
 
@@ -173,6 +173,32 @@ struct MaintenanceToolsCommandsTests {
         }
     }
 
+    @Test("A failed recovery handoff retries a closed placement unless another manager has taken control")
+    @MainActor
+    func failedRecoveryHandoffResumesWhenIdle() async throws {
+        let (control, root, _) = try Self.makeControl()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let mechanism = MenuBarMechanism(testing: control)
+        let session = MenuBarControlSession(mechanism: mechanism)
+        var retries = 0
+        session.restorePendingPlacement = { [unowned session] _ in
+            #expect(session.activeExclusiveOperation == nil)
+            retries += 1
+        }
+        for otherManager in [false, true] {
+            await #expect(throws: CancellationError.self) {
+                try await NativeVisibilityRecoveryLaunch.openRecovery(session: session) {
+                    #expect(session.activeExclusiveOperation == .openingRecovery)
+                    if otherManager { mechanism.standDown(because: "manager") }
+                    throw CancellationError()
+                }
+            }
+            #expect(session.activeExclusiveOperation == nil)
+            #expect(retries == 1)
+            #expect(mechanism.standDownReason == (otherManager ? "manager" : nil))
+        }
+    }
+
     @Test("Reset Permissions drains RepairLane, aborts cleanly on cancellation, and rejects overlapping maintenance")
     @MainActor
     func resetPermissionsRefusesOnQueuedMoveCancellationAndOverlappingMaintenance() async throws {
@@ -182,6 +208,13 @@ struct MaintenanceToolsCommandsTests {
         let session = MenuBarControlSession(mechanism: mechanism)
         session.runningApplicationsForCoexistence = { [] }
         let repairs = RepairOrchestrator()
+
+        var placementRetries = 0
+        session.restorePendingPlacement = { [unowned session] _ in
+            #expect(!Task.isCancelled)
+            #expect(session.activeExclusiveOperation == nil)
+            placementRetries += 1
+        }
 
         // Occupy RepairLane with an active move and queue an automatic pass behind it.
         let activeMove = try #require(try await repairs.beginMove())
@@ -238,6 +271,7 @@ struct MaintenanceToolsCommandsTests {
         repairs.endMove(activeMove)
         await queuedAuto.value
 
+        #expect(placementRetries == 1)
         #expect(!autoAdmitted, "queued automatic repair waiters must be dropped when reset starts")
         #expect(!revoked)
         #expect(tccCount == 0)
@@ -668,10 +702,15 @@ struct MaintenanceToolsCommandsTests {
             sleep: { _ in }
         )
 
+        session.restorePendingPlacement = { [unowned session] _ in
+            #expect(session.beginExclusiveOperation(.resettingPermissions))
+        }
         await #expect(throws: MaintenanceTools.ToolError.perAppRestoreFailed("boom")) {
             _ = try await MaintenanceTools.resetAppPermissions(environment: env)
         }
-        #expect(mechanism.standDownReason == nil && session.activeExclusiveOperation == nil)
+        #expect(mechanism.standDownReason == nil)
+        #expect(session.activeExclusiveOperation == .resettingPermissions, "rollback must not clear a new operator's slot")
+        session.endExclusiveOperation(.resettingPermissions)
 
         shouldFail.value = false
         let message = try await MaintenanceTools.resetAppPermissions(environment: env)

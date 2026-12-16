@@ -12,13 +12,17 @@ import Testing
 @MainActor
 @Suite("Import report localization")
 struct ImportReportLocalizationTests {
-    @Test("Every reason the preview can show or speak has a key in the app catalog")
-    func everyReasonHasACatalogKey() throws {
+    private func catalogStrings() throws -> [String: Any] {
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
             .deletingLastPathComponent().deletingLastPathComponent()
         let data = try Data(contentsOf: root.appending(path: "Thaw/Resources/Localizable.xcstrings"))
         let catalog = try #require(try JSONSerialization.jsonObject(with: data) as? [String: Any])
-        let strings = try #require(catalog["strings"] as? [String: Any])
+        return try #require(catalog["strings"] as? [String: Any])
+    }
+
+    @Test("Every reason the preview can show or speak has a key in the app catalog")
+    func everyReasonHasACatalogKey() throws {
+        let strings = try catalogStrings()
         for reason in Bartender7ImportReason.allCases {
             let detail = try #require(Bartender7ImportReport.Outcome.notImported(reason: reason).detail)
             #expect(detail.key == reason.localized.key)
@@ -33,6 +37,63 @@ struct ImportReportLocalizationTests {
         let tint = try #require(saneBar.report.outcome(for: "menu bar tint, border and shadow")?.detail)
         #expect(tint.key == "solid color")
         #expect(strings[tint.key] != nil)
+    }
+
+    @Test("Bartender refusals identify the file problem with a localized description")
+    func fileRefusals() throws {
+        let strings = try catalogStrings()
+        let version = 42
+        let refusals: [(any LocalizedError, LocalizedStringResource)] = [
+            (Bartender7ImportError.notBartenderPreferences, "These aren't Bartender 7 settings."),
+            (Bartender7Source.SourceError.tooLarge, "The file is too large to be Bartender settings."),
+            (Bartender7Source.SourceError.unreadable, "The file isn't Bartender settings Rebrab can read."),
+            (Bartender7Source.SourceError.newerConfigurationFormat(version), "This Bartender configuration uses format \(version), which Rebrab can't read yet."),
+        ]
+        for (error, message) in refusals {
+            #expect(strings[message.key] != nil)
+            #expect(error.errorDescription == String(localized: message))
+        }
+    }
+
+    @Test("Generated captions use catalog templates while source keys and private item labels stay out")
+    func generatedCaptions() throws {
+        let strings = try catalogStrings()
+        let bartender = try Bartender7Fixtures.makeImport(domain: Bartender7Fixtures.presetDomain())
+        let ice = try IceImporter.makeImport(domain: ImportFixtures.iceDomain())
+        let saneBar = try SaneBarImporter.makeImport(exportFile: ImportFixtures.saneBarExport())
+        let entries = bartender.report.entries + ice.report.entries + saneBar.report.entries
+        for id in ["Work: 1 spacer(s)", "Work: new items placement", "com.example.notes item named by its label", "menu bar layout", "menu bar tint, border and shadow"] {
+            let entry = try #require(entries.first { $0.subject == id })
+            let caption = try #require(entry.title.caption)
+            #expect(strings[caption.key] != nil)
+            #expect(entry.title.displayName == String(localized: caption))
+        }
+        let item = try #require(entries.first { $0.subject == "com.example.notes item named by its label" })
+        #expect(!item.title.displayName.contains("Notes"))
+        let key = try #require(entries.first { $0.subject == "ItemSpacingOffset" })
+        #expect(key.title.caption == nil)
+        #expect(key.title.displayName == "ItemSpacingOffset")
+    }
+
+    @Test("A refused shortcut and a deferred display keep their lookup IDs and interpolate the original profile name")
+    func refusedBindingCaptions() throws {
+        let name = "Desk %@ **A**"
+        var entry = ProfileExportEntry(profile: Profile(name: name, content: Bartender7ProfileTemplate.defaultBase), applyShortcut: Data([1]))
+        entry.associatedDisplayUUID = "fixture"
+        var result = try ThawProfileImporter.makeImport(entries: [entry], unreadable: [])
+        result.leaveAutomaticSwitchingForReview()
+        let preview = MenuBarAppImportPreview(result)
+        let lines = preview.groups.flatMap(\.notImported)
+        let shortcut = try #require(lines.first { $0.subject == "\(name): apply shortcut" })
+        let display = try #require(lines.first { $0.subject == "\(name): automatic display" })
+        #expect(shortcut.outcome == .notImported(reason: .shortcutUnreadable))
+        #expect(display.outcome == .notImported(reason: .setAfterSetup))
+        #expect(shortcut.title.caption?.key == "%@: apply shortcut")
+        #expect(display.title.caption?.key == "%@: automatic display")
+        #expect(shortcut.title.displayName.contains(name))
+        #expect(display.title.displayName.contains(name))
+        #expect(preview.profiles.first?.name == name)
+        #expect(preview.groups.flatMap(\.imported).first?.title.caption == nil)
     }
 
     @Test("Known settings and the Bar fallback give the reason for their own source")

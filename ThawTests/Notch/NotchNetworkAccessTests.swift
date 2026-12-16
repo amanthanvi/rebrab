@@ -7,6 +7,7 @@
 
 import Foundation
 import NotchCoreUI
+import NotchNowPlaying
 import NotchWeather
 import Testing
 @testable import Thaw
@@ -120,6 +121,37 @@ struct NotchNetworkAccessTests {
         #expect(try follow("https://api.open-meteo.com/v2") == nil)
     }
 
+    @Test("Stopping during a request also retires a gate held across a restart")
+    func stoppedInFlight() async throws {
+        let (store, name) = Self.scratch()
+        defer { store.removePersistentDomain(forName: name) }
+        NotchNetworkAccess.setAllowed(true, for: "weather", store: store)
+        let access = NotchModuleAccess()
+        let gate = NotchNetworkAccess.gate(for: "weather", hosts: ["api.open-meteo.com"], store: store, access: access) { request in
+            access.retire()
+            return (Data(), URLResponse(url: request.url!, mimeType: nil, expectedContentLength: 0, textEncodingName: nil))
+        }
+        let request = try URLRequest(url: #require(URL(string: "https://api.open-meteo.com/v1/forecast")))
+        await #expect(throws: NotchNetworkAccess.Refusal.accessOff) { try await gate.data(request) }
+        await #expect(throws: NotchNetworkAccess.Refusal.accessOff) { try await gate.data(request) }
+    }
+
+    @Test("Only ordinary HTTPS queries are admitted and large answers are rejected")
+    func constrainedRequests() async throws {
+        let (store, name) = Self.scratch()
+        defer { store.removePersistentDomain(forName: name) }
+        NotchNetworkAccess.setAllowed(true, for: "weather", store: store)
+        let gate = NotchNetworkAccess.gate(for: "weather", hosts: ["api.open-meteo.com"], store: store) { request in
+            (Data(count: NotchNetworkAccess.responseLimit + 1), URLResponse(url: request.url!, mimeType: nil, expectedContentLength: -1, textEncodingName: nil))
+        }
+        var endpoint = try #require(URLComponents(string: "https://api.open-meteo.com/v1/forecast"))
+        let request = try URLRequest(url: #require(endpoint.url))
+        await #expect(throws: URLError(.dataLengthExceedsMaximum)) { try await gate.data(request) }
+        endpoint.port = 4433
+        let alternatePort = try URLRequest(url: #require(endpoint.url))
+        await #expect(throws: NotchNetworkAccess.Refusal.undeclaredHost("api.open-meteo.com")) { try await gate.data(alternatePort) }
+    }
+
     @Test("The real transport is an ephemeral session")
     func ephemeralTransport() {
         let configuration = NotchNetworkAccess.session.configuration
@@ -158,10 +190,14 @@ struct NotchNetworkAccessTests {
         #expect(Stub.seen.count == 1)
     }
 
-    @Test("Only Weather calls a server, at Open-Meteo's two hosts, so Privacy shows one notch network switch")
-    func onlyWeatherCallsAServer() {
+    @Test("Privacy lists only Weather and optional missing artwork, with no archive storage origin")
+    func serverInventory() {
         let withHosts = NotchModuleRegistry.all.filter { !$0.type.networkHosts.isEmpty }
-        #expect(withHosts.map(\.id) == [WeatherModule.moduleID])
-        #expect(withHosts.first?.type.networkHosts == ["api.open-meteo.com", "geocoding-api.open-meteo.com"])
+        #expect(withHosts.map(\.id) == [NowPlayingModule.moduleID, WeatherModule.moduleID])
+        #expect(withHosts.first?.type.networkHosts == ["musicbrainz.org", "coverartarchive.org"])
+        #expect(withHosts.last?.type.networkHosts == ["api.open-meteo.com", "geocoding-api.open-meteo.com"])
+        #expect(!WeatherModule.worksWithoutNetwork)
+        #expect(NowPlayingModule.worksWithoutNetwork)
+        #expect(!withHosts.flatMap { $0.type.networkHosts }.contains(where: ArtworkRoute.isArchiveHost))
     }
 }

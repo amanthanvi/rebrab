@@ -93,6 +93,8 @@ struct TriggersRenderTests {
         let conditions: [(String, Condition)] = [
             ("time-machine", .timeMachine(.init())),
             ("screen-width", .screenWidth(.init(minimumWidth: 2560))),
+            ("icon-change", .itemImage(.init(item: .init(id: "test:1", name: "Sample")))),
+            ("icon-reference", .itemImage(.init(item: .init(id: "test:1", name: "Sample"), mode: .matches, reference: Data(repeating: 1, count: 32)))),
             ("screen-sharing", .screenSharing(.init())),
             ("camera-microphone", .recording(.init())),
             ("vpn", .vpn(.init())),

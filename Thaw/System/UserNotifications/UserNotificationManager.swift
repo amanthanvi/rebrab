@@ -36,30 +36,53 @@ final class UserNotificationManager {
         }
     }
 
-    /// Requests authorization to allow user notifications for the app.
-    func requestAuthorization() {
+    /// Privacy requests permission alone. A shortcut waits for the answer before posting its first notification.
+    private func requestAuthorization(thenDeliver request: UNNotificationRequest? = nil) {
         Task {
             do {
-                try await notificationCenter.requestAuthorization(options: [.badge, .alert, .sound])
+                let granted = try await notificationCenter.requestAuthorization(options: [.badge, .alert, .sound])
+                if granted, let request, Defaults.bool(forKey: .showNotifications) {
+                    try await notificationCenter.add(request)
+                }
             } catch {
-                diagLog.error("Failed to request notification authorization: \(error)")
+                diagLog.error("Notification authorization or delivery failed: \(DiagnosticLogger.errorCode(error))")
             }
             refreshAlertPermission()
         }
     }
 
-    /// Schedules the delivery of a local notification.
+    /// A muted shortcut must not trigger the system's permission prompt.
     func addRequest(with identifier: UserNotificationIdentifier, title: String, body: String) {
+        guard let request = Self.request(with: identifier, title: title, body: body) else { return }
+        requestAuthorization(thenDeliver: request)
+    }
+
+    /// Weather never asks for permission from a background refresh. macOS checks
+    /// authorization again when accepting the immediate request.
+    func postForecast(_ details: String) {
+        guard let request = Self.forecastRequest(details, authorization: permission.authorization) else { return }
+        notificationCenter.add(request) { [weak self] error in
+            guard error != nil else { return }
+            Task { @MainActor in self?.refreshAlertPermission() }
+        }
+    }
+
+    static func forecastRequest(_ details: String, authorization: NotificationAuthorization) -> UNNotificationRequest? {
+        guard authorization == .allowed else { return nil }
+        return request(with: .forecast, title: String(localized: "Weather"), body: details)
+    }
+
+    /// Read the preference directly because the Settings process may have written it before the host reloads its models.
+    static func request(with identifier: UserNotificationIdentifier, title: String, body: String) -> UNNotificationRequest? {
+        guard Defaults.bool(forKey: .showNotifications) else { return nil }
         let content = UNMutableNotificationContent()
         content.title = title
         content.body = body
 
-        let request = UNNotificationRequest(
+        return UNNotificationRequest(
             identifier: identifier.rawValue,
             content: content,
             trigger: nil
         )
-
-        notificationCenter.add(request)
     }
 }

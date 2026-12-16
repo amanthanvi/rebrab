@@ -18,7 +18,7 @@ public struct DeviceSources {
     public static var system: DeviceSources {
         DeviceSources(
             bluetooth: { IOBluetoothDeviceSource() },
-            batteries: { NoDeviceBatteryReader() },
+            batteries: { RegistryBatteryReader() },
             power: { IOKitMacPowerSource() }
         )
     }

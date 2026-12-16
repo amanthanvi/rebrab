@@ -50,8 +50,9 @@ struct RevealLockFoldedTests {
         ThawBarPreview.items(in: .hidden, itemManager: appState.itemManager, appState: appState)
     }
 
-    @Test("A locked Hidden lists neither its item nor a folded Visible one; a grant lists both, Hidden's first; a relock empties it")
-    func hiddenListFollowsTheLock() async {
+    @Test("A locked Hidden lists neither its item nor a folded Visible one; a grant lists both, Hidden's first; a relock empties it", arguments: [true, false])
+    func hiddenListFollowsTheLock(automatic: Bool) async {
+        appState.settings.thawBar.useThawBarOnNativeOverflow = automatic
         #expect(barItems().isEmpty, "nothing while Hidden is locked, the folded Visible item included")
         #expect(previewItems().isEmpty)
 

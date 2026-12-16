@@ -5,15 +5,17 @@
 //  Copyright (C) 2026 Rebrab contributors
 //  Licensed under the GNU GPLv3
 
+import AppKit
 import NotchCoreUI
 import SwiftUI
 
 /// Weather's tray widget (NS-SURF-008): the condition and the temperature, and unless the side
 /// asks for the title alone, the place and today's high and low. With a gradient, a day or a
-/// night sky behind it (NS-SURF-028). It has no controls.
+/// night sky behind it (NS-SURF-028). A click opens the system Weather app.
 struct WeatherWidget: View {
     let controller: WeatherController
     let style: NotchTrayWidgetStyle
+    var open: @MainActor (URL) -> Void = { _ = NSWorkspace.shared.open($0) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
@@ -47,6 +49,14 @@ struct WeatherWidget: View {
         .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
         .foregroundStyle(.white)
         .accessibilityElement(children: .combine)
+        .overlay {
+            // A passive preview leaves the first click to the tray itself.
+            if style.showsControls {
+                NotchTrayWidgetButton(String(localized: "Open Apple Weather")) {
+                    open(URL(fileURLWithPath: "/System/Applications/Weather.app"))
+                }
+            }
+        }
     }
 
     /// The line under the temperature: the place, then today's high and low where known.
@@ -54,7 +64,7 @@ struct WeatherWidget: View {
         let today = report.daily.first
         let range = today.flatMap { day -> String? in
             guard let high = day.high, let low = day.low else { return nil }
-            return "H \(WeatherText.temperature(high, unit: unit))  L \(WeatherText.temperature(low, unit: unit))"
+            return String(localized: "H \(WeatherText.temperature(high, unit: unit))  L \(WeatherText.temperature(low, unit: unit))")
         }
         let parts = [place, range].compactMap(\.self).filter { !$0.isEmpty }
         return parts.isEmpty ? nil : parts.joined(separator: " · ")

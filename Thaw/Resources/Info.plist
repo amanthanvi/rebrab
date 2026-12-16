@@ -13,6 +13,10 @@
 			</array>
 		</dict>
 	</array>
+	<key>NSAppleScriptEnabled</key>
+	<true/>
+	<key>OSAScriptingDefinition</key>
+	<string>Rebrab.sdef</string>
 	<key>NSAppleEventsUsageDescription</key>
 	<string>Rebrab can send commands to Music and Spotify for media controls, to Finder and System Events for widget actions, and to apps you choose through scripts or triggers.</string>
 	<key>NSLocalNetworkUsageDescription</key>

@@ -18,6 +18,50 @@ import Testing
 @MainActor
 @Suite("Reveal lock: the Rebrab Bar's folder panel", .serialized, .scratchDefaults, .timeLimit(.minutes(1)))
 struct FolderPanelRevealLockTests {
+    @Test("A folder's click and its pop-up anchor agree on mirrored and stacked displays")
+    func mirroredAnchor() {
+        let main = CGRect(x: 0, y: 0, width: 1500, height: 900)
+        let other = CGRect(x: -400, y: -1200, width: 1800, height: 1200)
+        let icon = CGRect(x: 1300, y: 4, width: 24, height: 20)
+        #expect(ThawBarPanel.iconAnchor(icon, on: main, displays: [main, other]) == icon)
+        let copy = ThawBarPanel.iconAnchor(icon, on: other, displays: [main, other])
+        #expect(copy == CGRect(x: 1200, y: -1196, width: 24, height: 20))
+        #expect(ThawBarPanel.iconAnchor(CGRect(x: -1, y: 3, width: 24, height: 20), on: other, displays: [main, other]) == nil)
+        #expect(ThawBarPanel.iconAnchor(icon, on: other, displays: [main]) == nil)
+        #expect(ThawBarPanel.iconAnchor(icon.offsetBy(dx: 0, dy: 300), on: other, displays: [main, other]) == nil)
+    }
+
+    @Test("A current folder tile opens its own members and never posts an item click")
+    func folderOpensFromBar() throws {
+        let lists = try RevealLockListsWorld()
+        let first = RevealLockListsWorld.item(app: "Alpha", "Alpha")
+        let second = RevealLockListsWorld.item(app: "Beta", "Beta")
+        lists.name([first, second])
+        lists.world.seat([first, second], in: .hidden)
+        lists.assign([first.uniqueIdentifier: .hidden, second.uniqueIdentifier: .hidden])
+        let app = lists.appState
+        let group = try #require(app.itemGroupManager.createGroup(name: "Work", items: [first, second]))
+        try #require(app.groupFolders.appState == nil, "The fixture must never install a real status item")
+        app.groupFolders.markFolder(group.id, true)
+        defer { app.groupFolders.markFolder(group.id, false) }
+        app.groupFolders.setStyle(.init(text: "WK"), for: group.id)
+        let folder = LayoutEditorWorld.item(MenuBarItemTag(namespace: .thaw, title: GroupFolders.autosaveName(for: group.id)))
+        #expect(ThawBarItems.currentFolderNames(in: app).contains(folder.tag.title))
+        #expect(ThawBarItems.folderImage(for: folder, appState: app)?.accessibilityDescription == "WK")
+        let panel = try OffScreenBar.install(in: app)
+        defer { OffScreenBar.remove(panel) }
+        let screen = try #require(NSScreen.main)
+        try #require(ThawBarItems.openFolder(folder, appState: app, on: screen))
+        #expect(panel.isVisible && panel.presentation == .folder)
+        #expect(panel.folderMemberIdentifiers == group.memberIdentifiers)
+        panel.close()
+        app.groupFolders.markFolder(group.id, false)
+        #expect(!ThawBarItems.currentFolderNames(in: app).contains(folder.tag.title))
+        #expect(ThawBarItems.folderImage(for: folder, appState: app) == nil)
+        #expect(!ThawBarItems.openFolder(folder, appState: app, on: screen))
+        #expect(!panel.isVisible)
+    }
+
     @Test("A relock closes the panel only as a folder up with a member behind a lock")
     func relockDecision() {
         let screened: (String) -> Bool = { $0 == "locked" }

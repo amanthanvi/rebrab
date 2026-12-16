@@ -140,6 +140,9 @@ public struct TriggerEnvironment: Equatable, Sendable {
     public var isTimeMachineBackingUp: Bool?
     /// Width in points of the display the menu bar is active on.
     public var activeScreenWidth: Double?
+    var itemImages: [String: ItemImageReading] = [:]
+    /// Icon age advances with elapsed time, independently of the calendar source.
+    var imageDate: Date?
     public var isMirroring: Bool?
     public var isCameraInUse: Bool?
     public var isMicrophoneInUse: Bool?

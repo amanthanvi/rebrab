@@ -43,6 +43,12 @@ struct WidgetListView: View {
                 }
                 .accessibilityLabel("New Widget")
                 .disabled(engine.readOnlyReason != nil)
+                Menu("Start from a template") {
+                    ForEach(WidgetTemplate.available(), id: \.self) { template in
+                        Button(template.title) { draft = template.draft(among: engine.widgets) }
+                    }
+                }
+                .disabled(engine.readOnlyReason != nil)
             }
             ThawSection("Active") {
                 if engine.activeWidgets.isEmpty {
@@ -58,7 +64,7 @@ struct WidgetListView: View {
             }
             if engine.unreadableCount > 0 {
                 ThawSection {
-                    Text("Saved by a newer version of Rebrab and kept as they were: ^[\(engine.unreadableCount) widget](inflect: true).")
+                    Text("Rebrab couldn’t load ^[\(engine.unreadableCount) widget](inflect: true) and kept the saved data unchanged.")
                         .font(ThawType.caption)
                         .foregroundStyle(ThawInk.supporting)
                 }

@@ -128,6 +128,11 @@ nonisolated enum TestingWriteScope {
             refuse("hide Apple item \(title)")
         }
         scoped.hiddenSystemTitles = []
+        scoped.appleItems = AppleItemPlan()
+        scoped.protectedAppleItems = []
+        scoped.standardAppleItems = false
+        scoped.configuredAppleLocks = []
+        scoped.perAppZen = []
         scoped.concealedIdentifiers = plan.concealedIdentifiers.filter { identifier in
             MenuBarItemTag.persistentIdentifierParts(identifier).map { scoped.hiddenApps.contains($0.namespace) } ?? false
         }

@@ -64,16 +64,24 @@ nonisolated struct Bartender7ProfileTemplate {
         )
         var entry = ProfileExportEntry(profile: profile)
         entry.applyShortcut = shortcuts.presets[layout.id]
-        if layout.displayIdentifiers.count == 1 {
-            entry.associatedDisplayUUID = layout.displayIdentifiers[0]
+        guard let displays = layout.displayIdentifiers else {
+            report.notImported(.presets, .init(id: "\(layout.name): automatic displays", caption: "\(layout.name): automatic displays"), reason: .invalidDisplays)
+            return (entry, report)
+        }
+        if displays.count == 1 {
+            entry.associatedDisplayUUID = displays.first
             report.imported(
                 .presets,
-                "\(layout.name): automatic display",
+                .automaticDisplay(layout.name),
                 note: "Applies by itself when Rebrab sees the display under the same identifier, and takes that display from any other profile",
                 activation: .association
             )
-        } else if layout.displayIdentifiers.count > 1 {
-            report.notImported(.presets, "\(layout.name): automatic displays", reason: .multipleDisplays)
+        } else if displays.count > 1 {
+            entry.associatedDisplaySet = ProfileDisplaySet(displays.map { id in
+                let screen = screens.first { $0.uuid.caseInsensitiveCompare(id) == .orderedSame }
+                return .init(id: id, name: screen?.name)
+            })
+            report.importedDisplaySet(for: layout.name)
         }
         return (entry, report)
     }

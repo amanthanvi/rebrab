@@ -59,6 +59,64 @@ struct SearchPanelResultsTests {
         #expect(model.results.isEmpty)
     }
 
+    @Test("Reopening, display changes or session end during close retire a pending command")
+    func staleCommand() {
+        var state = SearchPanelActivationState()
+        state.beginShowing()
+        let admission = state
+        #expect(!state.canFinishCommand(admittedIn: admission))
+        state.endShowing()
+        #expect(state.canFinishCommand(admittedIn: admission))
+        var changed = state
+        changed.environmentChanged()
+        #expect(!changed.canFinishCommand(admittedIn: admission))
+        state.beginShowing()
+        state.endShowing()
+        #expect(!state.canFinishCommand(admittedIn: admission))
+    }
+
+    @Test("Only a secondary full-screen display without separate Spaces needs the unreachable message")
+    func unreachableDisplay() throws {
+        for separate in [false, true] {
+            for primary in [false, true] {
+                for fullScreen in [false, true] {
+                    let unavailable = MenuBarSearchPanel.cannotReachBar(separateSpaces: separate, primary: primary, fullScreen: fullScreen)
+                    #expect(unavailable == (!separate && !primary && fullScreen))
+                }
+            }
+        }
+        seat("Clock")
+        panel.relistResults()
+        let row = try #require(model.selection)
+        model.isBarUnreachable = true
+        #expect(panel.listCover == .unreachable)
+        #expect(!panel.canRunCommands)
+        #expect(panel.currentRow(for: row) == nil)
+        #expect(try panel.handleKeyDown(panel.testKey(.e, .command)) == nil)
+        #expect(model.renameSession == nil)
+        model.isBarUnreachable = false
+        #expect(panel.listCover == nil)
+    }
+
+    @Test("Changing profile availability refreshes a general query without typing")
+    func profileAvailability() throws {
+        seat("Clock")
+        let appState = world.appState
+        appState.profilesFeature.isOn = true
+        appState.profileManager.profiles = [ProfileMetadata(id: UUID(), name: "Office", createdAt: Date(), modifiedAt: Date())]
+        model.commandSource = { SearchCommandRunner.commands(appState: appState, apps: []) }
+        model.searchText = "preset"
+        let before = try #require(panel.listInput)
+        panel.updateResults(from: nil, to: before)
+        #expect(model.results.compactMap(\.command).map(\.title) == ["Office"])
+        appState.profilesFeature.isOn = false
+        let after = try #require(panel.listInput)
+        #expect(before != after)
+        panel.updateResults(from: before, to: after)
+        #expect(model.results.isEmpty)
+        #expect(panel.listCover == .noMatches)
+    }
+
     @Test("Repeated searches between two identical field values restore the visible query and its speech", arguments: ["", "notes", "unknown"])
     func consecutiveEdits(original: String) throws {
         seat("Clock", "Notes")

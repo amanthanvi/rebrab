@@ -134,6 +134,41 @@ struct ConditionTests {
         #expect(home.evaluate(in: env) == .no)
     }
 
+    @Test("An unlisted network requires a real SSID. A missing reading never means away.")
+    func connectedElsewhere() throws {
+        var env = environment()
+        let elsewhere = Condition.wifi(.init(kind: .connectedElsewhere, networks: ["Home", "Studio, upstairs", " Home "]))
+        let any = Condition.wifi(.init(kind: .anyNetwork))
+        #expect(elsewhere.isValid)
+        #expect(elsewhere.requiredPermissions == [.location])
+        #expect(any.requiredPermissions.isEmpty)
+        #expect(any.isValid)
+        for reading in [WiFiReading.unknown, .connected(ssid: nil), .connected(ssid: "")] {
+            env.wifi = reading
+            #expect(elsewhere.evaluate(in: env) == .unknown)
+            #expect(any.evaluate(in: env) == (reading == .unknown ? .unknown : .yes))
+        }
+        for reading in [WiFiReading.off, .notConnected] {
+            env.wifi = reading
+            #expect(elsewhere.evaluate(in: env) == .no)
+            #expect(any.evaluate(in: env) == .no)
+        }
+        for ssid in ["Home", "Studio, upstairs", " Home "] {
+            env.wifi = .connected(ssid: ssid)
+            #expect(elsewhere.evaluate(in: env) == .no)
+        }
+        env.wifi = .connected(ssid: "Cafe")
+        #expect(elsewhere.evaluate(in: env) == .yes)
+        #expect(any.evaluate(in: env) == .yes)
+        for list in [[], [""], ["Home", " "]] {
+            let empty = Condition.wifi(.init(kind: .connectedElsewhere, networks: list))
+            #expect(!empty.isValid)
+            #expect(empty.evaluate(in: env) == .unknown)
+        }
+        let data = try JSONEncoder().encode(elsewhere)
+        #expect(try JSONDecoder().decode(Condition.self, from: data) == elsewhere)
+    }
+
     @Test("Not connected needs no name, so no permission")
     func wifiNotConnected() {
         var env = environment()

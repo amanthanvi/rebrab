@@ -33,6 +33,14 @@ nonisolated struct MenuBarLayoutSnapshot: Codable {
     /// Nil in older profiles, meaning no groups.
     var itemGroups: MenuBarItemGroupSet?
 
+    /// Descriptors in creation order. Older profiles leave the local list intact.
+    var spacers: [MenuBarSpacer]?
+
     /// The import path marks saved input that may use a former build’s spacer titles.
     var imported: Bool?
+
+    var spacerInput: SpacerAssignmentResolver.Input {
+        guard let spacers else { return imported == true ? .imported : .local }
+        return .snapshot(spacers, imported: imported == true)
+    }
 }

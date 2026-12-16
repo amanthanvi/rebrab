@@ -26,8 +26,6 @@ final class LayoutDashboardModel {
     let undo: LayoutUndoState
     /// Organize (MB-SEC-038): puts Layout's order back on the bar. Nil where there's no live bar to write.
     @ObservationIgnored var organize: (@MainActor () -> Void)?
-    /// While an Organize runs, so the button can't start a second one.
-    var isOrganizing = false
 
     /// The selection the bars and the item list share.
     let selection = LayoutSelectionModel(onMultiSelect: { FeatureTips.shared.noteMultiSelect() })
@@ -117,17 +115,18 @@ extension LayoutDashboardModel {
     /// Organize, one at a time. While the saved layout is held it's refused first, as Layout's other moves are: no reorder
     /// and no undo step (#474). run stands in for the live Organize (tests).
     static func organize(
-        _ model: LayoutDashboardModel,
+        _ model: LayoutDashboardModel? = nil,
         appState: AppState,
         run: @escaping @MainActor (AppState) async -> OrganizeRun.Outcome = { await $0.itemManager.organizeNow(undoManager: $0.layoutUndo) }
     ) {
-        guard !model.isOrganizing, !LayoutHeldRefusal.refuses(appState) else { return }
-        model.isOrganizing = true
+        let feedback = appState.layoutFeedback
+        guard !feedback.isOrganizing, !LayoutHeldRefusal.refuses(appState) else { return }
+        feedback.isOrganizing = true
         Task { @MainActor in
             let outcome = await run(appState)
-            appState.layoutFeedback.postOrganize(outcome)
-            model.undo.refresh()
-            model.isOrganizing = false
+            feedback.postOrganize(outcome)
+            model?.undo.refresh()
+            feedback.isOrganizing = false
         }
     }
 

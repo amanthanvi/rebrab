@@ -72,4 +72,4 @@ test the fallback when adding a dependency on private system behavior.
 | MenuBarAgent Accessibility observations and the `TrailingItemPreferredPositions` table | Defer writes without a reliable read. Avoid guessing a press or a spotlight frame. |
 | CGS display, window and Space information | Avoid speculative positioning and withhold actions that require a drawn menu bar. |
 | The global `_HIHideMenuBar` preference and `AppleInterfaceMenuBarHidingChangedNotification` | Verify the result on screen and report failure when the bar does not follow. |
-| Experimental media and brightness integrations | Keep them disabled in 1.0. See [ADR 0016](0016-build-the-notch-suite-in-process-on-a-new-island-shell.md). |
+| Optional media and brightness integrations | Support scripted players, leave unsupported hardware keys with macOS and keep the modules off by default. See [ADR 0016](0016-build-the-notch-suite-in-process-on-a-new-island-shell.md). |

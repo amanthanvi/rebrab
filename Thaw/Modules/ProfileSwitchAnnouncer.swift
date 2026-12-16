@@ -21,6 +21,21 @@ enum ProfileSwitchAnnouncer {
     private static var backlog = ProfileSwitchBacklog()
     static weak var triggerMenuBar: MenuBarManager?
     private static var triggers: TriggerPauseHost?
+    private static let triggerControls = TriggerControlHost()
+
+    static var triggerActions: [TriggerRunChoice] {
+        let choices = triggerControls.choices
+        guard let triggers, acceptsTrigger(triggers.wire.epoch) else { return [] }
+        return choices
+    }
+
+    /// Dispatch only a row still offered by the authenticated module. The module
+    /// independently checks its current settings and the age of the command.
+    static func runTrigger(_ choice: TriggerRunChoice) -> Bool {
+        guard triggerMenuBar?.isZenModeActive == false, !ScreenLock.isLocked else { return false }
+        return triggers?.run(choice) == true
+    }
+
     private static var eventServer: ModuleEventServer?
     private static weak var configuredModuleHost: ModuleHost?
     private static var readActiveProfile: (@MainActor () -> ActiveProfileSnapshot)?
@@ -317,6 +332,7 @@ extension ProfileSwitchAnnouncer {
             zen: triggerMenuBar.isZenModeActive,
             isCurrent: { [weak eventServer] in eventServer?.isCurrentTrigger(peer) == true },
             send: { [weak eventServer] in eventServer?.sendPause(to: peer, encode: $0) },
+            controls: triggerControls,
             disconnect: { [weak eventServer] in eventServer?.disconnectTrigger(peer) }
         )
     }

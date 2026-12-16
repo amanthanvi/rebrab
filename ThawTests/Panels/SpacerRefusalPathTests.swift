@@ -35,24 +35,18 @@ struct SpacerRefusalPathTests {
         #expect(MenuBarItemAlphabeticalOrder.sorted(items, groups: [], direction: .ascending).map(\.tag) == items.map(\.tag))
     }
 
-    @Test("Search explains single and spacer-only moves and moves eligible items in a mixed batch")
-    func searchPreservesPartialBatchAndSpacerFeedback() async throws {
+    @Test("The same item-menu command moves spacers and regular items")
+    func mixedMoves() async throws {
         let world = World()
         let controller = controller(in: world)
         let spacer = try World.spacer(), app = World.item("Alpha")
         world.seat([spacer, app])
-
-        MenuBarSearchItemActions.move(spacer, to: .hidden, appState: world.appState)
-        #expect(world.appState.layoutFeedback.refusal?.message == MenuBarSpacerIdentity.visibleOnlyReason)
-        world.appState.layoutFeedback.clear()
-        MenuBarSearchItemActions.move([spacer], to: .hidden, appState: world.appState)
-        #expect(world.appState.layoutFeedback.refusal?.message == MenuBarSpacerIdentity.visibleOnlyReason)
-        world.appState.layoutFeedback.clear()
-        MenuBarSearchItemActions.move([spacer, World.item(.hiddenControlItem)], to: .hidden, appState: world.appState)
-        #expect(world.appState.layoutFeedback.refusal == nil, "the request was not just for spacers")
-        MenuBarSearchItemActions.move([spacer, app], to: .hidden, appState: world.appState)
-        #expect(try await eventually { controller.section(for: app) == .hidden })
-        #expect(controller.section(for: spacer) == .visible)
+        let landed = await MenuBarSearchItemActions.$cacheRefreshOverride.withValue({}) {
+            await MenuBarSearchItemActions.performMove([spacer, app], to: .hidden, appState: world.appState)
+        }
+        #expect(Set(landed) == [spacer.tag, app.tag])
+        #expect(controller.section(for: spacer) == .hidden)
+        #expect(controller.section(for: app) == .hidden)
         #expect(world.appState.layoutFeedback.refusal == nil)
     }
 
@@ -64,16 +58,16 @@ struct SpacerRefusalPathTests {
         #expect(suggested.map(\.tag) == [app.tag])
     }
 
-    @Test("The out-of-room action gives a spacer the spacer refusal and offers the other item")
-    func makeRoomExplainsTheSpacerRefusal() throws {
+    @Test("The out-of-room action can move a spacer without hiding its owner")
+    func makeRoomMovesASpacerIndependently() throws {
         let spacer = try World.spacer(), app = World.item("Alpha")
         let result = OutOfRoomWarning.movableToHidden([spacer, app], record: [:], live: [spacer, app])
-        #expect(result.movable.map(\.tag) == [app.tag])
-        #expect(result.refusals.map(\.message) == [MenuBarSpacerIdentity.visibleOnlyReason])
+        #expect(result.movable.map(\.tag) == [spacer.tag, app.tag])
+        #expect(result.refusals.isEmpty)
     }
 
-    @Test("Native Command-drag adoption explains a refused spacer assignment and still adopts the app")
-    func nativeDragReportsTheRefusalWithoutAdoptingTheSpacer() throws {
+    @Test("Native Command-drag adoption records both spacer and app assignments")
+    func nativeDragAdoptsTheSpacer() throws {
         let world = World()
         let controller = controller(in: world)
         let spacer = try World.spacer(), app = World.item("Alpha")
@@ -82,8 +76,8 @@ struct SpacerRefusalPathTests {
         ObservedMembershipAdoption.commit([(.hidden, [app, spacer])], reason: "test drag", afterUserDrag: true, appState: world.appState) {
             notices.append($0.message)
         }
-        #expect(notices == [MenuBarSpacerIdentity.visibleOnlyReason])
-        #expect(controller.section(for: spacer) == .visible)
+        #expect(notices.isEmpty)
+        #expect(controller.section(for: spacer) == .hidden)
         #expect(controller.section(for: app) == .hidden)
         notices.removeAll()
         ObservedMembershipAdoption.commit([(.hidden, [spacer])], reason: "observed", afterUserDrag: false, appState: world.appState) {
@@ -92,67 +86,48 @@ struct SpacerRefusalPathTests {
         #expect(notices.isEmpty)
     }
 
-    @Test("An existing undo of a legacy spacer move refuses without registering redo")
-    func refusedSingleUndoDoesNotRegisterRedo() throws {
-        let world = World()
-        _ = controller(in: world)
-        let spacer = try World.spacer()
-        world.seat([spacer])
-        let undo = world.appState.layoutUndo
-        undo.groupsByEvent = false
-        undo.beginUndoGrouping()
-        undo.registerUndo(withTarget: world.appState) { appState in
-            LayoutBarKeyboard.performSectionMove(
-                tag: spacer.tag, from: .visible, to: .hidden, appState: appState, undoManager: appState.layoutUndo
-            )
-        }
-        undo.endUndoGrouping()
-        undo.undo()
-        #expect(!undo.canRedo)
-        #expect(world.appState.layoutFeedback.refusal?.message == MenuBarSpacerIdentity.visibleOnlyReason)
-
-        // An explicit empty group makes canUndo true. Let registration open an event group instead.
-        let registration = UndoManager()
-        LayoutSectionMoveUndo.registerUndo(of: spacer, from: .hidden, to: .visible, appState: world.appState, undoManager: registration)
-        #expect(registration.groupingLevel == 0)
-    }
-
-    @Test("Batch undo checks a spacer after the first restorable item before it runs anything", arguments: [false, true])
-    func refusedMixedUndoLeavesBothItemsAndNoRedo(selection: Bool) throws {
+    @Test("A hidden spacer with no cached window can be moved back by Undo")
+    func hiddenSpacerUndo() async throws {
         let world = World()
         let controller = controller(in: world)
-        let app = World.item("Alpha"), spacer = try World.spacer()
-        world.seat([app, spacer])
-        let undo = world.appState.layoutUndo
+        let app = world.appState
+        let manager = app.spacerManager
+        manager.performSetup(controller: controller)
+        defer { manager.replaceSpacers([]) }
+        let added = try #require(manager.addSpacer(in: .hidden, at: 0, order: [], undoManager: nil))
+        let undo = app.layoutUndo
         undo.groupsByEvent = false
         undo.beginUndoGrouping()
-        if selection {
-            let forward = LayoutBatchMove(itemIDs: [app.uniqueIdentifier, spacer.uniqueIdentifier], section: .visible, placement: .end)
-            let restoring = [app, spacer].map { LayoutBatchMove(itemIDs: [$0.uniqueIdentifier], section: .hidden, placement: .end) }
-            LayoutBatchMoveUndo.register(forward: forward, restoring: restoring, appState: world.appState)
-        } else {
-            LayoutSectionMoveUndo.registerMoves(back: [.hidden: [app.tag, spacer.tag]], forward: [.visible: [app.tag, spacer.tag]], appState: world.appState)
-        }
+        LayoutSectionMoveUndo.registerUndo(of: added.layoutItem, from: .visible, to: .hidden, appState: app, undoManager: undo)
         undo.endUndoGrouping()
-        undo.undo()
-        #expect(!undo.canRedo)
-        #expect(world.appState.layoutFeedback.refusal?.message == MenuBarSpacerIdentity.visibleOnlyReason)
-        #expect(controller.sectionAssignment.isEmpty)
+        #if DEBUG
+            let record = LayoutSectionMoveUndo.TaskRecord()
+            MenuBarSearchItemActions.$resultsForTesting.withValue(.init()) {
+                MenuBarSearchItemActions.$cacheRefreshOverride.withValue({}) {
+                    LayoutSectionMoveUndo.$tasksForTesting.withValue(record) { undo.undo() }
+                }
+            }
+            for task in record.tasks { await task.value }
+            #expect(controller.section(for: added.identifier) == .visible)
+            #expect(undo.canRedo)
+            #expect(manager.displayedIDs == [added.id])
+        #endif
     }
 
-    @Test("The live batch inventory classifies a spacer and the executor declines before commit")
-    func executorRefusesARealSpacerBeforeCommit() async throws {
+    @Test("The live batch inventory admits a spacer in every enabled section")
+    func executorAcceptsARealSpacer() async throws {
         let world = World()
         _ = controller(in: world)
         let spacer = try World.spacer(), app = World.item("Alpha")
         world.seat([spacer, app])
         let snapshot = LayoutBatchMoveExecutor.snapshot(appState: world.appState)
-        #expect(snapshot.entry(spacer.uniqueIdentifier)?.isSpacer == true)
-        var commits = 0
-        let executor = LayoutBatchMoveExecutor(snapshot: { snapshot }, noteUserInput: { _ in }, commit: { _ in commits += 1; return true }, barFollows: nil)
+        #expect(snapshot.entry(spacer.uniqueIdentifier)?.assignableSections.contains(.hidden) == true)
+        var committed: LayoutBatchMovePlan?
+        let executor = LayoutBatchMoveExecutor(snapshot: { snapshot }, noteUserInput: { _ in }, commit: { committed = $0; return true }, barFollows: nil)
         let move = LayoutBatchMove(itemIDs: [app.uniqueIdentifier, spacer.uniqueIdentifier], section: .hidden, placement: .end)
-        #expect(await executor.run(move) == .refused(.spacerVisibleOnly))
-        #expect(commits == 0)
+        let plan = try move.plan(in: snapshot).get()
+        #expect(await executor.run(move) == .moved(plan))
+        #expect(committed == plan)
     }
 
     private final class QuietHider: SectionHiding {

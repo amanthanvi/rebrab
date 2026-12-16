@@ -200,7 +200,7 @@ extension TriggerEngine {
 
     private func refreshContributions(_ rule: Trigger, pause: TriggerPause, lifetime: TriggerHoldLifetime, now: UInt64) -> Bool {
         let id = rule.id
-        let truth = canAct ? rule.condition.evaluate(in: environment, isActive: active.contains(id)) : nil
+        let truth = canAct ? currentTruth(rule) : nil
         if truth == .yes, active.contains(id) {
             pause.contributions[id] = Dictionary(uniqueKeysWithValues: holdKeys(rule).map { ($0, lifetime) })
             return true

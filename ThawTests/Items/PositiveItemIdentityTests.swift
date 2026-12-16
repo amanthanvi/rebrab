@@ -670,7 +670,7 @@ struct PositiveItemIdentityTests {
                                 await ClickBoundsRead.$testReader.withValue(reader) {
                                     await MenuBarItemDirectPresser.$testHooks.withValue(directHooks) {
                                         await ThawBarItemView.performClick(
-                                            item: a2, button: .left, displayID: 1, foldedOrigin: false,
+                                            item: a2, button: .left, displayID: MenuBarItemManager.currentActiveMenuBarDisplayID, foldedOrigin: false,
                                             itemManager: directState.itemManager, isConcealed: false
                                         ) {
                                             // Cache refreshes during waitForClose so A1 alone (renumbered) or moved A2 remains.
@@ -699,7 +699,7 @@ struct PositiveItemIdentityTests {
                                 await ClickBoundsRead.$testReader.withValue(reader) {
                                     await MenuBarItemDirectPresser.$testHooks.withValue(directHooks) {
                                         await ThawBarItemView.performClick(
-                                            item: a2, button: .right, displayID: 1, foldedOrigin: false,
+                                            item: a2, button: .right, displayID: MenuBarItemManager.currentActiveMenuBarDisplayID, foldedOrigin: false,
                                             itemManager: synthState.itemManager, isConcealed: false
                                         ) {
                                             synthState.itemManager.itemCache[.visible] = freshItems
@@ -741,7 +741,7 @@ struct PositiveItemIdentityTests {
                                 await ClickBoundsRead.$testReader.withValue(reader) {
                                     await MenuBarItemDirectPresser.$testHooks.withValue(fallbackHooks) {
                                         await ThawBarItemView.performClick(
-                                            item: a2, button: .left, displayID: 1, foldedOrigin: false,
+                                            item: a2, button: .left, displayID: MenuBarItemManager.currentActiveMenuBarDisplayID, foldedOrigin: false,
                                             itemManager: fallbackState.itemManager, isConcealed: false
                                         ) {
                                             fallbackState.itemManager.itemCache[.visible] = freshItems
@@ -2372,7 +2372,7 @@ struct PositiveItemIdentityTests {
                                 await ClickBoundsRead.$testReader.withValue(reader) {
                                     await MenuBarItemDirectPresser.$testHooks.withValue(hooksA) {
                                         await ThawBarItemView.performClick(
-                                            item: targetB, button: .right, displayID: 1, foldedOrigin: false,
+                                            item: targetB, button: .right, displayID: MenuBarItemManager.currentActiveMenuBarDisplayID, foldedOrigin: false,
                                             itemManager: stateA.itemManager, isConcealed: false
                                         ) {}
                                     }
@@ -2414,7 +2414,7 @@ struct PositiveItemIdentityTests {
                                 await ClickBoundsRead.$testReader.withValue(reader) {
                                     await MenuBarItemDirectPresser.$testHooks.withValue(hooksA) {
                                         await ThawBarItemView.performClick(
-                                            item: targetB, button: .right, displayID: 1, foldedOrigin: false,
+                                            item: targetB, button: .right, displayID: MenuBarItemManager.currentActiveMenuBarDisplayID, foldedOrigin: false,
                                             itemManager: stateB.itemManager, isConcealed: false
                                         ) {}
                                     }
@@ -2445,7 +2445,7 @@ struct PositiveItemIdentityTests {
                             await ClickBoundsRead.$testReader.withValue(reader) {
                                 await MenuBarItemDirectPresser.$testHooks.withValue(hooksA) {
                                     await ThawBarItemView.performClick(
-                                        item: targetB, button: .right, displayID: 1, foldedOrigin: false,
+                                        item: targetB, button: .right, displayID: MenuBarItemManager.currentActiveMenuBarDisplayID, foldedOrigin: false,
                                         itemManager: stateC.itemManager, isConcealed: false
                                     ) {}
                                 }

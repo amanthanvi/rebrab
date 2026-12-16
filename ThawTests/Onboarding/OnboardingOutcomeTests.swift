@@ -26,6 +26,35 @@ struct OnboardingOutcomeTests {
 @MainActor
 @Suite("Settings after onboarding", .serialized, .scratchDefaults)
 struct OnboardingDestinationTests {
+    @Test("Organize opens Layout without a profile apply or a layout write",
+          arguments: [false, true])
+    func organize(reducedMode: Bool) async throws {
+        let permissions = OnboardingPreview.permissions(granted: [.accessibility])
+        defer { permissions.stopAllChecks() }
+        if reducedMode { ReducedModeController.choose(keepingWithAccessibility: true) }
+        let launches = AppState.LaunchRecord()
+        try await AppPermissions.$forTesting.withValue(permissions) {
+            try await AppState.$launchesForTesting.withValue(launches) {
+                let appState = AppState()
+                appState.profilesFeature.isOn = false
+                appState.navigationState.settingsNavigationIdentifier = .privacy
+                appState.settings.general.simpleMode = true
+                #expect(appState.canOrganizeAfterSetup == !reducedMode)
+                let handler = try #require(OnboardingLink.app(appState).requests[OnboardingLink.finish])
+                let request = OnboardingLink.Finish(completesWelcome: true, destination: .organize)
+                let payload = try #require(SettingsLinkPayload.encode(request))
+                let answer = try await handler(payload)
+                #expect(SettingsLinkPayload.decode(OnboardingLink.Answer.self, from: answer)?.closesWindow == true)
+                #expect(launches.settingsOpenings == 1)
+                #expect(appState.settings.general.simpleMode == reducedMode)
+                #expect(appState.navigationState.settingsNavigationIdentifier == (reducedMode ? .privacy : .menuBarLayout))
+                #expect(!appState.profilesFeature.isOn)
+                #expect(appState.profileManager.layoutTask == nil)
+                #expect(!appState.layoutUndo.canUndo)
+            }
+        }
+    }
+
     @Test("The host queues Profiles before it lets the welcome close its last window")
     func reviewBeforeDismissal() async throws {
         let permissions = OnboardingPreview.permissions(granted: [.accessibility])

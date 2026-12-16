@@ -28,6 +28,16 @@ struct AppLanguageTagTests {
         #expect(GeneralSettingsPane.languageTag(forOverride: [override], available: available) == tag)
     }
 
+    @Test("Separate helper processes inherit the language resolved by the app without persisting a preference")
+    func helperArguments() {
+        for tag in ["en", "de", "es", "fr", "ja", "pt-BR", "zh-Hans"] {
+            #expect(HelperLanguage.arguments(for: tag) == ["-AppleLanguages", "(\(tag))"])
+        }
+        for tag in [nil, "Base", "", "zh-Hant", "-flag", "de, fr", "de) -option (ja"] {
+            #expect(HelperLanguage.arguments(for: tag).isEmpty)
+        }
+    }
+
     @Test("A language Rebrab doesn't ship is System Default")
     func unknownLanguage() {
         #expect(GeneralSettingsPane.languageTag(forOverride: ["fi-FI"], available: available) == GeneralSettingsPane.systemLanguageTag)

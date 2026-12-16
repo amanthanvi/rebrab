@@ -86,11 +86,12 @@ nonisolated extension MaintenanceTools {
     }
 
     /// The files the user picked in an open panel to give Thaw access: the
-    /// menu bar layout table and Control Center's app list.
+    /// menu bar layout table, Control Center's app list and the optional sync folder.
     static let pickedFileBookmarkKeys = [
         Defaults.Key.menuBarLayoutTableBookmark.rawValue,
         "NativeAppHidingAppListBookmark",
         "NativeVisibilityRecoveryFileBookmark",
+        Defaults.Key.profileSync.rawValue,
     ]
 
     /// Forgets every picked-file grant, so each file has to be picked again.

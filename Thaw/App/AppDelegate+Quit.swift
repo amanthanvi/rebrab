@@ -18,25 +18,28 @@ extension AppDelegate {
     }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        guard !termination.isPreparing else { return .terminateLater }
+        termination.isPreparing = true
         if NativeVisibilityRecoveryLaunch.isHandingOff {
             // Do not release reveal holds or run layout reconciliation during recovery handoff; queued presses still stop.
             appState.menuBarManager.revealGate.markTerminating()
             appState.menuBarManager.tearDownControlItemsForTermination()
-            return .terminateNow
+            return UpdateCenter.shared.terminationReply { [reply = termination.reply] in reply(sender, true) }
         }
-        guard !termination.isPreparing else { return .terminateLater }
         // Before anything else, so the modules hear it well before they are stopped, and no approval dialog holds the quit.
         announceQuit()
 
+        let cleanup = UpdateCenter.shared.stop()
         let attemptID = UUID()
         let reply = termination.reply
         termination.id = attemptID
         termination.timeoutTask?.cancel()
-        termination.isPreparing = true
         termination.hasReplied = false
         appState.diagLog.info("Application asked to terminate \(QuitRequestSource.current()) - restoring blocked items asynchronously")
 
         Task { @MainActor in
+            await appState.finishTransientVisibility()
+            guard termination.id == attemptID else { return }
             _ = await appState.itemManager.restoreBlockedItemsToVisible()
             guard termination.id == attemptID else { return }
             // macOS 27 can leave dead status icons on exit; remove them explicitly and let MenuBarAgent reclaim them before quitting.
@@ -46,7 +49,7 @@ extension AppDelegate {
                 return
             }
             termination.timeoutTask?.cancel()
-            replyToTerminationRequest(sender, timedOut: false, reply: reply)
+            await replyToTerminationRequest(sender, timedOut: false, cleanup: cleanup, reply: reply)
         }
 
         termination.timeoutTask = Task { @MainActor in
@@ -58,7 +61,7 @@ extension AppDelegate {
             guard termination.id == attemptID else {
                 return
             }
-            replyToTerminationRequest(sender, timedOut: true, reply: reply)
+            await replyToTerminationRequest(sender, timedOut: true, cleanup: cleanup, reply: reply)
         }
 
         return .terminateLater
@@ -73,14 +76,14 @@ extension AppDelegate {
     private func replyToTerminationRequest(
         _ sender: NSApplication,
         timedOut: Bool,
+        cleanup: Task<Void, Never>?,
         reply: (NSApplication, Bool) -> Void
-    ) {
+    ) async {
         guard !termination.hasReplied else {
             return
         }
 
         termination.hasReplied = true
-        termination.isPreparing = false
         termination.timeoutTask?.cancel()
         termination.timeoutTask = nil
 
@@ -90,6 +93,9 @@ extension AppDelegate {
             appState.diagLog.info("Blocked item restore operation completed during app termination")
         }
 
+        // The two-second deadline bounds menu bar restoration only. A private disk may still be detaching.
+        await cleanup?.value
+        termination.isPreparing = false
         reply(sender, true)
     }
 

@@ -16,13 +16,18 @@ import NotchCoreUI
 /// device list.
 struct HUDVolumeControl: HUDLevelControl {
     let system: any AudioOutputSystem
+    var guide: HUDGuide?
+    var feedbackOn: @Sendable () -> Bool = { true }
 
     func resolve(on _: CGDirectDisplayID) -> HUDRoute? {
-        system.defaultOutput().map { HUDRoute(part: .volume, id: $0, dataSource: system.dataSource(of: $0)) }
+        guard let id = system.defaultOutput() else { return nil }
+        let route = HUDRoute(part: .volume, id: id, dataSource: system.dataSource(of: id))
+        if let guide, guide.route != route { return nil }
+        return route
     }
 
     func isCurrent(_ route: HUDRoute, on _: CGDirectDisplayID) -> Bool {
-        route.part == .volume && system.defaultOutput() == route.id && system.dataSource(of: route.id) == route.dataSource
+        (guide == nil || guide?.route == route) && route.part == .volume && system.defaultOutput() == route.id && system.dataSource(of: route.id) == route.dataSource
     }
 
     /// Level, mute and capability from one `volumeState` sample.
@@ -34,6 +39,10 @@ struct HUDVolumeControl: HUDLevelControl {
     }
 
     func apply(_ key: HUDKey, step: HUDStep, from current: HUDLevel, to route: HUDRoute, claim: () -> Bool) -> HUDWriteResult {
+        if let guide {
+            guard step == .plain, guide.route == route, !feedbackOn(), isCurrent(route, on: 0),
+                  guide.allows(key, level: current, display: 0) else { return .cancelled(nil) }
+        }
         guard let direction = key.direction else {
             guard claim() else { return .cancelled(nil) }
             return system.setMuted(!current.isMuted, of: route.id) ? .applied(HUDLevel(value: current.value, isMuted: !current.isMuted)) : .failed
@@ -81,8 +90,11 @@ struct HUDBrightnessControl: HUDLevelControl {
     /// Whether a display is the built-in one; the only display brightness is taken for.
     var isBuiltIn: @Sendable (CGDirectDisplayID) -> Bool = { CGDisplayIsBuiltin($0) != 0 }
 
+    var guide: HUDGuide?
+
     func resolve(on display: CGDirectDisplayID) -> HUDRoute? {
-        isBuiltIn(display) ? HUDRoute(part: .brightness, id: display) : nil
+        guard isBuiltIn(display), guide == nil || guide?.route.id == display else { return nil }
+        return HUDRoute(part: .brightness, id: display)
     }
 
     func isCurrent(_ route: HUDRoute, on display: CGDirectDisplayID) -> Bool {
@@ -100,9 +112,18 @@ struct HUDBrightnessControl: HUDLevelControl {
         let changes = HUDLevelMath.stepped(current.value, direction: direction, step: step) != current.value
         return firstChange.around(changes: changes) {
             guard isBuiltIn(route.id), let value = brightness.get(route.id) else { return (.failed, false) }
+            if let guide {
+                guard step == .plain, guide.route == route,
+                      guide.allows(key, level: HUDLevel(value: value), display: route.id) else { return (.cancelled(nil), false) }
+            }
             let target = HUDLevelMath.stepped(value, direction: direction, step: step)
             guard claim() else { return (.cancelled(nil), false) }
-            return (brightness.set(route.id, target) ? .applied(HUDLevel(value: target)) : .failed, true)
+            guard brightness.set(route.id, target) else { return (.failed, true) }
+            if guide != nil {
+                guard let actual = brightness.get(route.id), (0 ... 1).contains(actual) else { return (.failed, true) }
+                if abs(actual - target) > 0.015 { return (.partial(HUDLevel(value: actual)), true) }
+            }
+            return (.applied(HUDLevel(value: target)), true)
         }
     }
 }

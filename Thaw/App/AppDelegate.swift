@@ -66,6 +66,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             forEventClass: AEEventClass(kInternetEventClass),
             andEventID: AEEventID(kAEGetURL)
         )
+        if SingleInstanceGuard.holdsInstanceLock { installScriptCommands() }
     }
 
     func applicationDidFinishLaunching(_: Notification) {
@@ -89,6 +90,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         #endif
 
         prepareLaunchPaths()
+        if SingleInstanceGuard.holdsInstanceLock { UpdateCenter.shared.start() }
 
         if launchSkippingOnboardingForTesting() {
             return

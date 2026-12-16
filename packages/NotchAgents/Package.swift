@@ -19,9 +19,11 @@ let package = Package(
         .package(url: "https://github.com/thaw-app/ThawUI", exact: "1.5.3"),
     ],
     targets: [
+        .target(name: "AgentHookProtocol", swiftSettings: [.swiftLanguageMode(.v6)]),
         .target(
             name: "NotchAgents",
             dependencies: [
+                "AgentHookProtocol",
                 .product(name: "NotchCoreUI", package: "NotchCore"),
                 .product(name: "ThawUI", package: "ThawUI"),
             ],
@@ -29,11 +31,13 @@ let package = Package(
         ),
         .executableTarget(
             name: "RebrabAgentHook",
+            dependencies: ["AgentHookProtocol"],
             swiftSettings: [.swiftLanguageMode(.v6)]
         ),
         .testTarget(
             name: "NotchAgentsTests",
             dependencies: [
+                "AgentHookProtocol",
                 "NotchAgents",
                 .product(name: "NotchCoreUI", package: "NotchCore"),
                 .product(name: "NotchModuleTestSupport", package: "NotchCore"),

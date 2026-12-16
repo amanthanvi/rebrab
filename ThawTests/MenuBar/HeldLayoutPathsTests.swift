@@ -341,14 +341,37 @@ struct HeldLayoutPathsTests {
         #expect(NewIconSectionFollower.heldArrivals().isEmpty)
     }
 
-    @Test("Organize is refused first while held: it doesn't run, adds no undo step, and Layout says why")
-    func organizeIsRefusedFirst() async throws {
+    @Test("Layout and its pop-out share one Organize at a time")
+    func organizeInBothWindows() async throws {
+        let world = LayoutEditorWorld()
+        let target = LayoutEditTarget(displayUUID: "D1", displayID: 1, sessionSpaceID: 13, spaceKey: "S13", displayName: "Display", spaceName: nil)
+        let model = LayoutDashboardModel(readTarget: { target })
+        let feedback = world.appState.layoutFeedback
+        feedback.announce = { _, _ in /* No VoiceOver in a test. */ }
+        var runs = 0
+        let run: @MainActor (AppState) async -> OrganizeRun.Outcome = { _ in
+            runs += 1
+            return .alreadyInOrder(unchecked: 0)
+        }
+
+        LayoutDashboardModel.organize(appState: world.appState, run: run)
+        #expect(feedback.isOrganizing)
+        LayoutDashboardModel.organize(model, appState: world.appState, run: run)
+        #expect(try await eventually { !feedback.isOrganizing })
+        #expect(runs == 1)
+        LayoutDashboardModel.organize(model, appState: world.appState, run: run)
+        #expect(try await eventually { !feedback.isOrganizing })
+        #expect(runs == 2)
+    }
+
+    @Test("Both Organize buttons refuse a held layout before running or registering undo", arguments: [true, false])
+    func organizeIsRefusedFirst(inDashboard: Bool) async throws {
         let held = try HeldLayoutWorld(savedOrder: Self.hiddenOrder)
         let target = LayoutEditTarget(displayUUID: "D1", displayID: 1, sessionSpaceID: 13, spaceKey: "S13", displayName: "Display", spaceName: nil)
         let model = LayoutDashboardModel(readTarget: { target })
         var runs = 0
 
-        LayoutDashboardModel.organize(model, appState: held.appState) { _ in
+        LayoutDashboardModel.organize(inDashboard ? model : nil, appState: held.appState) { _ in
             runs += 1
             return .alreadyInOrder(unchecked: 0)
         }
@@ -357,7 +380,7 @@ struct HeldLayoutPathsTests {
         }
 
         #expect(runs == 0)
-        #expect(!model.isOrganizing)
+        #expect(!held.appState.layoutFeedback.isOrganizing)
         #expect(!held.appState.layoutUndo.canUndo)
         #expect(held.appState.layoutFeedback.refusal?.title == HeldLayoutText.layoutRefusal.title)
     }

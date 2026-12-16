@@ -44,6 +44,11 @@ final class AppSectionControlContext: SectionControlContext {
         appState?.menuBarManager.revealGate.lockedSections ?? []
     }
 
+    var configuredRevealLocks: Set<MenuBarSectionName> {
+        guard let gate = appState?.menuBarManager.revealGate else { return [] }
+        return Set(MenuBarSectionName.allCases.filter(gate.settings.locks))
+    }
+
     func isOpenedItem(_ key: String) -> Bool {
         appState?.menuBarManager.revealGate.isOpenedItem(key) ?? false
     }
@@ -57,6 +62,12 @@ final class AppSectionControlContext: SectionControlContext {
     }
 
     func presentationEnded(_ key: String, grantID: UInt64?) {
+        if let controller = appState?.menuBarManager.sectionController as? RebrabSectionController,
+           !controller.isEndingSession, controller.mayHaveTemporaryPosition, controller.presenting.isEmpty {
+            ExplicitLayoutEdit.automaticTask { [weak appState] in
+                await appState?.itemManager.restoreTemporaryPlacement()
+            }
+        }
         guard let grantID else { return }
         appState?.menuBarManager.revealGate.endItemGrant(key, id: grantID)
     }
@@ -122,11 +133,15 @@ final class AppSectionControlContext: SectionControlContext {
         Task { @MainActor [weak appState] in
             guard let appState else { return }
             appState.nativeOverflowPresence.refresh(from: appState)
+            if appState.settings.layout.enableMenuBarItemOverflow {
+                appState.itemManager.scheduleOverflowRebalance(cause: .nativeOverflowChanged, reason: .externalChange, immediate: true)
+            }
         }
     }
 
     func nativeOverflowWasReset() {
         guard let appState else { return }
+        appState.itemManager.resetAutomaticOverflow()
         appState.nativeOverflowPresence.didResetEngine(displays: Set(NSScreen.screens.map(\.displayID)))
         nativeOverflowDidChange()
     }

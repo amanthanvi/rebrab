@@ -76,14 +76,8 @@ final class SettingsHotkeysRelay {
         /// Saves a shortcut for an item the app has no hotkey for yet, and makes that hotkey.
         var bindItem: (String, KeyCombination?) -> Void
         var isRegistered: (Hotkey) -> Bool = { $0.isEnabled }
-        /// Claims the hotkey's combination, or releases it.
-        var setRegistered: (Hotkey, Bool) -> Void = { hotkey, isRegistered in
-            if isRegistered {
-                hotkey.enable()
-            } else {
-                hotkey.disable()
-            }
-        }
+        /// A remote recorder pauses a listener just like a local one. A section can still be disabled meanwhile.
+        var setRegistered: (Hotkey, Bool) -> Void = { $0.setRecording(!$1) }
     }
 
     @ObservationIgnored private let app: App
@@ -125,10 +119,11 @@ final class SettingsHotkeysRelay {
             standingDown.remove(recording.target)
             return
         }
-        if recording.isRecording, app.isRegistered(hotkey) {
+        if recording.isRecording {
+            guard app.isRegistered(hotkey) else { return }
             standingDown.insert(recording.target)
         } else {
-            standingDown.remove(recording.target)
+            guard standingDown.remove(recording.target) != nil else { return }
         }
         app.setRegistered(hotkey, !recording.isRecording)
     }

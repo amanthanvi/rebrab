@@ -31,3 +31,18 @@ struct MenuBarBackgroundWarning: View {
         }
     }
 }
+
+/// The overlay is suspended while macOS auto-hides the desktop menu bar.
+struct MenuBarHiddenNotice: View {
+    var body: some View {
+        SettingsWarningPill(
+            title: "The menu bar hides automatically",
+            message: "Set the menu bar to stay visible on the desktop. Your look will return automatically.",
+            systemImage: "menubar.rectangle",
+            actionTitle: "Open Menu Bar Settings",
+            action: { Constants.openMenuBarSystemSettings() }
+        )
+        .padding(ThawSpacing.gutter)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+}

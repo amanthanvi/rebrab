@@ -10,6 +10,7 @@ import Foundation
 /// What the system reports right now. A reading that isn't available is nil.
 struct SourceReadings: Equatable, Sendable {
     var cpu: Double?
+    var gpu: Double?
     var memory: Double?
     /// Bytes per second.
     var networkDownload: Double?
@@ -31,6 +32,7 @@ struct SourceNeeds: OptionSet, Sendable {
     static let battery = SourceNeeds(rawValue: 8)
     static let wifi = SourceNeeds(rawValue: 16)
     static let audio = SourceNeeds(rawValue: 32)
+    static let gpu = SourceNeeds(rawValue: 64)
 }
 
 // What each reading source gives for the readings.

@@ -13,10 +13,14 @@ nonisolated struct ProfileMetadata: Codable, Identifiable, Hashable {
     var name: String
     var createdAt: Date
     var modifiedAt: Date
-    /// The display UUID this profile auto-activates for, or nil for manual-only.
+    /// Replacement can keep both identity and timestamp. This token also reaches the Settings list mirror.
+    var replacementID: UUID?
+    /// The display whose active menu bar switches to this profile.
     var associatedDisplayUUID: String?
     /// The cached display name, used when the display is disconnected.
     var associatedDisplayName: String?
+    /// An independent, exact combination of connected displays. Absent in older manifests.
+    var associatedDisplaySet: ProfileDisplaySet?
     /// The reboot-stable key of the Space this profile auto-activates for,
     /// or nil if manual-only. See Bridging.getSpacePersistentKeys().
     var associatedSpaceKey: String?

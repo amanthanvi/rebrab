@@ -26,22 +26,23 @@ struct LegacySystemUIServerIdentityTests {
         )
     }
 
-    @Test("An unnamed SystemUIServer extra resolves to Time Machine")
-    func unnamedSystemUIServerIsTimeMachine() {
-        #expect(identity() == MenuBarItemTag.timeMachine.title)
-        #expect(identity() == "com.apple.menuextra.TimeMachine")
+    @Test func anonymousExtrasAndUnrelatedIdentifiersStayUnidentified() {
+        #expect(identity() == nil)
+        #expect(identity(identifier: "", accessibilityDescription: "", axTitle: "") == nil)
+        #expect(identity(identifier: "Item-0") == nil)
+        #expect(identity(identifier: "unknown", axTitle: "Time Machine") == nil)
+        #expect(identity(identifier: "not.TimeMachine.TMMenuExtraHost") == nil)
     }
 
-    @Test("Any published identity attribute leaves the item alone")
-    func namedAttributesAreNotOverridden() {
-        #expect(identity(identifier: "com.apple.menuextra.vpn") == nil)
-        #expect(identity(accessibilityDescription: "Siri") == nil)
-        #expect(identity(axTitle: "Siri") == nil)
-    }
-
-    @Test("Empty strings count as absent attributes")
-    func emptyStringsAreAbsent() {
-        #expect(identity(identifier: "", accessibilityDescription: "", axTitle: "") == MenuBarItemTag.timeMachine.title)
+    @Test func stableNamesDistinguishSiblingExtras() {
+        #expect(identity(identifier: "com.apple.menuextra.vpn") == "com.apple.menuextra.vpn")
+        #expect(identity(accessibilityDescription: "VPN") == "com.apple.menuextra.vpn")
+        #expect(identity(accessibilityDescription: "Siri") == "Siri")
+        #expect(identity(axTitle: "Time Machine") == MenuBarItemTag.timeMachine.title)
+        #expect(identity(identifier: "TimeMachineMenuExtra.TMMenuExtraHost") == MenuBarItemTag.timeMachine.title)
+        #expect(identity(identifier: "TimeMachine.TMMenuExtraHost") == MenuBarItemTag.timeMachine.title)
+        #expect(identity(identifier: "com.apple.menuextra.vpn", axTitle: "Time Machine") == "UnidentifiedSystemExtra")
+        #expect(identity(identifier: "com.apple.menuextra.TimeMachine", accessibilityDescription: "VPN") == "UnidentifiedSystemExtra")
     }
 
     @Test("Other hosts are never mapped to Time Machine")
@@ -77,5 +78,6 @@ struct SystemUIServerDisplayNameTests {
     @Test("Other SystemUIServer items keep their own title")
     func otherItems() {
         #expect(MenuBarItem.systemUIServerDisplayName(title: "Siri", tagTitle: "Siri") == "Siri")
+        #expect(MenuBarItem.systemUIServerDisplayName(title: "Item-1", tagTitle: "com.apple.menuextra.vpn") == "VPN")
     }
 }

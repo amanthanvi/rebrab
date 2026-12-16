@@ -75,7 +75,7 @@ extension LayoutBackups {
                 pinnedAlwaysHidden: Set(backup.pinnedAlwaysHiddenBundleIDs),
                 itemSectionMap: backup.itemSectionMap,
                 itemOrder: backup.itemOrder,
-                input: .backup(knownIDs: knownIDs)
+                input: backup.spacers.map { .snapshot($0, imported: true) } ?? .backup(knownIDs: knownIDs)
             )
         }
     }

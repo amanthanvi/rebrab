@@ -9,6 +9,16 @@ import AppKit
 import ImageIO
 
 extension NowPlayingController {
+    /// A late lookup may never replace an image the player already announced, even while it decodes.
+    /// Each new track clears the previous lookup synchronously in setTrack.
+    public func setMissingCover(_ image: NSImage?, for revision: UInt64) {
+        guard playbackRevision == revision, track?.hasPlayerArtwork == false else { return }
+        if lookupArtwork !== image { lookupArtwork = image }
+    }
+
+    /// A revision contains no track metadata. It changes on a new track, even after a skip back.
+    public var coverRevision: UInt64 { playbackRevision }
+
     /// The largest artwork decoded, in pixels: 16 MP, besides `maxArtworkSide` on a side.
     nonisolated static let maxArtworkArea = 16 << 20
     /// The image formats artwork may be: what players and web pages send.
@@ -25,7 +35,7 @@ extension NowPlayingController {
         artworkShownID = id
         guard let id, let data else {
             artworkWaiting = nil
-            artworkImage = nil
+            playerArtwork = nil
             return
         }
         artworkWaiting = (id, data)
@@ -44,7 +54,7 @@ extension NowPlayingController {
                     services.log(.debug, declared.map { "artwork not shown: \($0.width)x\($0.height) px" } ?? "artwork not shown: unreadable")
                 }
                 if artworkShownID == next.id {
-                    artworkImage = image.map { NSImage(cgImage: $0.image, size: NSSize(width: $0.image.width, height: $0.image.height)) }
+                    playerArtwork = image.map { NSImage(cgImage: $0.image, size: NSSize(width: $0.image.width, height: $0.image.height)) }
                 }
             }
             self?.artworkDecode = nil

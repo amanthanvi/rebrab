@@ -19,7 +19,7 @@ final class Hotkey {
     fileprivate static nonisolated let diagLog = DiagLog(category: "Hotkey")
     var keyCombination: KeyCombination? {
         didSet {
-            enable()
+            refreshRegistration()
             keyCombinationDidChange?()
         }
     }
@@ -32,6 +32,10 @@ final class Hotkey {
 
     /// Manages the lifetime of the hotkey observation.
     private var listener: Listener?
+
+    /// A section off the bar stays off when a profile changes its saved shortcut.
+    @ObservationIgnored
+    private var isDisabled = false
 
     let action: HotkeyAction
 
@@ -101,12 +105,24 @@ final class Hotkey {
     }
 
     func enable() {
-        disable()
+        isDisabled = false
+        refreshRegistration()
+    }
+
+    private func refreshRegistration() {
+        releaseRegistration()
+        guard !isDisabled, !isRecording else { return }
         listener = Listener(hotkey: self, eventKind: .keyDown)
         registrationFailed = listener == nil && appState != nil && keyCombination != nil
     }
 
     func disable() {
+        isDisabled = true
+        releaseRegistration()
+    }
+
+    /// Give up a chord for reassignment without changing the saved shortcut or the owner's enabled state.
+    func releaseRegistration() {
         listener?.invalidate()
         listener = nil
         registrationFailed = false
@@ -125,10 +141,8 @@ final class Hotkey {
         self.isRecording = isRecording
         if isRecording {
             refusedFor = nil
-            disable()
-        } else {
-            enable()
         }
+        refreshRegistration()
         recordingDidChange?(isRecording)
     }
 }
@@ -138,7 +152,7 @@ final class Hotkey {
 extension Hotkey {
     /// An object that manages the lifetime of a hotkey observation.
     private final class Listener {
-        private weak var registry: HotkeyRegistry?
+        private weak var registry: (any HotkeyRegistering)?
         private var id: UInt32?
 
         @MainActor

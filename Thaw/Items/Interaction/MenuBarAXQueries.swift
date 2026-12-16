@@ -106,11 +106,15 @@ nonisolated enum MenuBarAXQueries {
 
     // MARK: Foreign widget hit-test
 
-    /// Whether the element under point belongs to a third-party widget that
-    /// should get the click instead of Thaw, as opposed to empty menu bar
-    /// space, Thaw itself, or the front app's own menu bar.
+    /// An unanswered hit cannot prove that a full-screen bar has slid into place.
+    enum PointerHit: Equatable, Sendable {
+        case bar
+        case foreign
+        case unknown
+    }
+
     @concurrent
-    static func isForeignWidget(at point: CGPoint) async -> Bool {
+    static func pointerHit(at point: CGPoint) async -> PointerHit {
         let hit: AXHitTestResult? = if case let .hitTest(result, _) = await viaHelper(.hitTest(x: point.x, y: point.y)) {
             result
         } else if let element = AXHelpers.element(at: point),
@@ -120,28 +124,28 @@ nonisolated enum MenuBarAXQueries {
         } else {
             nil
         }
-        guard let hit, hit.pid > 0, hit.pid != getpid() else {
-            return false
-        }
+        guard let hit, hit.pid > 0, hit.pid != getpid() else { return .unknown }
         // SystemUIServer, and on macOS 27 MenuBarAgent, render the menu bar
         // background, so a hit on them is empty menu bar space. WindowServer
         // renders menu bar surfaces too but has no bundle identifier.
         switch NSRunningApplication(processIdentifier: hit.pid)?.bundleIdentifier {
         case "com.apple.systemuiserver", SharedConstants.menuBarHostingBundleID:
-            return false
+            return .bar
         default:
             break
         }
         if isWindowServer(hit.pid) {
-            return false
+            return .unknown
         }
         // Between File/Edit/View the front app's menu bar answers with its own
         // PID but a menu-bar-class role; that is the app's menu, not a widget.
         switch hit.role {
-        case "AXMenuBar", "AXMenu", "AXMenuItem", "AXMenuBarItem":
-            return false
+        case "AXMenuBar":
+            return .bar
+        case "AXMenu", "AXMenuItem", "AXMenuBarItem":
+            return .unknown
         default:
-            return true
+            return .foreign
         }
     }
 

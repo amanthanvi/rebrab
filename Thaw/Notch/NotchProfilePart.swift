@@ -26,12 +26,14 @@ nonisolated struct NotchProfilePart: Codable, Equatable, Sendable {
         "NotchTrayLeadingWidget", "NotchTrayTrailingWidget",
         "NotchAppearance", "NotchHapticsOnHover",
         "NotchOpensOnHover", "NotchHoverDelay", "NotchOpensOnClick", "NotchAutoHideDelay",
-        "NotchPreviewsOnHover", "NotchHotkeyHold",
+        "NotchPreviewsOnHover", "NotchHotkeyHold", "NotchFilesHold", "NotchClipboardHold",
         "NotchEarWidth", "NotchDisplayChoice", "NotchShowsWithoutNotch",
     ]
 
     /// The key that lists the modules that are on; applied through the Settings switch.
     static let enabledModulesKey = "NotchEnabledModules"
+    static let pageHolds = ["NotchFilesHold", "NotchClipboardHold"]
+    static let followsTray = NotchProfileValue.string("followTray")
 
     /// The arrangement in `store` now: only the listed suite keys and each module's declared
     /// keys (`moduleKeys`), and only those that are set.
@@ -42,6 +44,9 @@ nonisolated struct NotchProfilePart: Codable, Equatable, Sendable {
                 suite[key] = value
             }
         }
+        // Preserve the difference between a new profile following the tray and an
+        // older profile that did not have individual shortcuts.
+        for key in pageHolds where suite[key] == nil { suite[key] = followsTray }
         var modules: [String: [String: NotchProfileValue]] = [:]
         for (module, keys) in moduleKeys {
             var values: [String: NotchProfileValue] = [:]

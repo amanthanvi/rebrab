@@ -52,6 +52,7 @@ nonisolated enum ThawSource {
                 profile: profile,
                 associatedDisplayUUID: meta.associatedDisplayUUID,
                 associatedDisplayName: meta.associatedDisplayName,
+                associatedDisplaySet: meta.associatedDisplaySet,
                 associatedSpaceKey: meta.associatedSpaceKey,
                 associatedSpaceName: meta.associatedSpaceName,
                 keepsLayoutChanges: meta.keepsLayoutChangesSetting,

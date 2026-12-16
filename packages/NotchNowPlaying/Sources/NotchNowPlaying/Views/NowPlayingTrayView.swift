@@ -21,8 +21,6 @@ struct NowPlayingTrayView: View {
 
     var body: some View {
         content
-            // The user may have changed Automation in System Settings since.
-            .onAppear { controller.updateAutomationNeed() }
             .task(id: controller.artworkImage.map(ObjectIdentifier.init)) {
                 average = controller.tintsFromArtwork ? controller.artworkImage.flatMap(NowPlayingArtworkTint.average) : nil
             }
@@ -44,17 +42,26 @@ struct NowPlayingTrayView: View {
         case .playing, .paused:
             player
         case .nothingPlaying:
-            NowPlayingStateMessage(
-                symbol: "music.note",
-                title: "Nothing playing",
-                detail: controller.route == .scripted
-                    ? Self.scriptedDetail(controller.scriptedPlayer)
-                    : "Play something in any app and it shows here."
-            )
+            if let instance = controller.scriptedInstance {
+                VStack(alignment: .leading, spacing: 8) {
+                    Label("Waiting for \(instance.player.displayName)", systemImage: "music.note")
+                        .font(.headline)
+                        .help(Self.scriptedDetail(instance.player))
+                    NowPlayingTransport(controller: controller)
+                }
+                .padding(.horizontal, 8)
+                .foregroundStyle(.white)
+            } else {
+                NowPlayingStateMessage(
+                    symbol: "music.note",
+                    title: String(localized: "Nothing playing"),
+                    detail: String(localized: "Play something in any app and it shows here.")
+                )
+            }
         case .playerMissing:
             NowPlayingStateMessage(
                 symbol: "exclamationmark.triangle",
-                title: "Player missing",
+                title: String(localized: "Player missing"),
                 detail: Self.missingDetail(controller.missingReason)
             )
         }
@@ -62,8 +69,8 @@ struct NowPlayingTrayView: View {
 
     /// On the scripted route, what shows comes from the player's own announcements.
     static func scriptedDetail(_ player: ScriptedPlayer?) -> String {
-        let name = player?.displayName ?? "Music or Spotify"
-        return "Rebrab can't read the system's Now Playing, so it follows \(name) directly. It shows here when \(name) plays or changes track."
+        let name = player?.displayName ?? String(localized: "\(ScriptedPlayer.music.displayName) or \(ScriptedPlayer.spotify.displayName)")
+        return String(localized: "Rebrab can't read the system's Now Playing, so it follows \(name) directly. It shows here when \(name) plays or changes track.")
     }
 
     /// The scrubber needs a length and a position. Music's announcement has no position, so
@@ -76,14 +83,18 @@ struct NowPlayingTrayView: View {
     static func missingDetail(_ reason: NowPlayingController.MissingReason?) -> String {
         switch reason {
         case .routeClosed:
-            "macOS stopped sharing what plays. Open Music or Spotify to control it directly."
+            String(localized: "macOS stopped sharing what plays. Open \(ScriptedPlayer.music.displayName) or \(ScriptedPlayer.spotify.displayName) to control it directly.")
         case .adapterGaveUp, .noAdapter, nil:
-            "Rebrab can't read what plays right now. Open Music or Spotify to control it directly."
+            String(localized: "Rebrab can't read what plays right now. Open \(ScriptedPlayer.music.displayName) or \(ScriptedPlayer.spotify.displayName) to control it directly.")
         }
     }
 
     private var player: some View {
-        HStack(alignment: .center, spacing: 16) {
+        let seekable = Self.showsScrubber(controller.track)
+        // Leave room for the permission caption under the scrubber in a multi-page tray.
+        let compact = seekable && controller.scriptedInstance != nil
+        let heading = compact ? AnyLayout(HStackLayout(spacing: 8)) : AnyLayout(VStackLayout(alignment: .leading, spacing: 2))
+        return HStack(alignment: .center, spacing: 16) {
             NowPlayingArtwork(image: controller.artworkImage, size: 96)
                 .background {
                     // The Capsule's pop-out: the artwork glows in its own colour (NS-CAP-004).
@@ -94,20 +105,22 @@ struct NowPlayingTrayView: View {
                             .opacity(0.7)
                     }
                 }
-            VStack(alignment: .leading, spacing: 8) {
-                VStack(alignment: .leading, spacing: 2) {
+            VStack(alignment: .leading, spacing: compact ? 3 : 8) {
+                heading {
                     HStack(spacing: 8) {
                         Text(controller.track?.title ?? "")
                             .font(.headline)
                             .lineLimit(1)
                         NowPlayingVisualizerBadge(controller: controller, color: tint.glow?.color ?? .white)
                     }
-                    Text(subtitle)
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
+                    if !subtitle.isEmpty {
+                        Text(subtitle)
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                    }
                 }
-                if Self.showsScrubber(controller.track) {
+                if seekable {
                     NowPlayingScrubber(controller: controller)
                 }
                 NowPlayingTransport(controller: controller)
@@ -115,7 +128,8 @@ struct NowPlayingTrayView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .foregroundStyle(.white)
-        .padding(8)
+        .padding(.horizontal, 8)
+        .padding(.vertical, compact ? 2 : 8)
         .background { NowPlayingTintFill(fill: tint.fill) }
     }
 
@@ -152,7 +166,7 @@ struct NowPlayingScrubber: View {
                 NowPlayingSeekSlider(
                     rendered: rendered,
                     seeker: seeker,
-                    enabled: controller.canSeek,
+                    enabled: controller.canSeek && !controller.scriptedAutomationDenied,
                     label: NowPlayingControlName.position.label(in: rendered.target?.press.destinationName),
                     description: Self.time(position)
                 )

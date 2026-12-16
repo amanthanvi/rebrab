@@ -114,7 +114,7 @@ extension MenuBarItemImageCache {
         baseMilliseconds: Int,
         changelessStreak: Int
     ) -> Int {
-        let floor = changelessStreak < backoffFloorStreak ? 2500 : 4000
+        let floor = changelessStreak < backoffFloorStreak ? PreviewRefreshInterval.minimumMilliseconds : 4000
         return max(baseMilliseconds, floor)
     }
 }

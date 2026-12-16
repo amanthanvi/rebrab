@@ -355,6 +355,26 @@ struct SwitchStateTests {
         #expect(findings[.switchedOffInSystemSettings]?.apps == ["com.example.real"])
     }
 
+    @Test("The compatibility notice waits for inventory and respects other owners and macOS switches")
+    func compatibilityNotice() {
+        let flux = app("org.herf.Flux", path: "/Applications/Flux.app", hasItems: false)
+        let main = app("com.bjango.istatmenus-setapp", path: "/Applications/iStat.app", hasItems: false)
+        let helper = app("com.bjango.istatmenus-setapp.status", path: "/Applications/iStat.app")
+        let unrelated = app("org.herf.Flux.Other", path: "/Applications/Other.app", hasItems: false)
+
+        func advice(_ apps: [MacOSChecklist.App], ready: Bool = true, off: Set<String>? = nil) -> [String]? {
+            MacOSChecklist.findings(
+                rebrabPath: "/Applications/Rebrab.app", apps: apps, itemsKnown: ready, switchedOff: off
+            ).first { $0.check == .missingLegacyItem }?.apps
+        }
+
+        #expect(advice([flux, main], ready: false) == nil)
+        #expect(advice([unrelated]) == nil)
+        #expect(advice([flux, main, flux]) == ["f.lux", "iStat Menus"])
+        #expect(advice([flux, main, helper]) == ["f.lux"])
+        #expect(advice([flux, main], off: [flux.bundleID, helper.bundleID]) == nil)
+    }
+
     @Test("Before the menu bar's items arrive, the item checks are unknown, never green")
     func checklistWaitsForItems() {
         let findings = MacOSChecklist.findings(rebrabPath: "/Applications/Rebrab.app", apps: [], itemsKnown: false, switchedOff: [])

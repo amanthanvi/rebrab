@@ -43,8 +43,8 @@ struct ProfileImportSheetTests {
     func groupLinesAreAccessible() async throws {
         let group = MenuBarAppImportPreview.Group(
             area: .layout,
-            imported: [.init(area: .layout, subject: "Visible", outcome: .imported(note: nil))],
-            notImported: [.init(area: .layout, subject: "Spacer", outcome: .notImported(reason: Bartender7ImportReason.spacers))]
+            imported: [.init(area: .layout, title: .init(id: "source-id", caption: "Visible"), outcome: .imported(note: nil))],
+            notImported: [.init(area: .layout, title: .init(id: "source-gap", caption: "Spacer"), outcome: .notImported(reason: Bartender7ImportReason.spacers))]
         )
         let render = OffscreenRender(ProfileImportGroupView(group: group), size: CGSize(width: 480, height: 240))
         let title = "Layout: 1 come in, 1 do not"

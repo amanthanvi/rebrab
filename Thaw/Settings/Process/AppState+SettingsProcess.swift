@@ -80,6 +80,10 @@ extension AppState {
                 }
             },
             quit: { ApplicationTermination.request() },
+            selectSearchResult: { [weak self] entry in
+                guard let self else { return }
+                SettingsSearchNavigation.request(entry, navigationState: navigationState)
+            },
             features: SettingsLinkFeatures.app(self)
         )
     }

@@ -297,7 +297,7 @@ struct PermissionMirrorTests {
 
         #expect(await settingsLinkWait {
             appReceived.contains {
-                if case let .openInApp(pane, _) = $0 { return pane == SettingsNavigationIdentifier.menuBarLayout.rawValue }
+                if case let .openInApp(pane, _, _) = $0 { return pane == SettingsNavigationIdentifier.menuBarLayout.rawValue }
                 return false
             }
         })

@@ -7,6 +7,7 @@
 
 import Foundation
 import NotchCore
+import ThawModuleKit
 
 /// A row the search field finds besides a menu bar item: a profile to apply, an action to run or an
 /// app to open. Together they make search a command bar (QS-010 and QS-012).
@@ -15,6 +16,8 @@ struct SearchCommand: Identifiable, Hashable {
     enum Kind: Hashable {
         /// Applies the saved profile. Bartender calls these presets.
         case applyProfile(UUID)
+        /// Dispatches only this revision of the automation to its running module.
+        case runAutomation(TriggerRunChoice)
         /// Runs what the matching rebrab:// URL and its shortcut run.
         case run(SettingsURIAction)
         /// Opens or switches to the application bundle at the URL.
@@ -32,6 +35,7 @@ struct SearchCommand: Identifiable, Hashable {
     /// The groups the rows are listed under, in list order.
     enum Group: Int, CaseIterable, Comparable {
         case profiles
+        case automations
         case actions
         case apps
 
@@ -43,6 +47,7 @@ struct SearchCommand: Identifiable, Hashable {
         var title: String {
             switch self {
             case .profiles: String(localized: "Profiles", comment: "Search results heading: profiles Return applies.")
+            case .automations: String(localized: "Automations")
             case .actions: String(localized: "Actions", comment: "Search results heading: actions Return runs.")
             case .apps: String(localized: "Applications", comment: "Search results heading: apps Return opens.")
             }
@@ -52,6 +57,7 @@ struct SearchCommand: Identifiable, Hashable {
         var limit: Int {
             switch self {
             case .profiles, .actions: 4
+            case .automations: TriggerControlState.maximumChoices
             case .apps: 6
             }
         }
@@ -70,12 +76,18 @@ struct SearchCommand: Identifiable, Hashable {
         self.title = title
         self.symbol = symbol
         self.subtitle = subtitle
-        fields = SearchFields(title, keywords: keywords)
+        // A protected preview must never become searchable through generic ranking.
+        if case .notchResult = kind {
+            fields = SearchFields("", keywords: [])
+        } else {
+            fields = SearchFields(title, keywords: keywords)
+        }
     }
 
     var id: String {
         switch kind {
         case let .applyProfile(id): "profile:\(id.uuidString)"
+        case let .runAutomation(choice): "automation:\(choice.id.uuidString):\(choice.token.uuidString)"
         case let .run(action): "action:\(action.rawValue)"
         case let .openApp(url): "app:\(url.standardizedFileURL.path)"
         case let .notchCommand(id): "notch:\(id)"
@@ -88,6 +100,7 @@ struct SearchCommand: Identifiable, Hashable {
     var group: Group {
         switch kind {
         case .applyProfile: .profiles
+        case .runAutomation: .automations
         case .run, .notchCommand, .notchScope, .notchResult, .showNotchTour: .actions
         case .openApp: .apps
         }
@@ -97,6 +110,7 @@ struct SearchCommand: Identifiable, Hashable {
     var accessibilityHint: String {
         switch kind {
         case .applyProfile: String(localized: "Applies this profile")
+        case .runAutomation: String(localized: "Runs this automation now")
         case .run, .notchCommand, .showNotchTour: String(localized: "Runs this action")
         case .openApp: String(localized: "Opens this application")
         case .notchScope: String(localized: "Searches here alone, apart from your menu bar items", comment: "VoiceOver hint for a row that starts a search of one notch module, such as Clipboard.")
@@ -108,6 +122,7 @@ struct SearchCommand: Identifiable, Hashable {
     var returnTitle: String {
         switch kind {
         case .applyProfile: String(localized: "Apply Profile")
+        case .runAutomation: String(localized: "Run Automation")
         case .run, .notchCommand, .showNotchTour: String(localized: "Run Action")
         case .openApp: String(localized: "Open App")
         case .notchScope: String(localized: "Search", comment: "Search footer button that starts a search of one notch module.")
@@ -185,9 +200,21 @@ extension SearchCommand {
             SearchCommand(
                 kind: .applyProfile(profile.id),
                 title: profile.name,
-                keywords: [String(localized: "preset"), String(localized: "profile")],
+                keywords: [String(localized: "preset"), String(localized: "profile"), String(localized: "presets"), String(localized: "profiles")],
                 symbol: "person.crop.rectangle.stack",
                 subtitle: profile.id == activeID ? String(localized: "Active") : nil
+            )
+        }
+    }
+
+    static func automationCommands(_ choices: [TriggerRunChoice]) -> [SearchCommand] {
+        choices.map { choice in
+            SearchCommand(
+                kind: .runAutomation(choice),
+                title: choice.title,
+                keywords: [String(localized: "automations"), String(localized: "triggers")],
+                symbol: "bolt.circle",
+                subtitle: nil
             )
         }
     }

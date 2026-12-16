@@ -35,6 +35,7 @@ final class MenuBarSearchPanel: NSPanel {
     private(set) weak var appState: AppState?
 
     private var cancellables = Set<AnyCancellable>()
+    private var sessionObservers = [SystemSessionEnd.Observation]()
 
     /// A click right after a move is that move's tail, not a dismissal.
     private var moveActivity: MoveOperationTracker?
@@ -82,17 +83,6 @@ final class MenuBarSearchPanel: NSPanel {
     /// The panel's keys; see handleKeyDown(_:).
     private lazy var shortcutMonitor = EventMonitor.universal(for: [.keyDown, .flagsChanged]) { [weak self] event in
         Self.monitoredKey(event, panel: self)
-    }
-
-    /// The handler's answer, nil for a key it took, or the event itself once the panel is gone.
-    static func monitoredKey(_ event: NSEvent, panel: MenuBarSearchPanel?) -> NSEvent? {
-        guard let panel else { return event }
-        if event.type == .flagsChanged {
-            // Not a key: the footer follows the modifiers, so it says what Return would do.
-            panel.model.returnActivation = SearchActivation(returnKeyModifiers: Modifiers(nsEventFlags: event.modifierFlags)) ?? .click
-            return event
-        }
-        return panel.handleKeyDown(event)
     }
 
     /// Set before the query field is refocused after a rename, so it gets
@@ -143,9 +133,16 @@ final class MenuBarSearchPanel: NSPanel {
             name: NSWindow.didMoveNotification,
             object: self
         )
+        windowNotifications.addObserver(
+            self,
+            selector: #selector(searchScreenChanged),
+            name: NSWindow.didChangeScreenNotification,
+            object: self
+        )
     }
 
     isolated deinit {
+        sessionObservers.forEach { $0.cancel() }
         windowNotifications.removeObserver(self)
     }
 
@@ -160,11 +157,18 @@ final class MenuBarSearchPanel: NSPanel {
     func performSetup(
         with appState: AppState,
         displayInvalidations: some Publisher<Void, Never>,
-        workspaceNotifications: NotificationCenter = NSWorkspace.shared.notificationCenter
+        workspaceNotifications: NotificationCenter = NSWorkspace.shared.notificationCenter,
+        distributedNotifications: NotificationCenter = DistributedNotificationCenter.default()
     ) {
         self.appState = appState
         moveActivity = appState.itemManager.moveActivity
         model.notchScopes.providers = { [weak appState] in appState?.notchSuite.searchProviders ?? [] }
+        sessionObservers.forEach { $0.cancel() }
+        sessionObservers = SystemSessionEnd.observe(workspace: workspaceNotifications, distributed: distributedNotifications) { [weak self] _ in
+            guard let self else { return }
+            activationState.environmentChanged()
+            if self.appState?.navigationState.isSearchPresented == true { close() }
+        }
 
         NSApp.publisher(for: \.effectiveAppearance)
             .sink { [weak self] appearance in self?.appearance = appearance }
@@ -268,7 +272,7 @@ final class MenuBarSearchPanel: NSPanel {
     /// Without Accessibility, or before the bar is read, an empty state covers the rows, so nothing
     /// they stand for may run unseen.
     var canRunCommands: Bool {
-        model.isAccessibilityTrusted() && appState?.itemManager.hasNoManagedItems == false
+        !model.isBarUnreachable && model.isAccessibilityTrusted() && appState?.itemManager.hasNoManagedItems == false && !ScreenLock.isLocked
     }
 
     /// Presents the panel where the Opens setting says: by default across the screen under the pointer.
@@ -277,7 +281,7 @@ final class MenuBarSearchPanel: NSPanel {
     /// the field as the Remember last search switch says. layout overrides the saved layout for this
     /// showing only.
     func show(query: String? = nil, presentation layout: SearchPresentation? = nil) {
-        guard let appState else {
+        guard let appState, !ScreenLock.isLocked else {
             return
         }
         placement = appState.settings.visibility.menuBarSearchPlacement
@@ -286,8 +290,10 @@ final class MenuBarSearchPanel: NSPanel {
             return
         }
         presentation = layout ?? appState.settings.visibility.menuBarSearchPresentation
-        let showing = activationState.beginShowing()
+        let showing = activationState.beginShowing(pasteTarget: activationEnvironment.frontmostTarget())
 
+        // A link can replace an open search. Never hand its prefill to an entered scope.
+        if model.notchScope != nil { model.dismiss(rememberQuery: false) }
         model.searchText = Self.startingText(query: query, keepsQuery: keepsQuery, current: model.searchText)
         // Browsing items, typing one letter or using a scope never asks for installed apps.
         model.commandSource = { [weak self, weak appState] in
@@ -302,18 +308,20 @@ final class MenuBarSearchPanel: NSPanel {
 
         place(MenuBarSearchRootView(appState: appState, panel: self, presentation: presentation), on: screen)
         guard activationState.showing == showing else { return }
+        searchScreenChanged()
         activationEnvironment.presentWindow(self)
         guard activationState.showing == showing else { return }
         // Rows may arrive before or after the window gets the keyboard.
-        model.spotlight.present(identifier: model.highlightedItemIdentity)
+        if !model.isBarUnreachable { model.spotlight.present(identifier: model.highlightedItemIdentity) }
 
         outsideClickMonitor.start()
         shortcutMonitor.start()
 
         // Off the opening path, so the panel shows at once and rows fill in.
         pictureRefresh?.cancel()
+        guard !model.isBarUnreachable else { return }
         pictureRefresh = Task { [weak appState] in
-            guard let appState else { return }
+            guard let appState, !Task.isCancelled else { return }
             await appState.itemManager.cacheItemsIfNeeded()
             guard !Task.isCancelled else { return }
             await appState.imageCache.recaptureIfWarranted()

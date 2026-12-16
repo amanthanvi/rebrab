@@ -12,11 +12,16 @@ import ThawUI
 /// native app hiding and the other opt-in behaviours.
 nonisolated extension Defaults.DefaultValue {
     static let autoZenWhileSharingScreen = false
+    static let zenKeepsControls = false
+    static let zenClearsPerApp = false
+    static let zenHidesControlIcon = false
     static let fetchReleaseNotes = true
     static let showReleaseNotesAfterUpdate = true
     static let showSpaceIndicator = false
     static let enableRecordingWatch = false
     static let enableNativeAppHiding = false
+    static let enablePerAppAppleItems = false
+    static let enableStandardAppleItems = false
     /// Stand-ins for Apple menu extras Thaw removes while they sit in a
     /// hidden section. Each is off by default and independent of the others.
     static let enableModuleStandIns = false
@@ -40,11 +45,16 @@ nonisolated extension Defaults {
     static var takeoverRegistrations: [Key: Any] {
         [
             .autoZenWhileSharingScreen: DefaultValue.autoZenWhileSharingScreen,
+            .zenKeepsControls: DefaultValue.zenKeepsControls,
+            .zenClearsPerApp: DefaultValue.zenClearsPerApp,
+            .zenHidesControlIcon: DefaultValue.zenHidesControlIcon,
             .fetchReleaseNotes: DefaultValue.fetchReleaseNotes,
             .showReleaseNotesAfterUpdate: DefaultValue.showReleaseNotesAfterUpdate,
             .showSpaceIndicator: DefaultValue.showSpaceIndicator,
             .enableRecordingWatch: DefaultValue.enableRecordingWatch,
             .enableNativeAppHiding: DefaultValue.enableNativeAppHiding,
+            .enablePerAppAppleItems: DefaultValue.enablePerAppAppleItems,
+            .enableStandardAppleItems: DefaultValue.enableStandardAppleItems,
             .enableModuleStandIns: DefaultValue.enableModuleStandIns,
             .enableTimeMachineTakeover: DefaultValue.enableTimeMachineTakeover,
             .enableTimerTakeover: DefaultValue.enableTimerTakeover,

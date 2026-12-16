@@ -76,7 +76,7 @@ final class ThawBarColorManager {
                     let thawBarPanel,
                     let screen = thawBarPanel.screen,
                     thawBarPanel.isVisible,
-                    self.appState?.appearanceManager.configuration.thawBarAppearance.overridesMenuBar == true
+                    self.appState?.appearanceManager.effectiveConfiguration(on: screen).thawBarAppearance.overridesMenuBar == true
                 else {
                     return
                 }
@@ -86,15 +86,7 @@ final class ThawBarColorManager {
             }
             .store(in: &cancellables)
 
-        let appearanceTask = Task { @MainActor [weak self, weak appState] in
-            let changes = Observations { appState?.appearanceManager.configuration.thawBarAppearance.overridesMenuBar }
-            for await _ in changes {
-                guard let self else { return }
-                clearWindowImage()
-                refreshWhilePresented(animated: false)
-            }
-        }
-        AnyCancellable { appearanceTask.cancel() }.store(in: &cancellables)
+        observeAppearance(of: thawBarPanel)
 
         // Space, settled display and theme changes all invalidate the strip.
         // Clear it first so a stale in-flight capture can't resurrect it, then
@@ -131,6 +123,24 @@ final class ThawBarColorManager {
             .store(in: &cancellables)
     }
 
+    private func observeAppearance(of panel: ThawBarPanel) {
+        NSApp.publisher(for: \.effectiveAppearance)
+            .sink { [weak panel] appearance in panel?.appearance = appearance }
+            .store(in: &cancellables)
+
+        let appearanceTask = Task { @MainActor [weak self, weak panel] in
+            let changes = Observations {
+                self?.appState?.appearanceManager.effectiveConfiguration(on: panel?.screen).thawBarAppearance.overridesMenuBar
+            }
+            for await _ in changes {
+                guard let self else { return }
+                clearWindowImage()
+                refreshWhilePresented(animated: false)
+            }
+        }
+        AnyCancellable { appearanceTask.cancel() }.store(in: &cancellables)
+    }
+
     /// Hidden panels do not keep either sampling path active.
     private func refreshWhilePresented(animated: Bool) {
         guard
@@ -150,7 +160,7 @@ final class ThawBarColorManager {
     private func captureThenPublish(frame: CGRect, screen: NSScreen, animated: Bool) {
         Task { [weak self] in
             guard let self, let appState else { return }
-            if !appState.appearanceManager.configuration.thawBarAppearance.overridesMenuBar {
+            if !appState.appearanceManager.effectiveConfiguration(on: screen).thawBarAppearance.overridesMenuBar {
                 await appState.menuBarManager.updateAverageColorInfoAsync(for: screen.displayID)
                 return
             }

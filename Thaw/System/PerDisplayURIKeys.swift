@@ -101,7 +101,7 @@ enum PerDisplayURIKeys {
                 accept: { ThawBarLocation.fromString($0).map { String($0.rawValue) } },
                 // The forwarded text is always the raw value, so names are not read again here.
                 update: { PerDisplayURIKey.change(to: Int($0).flatMap(ThawBarLocation.init(rawValue:))) { $0.withThawBarLocation($1) } },
-                validValues: "dynamic, mousePointer, thawIcon, leftAligned, rightAligned (or 0-4)"
+                validValues: "dynamic, mousePointer, thawIcon, leftAligned, rightAligned, centered (or 0-5)"
             ),
             reading: {
                 [

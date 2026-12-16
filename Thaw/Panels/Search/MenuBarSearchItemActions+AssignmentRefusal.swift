@@ -8,16 +8,6 @@
 import MenuBarModel
 
 extension MenuBarSearchItemActions {
-    static func postSpacerRefusal(for items: [MenuBarItem], to section: MenuBarSection.Name, appState: AppState) -> Bool {
-        guard let refusal = LayoutBarFeedbackCenter.spacerRefusal(for: items, to: section) else { return false }
-        if appState.navigationState.isSearchPresented {
-            RebrabHUD.show(symbol: "exclamationmark.triangle", text: "\(refusal.message)")
-        } else {
-            appState.layoutFeedback.post(refusal)
-        }
-        return true
-    }
-
     /// Explains a refused move rather than letting it fail in silence.
     ///
     /// Asking the same question again with system item hiding switched on
@@ -32,7 +22,6 @@ extension MenuBarSearchItemActions {
         experimentalSystemItemHiding: Bool,
         appState: AppState
     ) {
-        guard !postSpacerRefusal(for: [item], to: section, appState: appState) else { return }
         let wouldBeAllowedWithSystemItemHiding = !experimentalSystemItemHiding
             && MenuBarBackendProvider.current.canAssign(
                 item,

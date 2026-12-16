@@ -91,7 +91,6 @@ enum LayoutBatchMoveUndo {
             }
             switch result {
             case let .success(plan): projected = projected.applying(plan)
-            case .failure(.spacerVisibleOnly): return LayoutBarFeedbackCenter.spacerVisibleOnly(in: move.section)
             case let .failure(error): return refusal(for: [.refused(error)])
             }
         }

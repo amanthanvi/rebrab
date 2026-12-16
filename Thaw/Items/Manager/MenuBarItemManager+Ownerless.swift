@@ -10,6 +10,42 @@ import MenuBarModel
 /// #231: what a press on an ownerless snapshot (RebrabSectionController+Ownerless) aims at, and what a concealed order write
 /// pairs.
 extension MenuBarItemManager {
+    /// An individual switch can stop its helper entirely. This set holds only identifiers
+    /// whose switch was read back as off after our own write.
+    var withdrawnAppleItems: Set<String> {
+        (rulesController as? RebrabSectionController)?.withdrawnAppleIdentifiers ?? []
+    }
+
+    /// Turn the original back on under the same temporary reveal as an ordinary concealed
+    /// press. Wait for one live owner and one exact item before handing it to any open method.
+    func authorizedClickTarget(
+        _ item: MenuBarItem,
+        controller: any MenuBarSectionControlling,
+        authorization: PressAuthorization,
+        owned: inout OwnedPressRevealState
+    ) async -> MenuBarItem? {
+        // Ordinary ownerless items were resolved before asking. Only a withdrawn Apple
+        // original may reach this step with no process.
+        guard RebrabSectionController.isOwnerless(item) else { return item }
+        guard AppleMenuItems.identify(item.canonicalIdentifier) != nil, authorization.isStillAuthorized, !Task.isCancelled else { return nil }
+        await ensureOwnedRevealSettled(for: item.uniqueIdentifier, controller: controller, grantID: owned.mintedItemGrantID, revealToken: &owned.revealToken)
+        // A failed or deliberately deferred handoff leaves its helper off.
+        // Never dispatch to a previous window while the switch is still concealed.
+        guard !withdrawnAppleItems.contains(item.canonicalIdentifier) else { return nil }
+        let deadline = ContinuousClock.now + Constants.MenuBarTuning.thawBarRevealAXWait
+        let snapshot = RebrabSectionController.withoutProcess(item)
+        repeat {
+            guard authorization.isStillAuthorized, !Task.isCancelled else { return nil }
+            if let resolved = resolvedForClick(snapshot), let target = await exactPressTarget(for: resolved, wasOwnerless: true) {
+                guard authorization.isStillAuthorized, !Task.isCancelled,
+                      !withdrawnAppleItems.contains(item.canonicalIdentifier) else { return nil }
+                return target
+            }
+            await eventSleep(for: .milliseconds(100))
+        } while ContinuousClock.now < deadline
+        return nil
+    }
+
     /// The item a click aims at, its process resolved (`ItemOwnerLookup.resolving`). Nil refuses an ownerless snapshot
     /// whose app has quit or runs twice: it names no process, so every method would aim at PID 0.
     func resolvedForClick(_ item: MenuBarItem) -> MenuBarItem? {
@@ -73,7 +109,9 @@ extension MenuBarItemManager {
 
     /// The item of a fresh read with item's key, never another ownerless snapshot.
     nonisolated static func liveItem(matching item: MenuBarItem, in fresh: [MenuBarItem]?) -> MenuBarItem? {
-        fresh?.first { $0.canonicalIdentifier == item.canonicalIdentifier && !RebrabSectionController.isOwnerless($0) }
+        let matches = fresh?.filter { $0.canonicalIdentifier == item.canonicalIdentifier && !RebrabSectionController.isOwnerless($0) }
+        guard matches?.count == 1 else { return nil }
+        return matches?.first
     }
 
     /// The items a concealed order write pairs with table keys (writeConcealedOrderNow): the cached ones but ownerless

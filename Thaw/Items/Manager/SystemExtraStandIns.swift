@@ -319,7 +319,7 @@ final class SystemExtraStandInLauncher {
             configuration.promptsUserIfNeeded = false
             // The stand-in exits when this process does. Naming the process rather
             // than the bundle keeps it from latching onto an instance mid-quit.
-            configuration.arguments = ["--parent-pid", String(ProcessInfo.processInfo.processIdentifier)]
+            configuration.arguments = ["--parent-pid", String(ProcessInfo.processInfo.processIdentifier)] + HelperLanguage.arguments()
             app = try await system.open(standIn.bundleURL, configuration)
         }
         guard wanted.contains(standIn) else {

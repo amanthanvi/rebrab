@@ -259,7 +259,7 @@ struct ProfileExportTests {
     func importWithoutShortcutsKeepsYours() throws {
         try ProfileTestDirectory.withManager(seeding: ["Work"]) { manager, tmp in
             let appState = AppState() // the manager holds it weakly
-            appState.settings.hotkeys.registry.carbonRegister = Self.refuse // Work's shortcut is never really registered
+            try #require(appState.settings.hotkeys.registry as? HotkeyRegistry).carbonRegister = Self.refuse // Work's shortcut is never really registered
             manager.appState = appState
             let work = try #require(manager.profiles.first?.id)
             func encoded(_ key: KeyCode) throws -> Data {
@@ -291,7 +291,7 @@ struct ProfileExportTests {
             let shortcut = try JSONEncoder().encode(combination)
             // With an AppState the import's publish runs the hotkey rebuild, as it does in the app.
             let appState = AppState() // the manager holds it weakly
-            appState.settings.hotkeys.registry.carbonRegister = Self.refuse // no real hotkey; the combination stays loaded
+            try #require(appState.settings.hotkeys.registry as? HotkeyRegistry).carbonRegister = Self.refuse // no real hotkey; the combination stays loaded
             manager.appState = appState
             let bundle = try ProfileExportBundle(entries: [ProfileExportEntry(profile: Self.profile(named: "Imported"), applyShortcut: shortcut)])
             let file = tmp.appendingPathComponent("bundle.json")

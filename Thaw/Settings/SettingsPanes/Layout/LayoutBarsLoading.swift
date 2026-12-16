@@ -11,21 +11,14 @@ import SwiftUI
 import ThawCapture
 import ThawUI
 
-/// What stands in for the layout bars while there is nothing to drag.
-///
-/// Shared by the full Layout pane and Simple Mode so both wait, fade, and
-/// explain the same way. Three states, one component: the shared
-/// ThawEmptyState owns the spinner-or-symbol swap, the type ramp, and
-/// the centering.
-///
-/// The missing-dividers and denied-Screen-Recording cases are the ones worth
-/// distinguishing: the dividers usually reappear once Thaw places them, and
-/// Screen Recording only the user can grant, so each caption says where to look.
+/// Full Layout and Simple Mode can arrange items as soon as Accessibility lists them.
+/// Screen Recording only replaces the tiles' app icons with menu bar pictures.
 struct LayoutBarsLoading: ViewModifier {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(AppState.self) private var appState
     let itemManager: MenuBarItemManager
-    @State private var loadDeadlineReached = false
+    @State private var phase = Phase.starting
+    @State private var attempt = 0
 
     private let diagLog = DiagLog(category: "MenuBarLayoutPane")
 
@@ -40,30 +33,41 @@ struct LayoutBarsLoading: ViewModifier {
         !itemManager.hasNoManagedItems
     }
 
+    private var plan: PreloadPlan {
+        PreloadPlan(hasItems: hasItems, hasAccessibility: appState.permissions.accessibility.hasPermission, attempt: attempt)
+    }
+
     func body(content: Content) -> some View {
-        content
-            .thawAnimation(ThawMotion.settle) { content in
-                content.opacity(hasItems ? 1 : 0.75)
-            }
-            .allowsHitTesting(hasItems)
-            .overlay {
-                if !hasItems {
-                    loadingOverlay
-                        .transition(layoutTransition)
+        // Let the explanation and its button set the minimum height even before any sections appear.
+        ZStack {
+            content
+                .thawAnimation(ThawMotion.settle) { content in
+                    content.opacity(hasItems ? 1 : 0.75)
                 }
+                .allowsHitTesting(hasItems)
+                .accessibilityHidden(!hasItems)
+            if !hasItems {
+                loadingOverlay
+                    .fixedSize(horizontal: false, vertical: true)
+                    .transition(layoutTransition)
             }
-            .task(id: hasItems) {
-                await loadItemsIfNeeded()
-            }
+        }
+        .task(id: plan) {
+            await loadItemsIfNeeded()
+        }
+    }
+
+    private func retry() {
+        phase = .starting
+        attempt += 1
     }
 
     @ViewBuilder
     private var loadingOverlay: some View {
-        if loadDeadlineReached {
+        if phase == .failed {
             let problem = Problem.of(
                 accessibility: appState.permissions.accessibility.hasPermission,
-                controlItemsMissing: itemManager.areControlItemsMissing,
-                screenRecording: ScreenCapture.hasCachedScreenRecordingPermission
+                controlItemsMissing: itemManager.areControlItemsMissing
             )
             if problem == .accessibilityOff {
                 ThawEmptyState(
@@ -71,7 +75,6 @@ struct LayoutBarsLoading: ViewModifier {
                     title: "Accessibility is off",
                     caption: "\(Constants.displayName) can't see your menu bar items without it. Turn it on again in System Settings \(Constants.menuArrow) Privacy & Security \(Constants.menuArrow) Accessibility."
                 )
-                .transition(layoutTransition)
             } else if problem == .controlItemsMissing {
                 ThawEmptyState(
                     systemImage: "exclamationmark.triangle",
@@ -79,31 +82,32 @@ struct LayoutBarsLoading: ViewModifier {
                     caption: LocalizedStringResource(
                         "\(Constants.displayName) is trying to place them. If this stays for more than a few seconds, check System Settings \(Constants.menuArrow) Menu Bar for a divider that macOS has hidden.",
                         comment: "Layout pane caption while Rebrab's own dividers are off the bar. Placement usually completes on its own; System Settings only matters if macOS hid a divider."
-                    )
+                    ),
+                    actionTitle: "Try Again",
+                    action: retry
                 )
-                .transition(layoutTransition)
-            } else if problem == .noScreenRecording {
-                ThawEmptyState(
-                    systemImage: "eye.slash",
-                    title: "Couldn’t load menu bar items",
-                    caption: "Add \(Constants.displayName) to System Settings \(Constants.menuArrow) Privacy & Security \(Constants.menuArrow) Screen Recording, then reopen this window."
-                )
-                .transition(layoutTransition)
             } else {
                 ThawEmptyState(
                     systemImage: "menubar.rectangle",
                     title: "Couldn’t load menu bar items",
-                    caption: "Close and reopen this window to try again. If the bars stay empty, quit \(Constants.displayName) and open it again."
+                    caption: "If the bars stay empty, quit \(Constants.displayName) and open it again.",
+                    actionTitle: "Try Again",
+                    action: retry
                 )
-                .transition(layoutTransition)
             }
+        } else if phase == .slow || phase == .waiting {
+            ThawEmptyState(
+                systemImage: "menubar.rectangle",
+                title: "Still reading your menu bar…",
+                caption: "Some apps take longer to respond. You can leave this window open while they finish.",
+                isLoading: phase == .slow
+            )
         } else {
             ThawEmptyState(
                 systemImage: "menubar.rectangle",
                 title: "Loading menu bar items…",
                 isLoading: true
             )
-            .transition(layoutTransition)
         }
     }
 
@@ -111,93 +115,86 @@ struct LayoutBarsLoading: ViewModifier {
         .fade(reduceMotion: reduceMotion, animation: ThawMotion.settle)
     }
 
-    /// What the overlay does before a preload is attempted.
-    ///
-    /// Not private, and split out of loadItemsIfNeeded(), because this is
-    /// the branch that decides whether the spinner can ever resolve: the
-    /// denied-Screen-Recording path has no load to wait on, so if it leaves
-    /// the deadline unarmed the "Loading menu bar items…" state is permanent.
-    /// The suite pins it; the modifier's @State and @Environment put it
-    /// out of reach otherwise.
-    enum PreloadPlan: Equatable {
-        /// The cache already has items, so the bars are live and the overlay
-        /// is gone. Nothing to load and nothing to time out.
-        case nothingToLoad
-        /// Screen Recording is not granted. The prewarm reveals sections on
-        /// the live bar to photograph them and the capture it does that for
-        /// cannot run without the grant, so there is no load to wait on and
-        /// the overlay resolves straight to the state that names the missing
-        /// permission.
-        case resolveWithoutLoading
-        /// Run the preload, and let the deadline arm it if the cache is still
-        /// empty when the timeout lands.
-        case preload
+    /// A change to Accessibility or a manual retry restarts the task. A change to
+    /// Screen Recording must never restart an in-flight Accessibility scan.
+    struct PreloadPlan: Equatable {
+        var hasItems: Bool
+        var hasAccessibility: Bool
+        var attempt = 0
 
-        /// Whether the overlay resolves immediately instead of spinning.
-        ///
-        /// Only the denied grant does: the other two either have no overlay
-        /// or have a real load whose timeout owns the flag.
-        var armsDeadlineImmediately: Bool {
-            self == .resolveWithoutLoading
-        }
+        var shouldLoad: Bool { !hasItems && hasAccessibility }
     }
 
-    /// Why the bars are empty once the load's time is up, most fundamental first: without Accessibility nothing is
-    /// listed (ONB-016), the dividers are what the rest stands on, and Screen Recording only changes the pictures.
     enum Problem: Equatable {
         case accessibilityOff
         case controlItemsMissing
-        case noScreenRecording
         case unknown
 
-        static func of(accessibility: Bool, controlItemsMissing: Bool, screenRecording: Bool) -> Self {
+        static func of(accessibility: Bool, controlItemsMissing: Bool) -> Self {
             if !accessibility { return .accessibilityOff }
-            if controlItemsMissing { return .controlItemsMissing }
-            return screenRecording ? .unknown : .noScreenRecording
+            return controlItemsMissing ? .controlItemsMissing : .unknown
         }
     }
 
-    /// Chooses the plan for one pass of loadItemsIfNeeded(). Without Accessibility there's no load to wait on either.
-    static func preloadPlan(hasItems: Bool, hasScreenRecordingPermission: Bool, hasAccessibility: Bool = true) -> PreloadPlan {
-        if hasItems {
-            return .nothingToLoad
-        }
-        guard hasScreenRecordingPermission, hasAccessibility else {
-            return .resolveWithoutLoading
-        }
-        return .preload
+    /// Time alone cannot establish that the scan failed. After a long
+    /// wait, leave the explanation in place without an endless spinner.
+    enum Phase: Equatable {
+        case starting
+        case slow
+        case waiting
+        case failed
+    }
+
+    /// Join the manager's first scan without cancelling it when Layout closes.
+    /// If that scan left the cache empty, ask for one more listing before taking pictures.
+    static func loadOnce(
+        startup: Task<Void, Never>?,
+        plan: () -> PreloadPlan,
+        load: () async -> Void,
+        hasScreenRecording: () -> Bool,
+        capture: () async -> Void
+    ) async {
+        let initial = plan()
+        guard !Task.isCancelled, initial.shouldLoad else { return }
+        await startup?.value
+        let afterStartup = plan()
+        guard !Task.isCancelled, afterStartup.attempt == initial.attempt, afterStartup.hasAccessibility else { return }
+        if !afterStartup.hasItems { await load() }
+        let current = plan()
+        guard !Task.isCancelled, current.attempt == initial.attempt, current.hasAccessibility, current.hasItems, hasScreenRecording() else { return }
+        await capture()
     }
 
     private func loadItemsIfNeeded() async {
-        let plan = Self.preloadPlan(
-            hasItems: hasItems,
-            hasScreenRecordingPermission: ScreenCapture.hasCachedScreenRecordingPermission,
-            hasAccessibility: appState.permissions.accessibility.hasPermission
-        )
-        loadDeadlineReached = plan.armsDeadlineImmediately
-        guard plan == .preload else {
-            if plan == .resolveWithoutLoading {
-                diagLog.debug("Skipping menu bar layout preload: Screen Recording or Accessibility is not granted")
-            }
-            return
-        }
+        guard !Task.isCancelled else { return }
+        phase = plan.hasAccessibility ? .starting : .failed
+        guard plan.shouldLoad else { return }
 
-        diagLog.debug("Preloading menu bar layout caches (hasItems=\(self.hasItems), screenRecording=\(ScreenCapture.hasCachedScreenRecordingPermission))")
-        async let preloadCaches: Void = preloadLayoutCaches()
+        async let preload: Void = preloadLayoutCaches()
         try? await Task.sleep(for: .seconds(3))
+        guard !Task.isCancelled, !hasItems else { return }
+        phase = .slow
+        async let _: Void = stopSpinnerIfNeeded()
+        await preload
+        guard !Task.isCancelled, !hasItems else { return }
+        phase = .failed
+        diagLog.error("Menu bar layout preload ended with no items")
+    }
 
-        if !Task.isCancelled, !hasItems {
-            loadDeadlineReached = true
-            diagLog.error("Menu bar layout failed to load items after 3s timeout. cacheItems: \(itemManager.managedItems.count), images: \(appState.imageCache.capturesByTag.count), displayID: \(self.itemManager.itemDisplayID.map { "\($0)" } ?? "nil")")
-        }
-        await preloadCaches
+    private func stopSpinnerIfNeeded() async {
+        try? await Task.sleep(for: .seconds(27))
+        guard !Task.isCancelled, phase == .slow, !hasItems else { return }
+        phase = .waiting
     }
 
     private func preloadLayoutCaches() async {
-        await itemManager.cacheItemsRegardless(skipRecentMoveCheck: true)
-        guard !Task.isCancelled else { return }
-
-        await appState.imageCache.recaptureNow(sections: MenuBarSection.Name.allCases)
+        await Self.loadOnce(
+            startup: itemManager.initialCacheTask,
+            plan: { plan },
+            load: { await itemManager.cacheItemsRegardless(skipRecentMoveCheck: true) },
+            hasScreenRecording: { appState.permissions.screenRecording.hasPermission && ScreenCapture.hasCachedScreenRecordingPermission },
+            capture: { await appState.imageCache.recaptureNow(sections: MenuBarSection.Name.allCases) }
+        )
     }
 }
 

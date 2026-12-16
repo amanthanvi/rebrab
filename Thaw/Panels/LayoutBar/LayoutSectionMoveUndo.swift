@@ -45,10 +45,12 @@ enum LayoutSectionMoveUndo {
         from source: MenuBarSection.Name,
         controller: (any MenuBarSectionControlling)?,
         appState: AppState?,
-        undoManager: UndoManager?
+        undoManager: UndoManager?,
+        marker: LayoutNewItemsMarker? = nil
     ) -> Bool {
         guard controller?.setSection(target, item: item) == true else { return false }
-        registerUndo(of: item, from: source, to: target, appState: appState, undoManager: undoManager)
+        let inverse = appState.flatMap { marker?.apply(to: $0) }
+        registerUndo(of: item, from: source, to: target, appState: appState, undoManager: undoManager, marker: inverse)
         return true
     }
 
@@ -58,12 +60,13 @@ enum LayoutSectionMoveUndo {
         _ members: [MenuBarItem],
         to target: MenuBarSection.Name,
         from source: MenuBarSection.Name,
-        appState: AppState?
+        appState: AppState?,
+        marker: LayoutNewItemsMarker? = nil
     ) -> MenuBarGroupMoveRefusal? {
         guard let appState else { return nil }
         let refusal = appState.menuBarManager.setSection(target, items: members, atomically: true)
         if refusal == nil {
-            registerGroupUndo(of: members, from: source, to: target, appState: appState)
+            registerGroupUndo(of: members, from: source, to: target, appState: appState, marker: marker?.apply(to: appState))
         }
         return refusal
     }
@@ -72,26 +75,28 @@ enum LayoutSectionMoveUndo {
         of members: [MenuBarItem],
         from source: MenuBarSection.Name,
         to target: MenuBarSection.Name,
-        appState: AppState
+        appState: AppState,
+        marker: LayoutNewItemsMarker? = nil
     ) {
         guard source != target, !members.isEmpty else { return }
         let tags = members.map(\.tag)
         appState.layoutUndo.registerUndo(withTarget: appState) { appState in
-            moveGroup(tags, to: source, from: target, appState: appState)
+            moveGroup(tags, to: source, from: target, appState: appState, marker: marker)
         }
         appState.layoutUndo.setActionName(String(localized: "Move Group"))
     }
 
     /// One undo or redo of a group move. An undo out of a locked section asks first (MB-SEC-056).
-    private static func moveGroup(_ tags: [MenuBarItemTag], to destination: MenuBarSectionName, from origin: MenuBarSectionName, appState: AppState) {
+    private static func moveGroup(_ tags: [MenuBarItemTag], to destination: MenuBarSectionName, from origin: MenuBarSectionName, appState: AppState, marker: LayoutNewItemsMarker?) {
         let pending = DeferredInverse(appState.layoutUndo, actionName: String(localized: "Move Group"))
-        let current = tags.compactMap { appState.itemManager.managedItem(withTag: $0) }
+        let current = tags.compactMap { appState.itemManager.itemForLayoutUndo(withTag: $0) }
         let targets = Dictionary(current.map { ($0.uniqueIdentifier, destination) }) { first, _ in first }
         appState.menuBarManager.revealGate.authorizingMove(moving: targets, refused: pending.discard) {
             guard !current.isEmpty, appState.menuBarManager.setSection(destination, items: current, atomically: true) == nil else {
                 return pending.discard()
             }
-            pending.fill { moveGroup(tags, to: origin, from: destination, appState: appState) }
+            let inverse = marker?.apply(to: appState)
+            pending.fill { moveGroup(tags, to: origin, from: destination, appState: appState, marker: inverse) }
         }
     }
 
@@ -159,11 +164,7 @@ enum LayoutSectionMoveUndo {
         var moves: [(MenuBarSectionName, [MenuBarItem])] = []
         for section in MenuBarSectionName.allCases {
             guard let tags = restoring[section] else { continue }
-            let items = tags.compactMap { appState.itemManager.managedItem(withTag: $0) }
-            if let refusal = LayoutBarFeedbackCenter.spacerRefusal(for: items, to: section) {
-                appState.layoutFeedback.post(refusal)
-                return nil
-            }
+            let items = tags.compactMap { appState.itemManager.itemForLayoutUndo(withTag: $0) }
             guard items.count == tags.count,
                   items.allSatisfy({ backend.canAssign($0, to: section, experimentalSystemItemHiding: experimental) })
             else {
@@ -180,15 +181,14 @@ enum LayoutSectionMoveUndo {
         from source: MenuBarSection.Name,
         to target: MenuBarSection.Name,
         appState: AppState?,
-        undoManager: UndoManager?
+        undoManager: UndoManager?,
+        marker: LayoutNewItemsMarker? = nil
     ) {
-        guard source != target, let appState, let undoManager,
-              LayoutBarFeedbackCenter.spacerRefusal(for: [item], to: source) == nil
-        else { return }
+        guard source != target, let appState, let undoManager else { return }
         let tag = item.tag
         // The undo manager doesn't keep its target alive, so the target is the long-lived app state.
         undoManager.registerUndo(withTarget: appState) { [weak undoManager] appState in
-            LayoutBarKeyboard.performSectionMove(tag: tag, from: target, to: source, appState: appState, undoManager: undoManager)
+            LayoutBarKeyboard.performSectionMove(tag: tag, from: target, to: source, appState: appState, undoManager: undoManager, marker: marker)
         }
         undoManager.setActionName(actionName(moving: item, appState: appState))
     }
@@ -204,7 +204,7 @@ enum LayoutSectionMoveUndo {
 }
 
 extension LayoutBarKeyboard {
-    /// A keyboard move, its undo or its redo: checks the spacer's destination, then moves, asking first when that takes
+    /// A keyboard move, its undo or its redo: moves, asking first when that takes
     /// the item out of a locked section. During an undo or redo the inverse is registered at once, as a `DeferredInverse`:
     /// filled then too when the move asks nothing, else only once it lands. The keyboard's own move registers its step
     /// once it lands, in a step of its own; landed runs then too, so the move's announcement never speaks for a refused or
@@ -215,13 +215,13 @@ extension LayoutBarKeyboard {
         to target: MenuBarSection.Name,
         appState: AppState,
         undoManager: UndoManager?,
+        marker: LayoutNewItemsMarker? = nil,
         landed: (@MainActor () -> Void)? = nil
     ) {
-        guard let item = appState.itemManager.managedItem(withTag: tag) else { return }
-        guard !MenuBarSearchItemActions.postSpacerRefusal(for: [item], to: target, appState: appState) else { return }
-        let inverts = undoManager != nil && LayoutBarFeedbackCenter.spacerRefusal(for: [item], to: source) == nil
+        guard let item = appState.itemManager.itemForLayoutUndo(withTag: tag) else { return }
+        let inverts = undoManager != nil
         let inverse: @MainActor () -> Void = { [weak undoManager] in
-            performSectionMove(tag: tag, from: target, to: source, appState: appState, undoManager: undoManager)
+            performSectionMove(tag: tag, from: target, to: source, appState: appState, undoManager: undoManager, marker: marker?.inverse)
         }
         var pending: DeferredInverse?
         if inverts, let undoManager, undoManager.isUndoing || undoManager.isRedoing {
@@ -235,6 +235,7 @@ extension LayoutBarKeyboard {
                 pending?.discard()
                 return
             }
+            marker?.apply(to: appState)
             if let pending {
                 pending.fill(inverse)
             } else if inverts, let undoManager {

@@ -36,6 +36,12 @@ struct WeatherSettingsView: View {
             toggle("Rain expected", .alertsRain, \.alertsRain)
             toggle("Snow expected", .alertsSnow, \.alertsSnow)
             toggle("Icy conditions expected", .alertsIce, \.alertsIce)
+            toggle("Send forecast alerts to Notification Center", .postsForecastNotifications, \.postsForecastNotifications)
+            if controller.settings.postsForecastNotifications {
+                Text("Allow notifications in Rebrab’s Privacy settings and turn on Show notifications in General. Alerts use your Mac’s time and omit the place name.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
             Picker("Show an alert as a banner for", selection: Binding(
                 get: { controller.settings.alertBannerSeconds },
                 set: { value in controller.update(.alertBannerSeconds) { $0.alertBannerSeconds = value } }
@@ -52,7 +58,7 @@ struct WeatherSettingsView: View {
         }
     }
 
-    private func toggle(_ title: String, _ setting: WeatherSetting, _ keyPath: WritableKeyPath<WeatherSettings, Bool>) -> some View {
+    private func toggle(_ title: LocalizedStringKey, _ setting: WeatherSetting, _ keyPath: WritableKeyPath<WeatherSettings, Bool>) -> some View {
         Toggle(title, isOn: Binding(
             get: { controller.settings[keyPath: keyPath] },
             set: { value in controller.update(setting) { $0[keyPath: keyPath] = value } }
@@ -72,7 +78,7 @@ private struct WeatherPlaceRow: View {
         VStack(alignment: .leading, spacing: 4) {
             HStack {
                 Text(slot.title).font(.subheadline)
-                Text(controller.settings.place(in: slot)?.displayName ?? "Not set").foregroundStyle(.secondary).lineLimit(1)
+                Text(controller.settings.place(in: slot)?.displayName ?? String(localized: "Not set")).foregroundStyle(.secondary).lineLimit(1)
                 Spacer()
                 if isActive {
                     Text("Showing").font(.caption).foregroundStyle(.secondary)
@@ -82,18 +88,22 @@ private struct WeatherPlaceRow: View {
             }
             HStack {
                 TextField("Search for a city", text: $query)
-                    .onSubmit { controller.search(query) }
-                Button("Search") { controller.search(query) }.disabled(query.trimmingCharacters(in: .whitespaces).isEmpty)
+                    .onChange(of: query) { _, text in controller.queryChanged(text, for: slot) }
+                    .onSubmit { controller.search(query, for: slot) }
+                Button("Search") { controller.search(query, for: slot) }
+                    .disabled(query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 Button("Use my location") { controller.useCurrentLocation(for: slot) }
                 if controller.settings.place(in: slot) != nil {
                     Button("Clear") { controller.clearPlace(in: slot) }
                 }
             }
-            if !query.isEmpty {
+            if controller.matchesSearch(query, for: slot) {
                 results
             }
             if let note = controller.locationNotes[slot] {
-                Text(note == .denied ? "Location access wasn't allowed. Search for a city instead." : "Your location couldn't be read.")
+                Text(note == .denied
+                    ? String(localized: "Location access wasn't allowed. Search for a city instead.")
+                    : String(localized: "Your location couldn't be read."))
                     .font(.caption)
                     .foregroundStyle(.orange)
             }
@@ -114,8 +124,7 @@ private struct WeatherPlaceRow: View {
         case .results:
             ForEach(controller.searchResults) { place in
                 Button {
-                    controller.choose(place, for: slot)
-                    query = ""
+                    if controller.chooseResult(place, query: query, for: slot) { query = "" }
                 } label: {
                     Text(place.displayName)
                 }

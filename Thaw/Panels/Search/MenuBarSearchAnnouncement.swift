@@ -13,9 +13,9 @@ enum MenuBarSearchAnnouncement {
     /// The row's name, and its section when it has one.
     @MainActor
     static func row(_ result: MenuBarSearchResult) -> String {
-        // Only apps that share a title have a folder subtitle. Read it instead of the generic group.
-        let folder = result.command?.group == .apps ? result.command?.subtitle : nil
-        guard let context = folder ?? result.location ?? result.section else { return result.title }
+        // Scope rows use the subtitle for details such as format, source and pin state.
+        let detail = result.command?.group == .apps || result.section == nil ? result.command?.subtitle : nil
+        guard let context = detail ?? result.location ?? result.section else { return result.title }
         return String(localized: "\(result.title), \(context)", comment: "VoiceOver names the result and its section, command group or app folder.")
     }
 

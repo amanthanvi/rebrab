@@ -10,6 +10,11 @@ import Foundation
 import MenuBarModel
 import Observation
 
+/// Only an interactive presentation can temporarily move a stable, named app item.
+nonisolated enum TemporaryItemPlacement: String, Codable, CaseIterable {
+    case original, left, right
+}
+
 /// Model for the Thaw Bar page's settings.
 @MainActor
 @Observable
@@ -33,11 +38,34 @@ final class ThawBarSettings: SettingsURIHandling {
         }
     }
 
+    var temporaryItemPlacement = Defaults.DefaultValue.temporaryItemPlacement {
+        didSet {
+            guard oldValue != temporaryItemPlacement else { return }
+            Defaults.set(temporaryItemPlacement.rawValue, forKey: .temporaryItemPlacement)
+        }
+    }
+
     /// Whether the Rebrab Bar draws each item's app icon, small, beside its picture (MB-SB-017).
     var showAppIconsInThawBar = Defaults.DefaultValue.showAppIconsInThawBar {
         didSet {
             guard oldValue != showAppIconsInThawBar else { return }
             Defaults.set(showAppIconsInThawBar, forKey: .showAppIconsInThawBar)
+        }
+    }
+
+    /// Whether to guard changing Bar targets and briefly defer native reorders during a click.
+    var guardMovingItemClicks = Defaults.DefaultValue.guardMovingItemClicks {
+        didSet {
+            guard oldValue != guardMovingItemClicks else { return }
+            Defaults.set(guardMovingItemClicks, forKey: .guardMovingItemClicks)
+        }
+    }
+
+    /// Prefer the Bar on a reveal while macOS shows its overflow menu. Layout owns automatic hiding.
+    var useThawBarOnNativeOverflow = Defaults.DefaultValue.useThawBarOnNativeOverflow {
+        didSet {
+            guard oldValue != useThawBarOnNativeOverflow else { return }
+            Defaults.set(useThawBarOnNativeOverflow, forKey: .useThawBarOnNativeOverflow)
         }
     }
 
@@ -93,7 +121,12 @@ final class ThawBarSettings: SettingsURIHandling {
     func loadInitialState() {
         Defaults.ifPresent(key: .lockThawBarPosition, assign: &lockThawBarPosition)
         Defaults.ifPresent(key: .openHiddenItemsInMenuBar, assign: &openHiddenItemsInMenuBar)
+        Defaults.ifPresent(key: .temporaryItemPlacement) { (value: String) in
+            temporaryItemPlacement = TemporaryItemPlacement(rawValue: value) ?? .original
+        }
         Defaults.ifPresent(key: .showAppIconsInThawBar, assign: &showAppIconsInThawBar)
+        Defaults.ifPresent(key: .guardMovingItemClicks, assign: &guardMovingItemClicks)
+        Defaults.ifPresent(key: .useThawBarOnNativeOverflow, assign: &useThawBarOnNativeOverflow)
         Defaults.ifPresent(key: .useThawBar, assign: &useThawBar)
         Defaults.ifPresent(key: .useThawBarOnlyOnNotchedDisplay, assign: &useThawBarOnlyOnNotchedDisplay)
         Defaults.ifPresent(key: .thawBarLocationOnHotkey, assign: &thawBarLocationOnHotkey)
@@ -109,6 +142,8 @@ final class ThawBarSettings: SettingsURIHandling {
         "lockThawBarPosition": \.lockThawBarPosition,
         "openHiddenItemsInMenuBar": \.openHiddenItemsInMenuBar,
         "showAppIconsInThawBar": \.showAppIconsInThawBar,
+        "guardMovingItemClicks": \.guardMovingItemClicks,
+        "useThawBarOnNativeOverflow": \.useThawBarOnNativeOverflow,
         "useThawBarOnlyOnNotchedDisplay": \.useThawBarOnlyOnNotchedDisplay,
         "thawBarLocationOnHotkey": \.thawBarLocationOnHotkey,
     ]

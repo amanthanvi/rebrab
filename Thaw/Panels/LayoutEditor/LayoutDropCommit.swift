@@ -26,10 +26,6 @@ enum LayoutDropCommit {
     /// Posts the reason and returns true when the drop cannot be carried out.
     static func refuses(_ drop: Drop, appState: AppState) -> Bool {
         guard let first = drop.items.first else { return true }
-        if let refusal = LayoutBarFeedbackCenter.spacerRefusal(for: drop.items, to: drop.target) {
-            appState.layoutFeedback.post(refusal)
-            return true
-        }
         if drop.target != .visible, drop.items.contains(where: \.tag.matchesVisibleControlItem) {
             appState.layoutFeedback.post(
                 LayoutBarFeedbackCenter.Refusal(
@@ -83,10 +79,11 @@ enum LayoutDropCommit {
         controller: (any MenuBarSectionControlling)?,
         appState: AppState? = nil,
         undoManager: UndoManager? = nil,
-        previous: [MenuBarItem]? = nil
+        previous: [MenuBarItem]? = nil,
+        marker: LayoutNewItemsMarker? = nil
     ) -> Bool {
         if source != target {
-            guard LayoutSectionMoveUndo.setSection(target, of: item, from: source, controller: controller, appState: appState, undoManager: undoManager) else {
+            guard LayoutSectionMoveUndo.setSection(target, of: item, from: source, controller: controller, appState: appState, undoManager: undoManager, marker: marker) else {
                 return false
             }
         }
@@ -94,23 +91,27 @@ enum LayoutDropCommit {
         return true
     }
 
-    /// A bar drop of an item that can't be ordered on the bar (an anchored system item): records it and, when it landed,
-    /// has the bar follow. A refused one schedules nothing, so it supersedes no queued concealed write (#461), and returns
-    /// false.
-    static func recordAnchoredDrop(
+    /// Records an anchored item or closed-row drop, then schedules its apply. A refused
+    /// assignment must leave the marker, history and any queued concealed write alone (#461).
+    static func recordBarDrop(
         of item: MenuBarItem,
         orderedAs orderedItems: [MenuBarItem],
         from source: MenuBarSection.Name,
         to target: MenuBarSection.Name,
         controller: (any MenuBarSectionControlling)?,
         appState: AppState?,
-        previous: [MenuBarItem]?
+        previous: [MenuBarItem]?,
+        marker: LayoutNewItemsMarker? = nil
     ) -> Bool {
         let undoManager = appState?.layoutUndo
-        guard recordIntent(of: item, orderedAs: orderedItems, from: source, to: target, controller: controller, appState: appState, undoManager: undoManager, previous: previous) else {
+        guard recordIntent(of: item, orderedAs: orderedItems, from: source, to: target, controller: controller, appState: appState, undoManager: undoManager, previous: previous, marker: marker) else {
             return false
         }
         if let appState {
+            if source == target {
+                let inverse = marker?.apply(to: appState)
+                LayoutReorderUndo.register(orderedItems, previous: previous, of: item, section: target, appState: appState, marker: inverse)
+            }
             appState.itemManager.scheduleSectionOrderApply(for: target)
             Task { await appState.itemManager.cacheItemsRegardless(skipRecentMoveCheck: true) }
         }

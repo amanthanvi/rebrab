@@ -79,7 +79,6 @@ extension MenuBarSearchItemActions {
         guard source != section else { return nil }
         let groupMembers = crossSectionGroupMembers(for: item, in: source, appState: appState)
         let members = groupMembers ?? [item]
-        guard !postSpacerRefusal(for: members, to: section, appState: appState) else { return nil }
         UserMoveLog.note(members.map(\.canonicalIdentifier))
         let listing = MoveListing(moving: members, among: appState.itemManager.managedItems)
         return MoveRequest(item: item, section: section, source: source, groupMembers: groupMembers, listing: listing)
@@ -173,20 +172,14 @@ extension MenuBarSearchItemActions {
         return await perform(assignable, to: section, recordsUndo: recordsUndo, appState: appState)
     }
 
-    /// The items of a batch section can take, checked before anything is asked and noted as the user's move; nil, with a
-    /// spacer-only batch explained, when there are none.
+    /// The items of a batch section can take, checked before anything is asked and noted as the user's move.
     private static func batchRequest(_ items: [MenuBarItem], to section: MenuBarSection.Name, appState: AppState) -> [MenuBarItem]? {
         guard !refusesWhileLayoutHeld(appState: appState) else { return nil }
         let experimentalSystemItemHiding = appState.settings.layout.enableExperimentalSystemItemHiding
         let assignable = items.filter {
             MenuBarBackendProvider.current.canAssign($0, to: section, experimentalSystemItemHiding: experimentalSystemItemHiding)
         }
-        guard !assignable.isEmpty else {
-            if !items.isEmpty, items.allSatisfy({ MenuBarSpacerIdentity.matches($0.tag) }) {
-                _ = postSpacerRefusal(for: items, to: section, appState: appState)
-            }
-            return nil
-        }
+        guard !assignable.isEmpty else { return nil }
         UserMoveLog.note(assignable.map(\.canonicalIdentifier))
         return assignable
     }

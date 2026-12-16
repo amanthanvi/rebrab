@@ -48,9 +48,7 @@ nonisolated enum ThawProfileImporter {
     }
 
     private static func makeImport(bundle: ProfileExportBundle, unreadable: [String] = [], savedShortcuts: [HotkeyOwner: KeyCombination] = [:]) throws -> MenuBarAppImport {
-        guard bundle.entries.count <= ProfileImportPolicy.maxEntries else {
-            throw ProfileImportPolicy.ImportError.tooManyProfiles(bundle.entries.count)
-        }
+        try ProfileImportPolicy.validate(bundle)
         guard !bundle.entries.isEmpty || !unreadable.isEmpty else {
             throw MenuBarAppImportError.nothingToImport(.thaw)
         }
@@ -64,7 +62,7 @@ nonisolated enum ThawProfileImporter {
             // The write adopts in this order and refuses what canAdopt refuses, so the preview says so first.
             if bundle.entries[index].applyShortcut != nil, let refusal = claims.claim(bundle.entries[index].applyShortcut) {
                 bundle.entries[index].applyShortcut = nil
-                report.notImported(.hotkeys, "\(bundle.entries[index].profile.name): apply shortcut", reason: refusal.reason)
+                report.notImported(.hotkeys, .applyShortcut(bundle.entries[index].profile.name), reason: refusal.reason)
             }
             describe(bundle.entries[index], into: &report)
         }
@@ -78,32 +76,35 @@ nonisolated enum ThawProfileImporter {
         let order = layout.itemOrder ?? layout.savedSectionOrder
         let items = order.values.reduce(0) { $0 + $1.count }
         if items > 0 {
-            report.imported(.layout, "\(name): \(items) item(s) in order")
+            report.imported(.layout, .init(id: "\(name): \(items) item(s) in order", caption: "\(name): \(items) item(s) in order"))
         }
         if let groups = layout.itemGroups?.groups.count, groups > 0 {
-            report.imported(.groups, "\(name): \(groups) group(s)")
+            report.imported(.groups, .init(id: "\(name): \(groups) group(s)", caption: "\(name): \(groups) group(s)"))
         }
         if !entry.profile.hotkeys.isEmpty {
-            report.imported(.hotkeys, "\(name): shortcuts")
+            report.imported(.hotkeys, .init(id: "\(name): shortcuts", caption: "\(name): shortcuts"))
         }
         if entry.applyShortcut != nil {
-            report.imported(.hotkeys, "\(name): apply shortcut", activation: .applyShortcut)
+            report.imported(.hotkeys, .applyShortcut(name), activation: .applyShortcut)
         }
         if let automation = entry.profile.automation, !automation.isEmpty {
-            report.imported(.other, "\(name): scripts", note: "Switched off until you approve them")
+            report.imported(.other, .init(id: "\(name): scripts", caption: "\(name): scripts"), note: "Switched off until you approve them")
         }
         if entry.associatedDisplayUUID != nil {
             report.imported(
                 .presets,
-                "\(name): automatic display",
+                .automaticDisplay(name),
                 note: "Applies by itself when Rebrab sees the same display, and takes that display from any profile that has it now",
                 activation: .association
             )
         }
+        if entry.associatedDisplaySet != nil {
+            report.importedDisplaySet(for: name)
+        }
         if entry.associatedSpaceKey != nil {
             report.imported(
                 .presets,
-                "\(name): automatic Space",
+                .init(id: "\(name): automatic Space", caption: "\(name): automatic Space"),
                 note: "Takes that Space from any profile that has it now. A Space from another Mac never matches.",
                 activation: .association
             )

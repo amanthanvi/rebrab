@@ -33,6 +33,11 @@ struct NotchPermissionsSection: View {
 
     static let rows = [
         Row(
+            kind: .accessibility,
+            title: NotchPermissionKind.accessibility.title,
+            askedBy: String(localized: "Clipboard History uses the same grant as menu bar control. Copy works without it.")
+        ),
+        Row(
             kind: .automation,
             title: NotchPermissionKind.automation.title,
             askedBy: String(localized: "Now Playing asks once for each app it controls: Music, Spotify and other apps.")
@@ -71,7 +76,7 @@ struct NotchPermissionsSection: View {
 
     var body: some View {
         ThawSection("Notch suite") {
-            Text("Each permission is asked for only when you switch on a notch module that needs it. Until then, \(Constants.displayName) asks for none of them.")
+            Text("These are the permissions the notch can use. Turning on the notch alone requests none of them.")
                 .foregroundStyle(ThawInk.supporting)
 
             ForEach(Self.rows) { row in

@@ -48,6 +48,7 @@ public struct AdapterStreamDecoder {
     private var fields: [String: Any] = [:]
     private var hasFullSnapshot = false
     private var artworkID: String?
+    private var refusedArtwork = false
     /// The bytes of artwork that changed on the line being applied, handed out once.
     private var freshArtwork: Data?
     private var lastFullWasEmpty = false
@@ -124,7 +125,7 @@ public struct AdapterStreamDecoder {
     public var track: NowPlayingTrack? {
         guard let title = fields["title"] as? String, !title.isEmpty else { return nil }
         let source = playbackSource
-        return NowPlayingTrack(
+        var result = NowPlayingTrack(
             bundleIdentifier: source.bundle,
             parentBundleIdentifier: source.parentBundle,
             processIdentifier: source.process,
@@ -142,6 +143,8 @@ public struct AdapterStreamDecoder {
             artworkID: artworkID,
             artwork: freshArtwork
         )
+        result.refusedArtwork = refusedArtwork
+        return result
     }
 
     private static func text(_ value: Any?) -> String? {
@@ -162,6 +165,9 @@ public struct AdapterStreamDecoder {
 
     private mutating func setArtwork(_ value: Any?) {
         let data = Self.decodeArtwork(value)
+        // Preserve the refusal across position-only diffs. Only a new full snapshot or
+        // the player's explicit clear can turn an unreadable image into missing artwork.
+        refusedArtwork = data == nil && value != nil && !(value is NSNull) && (value as? String) != ""
         let id = data.map(NowPlayingTrack.artworkID(for:))
         if id != artworkID {
             freshArtwork = data

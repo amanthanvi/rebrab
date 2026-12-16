@@ -78,7 +78,7 @@ final class ControlCenterAppListPermission: Permission {
             iconName: "switch.2",
             iconColor: .teal,
             details: [
-                String(localized: "Needed only for the Per-app hiding method, which hides an app the way System Settings \(Constants.menuArrow) Menu Bar does and keeps Apple's items visible."),
+                String(localized: "Needed only for the Per-app hiding method, which hides an app the way System Settings \(Constants.menuArrow) Menu Bar does. Managing Apple items needs a separate choice in Layout."),
                 String(localized: "Choosing the file in the window that opens gives \(Constants.displayName) access to it alone. Apps hidden this way stay hidden if \(Constants.displayName) is deleted; turn them back on in System Settings \(Constants.menuArrow) Menu Bar."),
             ],
             summary: String(localized: "Hide apps the way System Settings does (Per-app hiding)."),

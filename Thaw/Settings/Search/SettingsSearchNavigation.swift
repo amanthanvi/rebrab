@@ -16,12 +16,17 @@ enum SettingsSearchNavigation {
         navigationState: AppNavigationState,
         query: inout String
     ) {
+        request(entry, navigationState: navigationState)
+        query = ""
+    }
+
+    /// Used locally and when another process selected the result.
+    static func request(_ entry: SearchEntry, navigationState: AppNavigationState) {
         navigationState.requestedSettingsDisclosure = entry.disclosure
         navigationState.settingsNavigationIdentifier = entry.pane
         navigationState.requestedSettingsSection = entry.sectionText
         // A whole page has no row to scroll to.
         navigationState.requestedSettingsRow = entry.id.hasPrefix("pane.") ? nil : entry.id
-        query = ""
     }
 
     static func selectSidebarPane(

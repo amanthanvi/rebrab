@@ -34,6 +34,8 @@ struct LayoutBarItemInspector: View {
 
     let appState: AppState
 
+    let onRemoveSpacer: () -> Void
+
     /// Open the full item menu rather than flattening its submenus into this popover.
     let onShowAllActions: () -> Void
 
@@ -51,6 +53,7 @@ struct LayoutBarItemInspector: View {
         presentationID: UUID? = nil,
         orderedItems: [MenuBarItem],
         appState: AppState,
+        onRemoveSpacer: @escaping () -> Void = {},
         onShowAllActions: @escaping () -> Void
     ) {
         self.item = item
@@ -58,6 +61,7 @@ struct LayoutBarItemInspector: View {
         self.presentationID = presentationID
         self.orderedItems = orderedItems
         self.appState = appState
+        self.onRemoveSpacer = onRemoveSpacer
         self.onShowAllActions = onShowAllActions
         _draftName = State(initialValue: item.customName ?? "")
         _revealsOnIconChange = State(
@@ -66,6 +70,25 @@ struct LayoutBarItemInspector: View {
     }
 
     var body: some View {
+        if let spacer = appState.spacerManager.spacer(for: item) {
+            VStack(alignment: .leading, spacing: ThawSpacing.inset) {
+                LayoutSpacerEditor(
+                    spacer: spacer,
+                    spacerManager: appState.spacerManager,
+                    undoManager: appState.layoutUndo,
+                    onRemove: onRemoveSpacer
+                )
+                Divider()
+                Button("More Actions…", action: onShowAllActions)
+            }
+            .frame(width: 340)
+            .padding(14)
+        } else {
+            itemEditor
+        }
+    }
+
+    private var itemEditor: some View {
         VStack(alignment: .leading, spacing: ThawSpacing.inset) {
             header
             Divider()

@@ -29,14 +29,15 @@ enum ShelfSharing {
         picker.show(relativeTo: view.bounds, of: view, preferredEdge: .minY)
     }
 
-    /// Opens the AirDrop window for the files (NS-SHELF-006).
-    static func airDrop(_ urls: [URL]) {
-        guard !urls.isEmpty, let service = NSSharingService(named: .sendViaAirDrop), service.canPerform(withItems: urls) else { return }
+    /// Returns whether AirDrop took the request, never whether a device received it (NS-SHELF-006).
+    static func airDrop(_ urls: [URL]) -> Bool {
+        guard !urls.isEmpty, let service = NSSharingService(named: .sendViaAirDrop), service.canPerform(withItems: urls) else { return false }
         AirDropRelay.shared.perform(service, with: urls)
+        return true
     }
 
     /// Opens Quick Look on a file (NS-SHELF-008), as a child window of the view's panel.
-    static func quickLook(_ url: URL, from view: NSView) {
+    static func quickLook(_ url: URL, from view: NSView) -> Bool {
         ShelfQuickLook.shared.show(url, over: view.window)
     }
 }
@@ -110,8 +111,8 @@ final class ShelfQuickLook: NSObject, QLPreviewPanelDataSource {
     private var closeObserver: (any NSObjectProtocol)?
     private var parentCloseObserver: (any NSObjectProtocol)?
 
-    func show(_ url: URL, over parent: NSWindow?) {
-        guard let panel = QLPreviewPanel.shared() else { return }
+    func show(_ url: URL, over parent: NSWindow?) -> Bool {
+        guard let panel = QLPreviewPanel.shared() else { return false }
         self.url = url
         panel.dataSource = self
         panel.reloadData()
@@ -133,6 +134,7 @@ final class ShelfQuickLook: NSObject, QLPreviewPanelDataSource {
                 MainActor.assumeIsolated { ShelfQuickLook.shared.close() }
             }
         }
+        return true
     }
 
     /// Closes Quick Look if it shows `url`.

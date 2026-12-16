@@ -51,14 +51,14 @@ public final class AudioOutputModule: NotchModule {
         // "demo" is the suite's Debug demo activity (-RebrabNotchDemoActivity audioOutput).
         guard activity.module == id, [AudioOutputController.routeActivity, "demo"].contains(activity.key) else { return nil }
         guard let controller else {
-            return AnyView(Image(systemName: "hifispeaker").foregroundStyle(.white))
+            return AnyView(Image(systemName: "hifispeaker").foregroundStyle(.white).accessibilityLabel("Audio output"))
         }
         return AnyView(AudioOutputCompactView(controller: controller))
     }
 
     public var trayPage: NotchTrayPage? {
         guard let controller else { return nil }
-        return NotchTrayPage(id: id, title: "Audio Output", systemImage: "hifispeaker") {
+        return NotchTrayPage(id: id, title: String(localized: "Audio Output"), systemImage: "hifispeaker") {
             AnyView(AudioOutputTrayView(controller: controller))
         }
     }

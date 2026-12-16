@@ -10,6 +10,15 @@ import Foundation
 import MenuBarModel
 
 extension MenuBarManager {
+    /// Every section name is present; the optional supports caller chaining.
+    func section(withName name: MenuBarSection.Name) -> MenuBarSection? {
+        sections.first { $0.name == name }
+    }
+
+    func controlItem(withName name: MenuBarSection.Name) -> ControlItem? {
+        section(withName: name)?.controlItem
+    }
+
     /// Panels observe reveals without holding a platform type; emits nothing without an engine.
     var revealedSectionChanges: AnyPublisher<MenuBarSectionName?, Never> {
         sectionController.revealedSectionChanges

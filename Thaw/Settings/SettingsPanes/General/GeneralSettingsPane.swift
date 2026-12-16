@@ -50,6 +50,12 @@ struct GeneralSettingsPane: View {
         Toggle("Show Dock icon while Settings is open", isOn: $settings.showDockIconWithSettings)
             .settingsSearchAnchor("general.showDockIconWithSettings")
             .annotation("Off, \(Constants.displayName) stays out of the Dock and its recent apps.")
+        Toggle("Show notifications", isOn: $settings.showNotifications)
+            .settingsSearchAnchor("general.showNotifications")
+            .annotation(
+                "Get macOS notifications for shortcut changes and any weather alerts you enable.",
+                more: "Check notification access in Privacy. Turning this off leaves on-screen controls and notch banners unchanged."
+            )
     }
 
     // MARK: Theme

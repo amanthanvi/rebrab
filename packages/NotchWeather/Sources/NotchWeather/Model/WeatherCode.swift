@@ -17,9 +17,9 @@ public enum WeatherAlertCategory: String, CaseIterable, Codable, Sendable, Ident
 
     public var title: String {
         switch self {
-        case .rain: "Rain"
-        case .snow: "Snow"
-        case .ice: "Icy conditions"
+        case .rain: String(localized: "Rain")
+        case .snow: String(localized: "Snow")
+        case .ice: String(localized: "Icy conditions")
         }
     }
 }
@@ -89,34 +89,34 @@ public enum WeatherCode: Int, CaseIterable, Sendable {
 
     public var title: String {
         switch self {
-        case .clearSky: "Clear"
-        case .mainlyClear: "Mostly clear"
-        case .partlyCloudy: "Partly cloudy"
-        case .overcast: "Overcast"
-        case .fog: "Fog"
-        case .rimeFog: "Freezing fog"
-        case .lightDrizzle: "Light drizzle"
-        case .moderateDrizzle: "Drizzle"
-        case .denseDrizzle: "Heavy drizzle"
-        case .lightFreezingDrizzle: "Light freezing drizzle"
-        case .denseFreezingDrizzle: "Freezing drizzle"
-        case .slightRain: "Light rain"
-        case .moderateRain: "Rain"
-        case .heavyRain: "Heavy rain"
-        case .lightFreezingRain: "Light freezing rain"
-        case .heavyFreezingRain: "Freezing rain"
-        case .slightSnow: "Light snow"
-        case .moderateSnow: "Snow"
-        case .heavySnow: "Heavy snow"
-        case .snowGrains: "Snow grains"
-        case .slightRainShowers: "Light showers"
-        case .moderateRainShowers: "Showers"
-        case .violentRainShowers: "Heavy showers"
-        case .slightSnowShowers: "Light snow showers"
-        case .heavySnowShowers: "Heavy snow showers"
-        case .thunderstorm: "Thunderstorm"
-        case .thunderstormSlightHail: "Thunderstorm with hail"
-        case .thunderstormHeavyHail: "Thunderstorm with heavy hail"
+        case .clearSky: String(localized: "Weather.ClearSky", defaultValue: "Clear")
+        case .mainlyClear: String(localized: "Mostly clear")
+        case .partlyCloudy: String(localized: "Partly cloudy")
+        case .overcast: String(localized: "Overcast")
+        case .fog: String(localized: "Fog")
+        case .rimeFog: String(localized: "Freezing fog")
+        case .lightDrizzle: String(localized: "Light drizzle")
+        case .moderateDrizzle: String(localized: "Drizzle")
+        case .denseDrizzle: String(localized: "Heavy drizzle")
+        case .lightFreezingDrizzle: String(localized: "Light freezing drizzle")
+        case .denseFreezingDrizzle: String(localized: "Freezing drizzle")
+        case .slightRain: String(localized: "Light rain")
+        case .moderateRain: String(localized: "Rain")
+        case .heavyRain: String(localized: "Heavy rain")
+        case .lightFreezingRain: String(localized: "Light freezing rain")
+        case .heavyFreezingRain: String(localized: "Freezing rain")
+        case .slightSnow: String(localized: "Light snow")
+        case .moderateSnow: String(localized: "Snow")
+        case .heavySnow: String(localized: "Heavy snow")
+        case .snowGrains: String(localized: "Snow grains")
+        case .slightRainShowers: String(localized: "Light showers")
+        case .moderateRainShowers: String(localized: "Showers")
+        case .violentRainShowers: String(localized: "Heavy showers")
+        case .slightSnowShowers: String(localized: "Light snow showers")
+        case .heavySnowShowers: String(localized: "Heavy snow showers")
+        case .thunderstorm: String(localized: "Thunderstorm")
+        case .thunderstormSlightHail: String(localized: "Thunderstorm with hail")
+        case .thunderstormHeavyHail: String(localized: "Thunderstorm with heavy hail")
         }
     }
 
@@ -154,7 +154,7 @@ extension WeatherCode? {
     }
 
     var title: String {
-        self?.title ?? "Unknown"
+        self?.title ?? String(localized: "Unknown")
     }
 
     func symbol(isDay: Bool) -> String {

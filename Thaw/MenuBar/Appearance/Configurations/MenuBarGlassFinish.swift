@@ -20,7 +20,7 @@ nonisolated struct MenuBarGlassFinish: Hashable {
         switch style {
         case .regular: isTinted
         case .dynamic: true
-        case .solid, .edge, .sheer, .dim: false
+        case .clear, .solid, .edge, .sheer, .dim: false
         }
     }
 
@@ -53,7 +53,7 @@ nonisolated struct MenuBarGlassFinish: Hashable {
         switch style {
         case .regular: isTinted ? .clear : .regular
         case .solid, .dim: .regular
-        case .dynamic, .edge, .sheer: .clear
+        case .clear, .dynamic, .edge, .sheer: .clear
         }
     }
 }

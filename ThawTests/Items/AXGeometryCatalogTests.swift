@@ -21,12 +21,16 @@ struct AXGeometryCatalogTests {
         #expect(identity == "com.apple.menuextra.sound")
     }
 
-    @Test("Capture resolves unnamed Time Machine beside Siri using discovery's identity")
+    @Test("Capture resolves a named child beside VPN and Siri using discovery’s identity")
     func timeMachineCaptureIdentity() {
-        let title = AXGeometryCatalog.identityTitle(namespace: .systemUIServer, attributes: .init(), descendants: [])
+        #expect(AXGeometryCatalog.identityTitle(namespace: .systemUIServer, attributes: .init(), descendants: []) == nil)
+        let title = AXGeometryCatalog.identityTitle(
+            namespace: .systemUIServer, attributes: .init(), descendants: [.init(identifier: "TimeMachineMenuExtra.TMMenuExtraHost")]
+        )
         #expect(title == MenuBarItemTag.timeMachine.title)
         let rect = CGRect(x: 1642, y: 4, width: 22, height: 22)
         let snapshot = [
+            AXGeometryCatalog.Entry(ownerPID: 798, itemIndex: 2, identityTitle: "com.apple.menuextra.vpn", frame: rect.offsetBy(dx: 55, dy: 0)),
             AXGeometryCatalog.Entry(ownerPID: 798, itemIndex: 1, identityTitle: title, frame: rect),
             AXGeometryCatalog.Entry(
                 ownerPID: 798,

@@ -47,6 +47,7 @@ final class RoomReleaseRetry {
 /// What the controller keeps of a reveal's room, in one place (RebrabSectionController.roomState).
 @MainActor
 final class RevealRoomState {
+    var zen: ZenConcealment?
     /// Who made the reveal in force, recorded as it starts; nil with none.
     var origin: RoomOrigin?
     /// The display the reveal in force was made on, as MenuBarSection.show chose it.

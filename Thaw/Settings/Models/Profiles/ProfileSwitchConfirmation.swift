@@ -18,7 +18,7 @@ import ThawModuleKit
 /// - it was the launch's own apply, or a reapply of the active profile;
 /// - the apply failed, or a newer one overtook it (ProfileManager announces only a finished switch).
 ///
-/// A switch the person starts can add the spacer notice when it removed a concealed assignment from the live record.
+/// A switch the person starts can add the spacer notice when it matched an older name in the live record.
 /// Shortcuts and URL applies show the named confirmation without the spacer notice. It never names a hidden item.
 @MainActor
 enum ProfileSwitchConfirmation {

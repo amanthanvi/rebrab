@@ -90,7 +90,8 @@ extension MenuBarItemManager {
         var filtered = context
         filtered.cache = filtered.cache.retainingRunningOwners(
             processIDs: running.processIDs,
-            bundleIdentifiers: running.bundleIdentifiers
+            bundleIdentifiers: running.bundleIdentifiers,
+            withdrawnAppleItems: withdrawnAppleItems
         )
         publishItemCache(filtered.cache)
         if observationOnly {

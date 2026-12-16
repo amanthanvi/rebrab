@@ -38,11 +38,14 @@ final class RebrabSectionController: MenuBarSectionControlling, MenuBarObservedO
 
     /// Items shown for a Present (search, the Rebrab Bar, a hotkey), by identifier.
     var presenting: Set<String> = []
+    /// Avoid reading the journal when an ordinary reveal ends.
+    var mayHaveTemporaryPosition = false
     /// Live temporary-reveal owners per canonical key so overlapping opens neither overwrite
     /// older grants nor cancel another owner's presentation.
     var activeTemporaryReveals: [String: [ActiveTemporaryReveal]] = [:]
     var nextPresentationToken: UInt64 = 0
-    var overflowHidden: Set<String> = []
+    var isEndingSession = false
+    var automaticOverflow = AutomaticOverflow()
     var bridgingClock = false
     /// A reveal's room: who made it, on which display, a drag's hold-off, the release retries (+RevealRoom).
     let roomState = RevealRoomState()
@@ -145,7 +148,7 @@ final class RebrabSectionController: MenuBarSectionControlling, MenuBarObservedO
     /// An item never assigned shows where its app is: hiding is per app, so
     /// an unassigned item of a hidden app is hidden with its siblings.
     func section(for identifier: String) -> MenuBarSectionName {
-        record.assignedSection(of: identifier) ?? hiddenAppSection(of: identifier) ?? .visible
+        AppleMenuItems.section(for: identifier, in: record.assignment) ?? record.assignedSection(of: identifier) ?? hiddenAppSection(of: identifier) ?? .visible
     }
 
     func authoredSection(for identifier: String) -> MenuBarSectionName {
@@ -169,7 +172,7 @@ final class RebrabSectionController: MenuBarSectionControlling, MenuBarObservedO
         let unassignedOfHiddenApps = (context?.liveItems ?? []).map(\.canonicalIdentifier).filter {
             record.assignedSection(of: $0) == nil && hiddenAppSection(of: $0) != nil
         }
-        return appliedPlan.concealedIdentifiers.union(overflowHidden).union(unassignedOfHiddenApps)
+        return appliedPlan.concealedIdentifiers.union(unassignedOfHiddenApps).union(withdrawnAppleIdentifiers)
     }
 
     var assignedSnapshotTags: Set<MenuBarItemTag> {
@@ -265,7 +268,7 @@ final class RebrabSectionController: MenuBarSectionControlling, MenuBarObservedO
     func scheduleApply() {
         invalidateReplayPlan()
         noteApplyRequested()
-        applyTickets.request()
+        applyTickets.request(stopGeneration: hider.hidingStopGeneration)
         applyAgain = true
         guard !isApplying else { return }
         isApplying = true
@@ -294,7 +297,7 @@ final class RebrabSectionController: MenuBarSectionControlling, MenuBarObservedO
             if let liveItems = context?.liveItems { retainAndDate(liveItems) }
             let covered = applyTickets.requested
             let plan = currentPlan()
-            guard isHidingAvailable else {
+            guard applyTickets.stopGeneration == hider.hidingStopGeneration, isHidingAvailable else {
                 finishUnavailableApply()
                 applyTickets.finish(through: covered)
                 break
@@ -303,7 +306,7 @@ final class RebrabSectionController: MenuBarSectionControlling, MenuBarObservedO
                 diagLog.info(Self.planLogSummary(revealed: revealedSection, plan: plan))
             }
             // What is reported concealed is what the backend hid, not what was asked for.
-            switch await hider.apply(plan, presenting: presentingBundleIDs) {
+            switch await hider.apply(plan, presenting: plan.isClockRelease ? [] : presentingBundleIDs) {
             case let .applied(inForce): activationInstalled(inForce)
             case .failed: releaseRoomOutliving(plan)
             case .superseded:

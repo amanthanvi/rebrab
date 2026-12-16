@@ -30,7 +30,10 @@ let package = Package(
         ),
         .testTarget(
             name: "NotchIslandTests",
-            dependencies: ["NotchIsland"],
+            dependencies: [
+                "NotchIsland",
+                .product(name: "NotchModuleTestSupport", package: "NotchCore"),
+            ],
             swiftSettings: [
                 .swiftLanguageMode(.v6),
             ]

@@ -13,8 +13,8 @@ import Testing
 struct LayoutDetailTabTests {
     @Test("A search result for a Layout setting opens the tab that holds it")
     func searchOpensTheRightTab() {
-        // The capture button sits above the tabs, so it shows on any of them.
-        let outsideTabs = ["pane.menuBarLayout", "layout.captureHiddenItems"]
+        // Capture and Organize sit above the tabs, so they show on any of them.
+        let outsideTabs = ["pane.menuBarLayout", "layout.captureHiddenItems", "layout.organize"]
         let layoutEntries = SearchIndex.entries.filter { $0.pane == .menuBarLayout && !outsideTabs.contains($0.id) }
         #expect(!layoutEntries.isEmpty)
         for entry in layoutEntries {

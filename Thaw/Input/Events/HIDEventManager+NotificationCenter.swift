@@ -20,7 +20,7 @@ extension HIDEventManager {
         _ request: NotificationCenterActivation.Request,
         pause: @escaping (Duration) async throws -> Void = { try await Task.sleep(for: $0) }
     ) async {
-        guard let appState else { return }
+        guard let appState, NotificationCenterActivation.isBridgeEnabled() else { return }
         let controller = appState.menuBarManager.sectionController
         let events = switch request {
         case let .clock(point): NotificationCenterEventReplay.clockClick(at: point)
@@ -42,6 +42,7 @@ extension HIDEventManager {
                 return acquired
             },
             restore: lease.restore,
+            ready: { (controller as? RebrabSectionController)?.isReadyForClockReplay ?? true },
             send: { [weak self] in
                 guard let self, !activeTaps.isStoodDown, activeTaps.isTrusted(),
                       AccessibilityTrustGeneration.current == trustGeneration
@@ -49,12 +50,44 @@ extension HIDEventManager {
                     Self.diagLog.warning("Notification Center activation aborted before send: Accessibility revoked")
                     return false
                 }
+                guard NotificationCenterActivation.isBridgeEnabled(),
+                      appState.menuBarManager.sectionController === controller,
+                      isCurrentActivationTarget(request) else { return false }
                 activeTaps.postNotificationCenterEvents(events)
                 Self.diagLog.debug("Notification Center activation replayed without capture")
                 return true
             },
             pause: pause
         )
+    }
+
+    /// Recheck cached geometry after settling. A changed display, target or shortcut
+    /// must never redirect the synthesized input to a different command.
+    private func isCurrentActivationTarget(_ request: NotificationCenterActivation.Request) -> Bool {
+        switch request {
+        case let .clock(point): visibleClock(at: point) != nil
+        case let .shortcut(hotkey): notificationCenterHotkeys.contains(hotkey)
+        }
+    }
+
+    private func visibleClock(at point: CGPoint) -> MenuBarItem? {
+        guard let appState, let clock = Self.systemClockItem(
+            at: point,
+            in: (onScreenItems?.items ?? []) + appState.itemManager.managedItems,
+            menuBarBands: clockMenuBarBands
+        ), appState.menuBarManager.sectionController.section(for: clock) == .visible else { return nil }
+        return clock
+    }
+
+    /// Cancel pending activations immediately. The taps balance any outstanding
+    /// mouse and key releases before stopping.
+    func notificationCenterPreferenceChanged() {
+        if !NotificationCenterActivation.isBridgeEnabled() {
+            notificationCenterInput.markClockPressBalanceOnly()
+            notificationCenterActivation.cancel()
+        }
+        synchronizeClockActivationTap()
+        synchronizeNotificationCenterHotkeyTap()
     }
 
     /// A release that ran to its bound is logged as a warning.
@@ -115,21 +148,20 @@ extension HIDEventManager {
             activeTaps.cancelOwedClockDeadline()
         }
         notificationCenterInput.discardClockPress()
-        guard isEnabled, !activeTaps.isStoodDown, activeTaps.isTrusted(), let appState else { return event }
+        // A context click or Command-drag belongs to macOS. Replaying it as a plain
+        // left click would perform a different action and unnecessarily show the bar.
+        guard event.flags.isDisjoint(with: Self.clockModifiers),
+              isEnabled, !activeTaps.isStoodDown, activeTaps.isTrusted(), let appState else { return event }
         let controller = appState.menuBarManager.sectionController
         guard controller.shouldBridgeClockActivation || notificationCenterActivation.isBusy else { return event }
-        guard NotificationCenterActivation.isBridgeEnabled() || notificationCenterActivation.isBusy else { return event }
         // No AX walk, display query, or capture runs in this synchronous tap.
-        guard let clock = Self.systemClockItem(
-            at: event.location,
-            in: (onScreenItems?.items ?? []) + appState.itemManager.managedItems,
-            menuBarBands: clockMenuBarBands
-        ), controller.section(for: clock) == .visible, let lease = notificationCenterLease() else { return event }
+        guard NotificationCenterActivation.isBridgeEnabled(), let clock = visibleClock(at: event.location) else { return event }
+        // No release until a click completes. A drag or a long hold must not expose the bar.
         notificationCenterInput.beginClockPress(at: event.location, bounds: clock.bounds)
-        // Release at mouse-down so the completed click replays with no added settle.
-        notificationCenterActivation.prepareLease(begin: lease.begin, restore: lease.restore)
         return nil
     }
+
+    private static let clockModifiers: CGEventFlags = [.maskCommand, .maskControl, .maskAlternate, .maskShift, .maskSecondaryFn]
 
     private func handleClockMouseUp(_ event: CGEvent) -> CGEvent? {
         if notificationCenterInput.hasBalanceOnlyClockPress {
@@ -142,7 +174,12 @@ extension HIDEventManager {
             notificationCenterActivation.cancel()
             return nil
         }
-        if let point = notificationCenterInput.endClockPress(at: event.location) {
+        if let point = notificationCenterInput.endClockPress(at: event.location),
+           event.flags.isDisjoint(with: Self.clockModifiers), isEnabled,
+           NotificationCenterActivation.isBridgeEnabled(), visibleClock(at: point) != nil,
+           notificationCenterActivation.isBusy || appState?.menuBarManager.sectionController.shouldBridgeClockActivation == true,
+           let lease = notificationCenterLease() {
+            notificationCenterActivation.prepareLease(begin: lease.begin, restore: lease.restore)
             enqueueNotificationCenterActivation(.clock(point))
         }
         return nil
@@ -157,9 +194,8 @@ extension HIDEventManager {
         let hotkey = notificationCenterHotkeys.first { $0.matches(event) }
         // Check live trust only when a Notification Center shortcut actually matched (Opus N4).
         let trusted = hotkey != nil && !activeTaps.isStoodDown && activeTaps.isTrusted()
-        let needsBridge = notificationCenterActivation.isBusy
-            || (appState?.menuBarManager.sectionController.shouldBridgeClockActivation == true
-                && NotificationCenterActivation.isBridgeEnabled())
+        let needsBridge = trusted && NotificationCenterActivation.isBridgeEnabled()
+            && (notificationCenterActivation.isBusy || appState?.menuBarManager.sectionController.shouldBridgeClockActivation == true)
         let disposition = notificationCenterInput.key(
             type: event.type,
             code: CGKeyCode(event.getIntegerValueField(.keyboardEventKeycode)),

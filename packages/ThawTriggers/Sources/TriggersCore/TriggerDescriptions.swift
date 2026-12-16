@@ -34,6 +34,7 @@ extension Condition {
         case let .schedule(condition): condition.summary(calendar: calendar)
         case let .dateRange(condition): condition.summary(calendar: calendar)
         case let .display(condition): condition.summary
+        case let .itemImage(condition): condition.summary
         case let .appRunning(condition): String(localized: "\(condition.name) is running")
         case let .appFrontmost(condition): String(localized: "\(condition.name) is in front")
         default: nil
@@ -67,7 +68,12 @@ extension TimeMachineCondition {
 
 extension ScreenWidthCondition {
     var summary: String {
-        String(localized: "The active screen is at least \(Int(minimumWidth)) points wide")
+        guard Self.widthRange.contains(minimumWidth) else { return String(localized: "Choose a valid screen width") }
+        return switch comparison {
+        case .atLeast: String(localized: "The active screen is at least \(Int(minimumWidth)) points wide")
+        case .wider: String(localized: "The active screen is wider than \(Int(minimumWidth)) points")
+        case .narrower: String(localized: "The active screen is narrower than \(Int(minimumWidth)) points")
+        }
     }
 }
 
@@ -132,10 +138,12 @@ extension PowerCondition {
 
 extension WiFiCondition {
     var summary: String {
-        if kind == .notConnected {
-            return String(localized: "Not connected to Wi-Fi")
+        switch kind {
+        case .notConnected: String(localized: "Not connected to Wi-Fi")
+        case .anyNetwork: String(localized: "Connected to any Wi-Fi network")
+        case .connectedElsewhere: String(localized: "Connected to Wi-Fi other than \(networks.formatted(.list(type: .or)))")
+        case .connectedTo: String(localized: "Connected to \(networks.formatted(.list(type: .or)))")
         }
-        return String(localized: "Connected to \(networks.formatted(.list(type: .or)))")
     }
 }
 

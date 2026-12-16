@@ -30,7 +30,8 @@ struct ThawItemSourceTests {
 
         source.receive(ThawItemList.Reply(requestID: requestID, items: .success([item])))
 
-        #expect(source.items == [item])
+        source.receive(ThawItemList.Reply(requestID: requestID, items: .success([])))
+        #expect(source.items == [item], "A second answer to the same request is stale")
         #expect(source.problem == nil)
     }
 

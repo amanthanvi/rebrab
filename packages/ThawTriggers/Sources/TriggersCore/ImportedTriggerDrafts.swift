@@ -43,9 +43,13 @@ public enum ImportedTriggerDrafts {
             switch condition {
             case let .appRunning(bundleID, name):
                 .appRunning(.init(bundleID: bundleID, name: name.trimmingCharacters(in: .whitespacesAndNewlines)))
+            case let .appFrontmost(bundleID, name):
+                .appFrontmost(.init(bundleID: bundleID, name: name.trimmingCharacters(in: .whitespacesAndNewlines)))
             case let .batteryLevel(comparison, percent):
                 .batteryLevel(.init(threshold: comparison == .below ? .below : .above, percent: percent))
             case .onBatteryPower: .power(.init(kind: .onBattery))
+            case .onExternalPower: .power(.init(kind: .onPower))
+            case .charging: .power(.init(kind: .charging))
             case .wifiDisconnected: .wifi(.init(kind: .notConnected))
             }
         }
@@ -82,14 +86,25 @@ public enum ImportedTriggerDrafts {
         }
         var tests = Set<ImportedTriggerDraft.Test>()
         for part in parts {
-            switch part {
-            case let .appRunning(app): tests.insert(.app(app.bundleID))
-            case let .batteryLevel(level): tests.insert(.battery(level.threshold == .below ? .below : .above, level.percent))
-            case let .power(power) where power.kind == .onBattery: tests.insert(.onBatteryPower)
-            case let .wifi(wifi) where wifi.kind == .notConnected: tests.insert(.wifiDisconnected)
-            default: return nil
-            }
+            guard let test = matchingTest(part) else { return nil }
+            tests.insert(test)
         }
         return Signature(combination: combination, tests: tests, effect: effect)
+    }
+
+    private static func matchingTest(_ condition: Condition) -> ImportedTriggerDraft.Test? {
+        switch condition {
+        case let .appRunning(app): .app(app.bundleID)
+        case let .appFrontmost(app): .frontmost(app.bundleID)
+        case let .batteryLevel(level): .battery(level.threshold == .below ? .below : .above, level.percent)
+        case let .power(power):
+            switch power.kind {
+            case .onBattery: .onBatteryPower
+            case .onPower: .onExternalPower
+            case .charging: .charging
+            }
+        case let .wifi(wifi) where wifi.kind == .notConnected: .wifiDisconnected
+        default: nil
+        }
     }
 }

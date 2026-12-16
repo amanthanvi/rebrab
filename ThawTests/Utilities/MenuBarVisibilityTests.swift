@@ -27,6 +27,33 @@ struct MenuBarVisibilityTests {
         #expect(!NSScreen.hasMenuBar(among: [bar(on: right)], on: left))
     }
 
+    @Test("A slid bar cannot supply an empty-space gesture on either display")
+    func stackedGesture() {
+        let lower = left.offsetBy(dx: 0, dy: left.height)
+        let point = CGPoint(x: 600, y: lower.minY)
+        let slid = bar(on: lower).offsetBy(dx: 0, dy: -30)
+        #expect(!NSScreen.hasMenuBar(among: [slid], on: left))
+        #expect(!NSScreen.hasMenuBar(among: [slid], on: lower))
+        for display in [left, lower] {
+            let local = CGPoint(x: point.x, y: display.minY)
+            #expect(!HIDEventManager.acceptsBarGesture(at: local, display: display, bars: [slid, nil], mayAutoHide: false, hit: .bar))
+        }
+        let shown = [bar(on: left), bar(on: lower)]
+        #expect(HIDEventManager.acceptsBarGesture(at: point, display: lower, bars: shown, mayAutoHide: false, hit: nil))
+        #expect(!HIDEventManager.acceptsBarGesture(at: point, display: left, bars: shown, mayAutoHide: false, hit: nil))
+    }
+
+    @Test("An auto-hidden bar needs a menu bar hit even when its window still sits at the top")
+    func fullScreenGesture() {
+        let point = CGPoint(x: 740, y: left.minY)
+        let shown = bar(on: left)
+        for hit: MenuBarAXQueries.PointerHit? in [nil, .unknown, .foreign] {
+            #expect(!HIDEventManager.acceptsBarGesture(at: point, display: left, bars: [shown], mayAutoHide: true, hit: hit))
+        }
+        #expect(!HIDEventManager.acceptsBarGesture(at: point, display: left, bars: [], mayAutoHide: true, hit: .bar))
+        #expect(HIDEventManager.acceptsBarGesture(at: point, display: left, bars: [shown], mayAutoHide: true, hit: .bar))
+    }
+
     @Test("This display's bar counts")
     func ownBarCounts() {
         #expect(NSScreen.hasMenuBar(among: [bar(on: right), bar(on: left)], on: left))

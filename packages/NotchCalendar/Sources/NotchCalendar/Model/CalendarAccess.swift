@@ -5,6 +5,7 @@
 //  Copyright (C) 2026 Rebrab contributors
 //  Licensed under the GNU GPLv3
 
+import Foundation
 import NotchCoreUI
 
 /// What the module can say about its access to Calendar (NS-CAL-011).
@@ -55,23 +56,23 @@ public enum CalendarEmptyState: Equatable, Sendable {
 
     public var title: String {
         switch self {
-        case .nothingComing: "Nothing coming up"
-        case .waitingForAccess: "Waiting for access"
-        case .noAccess: "No access to Calendar"
-        case .managed: "Calendar access is managed"
-        case .noCalendarsChosen: "No calendars chosen"
-        case .chosenCalendarsGone: "The chosen calendars are gone"
+        case .nothingComing: String(localized: "Nothing coming up")
+        case .waitingForAccess: String(localized: "Waiting for access")
+        case .noAccess: String(localized: "No access to Calendar")
+        case .managed: String(localized: "Calendar access is managed")
+        case .noCalendarsChosen: String(localized: "No calendars chosen")
+        case .chosenCalendarsGone: String(localized: "The chosen calendars are gone")
         }
     }
 
     public var detail: String {
         switch self {
-        case .nothingComing: "Events in the next day show here."
-        case .waitingForAccess: "Switching Calendar on asks for full access to your calendars, because write-only access returns no events. If the question from macOS isn't showing, ask again."
-        case .noAccess: "Rebrab can't read your calendars. Turn on full access for Rebrab in System Settings. Write-only access isn't enough: it returns no events."
-        case .managed: "A profile on this Mac prevents Rebrab from reading your calendars, so System Settings can't change it. Ask whoever manages this Mac."
-        case .noCalendarsChosen: "Choose at least one calendar in Calendar's settings."
-        case .chosenCalendarsGone: "None of the calendars you chose exists any more. Choose others in Calendar's settings, or show every calendar."
+        case .nothingComing: String(localized: "Events in the next day show here.")
+        case .waitingForAccess: String(localized: "Switching Calendar on asks for full access to your calendars, because write-only access returns no events. If the question from macOS isn't showing, ask again.")
+        case .noAccess: String(localized: "Rebrab can't read your calendars. Turn on full access for Rebrab in System Settings. Write-only access isn't enough: it returns no events.")
+        case .managed: String(localized: "A profile on this Mac prevents Rebrab from reading your calendars, so System Settings can't change it. Ask whoever manages this Mac.")
+        case .noCalendarsChosen: String(localized: "Choose at least one calendar in Calendar's settings.")
+        case .chosenCalendarsGone: String(localized: "None of the calendars you chose exists any more. Choose others in Calendar's settings, or show every calendar.")
         }
     }
 

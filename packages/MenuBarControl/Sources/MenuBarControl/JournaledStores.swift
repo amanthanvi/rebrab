@@ -84,6 +84,7 @@ public struct PositionTableStore: Sendable {
     @discardableResult
     public func write(plan: (PositionTable) throws -> [PositionChange], rankScope: Set<ItemKey>? = nil,
                       journaling: Bool = true, originals: ((PositionTable) -> PositionTable)? = nil,
+                      temporaryPosition: TemporaryPosition? = nil,
                       authorizeBeforeWrite: (@Sendable () throws -> Void)? = nil) throws -> Outcome {
         try lock.withLock {
             try authorizeBeforeWrite?()
@@ -110,7 +111,15 @@ public struct PositionTableStore: Sendable {
                 var preJournal: Journal?
                 if journaling {
                     preJournal = try journal.load()
-                    try journal.update { $0.recordTableWrite(before: fresh, changes: changes, writer: writer) }
+                    try journal.update { state in
+                        if let temporaryPosition {
+                            guard state.pendingPosition == nil, changes == [temporaryPosition.move],
+                                  temporaryPosition.before == fresh.raw.compactMapValues(\.number)
+                            else { throw WriteError.unauthorized("position changed or a presentation is still pending") }
+                        }
+                        state.recordTableWrite(before: fresh, changes: changes, writer: writer)
+                        if let temporaryPosition { state.markTemporaryPosition(temporaryPosition) }
+                    }
                 }
                 do {
                     try authorizeBeforeWrite?()

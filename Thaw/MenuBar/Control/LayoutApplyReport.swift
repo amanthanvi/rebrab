@@ -54,6 +54,8 @@ final class LayoutApplyReport {
 
     /// The profile's checks at the point where the repair lane has excluded other edits.
     private let recheckAdmission: (() -> ProfileApplyResult.Refusal?)?
+    /// After the profile commits synchronously, before the first order write or verification wait.
+    var didCommit: (() -> Void)?
     private var verify: (() async -> ProfileApplyResult.LayoutVerdict)?
     private(set) var profileAdmissionRefusal: ProfileApplyResult.Refusal?
     private(set) var profileVerdict: ProfileApplyResult.LayoutVerdict?
@@ -97,7 +99,7 @@ final class LayoutApplyReport {
                 itemSectionMap: layout.itemSectionMap ?? [:],
                 itemOrder: layout.itemOrder ?? [:],
                 groups: .land(layout.itemGroups),
-                input: layout.imported == true ? .imported : .local
+                input: layout.spacerInput
             )
         }
     }

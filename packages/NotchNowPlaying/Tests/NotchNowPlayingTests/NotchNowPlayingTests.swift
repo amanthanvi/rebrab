@@ -24,7 +24,8 @@ struct NowPlayingModuleTests {
     @Test func declaresItsStaticMetadata() {
         #expect(NowPlayingModule.moduleID.rawValue == "nowPlaying")
         #expect(NowPlayingModule(codeCheck: .skipped).id == NowPlayingModule.moduleID)
-        #expect(NowPlayingModule.networkHosts.isEmpty)
+        #expect(NowPlayingModule.networkHosts == ["musicbrainz.org", "coverartarchive.org"])
+        #expect(NowPlayingModule.worksWithoutNetwork)
         #expect(NowPlayingModule.acknowledgement?.text.contains("BSD 3-Clause") == true)
         #expect(NowPlayingModule.acknowledgement?.url?.host() == "github.com")
         #expect(!NowPlayingModule.acceptsDrops)

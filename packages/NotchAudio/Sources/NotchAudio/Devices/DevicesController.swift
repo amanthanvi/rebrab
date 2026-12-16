@@ -38,12 +38,13 @@ final class DevicesController {
     private var withLevels: Set<DeviceIdentity> = []
     private var lastPower: MacPowerState?
     private var rereadTimer: Timer?
+    private let retryDelay: Duration
+    private(set) var batteryRetries: [DeviceIdentity: Task<Void, Never>] = [:]
     private var observers: [(NotificationCenter, NSObjectProtocol)] = []
     private var watchingBluetooth = false
     private var watchingPower = false
     /// Each device's number, for its banner keys; the keys this launch has published.
     private var numbers: [DeviceIdentity: Int] = [:]
-    private var deviceBannerKeys: Set<String> = []
     /// The one request for Bluetooth in flight, from either switch or **Allow…**.
     private(set) var bluetoothRequest: Task<Void, Never>?
 
@@ -53,6 +54,7 @@ final class DevicesController {
         bluetooth: BluetoothDeviceSource,
         batteries: DeviceBatteryReader,
         power: MacPowerSource,
+        retryDelay: Duration = .milliseconds(800),
         isForeground: @escaping @MainActor () -> Bool = { NSApplication.shared.isActive }
     ) {
         self.context = context
@@ -61,6 +63,7 @@ final class DevicesController {
         self.batteries = batteries
         self.power = power
         self.isForeground = isForeground
+        self.retryDelay = retryDelay
     }
 
     func start() {
@@ -86,8 +89,8 @@ final class DevicesController {
         watchingPower = false
         for (center, token) in observers { center.removeObserver(token) }
         observers = []
-        endDeviceBanners()
-        for key in [Self.macKey, Self.macLowKey] { context.end(key: key) }
+        endBanners([Self.macKey, Self.macLowKey])
+        lastPower = nil
     }
 
     /// Bluetooth may be touched only while it's wanted and allowed, read now, without prompting.
@@ -99,22 +102,27 @@ final class DevicesController {
 
     /// Settings changed, or the app came forward: Bluetooth is re-read, status only.
     func sync() {
+        let wasWatching = watchingBluetooth
         if bluetoothAllowed {
             if !watchingBluetooth { startBluetooth() }
         } else if watchingBluetooth {
             // Switched off or revoked: every callback on its way does nothing, and its banners go.
             stopBluetooth()
         }
-        // AirPods off stops the accessory re-read, though other devices stay watched; on again, or a
-        // threshold edit, reads the connected accessories at once, which restarts it. A switch
-        // turned off ends its banners.
-        endBanners(deviceBannerKeys.filter { key in model.banners[key].map { !wantsBanner($0.content) } ?? false })
-        if !settings.airPods { withLevels = [] }
-        if settings.airPods, watchingBluetooth, bluetoothAllowed {
-            for device in devices.values where device.kind.isAudioAccessory { readBattery(of: device) }
+        endBanners(model.banners.compactMap { settings.wants($1.content) ? nil : $0 })
+        for id in batteryRetries.keys where devices[id].map({ !settings.readsBattery(for: $0.kind) }) ?? true {
+            batteryRetries.removeValue(forKey: id)?.cancel()
+        }
+        withLevels = withLevels.filter { id in
+            devices[id].map { settings.warnsWhenLow(accessory: $0.kind.isAudioAccessory) } ?? false
+        }
+        if wasWatching, watchingBluetooth, bluetoothAllowed {
+            for device in devices.values where settings.warnsWhenLow(accessory: device.kind.isAudioAccessory) {
+                readBattery(of: device)
+            }
         }
         updateRereadTimer()
-        if settings.macBattery {
+        if settings.needsPower {
             if !watchingPower {
                 power.start { [weak self] in self?.powerChanged() }
                 watchingPower = true
@@ -163,14 +171,16 @@ final class DevicesController {
         watchingBluetooth = false
         devices = [:]
         withLevels = []
+        for retry in batteryRetries.values { retry.cancel() }
+        batteryRetries = [:]
         updateRereadTimer()
-        endDeviceBanners()
+        endBanners(model.banners.keys.filter { $0 != Self.macKey && $0 != Self.macLowKey })
     }
 
     /// At wake the Mac's power is read again whatever the Bluetooth switches say; Bluetooth is
     /// re-read first, then resynced, or started silently if it was allowed while dormant.
     func didWake() {
-        if settings.macBattery { powerChanged() }
+        if settings.needsPower { powerChanged() }
         let allowed = bluetoothAllowed
         guard watchingBluetooth else {
             if allowed { startBluetooth(silently: true) }
@@ -180,6 +190,8 @@ final class DevicesController {
             stopBluetooth()
             return
         }
+        for retry in batteryRetries.values { retry.cancel() }
+        batteryRetries = [:]
         let connected = bluetooth.resync()
         devices = Dictionary(connected.map { ($0.identity, $0) }) { first, _ in first }
         connections.retake(connectedNow: Set(devices.keys))
@@ -201,14 +213,20 @@ final class DevicesController {
         case .connected:
             devices[device.identity] = device
             let levels = readBattery(of: device)
-            if wantsBanner(for: device.kind) {
+            if levels == nil, settings.readsBattery(for: device.kind) { retryBattery(of: device) }
+            if settings.showsConnection(for: device.kind) {
                 show(key(Self.deviceKey, for: device.identity), .connected(name: device.name, kind: device.kind, levels: levels), seconds: seconds(for: device.kind))
             }
         case .disconnected:
-            devices[device.identity] = nil
+            // SDP records can disappear at disconnect. The last connected identity owns this alert.
+            let device = devices.removeValue(forKey: device.identity) ?? device
+            batteryRetries.removeValue(forKey: device.identity)?.cancel()
             withLevels.remove(device.identity)
             updateRereadTimer()
-            if wantsBanner(for: device.kind) {
+            if numbers[device.identity] != nil {
+                endBanners([key(Self.deviceLowKey, for: device.identity), key(Self.deviceKey, for: device.identity)])
+            }
+            if settings.showsDisconnect(for: device.kind) {
                 show(key(Self.deviceKey, for: device.identity), .disconnected(name: device.name, kind: device.kind), seconds: seconds(for: device.kind))
             }
         }
@@ -227,7 +245,7 @@ extension DevicesController {
         model.requestingBluetooth = true
         let context = context, isForeground = isForeground
         bluetoothRequest = Task { [weak self] in
-            if !Task.isCancelled, isForeground(), context.permissionStatus(.bluetooth) == .notAsked {
+            if !Task.isCancelled, self?.settings.needsBluetooth == true, isForeground(), context.permissionStatus(.bluetooth) == .notAsked {
                 _ = await context.requestPermission(.bluetooth)
             }
             guard !Task.isCancelled, let self else { return }
@@ -237,17 +255,11 @@ extension DevicesController {
         }
     }
 
-    /// Every device banner goes, on a stop or a revocation.
-    private func endDeviceBanners() {
-        endBanners(deviceBannerKeys)
-    }
-
     /// Ends these banners and clears their entries.
     private func endBanners(_ keys: some Sequence<String>) {
         for key in keys {
             context.end(key: key)
             model.banners[key] = nil
-            deviceBannerKeys.remove(key)
         }
     }
 
@@ -257,28 +269,35 @@ extension DevicesController {
         return "\(base)-\(number)"
     }
 
-    private func wantsBanner(for kind: DeviceKind) -> Bool {
-        kind.isAudioAccessory ? settings.airPods : settings.devices
-    }
-
-    /// Whether a device banner's switch is still on: a low banner is always an accessory's.
-    private func wantsBanner(_ content: DeviceBanner.Content) -> Bool {
-        switch content {
-        case let .connected(_, kind, _), let .disconnected(_, kind): wantsBanner(for: kind)
-        case .deviceLow: settings.airPods
-        case .pluggedIn, .charged, .macLow: settings.macBattery
-        }
-    }
-
     private func seconds(for kind: DeviceKind) -> TimeInterval {
         kind.isAudioAccessory ? settings.airPodsSeconds : settings.deviceSeconds
     }
 
-    /// Reads a device's levels, if it's AirPods or Beats, and checks each component's alarm. Every
+    /// A registry entry can appear just after the connect notice. Give it one more chance,
+    /// updating the first banner in place without extending its lifetime.
+    private func retryBattery(of device: ConnectedDevice) {
+        let id = device.identity
+        batteryRetries[id] = Task { [weak self, retryDelay] in
+            try? await Task.sleep(for: retryDelay)
+            guard !Task.isCancelled, let self else { return }
+            batteryRetries[id] = nil
+            guard bluetoothAllowed else { stopBluetooth(); return }
+            guard devices[id] == device, let levels = readBattery(of: device) else { return }
+            let key = key(Self.deviceKey, for: id)
+            guard case .connected = model.banners[key]?.content else { return }
+            model.banners[key]?.content = .connected(name: device.name, kind: device.kind, levels: levels)
+        }
+    }
+
+    /// Reads levels for an enabled device, checking each component's alarm. Every
     /// component low in this reading goes in one banner for the device.
     @discardableResult
     private func readBattery(of device: ConnectedDevice) -> DeviceBatteryLevels? {
-        guard device.kind.isAudioAccessory, settings.airPods, let levels = batteries.levels(of: device.identity), !levels.isEmpty else { return nil }
+        let accessory = device.kind.isAudioAccessory
+        guard settings.readsBattery(for: device.kind), bluetoothAllowed,
+              let levels = batteries.levels(of: device.identity), !levels.isEmpty else { return nil }
+        guard settings.warnsWhenLow(accessory: accessory) else { return levels }
+        let threshold = accessory ? settings.airPodsThreshold : settings.deviceThreshold
         withLevels.insert(device.identity)
         updateRereadTimer()
         let id = device.identity
@@ -289,17 +308,18 @@ extension DevicesController {
             (.single(id), levels.single, nil),
         ]
         var low: [DeviceBanner.Low] = []
-        for (component, level, label) in components where alarms.reading(level, of: component, threshold: settings.airPodsThreshold) {
+        for (component, level, label) in components where alarms.reading(level, of: component, threshold: threshold) {
             low.append(DeviceBanner.Low(component: label, level: level ?? 0))
         }
         if !low.isEmpty {
-            show(key(Self.deviceLowKey, for: device.identity), .deviceLow(name: device.name, components: low), seconds: settings.lowBatterySeconds)
+            let name = device.name ?? device.kind.fallbackName
+            show(key(Self.deviceLowKey, for: device.identity), .deviceLow(name: name, components: low, isAccessory: accessory), seconds: settings.lowBatterySeconds)
         }
         return levels
     }
 
     private func updateRereadTimer() {
-        let wanted = watchingBluetooth && settings.airPods && !withLevels.isEmpty
+        let wanted = watchingBluetooth && !withLevels.isEmpty
         if wanted, rereadTimer == nil {
             let timer = Timer(timeInterval: Self.rereadInterval, repeats: true) { [weak self] _ in
                 MainActor.assumeIsolated { self?.reread() }
@@ -330,22 +350,27 @@ extension DevicesController {
     // MARK: The Mac's battery
 
     func powerChanged() {
-        guard settings.macBattery, let state = power.read() else { return }
+        guard settings.needsPower, let state = power.read() else { return }
         defer { lastPower = state }
-        // Only a level on battery counts; plugged in, the reading is skipped, which never re-arms.
-        if alarms.reading(state.isPluggedIn ? nil : state.level, of: .mac, threshold: settings.macThreshold) {
+        if state.isPluggedIn, model.banners[Self.macLowKey] != nil {
+            endBanners([Self.macLowKey])
+        }
+        if settings.macLow, alarms.reading(state.isPluggedIn ? nil : state.level, of: .mac, threshold: settings.macThreshold) {
             show(Self.macLowKey, .macLow(level: state.level), seconds: settings.lowBatterySeconds)
         }
         guard let last = lastPower else { return }
-        if state.isPluggedIn, !last.isPluggedIn {
-            show(Self.macKey, .pluggedIn(level: state.level), seconds: settings.macSeconds)
+        guard state.isPluggedIn else {
+            if last.isPluggedIn { endBanners([Self.macKey]) }
+            return
         }
-        // The fully-charged flag appearing shows "Charged"; only an observed charge to it re-arms.
-        if state.charged == .full, last.charged == nil, state.isPluggedIn {
+        // Only an observed charge to full re-arms the alarm. An Optimized Charging pause is not full.
+        if state.charged == .full, last.isCharging { alarms.chargeCycleCompleted(.mac) }
+        if state.charged == .full, last.charged == nil, settings.macCharged {
             show(Self.macKey, .charged, seconds: settings.macSeconds)
-        }
-        if state.charged == .full, last.isCharging {
-            alarms.chargeCycleCompleted(.mac)
+        } else if state.isCharging, !last.isCharging, settings.macCharging {
+            show(Self.macKey, .charging(level: state.level), seconds: settings.macSeconds)
+        } else if !last.isPluggedIn, settings.macCharging {
+            show(Self.macKey, .pluggedIn(level: state.level), seconds: settings.macSeconds)
         }
     }
 
@@ -353,7 +378,6 @@ extension DevicesController {
 
     private func show(_ key: String, _ content: DeviceBanner.Content, seconds: TimeInterval) {
         model.banners[key] = DeviceBanner(content: content)
-        if key != Self.macKey, key != Self.macLowKey { deviceBannerKeys.insert(key) }
         let now = context.now
         let low = key.hasPrefix(Self.deviceLowKey) || key == Self.macLowKey
         // Low battery is critical, so it shows through Quiet the notch (S10 plan §9).

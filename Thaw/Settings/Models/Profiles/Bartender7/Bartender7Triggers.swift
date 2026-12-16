@@ -65,7 +65,7 @@ nonisolated struct Bartender7TriggerReader {
     }
 
     private mutating func readLegacy(_ trigger: [String: Any], key: String) {
-        let name = Self.name(trigger["name"]) ?? Self.name(key) ?? "Trigger"
+        let name = Self.triggerName(Self.name(trigger["name"]) ?? Self.name(key))
         if trigger["profileToActivate"] != nil {
             report.notImported(.triggers, name, reason: .triggerProfile)
             return
@@ -76,12 +76,17 @@ nonisolated struct Bartender7TriggerReader {
             return
         }
         let specific = Bartender7Values.dictionary(trigger["triggerSpecificDict"]) ?? [:]
-        guard types.count == 1, let type = types.first,
+        let supported: Set<String> = [
+            "id", "name", "description", "isSpecial", "icon", "type", "isActive", "isEnabled", "checkInterval",
+            "triggerSpecificDict", "menuBarItemsToActivate",
+        ]
+        guard trigger.keys.allSatisfy(supported.contains),
+              types.count == 1, let type = types.first,
               specific.count <= ImportedTriggerDraftLimits.maximumConditions,
               let condition = legacyCondition(type, specific: specific)
         else {
-            let labels = types.prefix(4).compactMap { Self.name($0) }
-            report.notImported(.triggers, "\(name) (\(labels.joined(separator: ", ")))", reason: .triggerKind)
+            let labels = types.prefix(4).compactMap { Self.name($0) }.joined(separator: ", ")
+            report.notImported(.triggers, .init(id: "\(name.id) (\(labels))", caption: "\(name.displayName) (\(labels))"), reason: .triggerKind)
             return
         }
         let items = Bartender7Values.dictionary(trigger["menuBarItemsToActivate"]) ?? [:]
@@ -93,21 +98,22 @@ nonisolated struct Bartender7TriggerReader {
         addItems(name: name, combination: .all, conditions: [condition], targets: targets, count: items.count)
     }
 
+    private static let legacyPower: [String: ImportedTriggerDraft.Condition] = [
+        "OnBatteryPower": .onBatteryPower, "OnACPower": .onExternalPower, "Charging": .charging,
+    ]
+
     private func legacyCondition(_ type: String, specific: [String: Any]) -> ImportedTriggerDraft.Condition? {
         switch type {
         case "App":
-            guard Self.legacyWatchesRunning(specific), let bundleID = legacyAppBundleID(specific) else { return nil }
-            return .appRunning(bundleID: bundleID, name: appName(bundleID))
+            return appCondition(specific)
         case "Battery":
-            // The older editor keeps its slider value even when the selected
-            // condition is the Mac's power source, independent of charge.
-            guard specific["Battery-When"] as? String == "OnBatteryPower",
-                  specific.keys.allSatisfy({ $0 == "Battery-When" || $0 == "Battery-percentage" })
-            else { return nil }
+            // The older editor keeps the slider value even when watching the
+            // power source, independent of charge.
+            guard specific.keys.allSatisfy({ $0 == "Battery-When" || $0 == "Battery-percentage" }) else { return nil }
             if let saved = specific["Battery-percentage"] {
-                guard let percent = Self.integer(saved), (0 ... 100).contains(percent) else { return nil }
+                guard let percent = Bartender7Values.integer(saved), (0 ... 100).contains(percent) else { return nil }
             }
-            return .onBatteryPower
+            return (specific["Battery-When"] as? String).flatMap { Self.legacyPower[$0] }
         case "WiFi":
             guard specific.count == 1, specific["ShowOn"] as? String == "AllDisconnected" else { return nil }
             return .wifiDisconnected
@@ -116,27 +122,23 @@ nonisolated struct Bartender7TriggerReader {
         }
     }
 
-    /// A trigger that doesn't say when it fires could be watching for anything.
-    private static func legacyWatchesRunning(_ specific: [String: Any]) -> Bool {
-        let running: Set<String> = ["Running", "IsRunning", "Launched", "Open"]
-        let whenKeys = specific.keys.filter { $0.localizedCaseInsensitiveContains("when") }
-        return !whenKeys.isEmpty && whenKeys.allSatisfy { key in
-            Bartender7Values.string(specific[key]).map(running.contains) ?? false
+    private func appCondition(_ specific: [String: Any]) -> ImportedTriggerDraft.Condition? {
+        guard specific.count == 2,
+              let id = Bartender7Values.string(specific["App-BundleID"] ?? specific["AppBundleIdentifier"]),
+              Bartender7Values.isBundleID(id)
+        else { return nil }
+        switch Bartender7Values.string(specific["App-When"] ?? specific["When"]) {
+        case "Running", "IsRunning", "Launched", "Open": return .appRunning(bundleID: id, name: appName(id))
+        case "Focused", "Frontmost": return .appFrontmost(bundleID: id, name: appName(id))
+        default: return nil
         }
-    }
-
-    private func legacyAppBundleID(_ specific: [String: Any]) -> String? {
-        let ids = specific.keys.filter { $0.localizedCaseInsensitiveContains("app") || $0.localizedCaseInsensitiveContains("bundle") }
-            .compactMap { Bartender7Values.string(specific[$0]) }
-            .filter(Bartender7Values.isBundleID)
-        return Set(ids).count == 1 ? ids.first : nil
     }
 
     // MARK: macOS 27 style
 
     private mutating func readDocument(_ value: Any) {
         guard let document = Bartender7Values.dictionary(value),
-              Self.integer(document["schemaVersion"]) == 1,
+              Bartender7Values.integer(document["schemaVersion"]) == 1,
               let triggers = Bartender7Values.array(document["triggers"])
         else {
             report.notImported(.triggers, "GoldenGateTriggerDocument", reason: .unreadable)
@@ -144,7 +146,7 @@ nonisolated struct Bartender7TriggerReader {
         }
         for raw in triggers.prefix(Self.maxTriggers) {
             guard let trigger = raw as? [String: Any] else {
-                report.notImported(.triggers, "Trigger", reason: .unreadable)
+                report.notImported(.triggers, .literal("Trigger"), reason: .unreadable)
                 continue
             }
             readTrigger(trigger)
@@ -155,8 +157,10 @@ nonisolated struct Bartender7TriggerReader {
     }
 
     private mutating func readTrigger(_ trigger: [String: Any]) {
-        let name = Self.name(trigger["name"]) ?? "Trigger"
-        guard let raw = trigger["conditions"] as? [Any], (1 ... ImportedTriggerDraftLimits.maximumConditions).contains(raw.count),
+        let name = Self.triggerName(Self.name(trigger["name"]))
+        let supported: Set<String> = ["id", "name", "isEnabled", "checkInterval", "conditions", "combination", "action", "restorationPolicy"]
+        guard trigger.keys.allSatisfy(supported.contains),
+              let raw = trigger["conditions"] as? [Any], (1 ... ImportedTriggerDraftLimits.maximumConditions).contains(raw.count),
               let combination = Self.combination(trigger["combination"], count: raw.count),
               let action = Self.taggedCase(trigger["action"])
         else {
@@ -194,30 +198,30 @@ nonisolated struct Bartender7TriggerReader {
         }
     }
 
+    private static let powerOrWiFi: [String: ImportedTriggerDraft.Condition] = [
+        "onBatteryPower": .onBatteryPower, "onExternalPower": .onExternalPower,
+        "charging": .charging, "wifiDisconnected": .wifiDisconnected,
+    ]
+
     private func condition(_ raw: Any) -> ImportedTriggerDraft.Condition? {
         guard let fields = raw as? [String: Any], fields.count <= 2,
               fields.keys.allSatisfy({ $0 == "id" || $0 == "configuration" }),
               let config = Self.taggedCase(fields["configuration"])
         else { return nil }
         switch config.tag {
-        case "appRunning":
+        case "appRunning", "appFrontmost":
             guard config.fields.count == 1, let id = config.fields["bundleIdentifier"] as? String,
                   Bartender7Values.isBundleID(id)
             else { return nil }
-            return .appRunning(bundleID: id, name: appName(id))
+            return config.tag == "appRunning" ? .appRunning(bundleID: id, name: appName(id)) : .appFrontmost(bundleID: id, name: appName(id))
         case "batteryLevel":
-            guard config.fields.count == 2, let percent = Self.integer(config.fields["percentage"]),
+            guard config.fields.count == 2, let percent = Bartender7Values.integer(config.fields["percentage"]),
                   (1 ... 99).contains(percent), let tag = Self.choice(config.fields["comparison"]),
                   let comparison = ImportedTriggerDraft.Comparison(rawValue: tag)
             else { return nil }
             return .batteryLevel(comparison: comparison, percent: percent)
-        default: return nil
+        default: return config.fields.isEmpty ? Self.powerOrWiFi[config.tag] : nil
         }
-    }
-
-    private static func integer(_ value: Any?) -> Int? {
-        guard let number = value as? NSNumber, CFGetTypeID(number) != CFBooleanGetTypeID() else { return nil }
-        return Bartender7Values.int(number)
     }
 
     private static func combination(_ value: Any?, count: Int) -> ImportedTriggerDraft.Combination? {
@@ -241,8 +245,15 @@ nonisolated struct Bartender7TriggerReader {
         else { return nil }
         return (only.key, fields)
     }
+}
 
-    // MARK: Drafts
+// MARK: - Drafts
+
+nonisolated extension Bartender7TriggerReader {
+    private static func triggerName(_ value: String?) -> Bartender7ImportReport.Subject {
+        guard let value else { return .literal("Trigger") }
+        return .init(id: value, caption: nil)
+    }
 
     private static func name(_ raw: Any?) -> String? {
         guard let value = Bartender7Values.string(raw), ImportedTriggerDraftLimits.isName(value) else { return nil }
@@ -257,7 +268,7 @@ nonisolated struct Bartender7TriggerReader {
     }
 
     private mutating func addItems(
-        name: String,
+        name: Bartender7ImportReport.Subject,
         combination: ImportedTriggerDraft.Combination,
         conditions: [ImportedTriggerDraft.Condition],
         targets: [Bartender7TriggerDraft.Target],
@@ -273,7 +284,7 @@ nonisolated struct Bartender7TriggerReader {
         addDraft(.init(combination: combination, conditions: conditions, action: .showItems(targets: unique)), name: name)
     }
 
-    private mutating func addDraft(_ draft: Bartender7TriggerDraft, name: String) {
+    private mutating func addDraft(_ draft: Bartender7TriggerDraft, name: Bartender7ImportReport.Subject) {
         guard draft.isWithinLimits else {
             report.notImported(.triggers, name, reason: .triggerShape)
             return

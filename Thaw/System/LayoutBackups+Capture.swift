@@ -70,6 +70,7 @@ extension LayoutBackups {
         appState: AppState,
         in folder: URL?,
         acquireLease: Bool = false,
+        onCapture: ((LayoutBackup) -> Void)? = nil,
         places: @escaping Places = { barPlaces(of: $0) }
     ) async -> CaptureAndSaveOutcome {
         guard !skipsWhileLayoutHeld(appState) else { return .barUnreadable(RestoreError.layoutUnreadable) }
@@ -77,6 +78,8 @@ extension LayoutBackups {
         guard let target = savingFolder(folder) else { return .skippedForTestHost }
         do {
             let backup = try preparedBackup(reason, appState: appState, places: places)
+            // A deduplicated file can have an older position table. Keep this attempt's own read for recovery.
+            onCapture?(backup)
             return await CaptureAndSaveOutcome(BackupWriter.shared.save(backup, reason: reason, in: target, acquireLease: acquireLease))
         } catch ProfileCaptureError.barUnreadable(.untrusted) {
             return .accessUnavailable(.barUnreadable(.untrusted))

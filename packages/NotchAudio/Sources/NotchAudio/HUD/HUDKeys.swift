@@ -7,21 +7,23 @@
 
 import Foundation
 
-/// A media key the HUDs may take (S10 plan §6). Its raw value is the system's key type
-/// (`NX_KEYTYPE_*`). Play, pause, the track keys and the illumination keys are never taken,
-/// so they have no case here.
+/// The system media keys the HUDs recognize. Keyboard illumination is always listen-only.
 enum HUDKey: Int, Sendable, CaseIterable {
     case soundUp = 0
     case soundDown = 1
     case brightnessUp = 2
     case brightnessDown = 3
     case mute = 7
+    case keyboardUp = 21
+    case keyboardDown = 22
+    case keyboardToggle = 23
 
     /// Which part applies the key.
     var part: HUDPart {
         switch self {
         case .soundUp, .soundDown, .mute: .volume
         case .brightnessUp, .brightnessDown: .brightness
+        case .keyboardUp, .keyboardDown, .keyboardToggle: .keyboard
         }
     }
 
@@ -30,15 +32,16 @@ enum HUDKey: Int, Sendable, CaseIterable {
         switch self {
         case .soundUp, .brightnessUp: 1
         case .soundDown, .brightnessDown: -1
-        case .mute: nil
+        case .mute, .keyboardUp, .keyboardDown, .keyboardToggle: nil
         }
     }
 }
 
-/// The two parts that apply keys.
+/// The levels shown in a HUD.
 enum HUDPart: String, Sendable, CaseIterable {
     case volume
     case brightness
+    case keyboard
 }
 
 /// One media-key event, as the tap reads it from an `NSSystemDefined` event of subtype 8.

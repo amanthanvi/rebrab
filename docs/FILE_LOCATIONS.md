@@ -1,13 +1,36 @@
 # Where Rebrab keeps its files
 
-This page lists the files and folders Rebrab writes in your home folder. It also says which ones
-you can copy to another Mac or keep in a dotfiles tool such as chezmoi.
+Use settings export for a one-time move or [Sync between Macs](#sync-between-macs)
+for selected settings and saved layouts. Keep raw preferences, recovery files and
+module data private. They can identify apps, devices, files and locations.
 
 ## Move your settings to another Mac
 
-Profiles are the supported way. A profile holds your layout, appearance, shortcuts and most
-settings, and Rebrab can save profiles to a file and read them back. Export writes saved profiles
-only, so save your current settings as a profile first.
+1. Open **Settings → Troubleshooting → Repair → Settings backups**. Choose
+   **Export Settings…** and pick a new file. Check whether the current arrangement
+   was included. If Rebrab couldn’t read it, save it as a profile and export again.
+2. On the other Mac, open the same page and choose **Import Settings…**. Review
+   the preferences, final profile names and any warning about existing folder sync.
+   Choose **Import Settings** to confirm.
+3. In **Profiles**, review a layout and choose **Apply**. Import adds inactive copies.
+   A name already in use gets a numbered suffix. Your existing profiles stay intact.
+
+The file is readable JSON. A meeting title or other private label can appear in an
+item identifier, even for a locked section. The file can hold up to 100 profiles
+including the current layout, and up to 16 MiB. It carries selected preferences for
+gestures, timing, Search, appearance and the Bar, along with profile layouts, pins
+and spacers. Permissions, network access, scripts, shortcuts, automatic hiding,
+groups, custom names and images, module state, sync and display bindings stay local.
+
+**Undo Import…** in the same session can remove untouched copies and restore
+the previous preferences. If you edit or activate a copy, or leave the session,
+check the imported profiles individually. A [settings backup](RESET_AND_UNINSTALL.md#repair-tools)
+is taken before import. An interruption can leave some of the new profiles in place.
+
+### Transfer complete saved profiles
+
+Use **Export Profiles…** to include more of a saved profile, such as its appearance,
+shortcuts and notch arrangement. Save the current setup as a profile first.
 
 1. On the first Mac, right-click Rebrab's icon in the menu bar and choose **Settings…**. If
    Settings shows a single page, click **All Settings**.
@@ -17,42 +40,87 @@ only, so save your current settings as a profile first.
 4. On the other Mac, open the same page, click **Import Profiles…** and pick the file.
 5. Click **Apply** on the profile you want.
 
-**After an import:**
-- To allow [automatic scripts](PERMISSIONS.md#automatic-scripts), choose the files again on this Mac.
-- A profile linked to a display or a Space on the first Mac keeps that link, but a Space from
-  another Mac never matches.
+Choose [automatic scripts](PERMISSIONS.md#automatic-scripts) again on the new Mac.
+An imported profile can retain display and Space links. A Space from another Mac
+never matches. Exports may name items even in locked sections. Share them carefully.
+
+## Sync between Macs
+
+1. Under **Settings → Profiles → Sync between Macs**, click **Choose Folder…** on
+   each Mac. Choose the same private, downloaded folder in iCloud Drive or another
+   file provider. Selecting a folder starts a comparison. **Sync Now** checks again.
+2. Review the differences. **Share This Mac’s Version** writes a new revision.
+   **Use Shared Version** backs up local sync data, applies visibility preferences and
+   updates saved profiles with matching names, including case. It adds new profiles
+   and keeps local-only profiles. It activates no profile.
+3. Optionally turn on **Share local changes automatically**. With Profiles enabled
+   and Rebrab running, it checks every two minutes. Once both sides agree, local edits
+   can publish automatically while the shared revision is unchanged. Review incoming
+   edits and conflicts in Profiles. Pending decisions pause automatic checks.
+
+The folder holds readable `Rebrab Sync <UUID> <sequence>.json` files with revision
+IDs and dates, visibility gestures and timing, profile names, item identifiers,
+sections, order, pins, Always Hidden state and spacers. Identifiers may contain
+private labels such as meeting names, including those in locked sections. Anyone
+with folder access can read these files. Only use a folder whose writers you trust.
+Scripts, permissions, shortcuts, custom item names, groups, display settings and
+profile bindings stay local. Your provider handles transfers and retention.
+
+**Disconnect** forgets the folder on this Mac. Shared history remains, including
+older revisions. Disconnect all participants before deleting an unwanted sync
+history. For a partial change, use **Restore Previous Settings…** in **Profiles**.
+It saves the current state, restores visibility and matching profiles and turns off
+automatic sharing. Added profiles stay. [Repair](RESET_AND_UNINSTALL.md#repair-tools)
+has separate backups for other preferences and the live layout.
 
 ## Files and folders
 
-Rebrab comes in three builds, each under its own bundle identifier:
-- `com.amanthanvi.rebrab`, the released app;
-- `com.amanthanvi.rebrab.dev`, Rebrab Dev, including builds installed with `devrun.sh`;
-- `com.amanthanvi.rebrab-test`, Rebrab Test, any unsigned build.
+| Build | Bundle identifier |
+|---|---|
+| Rebrab | `com.amanthanvi.rebrab` |
+| Rebrab Dev, including `devrun.sh` | `com.amanthanvi.rebrab.dev` |
+| Rebrab Test, unsigned | `com.amanthanvi.rebrab-test` |
 
 The paths below use the released app's identifier. The other builds use their own identifier in
 the same places. Where builds share a file, the table says so.
 
 ### Settings and profiles
 
-| Path | What it holds | Sync it? |
-|---|---|---|
-| `~/Library/Preferences/com.amanthanvi.rebrab.plist` | Your settings, including any notch preferences from development builds | Only with care. See [The preferences file](#the-preferences-file). |
-| `~/Library/Preferences/com.amanthanvi.rebrab.module.automation.plist`, `….module.triggers.plist`, `….module.widgets.plist` | The settings of Rebrab's optional modules, including references to scripts | Only with care: scripts and triggers can name files on this Mac |
-| `~/Library/Application Support/Rebrab/Profiles/` | One `.json` file per profile, and `profiles.json`, which lists them with their display and Space links. Every build uses this folder. | Yes. Quit Rebrab before you replace it. Export and import is safer. |
+| Path | What it holds |
+|---|---|
+| `~/Library/Preferences/com.amanthanvi.rebrab.plist` | App and notch preferences, including approved apps, network switches, update state, folder bookmarks, selected Weather places and Shelf references. See [The preferences file](#the-preferences-file). |
+| `~/Library/Preferences/com.amanthanvi.rebrab.module.automation.plist`, `….module.triggers.plist`, `….module.widgets.plist` | Optional module settings. These can include script paths, trigger conditions, widget URLs and Weather coordinates. |
+| `~/Library/Application Support/Rebrab/Profiles/` | One JSON file per profile and `profiles.json` with the list and display and Space links. All builds share this folder. |
 
 If you use [Bluetooth triggers](PERMISSIONS.md#bluetooth), the Triggers module also keeps a random
 key in your login keychain. Its service name is `com.amanthanvi.rebrab.module.triggers.bluetooth-address-key`
 for the release build. That key lets Rebrab recognize a device without storing its address in
 the trigger. Choose devices again on a new Mac.
 
+### Clipboard and Agents
+
+| Path | What it holds |
+|---|---|
+| `~/Library/Application Support/Rebrab/Clipboard/com.amanthanvi.rebrab/` | Encrypted copies, search indexes and pins in `history.sqlite` and its SQLite side files. `settings.bin` holds encrypted choices. Pending markers help finish interrupted changes. Rebrab requests exclusion from backups. |
+| `~/Library/Application Support/Rebrab/AgentHooks/com.amanthanvi.rebrab/Backups/` | Original agent configuration files, potentially including secrets. An empty backup marks a newly created file. Successful hook removal deletes the corresponding backup. |
+| `~/.codex/hooks.json` and `~/.claude/settings.json` | Default hook locations. A selected folder or custom agent home can change these. Check the paths in **Settings → Notch → Agents**. |
+| `com.amanthanvi.rebrab/agent.sock` in the per-user macOS temporary folder | Local [agent status](PERMISSIONS.md#agents) socket. Session information stays in memory. |
+
+[Clipboard History](PERMISSIONS.md#clipboard-history) uses separate, non-synchronizing
+login keychain entries under service `com.amanthanvi.rebrab.clipboard`, accounts
+`history` and `settings`. Clearing history deletes the history key before removing
+the database. Deleting either key manually can make saved data unreadable.
+[Remove agent hooks](RESET_AND_UNINSTALL.md#remove-agent-hooks) before removing
+the app or backups.
+
 ### Files Rebrab rebuilds or keeps for itself
 
-You can delete these, and Rebrab makes them again. None of them belong in dotfiles.
+Leave these files alone while Rebrab is running. Keep them out of dotfiles.
 
 | Path | What it holds |
 |---|---|
 | `~/Library/Caches/com.amanthanvi.rebrab/imageCache.plist` | Pictures of menu bar items, so they show at once after a restart |
-| `~/Library/Caches/com.amanthanvi.rebrab/nowPlaying.plist` | What is playing, for a widget's Now playing step: the title, the artist or whether it is playing, only the ones a widget uses. It exists only while such a widget is on, is deleted when none is and when Rebrab quits, and Rebrab deletes any left by a crash at its next launch. Mode 0600, in a folder that is 0700. |
+| `~/Library/Caches/com.amanthanvi.rebrab/nowPlaying.plist` | Only the title, artist or playback state requested by active widgets. It exists only while such a widget is on, is deleted when none is and when Rebrab quits, and Rebrab deletes any left by a crash at its next launch. Mode 0600, in a folder that is 0700. |
 | `~/Library/Application Support/com.amanthanvi.rebrab/Tips/` | Which tips you have seen |
 | `~/Library/Application Support/com.amanthanvi.rebrab/StandIns/` | What Rebrab's helper items show, and which of them to hide |
 | `~/Library/Application Support/com.amanthanvi.rebrab/Run/` | Per-host authenticated local socket (`e-<pid>.sock`, mode 0600 in a 0700 folder) for pushing profile switches and host-quitting notices to bundled modules. Falls back to the per-user Darwin temporary directory if the primary path exceeds 103 UTF-8 bytes. |
@@ -66,11 +134,13 @@ record, file picks or backup copies.
 
 | Path | What it holds |
 |---|---|
-| `~/Library/Application Support/Rebrab/journal.json` | The original menu bar order and outstanding Per-app hiding changes. **Restore Original Layout and Quit** and visibility recovery rely on it. All builds share it. |
+| `~/Library/Application Support/Rebrab/journal.json` | The original menu bar order and outstanding Per-app changes, including individual Apple switches. **Restore Original Layout and Quit** and visibility recovery rely on it. All builds share it. |
 | `~/Library/Application Support/Rebrab/com.amanthanvi.rebrab/grants.plist` | Bookmarks for the files you picked for Menu Bar Layout Access and Control Center access. If you delete it, pick the files again unless Rebrab has Full Disk Access. |
+| `~/Library/Application Support/Rebrab/Profiles/Sync Recovery/` | Local snapshots of visibility and matching profile data from before a sync or its restore. The Profiles pane offers the latest saved restore point for this build. |
+| `~/Library/Application Support/Rebrab/com.amanthanvi.rebrab/SettingsBackups/` | Ten newest settings backups, including manual backups and snapshots before settings resets, profile imports and settings restores. |
 | `~/Library/Application Support/Rebrab/com.amanthanvi.rebrab/LayoutBackups/` | User-saved and automatic layout backups. Rebrab normally keeps the newest ten of each kind. |
 | `~/Library/Application Support/Rebrab/com.amanthanvi.rebrab/ControlCenterBackups/` | Up to ten safety copies of Control Center's app list. Rebrab attempts a copy before changing the list for Per-app hiding or restoring it. |
-| `~/Library/Application Support/Rebrab/com.amanthanvi.rebrab/SetAside/` | Copies of saved data this version couldn't read, each made and checked before Rebrab saved anything in its place. **Set Aside…** in Layout makes one for item groups and folders, holding their saved values and every folder picture, and another for a saved layout this version can't read, holding it with the saved order it read at launch and its list of hidden items; these are all kept. Rebrab makes one by itself for its list of hidden items that aren't on the bar, and keeps the newest three of those. Rebrab never reads a copy back. A Set Aside that leaves no groups also saves `MenuBarItemGroupManager.setAsideLeftNone` in the preferences file, so profiles keep their own groups, across restarts too, until you change the groups. |
+| `~/Library/Application Support/Rebrab/com.amanthanvi.rebrab/SetAside/` | [Copies of unreadable data](RESET_AND_UNINSTALL.md#reset-everything). Rebrab keeps all manual copies of layouts, groups and folder pictures, and the newest three automatic copies of missing hidden items. |
 
 Rebrab tries to save a layout backup before applying a profile, importing profiles, resetting or
 restoring a layout, and rebuilding the saved layout. To see the backups, choose **Show Backups in
@@ -89,7 +159,8 @@ Keep these files in place while Rebrab or its tools are running.
 
 | Path | What it holds | Sync it? |
 |---|---|---|
-| `~/Library/Application Support/Rebrab/Shelf/com.amanthanvi.rebrab/` | Development builds only. The notch Shelf's copies of files that apps offered only as promises, such as photos dragged from Photos, one folder per drop. Files you dropped from disk stay where they were; the Shelf only links to them. | No |
+| `~/Library/Application Support/Rebrab/Shelf/com.amanthanvi.rebrab/` | Copies of files supplied as promises, such as a photo dragged from Photos. Files dropped from disk stay in place. Save any promised copies you need elsewhere before removing or letting them expire. | No |
+| The location you choose in Software Update | A verified disk image saved by **Download and Verify…**. You can eject and delete it after installing the update. | No |
 
 ### Logs and diagnostics
 
@@ -102,7 +173,7 @@ and share only redacted excerpts. Keep these files out of dotfiles.
 | `~/Library/Logs/Rebrab/thaw_<date>.log` | The detailed file log. Release follows **Settings → Troubleshooting → Diagnostics → Detailed logging**. Debug enables it at launch. |
 | `~/Library/Logs/Rebrab/item-dump-<time>.json` | A list of menu bar items written by `rebrab://dump-items` (external senders need approval each time). **Settings → Troubleshooting → Diagnostics → Files for a bug report → Item list → Save…** writes directly to the chosen file without leaving a copy in `Logs/`. **Export** leaves item dumps out of the diagnostics archive. Rebrab keeps at most 5 dumps for at most 2 days (or the log retention if shorter), pruned on write, log rotation and launch. A reveal lock prevents either route from writing the dump. The file contains positions, names and text, and any program running as you can read it. |
 | `ThawCaptureDiagnostics-<number>` in your temporary folder | Sample item pictures, saved while detailed logging is on |
-| `rebrab-link/<number>-<UUID>` in your temporary folder | A profiles file you import from Settings, for the moment between choosing it and Rebrab reading it. Rebrab removes it when it reads it, and the folder when Settings closes on its own. Quitting Rebrab with Settings open, or a crash, can leave the folder (and after a crash a copy of the file) until Rebrab next starts, which removes it; macOS may also clear it. |
+| `rebrab-link/<number>-<UUID>` in your temporary folder | A temporary copy of an imported profiles file. Rebrab removes it after reading it. A crash can leave a copy until the next launch or macOS cleanup. |
 
 ### Helpers
 
@@ -118,38 +189,38 @@ adapter. `rebrabctl`, a tool for developers that is not part of the app, stores 
 
 ## The preferences file
 
-Most of `com.amanthanvi.rebrab.plist` is safe on another Mac. Some keys only make sense on the Mac
-that wrote them.
+Avoid copying the whole preferences file or committing it to a dotfiles repository.
+A running copy can overwrite edits. For individual settings, quit Rebrab first and
+exclude sensitive or machine-specific entries. Examples include the following.
 
 | Keys | Why they stay on this Mac |
 |---|---|
-| `MenuBarLayoutTableBookmark`, `NativeAppHidingAppListBookmark`, `NativeVisibilityRecoveryFileBookmark` | Old file-access keys that can remain in legacy or migrated preferences. Rebrab saves new file picks in `grants.plist`. |
-| `DisplayIceBarConfigurations`, `KnownDisplays`, `MenuBarSearchSavedPosition` | Display settings and the saved Search panel position, which use this Mac's display IDs |
-| `UnresponsiveMenuBarItems`, `CannotCompleteMenuBarItems`, `StrandedMenuBarItems`, `MenuBarFailureLedgerVersion` | What Rebrab learned about the items on this Mac |
-| Keys that start with `Notch.shelf.` | The Shelf's list, which points at files on this Mac |
-| Keys that start with `SU`, if present | Local updater preferences from other builds |
+| `SettingsURI*`, `WidgetsNetworkAccess`, `NotchNetworkModules`, `RebrabUpdate*` | Approved applications, identities and network choices |
+| `ProfileSyncV1`, `ProfileSyncRecoveryV1` | The chosen folder bookmark, accepted sync state and local recovery reference |
+| `Notch.*`, `NotchEnabledModules`, `NotchSuiteEnabled` | Module choices, local file references, location, agent setup and pending recording changes |
+| `MenuBarLayoutTableBookmark`, `NativeAppHidingAppListBookmark`, `NativeVisibilityRecoveryFileBookmark` | Legacy file grants. New picks go in `grants.plist`. |
+| `DisplayIceBarConfigurations`, `KnownDisplays`, `MenuBarSearchSavedPosition` | Local display IDs and Search position |
+| `UnresponsiveMenuBarItems`, `CannotCompleteMenuBarItems`, `StrandedMenuBarItems`, `MenuBarFailureLedgerVersion` | Learned behavior on this Mac |
+| Keys starting with `SU`, if present | Legacy updater preferences |
 
-If you keep the file in dotfiles:
+Grant macOS permissions again on the new Mac.
 
-1. Quit Rebrab before you replace it. A running Rebrab writes its own copy back.
-2. Leave out the keys above.
-3. Expect to grant Accessibility and Menu Bar Layout Access again on the new Mac. Permissions
-   aren't stored in this file.
-
-macOS 27 keeps the order of menu bar items in its own file, not in Rebrab's. Rebrab's file says
-which section each item belongs in.
+macOS 27 keeps the menu bar order in its own file. Rebrab records each item’s section.
 
 ## Settings that belong to macOS
 
 Rebrab changes a few settings that macOS owns. They belong to this Mac, so keep them out of
 dotfiles.
 
-- **Menu bar spacing:** `NSStatusItemSpacing` and `NSStatusItemSelectionPadding`, saved for this
-  Mac only (`defaults -currentHost`). Set in **Settings → Displays**.
-- **Automatically hide and show the menu bar.** A change in **Settings → Displays → Spaces**
-  stays in effect after Rebrab quits.
-- **The menu bar's saved order.** Rebrab reads and updates it with Menu Bar Layout Access.
-- **Control Center's list of apps allowed in the menu bar.** Rebrab changes it when **Settings →
-  Layout → Hiding method** is set to Per-app.
+- **Menu bar spacing** uses `NSStatusItemSpacing` and `NSStatusItemSelectionPadding`
+  for this Mac (`defaults -currentHost`). Set it in **Settings → Displays**.
+- **Automatically hide and show the menu bar** persists after Rebrab quits. Change
+  it in **Settings → Displays → Spaces**.
+- **Menu bar order** uses the file selected for Menu Bar Layout Access.
+- **Control Center’s app list** is changed by Per-app hiding. The [optional Apple
+  item controls](PERMISSIONS.md#menu-bar-layout-access) also change individual
+  switches in Control Center and the separate Input menu preference.
+- **Desktop icons** can be hidden by a widget through a Finder preference. Show
+  them again before removing the widget.
 
 Before removing these files, [restore your original menu bar and quit](RESET_AND_UNINSTALL.md#uninstall).

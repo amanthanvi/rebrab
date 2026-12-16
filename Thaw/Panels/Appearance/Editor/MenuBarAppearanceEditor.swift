@@ -36,7 +36,7 @@ struct MenuBarAppearanceEditor: View {
 
     private var isMenuBarHiddenBySystem: Bool { appState.menuBarManager.isMenuBarHiddenBySystemUserDefaults }
 
-    private var hasCustomConfiguration: Bool { configuration != .defaultConfiguration }
+    private var hasCustomConfiguration: Bool { configuration != configuration.resettingMenuBar() }
 
     var body: some View {
         switch location {
@@ -54,24 +54,11 @@ struct MenuBarAppearanceEditor: View {
     @ViewBuilder
     private var editor: some View {
         if isMenuBarHiddenBySystem {
-            hiddenMenuBarNotice
+            MenuBarHiddenNotice()
         } else {
             editorForm
                 .scrollEdgeEffectStyle(.automatic, for: .vertical)
         }
-    }
-
-    /// Auto-hiding leaves no menu bar for Thaw to paint, so replace the editor with a notice.
-    private var hiddenMenuBarNotice: some View {
-        VStack(spacing: ThawSpacing.base) {
-            Text("\(Constants.displayName) can’t change the look of a menu bar that macOS hides automatically.")
-            Text("Turn off “Automatically hide and show the menu bar” in System Settings \(Constants.menuArrow) Menu Bar.")
-                .foregroundStyle(ThawInk.supporting)
-        }
-        .font(ThawType.body)
-        .multilineTextAlignment(.center)
-        .padding(ThawSpacing.gutter)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     private var editorForm: some View {
@@ -140,8 +127,8 @@ struct MenuBarAppearanceEditor: View {
                 )
             }
 
+            colorPalettesSection
             if case .settings = location {
-                colorPalettesSection
                 screenCornersSection
             }
 
@@ -153,6 +140,10 @@ struct MenuBarAppearanceEditor: View {
         .onReceive(NSApp.publisher(for: \.effectiveAppearance)) { _ in
             systemAppearance = .current
         }
+        .onChange(of: appearanceManager.activeSpaceID) { _, _ in
+            appearanceManager.showPreview(nil)
+            editingAppearance = .current
+        }
         .onChange(of: configuration.isDynamic) { _, isDynamic in
             if isDynamic {
                 editingAppearance = systemAppearance
@@ -160,7 +151,7 @@ struct MenuBarAppearanceEditor: View {
         }
         .alert("Reset Appearance", isPresented: $isResetAlertPresented) {
             Button("Cancel", role: .cancel) { /* The alert dismisses itself; cancelling needs no other work. */ }
-            Button("Reset", role: .destructive) { appearanceManager.editedConfiguration = .defaultConfiguration }
+            Button("Reset", role: .destructive) { appearanceManager.editedConfiguration = configuration.resettingMenuBar() }
         } message: {
             Text("Your menu bar’s shape, colors and border go back to the defaults. This can’t be undone.")
         }
@@ -173,8 +164,8 @@ struct MenuBarAppearanceEditor: View {
         } content: {
             classicLookButton
             dynamicAppearanceToggle
+            perSpaceControls
             if case .settings = location {
-                perSpaceControls
                 if hasCustomConfiguration {
                     Button("Reset Appearance…", role: .destructive) {
                         isResetAlertPresented = true
@@ -190,28 +181,6 @@ struct MenuBarAppearanceEditor: View {
             }
         }
         .buttonStyle(.settingsGlass)
-    }
-
-    private var perSpaceControls: some View {
-        LabeledContent("This Space") {
-            VStack(alignment: .trailing, spacing: ThawSpacing.tight) {
-                if appearanceManager.activeSpaceHasOverride {
-                    Button("Stop Using Own Look") {
-                        appearanceManager.removeOverrideForActiveSpace()
-                    }
-                } else {
-                    Button("Give This Space Its Own Look") {
-                        appearanceManager.saveOverrideForActiveSpace()
-                    }
-                }
-                if appearanceManager.spaceOverrides.count > 1 {
-                    Button("Remove from All \(appearanceManager.spaceOverrides.count) Spaces") {
-                        appearanceManager.removeAllSpaceOverrides()
-                    }
-                }
-            }
-        }
-        .annotation("A Space with its own look shows your edits only there. Every other Space keeps the shared look.")
     }
 
     private var dynamicAppearanceToggle: some View {
@@ -343,6 +312,7 @@ private struct HoldToPreviewButton: View {
                 manager.showPreview(isPressed ? previewConfiguration(of: manager) : nil)
             }
         )
+        .onDisappear { appState.appearanceManager.showPreview(nil) }
     }
 
     private func previewConfiguration(of manager: MenuBarAppearanceManager) -> MenuBarAppearancePartialConfiguration {
@@ -366,59 +336,5 @@ private struct PressReportingButtonStyle: ButtonStyle {
             .onChange(of: configuration.isPressed) { _, isPressed in
                 onPressChange(isPressed)
             }
-    }
-}
-
-// MARK: - Thaw Bar Appearance Editor
-
-/// The Thaw Bar's own look, shown on the Thaw Bar pane next to its preview.
-struct ThawBarAppearanceEditor: View {
-    @Binding var configuration: MenuBarAppearanceConfigurationV2
-
-    private var fillConfiguration: Binding<MenuBarAppearancePartialConfiguration> {
-        Binding(
-            get: { configuration.thawBarAppearance.fillConfiguration },
-            set: { configuration.thawBarAppearance.fillConfiguration = $0 }
-        )
-    }
-
-    private var isEnabled: Binding<Bool> {
-        Binding(
-            get: { configuration.thawBarAppearance.overridesMenuBar },
-            set: { isOn in
-                if isOn {
-                    configuration.thawBarAppearance = ThawBarAppearance(
-                        seededFrom: configuration.resolvedThawBarAppearance
-                    )
-                } else {
-                    configuration.thawBarAppearance.overridesMenuBar = false
-                }
-            }
-        )
-    }
-
-    var body: some View {
-        ThawSection("Look") {
-            Toggle("Own look", isOn: isEnabled)
-                .annotation("Off, the \(Constants.displayName) Bar uses the menu bar's look from the Appearance pane.")
-
-            if configuration.thawBarAppearance.overridesMenuBar {
-                CornersSlider(roundness: $configuration.thawBarAppearance.cornerRoundness)
-            }
-        }
-        if configuration.thawBarAppearance.overridesMenuBar {
-            ThawSection {
-                Text("Fill")
-            } content: {
-                UnlabeledAppearanceFillEditor(configuration: fillConfiguration, fillKind: .background)
-            }
-            ThawSection {
-                Text("Tint")
-            } content: {
-                UnlabeledAppearanceFillEditor(configuration: fillConfiguration, fillKind: .shapeFill)
-            } footer: {
-                Text("Drawn over the fill.")
-            }
-        }
     }
 }

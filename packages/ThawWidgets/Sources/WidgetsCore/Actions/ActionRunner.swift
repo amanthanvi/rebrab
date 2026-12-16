@@ -11,6 +11,8 @@ import Foundation
 /// runs, and every utility asks for what it needs only when it is first used.
 @MainActor
 enum ActionRunner {
+    enum Source { case menu, primaryClick }
+
     /// How long a request to another app is given.
     static let appleEventTimeout: TimeInterval = 5
     /// Finder empties a large Trash before it answers, so this is given longer.
@@ -19,7 +21,8 @@ enum ActionRunner {
     static func run(
         _ action: WidgetAction,
         in environment: any ActionEnvironment,
-        fileSystem: any ActionFileSystem = DiskFileSystem()
+        fileSystem: any ActionFileSystem = DiskFileSystem(),
+        from source: Source = .menu
     ) async -> ActionOutcome {
         guard ActionPolicy.isAllowed(action, fileSystem: fileSystem) else {
             return .refused(String(localized: "Rebrab doesn't allow this action."))
@@ -28,7 +31,7 @@ enum ActionRunner {
         case WidgetAction.openURL, WidgetAction.openFile:
             return open(action, in: environment, fileSystem: fileSystem)
         case WidgetAction.runScript:
-            return await runScript(action, in: environment, fileSystem: fileSystem)
+            return await runScript(action, in: environment, fileSystem: fileSystem, from: source)
         case WidgetAction.performShortcut:
             return perform(action, in: environment)
         default:
@@ -42,9 +45,12 @@ enum ActionRunner {
         return environment.open(url) ? .ran : .failed(String(localized: "It couldn't be opened."))
     }
 
-    private static func runScript(_ action: WidgetAction, in environment: any ActionEnvironment, fileSystem: any ActionFileSystem) async -> ActionOutcome {
+    private static func runScript(_ action: WidgetAction, in environment: any ActionEnvironment, fileSystem: any ActionFileSystem, from source: Source) async -> ActionOutcome {
         guard let url = ActionPolicy.scriptURL(for: action, fileSystem: fileSystem) else {
             return .refused(String(localized: "Rebrab doesn't allow this action."))
+        }
+        if source == .primaryClick, action.programSelection?.allows(url.path) != true {
+            return .refused(String(localized: "Choose the program again in the widget editor before running it with one click."))
         }
         return await environment.runProgram(url.path, timeout: ScriptSettings.maximumTimeout)
             ? .ran : .failed(String(localized: "The script failed or took too long."))
@@ -78,6 +84,13 @@ enum ActionRunner {
             return .ran
         case WidgetAction.openTrash:
             return environment.openTrash() ? .ran : .failed(String(localized: "The Trash couldn't be opened."))
+        case WidgetAction.lockImmediately:
+            guard !Task.isCancelled, environment.confirm(
+                title: String(localized: "Lock this Mac now?"),
+                message: String(localized: "You’ll need to unlock it to continue."),
+                confirmTitle: String(localized: "Lock Now")
+            ) else { return .cancelled }
+            return environment.lockImmediately() ? .ran : .failed(String(localized: "Rebrab couldn’t lock this Mac. Choose Lock Screen from the Apple menu."))
         case WidgetAction.lockScreen:
             return environment.startScreenSaver() ? .ran : .failed(String(localized: "The screen saver couldn't start."))
         case WidgetAction.mute:
@@ -134,7 +147,8 @@ enum ActionRunner {
             return .refused(String(localized: "Rebrab doesn't allow this action."))
         }
         // macOS is asked first, with no time limit, so the question can be read before the bounded request starts.
-        if await environment.authorizeControl(of: bundleID) == .notAuthorized { return notAllowed }
+        guard await environment.authorizeControl(of: bundleID) == .done else { return notAllowed }
+        guard !Task.isCancelled else { return .cancelled }
         switch await environment.runAppleScript(script, timeout: timeout) {
         case .done: return .ran
         case .notAuthorized: return notAllowed

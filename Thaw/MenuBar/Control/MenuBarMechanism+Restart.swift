@@ -9,22 +9,22 @@ import Foundation
 
 extension MenuBarMechanism {
     /// MenuBarAgent came back as a new process. Standard installs its assertion again, since the new agent may
-    /// not hold the old one; Per-app's switches live in Control Center's preferences and need nothing.
+    /// not hold the old one. In Per-app, only an active, authorized Zen layer needs reinstalling.
     /// A new agent still starting can refuse the first activation, so a failure is retried after these waits.
     /// - Parameter installing: what is installed in place of the old assertion; nil reinstalls it.
     func menuBarAgentRestarted(
         retryAfter waits: [Duration] = [.milliseconds(300), .seconds(1), .seconds(2)],
         installing: (@MainActor () async throws -> Void)? = nil
     ) async {
-        guard isHidingAllowed, isAccessibilityTrusted() else { return }
+        guard isHidingAllowed, isAccessibilityTrusted(), canReinstallAssertion else { return }
         // Until an attempt lands, a launch can't count on the assertion: it settles as it did before #231.
         standard.noteAssertionUncertain()
         var landed = false
         await Self.retrying(
             after: waits,
-            // Per-app's switches live in Control Center's preferences, and a mode switch or Accessibility loss ends it.
+            // An ended Zen session must never be revived by a pending retry.
             while: { [weak self] in
-                !Task.isCancelled && self?.standDownReason == nil && self?.mode == .standard && self?.isAccessibilityTrusted() == true
+                !Task.isCancelled && self?.standDownReason == nil && self?.canReinstallAssertion == true && self?.isAccessibilityTrusted() == true
             },
             attempt: { [weak self] in
                 guard let self, isAccessibilityTrusted() else { return }

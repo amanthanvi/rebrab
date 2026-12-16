@@ -20,6 +20,7 @@ extension LayoutBackups {
         var pinnedChanged = 0
         var absent: Int
         var spacersKeptVisible: Int?
+        var spacersChanged: Bool?
         var backupName: String?
         /// The names of the backup's Visible items, on the bar when it was saved, that MenuBarAgent's bar read puts in
         /// macOS's overflow now: there's no room for them.
@@ -28,7 +29,7 @@ extension LayoutBackups {
         var offBar: [String] = []
 
         var changedNothing: Bool {
-            keysWritten == 0 && sectionsChanged == 0 && pinnedChanged == 0 && (spacersKeptVisible ?? 0) == 0
+            keysWritten == 0 && sectionsChanged == 0 && pinnedChanged == 0 && (spacersKeptVisible ?? 0) == 0 && spacersChanged != true
         }
     }
 
@@ -48,6 +49,7 @@ extension LayoutBackups {
         )
         var parts = [outcome.changedNothing ? String(localized: "Nothing was changed.") : written]
         if (outcome.spacersKeptVisible ?? 0) > 0 { parts.append(SpacerAssignmentResolver.notice) }
+        if outcome.spacersChanged == true { parts.append(String(localized: "Restored the saved spacers.")) }
         if outcome.pinnedChanged > 0 {
             parts.append(String(localized: "Changed \(pinnedApps(outcome.pinnedChanged))."))
         }

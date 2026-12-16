@@ -115,8 +115,49 @@ final class SettingsProcessSessionTests {
         try? await Task.sleep(for: .milliseconds(100))
         #expect(calls.terminations == 1, "It closes once")
         session.willTerminate(hasOpenWindow: true)
-        try? await Task.sleep(for: .milliseconds(100))
+        session.disconnectForTermination()
+        #expect(await settingsLinkWait { appEnd?.isOpen == false })
+        #expect(calls.closes == 1)
         #expect(!appMessages.contains(.quit), "Closing itself is not the user's Quit")
+    }
+
+    @Test("Settings search keeps Weather network access in Privacy and hands the exact Notch row to the app")
+    func searchHandOver() async throws {
+        let navigation = AppNavigationState()
+        navigation.settingsNavigationIdentifier = .general
+        let session = makeSession(navigation)
+        start(session)
+        #expect(await settingsLinkWait { appMessages.contains(.pageChanged(pane: "General")) })
+        let model = SearchModel()
+        model.searchText = "Weather network"
+        try #require(model.openResult("privacy.notchNetwork.weather", in: navigation))
+        #expect(await settingsLinkWait { appMessages.contains(.pageChanged(pane: "Privacy")) })
+        #expect(!session.isClosingItself)
+        #expect(navigation.requestedSettingsRow == "privacy.notchNetwork.weather")
+
+        model.searchText = "Clipboard shortcut timeout"
+        try #require(model.openResult("notch.clipboardHold", in: navigation))
+        let handOver = SettingsLinkMessage.openInApp(pane: "Notch", row: "notch.clipboardHold")
+        #expect(await settingsLinkWait { appMessages.contains(handOver) })
+        let message = try #require(appMessages.first { $0 == handOver })
+        let endpoint = try #require(appEnd)
+        let appState = AppState()
+        var side = appState.settingsProcessAppSide()
+        var opened = [ThawWindowIdentifier]()
+        side.openInApp = { pane in appState.openSettingsInApp(pane: pane) { opened.append($0) } }
+        let host = SettingsProcessHost(app: side)
+        host.receiveActive(message, from: endpoint, generation: 0)
+        #expect(opened == [.settings])
+        #expect(appState.navigationState.settingsNavigationIdentifier == .notch)
+        #expect(appState.navigationState.requestedSettingsSection == "Opening and closing")
+        #expect(appState.navigationState.requestedSettingsRow == "notch.clipboardHold")
+
+        appState.navigationState.requestedSettingsRow = nil
+        host.receiveActive(.openInApp(pane: "Notch", row: "privacy.notchNetwork.weather"), from: endpoint, generation: 0)
+        #expect(appState.navigationState.requestedSettingsRow == nil)
+        #expect(appState.navigationState.settingsNavigationIdentifier == .notch)
+        appEnd?.send(.shownInApp)
+        #expect(await settingsLinkWait { calls.terminations == 1 })
     }
 
     @Test("Simple Mode turned on here goes to the app, which reads the settings before it opens its window")
@@ -212,7 +253,11 @@ final class SettingsProcessSessionTests {
         try? await Task.sleep(for: .milliseconds(100))
         #expect(!appMessages.contains(.quit))
         session.willTerminate(hasOpenWindow: true)
+        session.disconnectForTermination()
+        session.disconnectForTermination()
         #expect(await settingsLinkWait { appMessages.contains(.quit) })
+        #expect(await settingsLinkWait { appEnd?.isOpen == false })
+        #expect(calls.closes == 1)
     }
 
     @Test("A change to a shared store is sent to the app")

@@ -28,9 +28,9 @@ nonisolated enum Bartender7Source {
 
         var errorDescription: String? {
             switch self {
-            case .tooLarge: "The file is too large to be Bartender settings."
-            case .unreadable: "The file isn't Bartender settings Rebrab can read."
-            case let .newerConfigurationFormat(version): "This Bartender configuration uses format \(version), which Rebrab can't read yet."
+            case .tooLarge: String(localized: "The file is too large to be Bartender settings.")
+            case .unreadable: String(localized: "The file isn't Bartender settings Rebrab can read.")
+            case let .newerConfigurationFormat(version): String(localized: "This Bartender configuration uses format \(version), which Rebrab can't read yet.")
             }
         }
     }
@@ -107,8 +107,9 @@ nonisolated enum Bartender7Source {
         if let format, (format as? String) != configurationFormat {
             throw SourceError.unreadable
         }
-        if let version = Bartender7Values.int(document["formatVersion"]), version > supportedConfigurationVersion {
-            throw SourceError.newerConfigurationFormat(version)
+        if let raw = document["formatVersion"] {
+            guard let version = Bartender7Values.integer(raw), version > 0 else { throw SourceError.unreadable }
+            if version > supportedConfigurationVersion { throw SourceError.newerConfigurationFormat(version) }
         }
         var domain = [String: Any]()
         for (key, value) in document["settings"] as? [String: Any] ?? [:] {

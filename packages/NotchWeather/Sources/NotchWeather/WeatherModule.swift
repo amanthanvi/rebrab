@@ -20,7 +20,7 @@ public final class WeatherModule: NotchModule {
     public static let networkHosts = OpenMeteoClient.hosts
     /// Open-Meteo's terms (CC BY 4.0) ask for this credit, which the tray shows beside the data too.
     public static let acknowledgement: NotchAcknowledgement? = NotchAcknowledgement(
-        text: "Weather data by Open-Meteo.com, licensed CC BY 4.0",
+        text: String(localized: "Weather data by Open-Meteo.com, licensed CC BY 4.0"),
         url: URL(string: "https://open-meteo.com/")
     )
     public let permissions: [NotchPermission] = [.location]
@@ -127,16 +127,16 @@ public final class WeatherModule: NotchModule {
     /// The weather widget for a side of the tray's Widgets page.
     public var trayWidgets: [NotchTrayWidget] {
         guard let controller else { return [] }
-        let weather = NotchTrayWidget(key: WeatherModule.weatherWidget, title: "Weather", systemImage: "cloud.sun") { style in
+        let weather = NotchTrayWidget(key: WeatherModule.weatherWidget, title: String(localized: "Weather"), systemImage: "cloud.sun") { style in
             AnyView(WeatherWidget(controller: controller, style: style))
         }
         return [weather]
     }
 
     /// What a profile's notch part may carry: the unit, what shows and the alerts, never a place
-    /// or which one is active (a place is a location).
+    /// or the local choice to post alerts to Notification Center.
     public static var profileKeys: [String] {
-        WeatherSetting.allCases.filter { ![.home, .away, .activeSlot].contains($0) }.map(\.rawValue)
+        WeatherSetting.allCases.filter { ![.home, .away, .activeSlot, .postsForecastNotifications].contains($0) }.map(\.rawValue)
     }
 
     /// The widget's key, as stored in the user's choice.
@@ -144,7 +144,7 @@ public final class WeatherModule: NotchModule {
 
     public var trayPage: NotchTrayPage? {
         guard let controller else { return nil }
-        return NotchTrayPage(id: id, title: "Weather", systemImage: "cloud.sun") {
+        return NotchTrayPage(id: id, title: String(localized: "Weather"), systemImage: "cloud.sun") {
             AnyView(WeatherTrayView(controller: controller))
         }
     }

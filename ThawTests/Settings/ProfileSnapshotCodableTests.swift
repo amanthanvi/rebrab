@@ -58,6 +58,7 @@ struct ProfileSnapshotCodableTests {
         #expect(snapshot.customThawIconIsTemplate == Defaults.DefaultValue.customThawIconIsTemplate)
         #expect(snapshot.useThawBar == Defaults.DefaultValue.useThawBar)
         #expect(snapshot.useThawBarOnlyOnNotchedDisplay == Defaults.DefaultValue.useThawBarOnlyOnNotchedDisplay)
+        #expect(snapshot.useThawBarOnNativeOverflow == nil)
         #expect(snapshot.thawBarLocationOnHotkey == Defaults.DefaultValue.thawBarLocationOnHotkey)
         #expect(snapshot.showOnClick == Defaults.DefaultValue.showOnClick)
         #expect(snapshot.showOnHover == Defaults.DefaultValue.showOnHover)
@@ -116,6 +117,7 @@ struct ProfileSnapshotCodableTests {
             "lastCustomIceIcon",
             "rehideInterval",
             "rehideStrategyRawValue",
+            "showAppIconsInLayout",
             "showIceIcon",
             "showOnClick",
             "showOnHover",
@@ -123,6 +125,7 @@ struct ProfileSnapshotCodableTests {
             "tempShowInterval",
             "useIceBar",
             "useIceBarOnlyOnNotchedDisplay",
+            "useThawBarOnNativeOverflow",
         ])
     }
 
@@ -157,8 +160,10 @@ struct ProfileSnapshotCodableTests {
             customThawIconIsTemplate: true,
             useThawBar: true,
             useThawBarOnlyOnNotchedDisplay: true,
+            useThawBarOnNativeOverflow: false,
             thawBarLocation: .mousePointer,
             thawBarLocationOnHotkey: true,
+            showAppIconsInLayout: true,
             showOnClick: false,
             showOnHover: true,
             showOnScroll: false,
@@ -224,6 +229,45 @@ struct ProfileSnapshotPageModelTests {
         saved.apply(to: settings)
         let recaptured = GeneralSettingsSnapshot.capture(from: settings)
         #expect(try encoder.encode(recaptured) == encoder.encode(saved))
+    }
+
+    @Test("A saved Layout badge choice applies and older profiles leave that choice alone")
+    func layoutBadgesRemainOptional() throws {
+        let settings = AppSettings()
+        settings.layout.showAppIconsInLayout = true
+        let current = GeneralSettingsSnapshot.capture(from: settings)
+        let legacy = try JSONDecoder().decode(GeneralSettingsSnapshot.self, from: Data("{}".utf8))
+        #expect(legacy.showAppIconsInLayout == nil)
+        legacy.apply(to: settings)
+        #expect(settings.layout.showAppIconsInLayout)
+        #expect(!ProfileLayoutDiff.settingChanges(current: current, profile: legacy).contains { $0.key == "showAppIconsInLayout" })
+        var off = current
+        off.showAppIconsInLayout = false
+        off.apply(to: settings)
+        #expect(!settings.layout.showAppIconsInLayout)
+        #expect(ProfileLayoutDiff.settingChanges(current: current, profile: off).map(\.key) == ["showAppIconsInLayout"])
+    }
+
+    @Test("An older profile leaves the native overflow choice alone and changing that choice never enables automatic hiding")
+    func nativeOverflowRemainsOptional() throws {
+        let settings = AppSettings()
+        settings.thawBar.useThawBarOnNativeOverflow = false
+        settings.layout.enableMenuBarItemOverflow = false
+        let current = GeneralSettingsSnapshot.capture(from: settings)
+        let legacy = try JSONDecoder().decode(GeneralSettingsSnapshot.self, from: Data("{}".utf8))
+        legacy.apply(to: settings)
+        #expect(!settings.thawBar.useThawBarOnNativeOverflow)
+        let key = "useThawBarOnNativeOverflow"
+        #expect(!ProfileLayoutDiff.settingChanges(current: current, profile: legacy).contains { $0.key == key })
+
+        var enabled = current
+        enabled.useThawBarOnNativeOverflow = true
+        let changes = ProfileLayoutDiff.settingChanges(current: current, profile: enabled)
+        #expect(changes.map(\.key) == [key])
+        #expect(changes.first?.label == String(localized: "Use the \(Constants.displayName) Bar when macOS shows overflow"))
+        enabled.apply(to: settings)
+        #expect(settings.thawBar.useThawBarOnNativeOverflow)
+        #expect(!settings.layout.enableMenuBarItemOverflow)
     }
 
     @Test("An Advanced snapshot applied to the page models captures back byte for byte")

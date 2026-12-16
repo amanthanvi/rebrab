@@ -16,6 +16,15 @@ extension ProfileApplyResult {
                 messages.append(String(localized: "The profile's settings were applied."))
             }
             messages.append(explanation)
+            switch recovery {
+            case .none: break
+            case .skipped:
+                messages.append(String(localized: "Rebrab couldn't safely restore the previous arrangement automatically."))
+            case .restored:
+                messages.append(String(localized: "Rebrab restored the previous menu bar arrangement."))
+            case .incomplete:
+                messages.append(String(localized: "Rebrab tried to restore the previous arrangement but couldn't verify all of it."))
+            }
             if backupURL != nil {
                 messages.append(String(localized: "The previous arrangement is available in Repair."))
             }
@@ -30,6 +39,8 @@ extension ProfileApplyResult {
         switch layout {
         case .notRequested, .applied:
             nil
+        case .refused(.invalidSettings):
+            ProfileImportPolicy.ImportError.invalidSettings.errorDescription
         case .refused(.barUnreadableBeforeBackup) where retryPending:
             String(localized: "Rebrab couldn't save a backup of the current arrangement, so it didn't apply the profile. It will try again when the menu bar is showing.")
         case .refused(.backupUnavailable), .refused(.barUnreadableBeforeBackup):

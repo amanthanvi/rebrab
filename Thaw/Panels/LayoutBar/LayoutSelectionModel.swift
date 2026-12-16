@@ -303,8 +303,6 @@ final class LayoutSelectionModel {
     ) -> LayoutBarFeedbackCenter.Refusal? {
         guard case let .refused(error) = outcome else { return nil }
         switch error {
-        case .spacerVisibleOnly:
-            return LayoutBarFeedbackCenter.spacerVisibleOnly(in: section)
         case let .controlItem(id), let .notMovable(id, _):
             if let name = itemName(id) {
                 return LayoutBarFeedbackCenter.itemCannotMove(itemName: name, section: section).naming(items: [id])

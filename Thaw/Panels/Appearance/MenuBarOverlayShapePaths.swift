@@ -79,6 +79,10 @@ enum MenuBarShapePathBuilder {
 
         let radius = cornerRadius(of: insetRect, roundness: caps.roundness)
         var path = NSBezierPath(roundedRect: insetRect, xRadius: radius, yRadius: radius)
+        if caps.roundsBottomOnly {
+            let upperHalf = CGRect(x: insetRect.minX, y: insetRect.midY, width: insetRect.width, height: insetRect.height / 2)
+            path = path.union(NSBezierPath(rect: upperHalf))
+        }
         // A square end covers the rounded corners on its half.
         let halfWidth = insetRect.width / 2
         if caps.leadingEndCap == .square {

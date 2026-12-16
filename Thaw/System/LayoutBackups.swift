@@ -51,6 +51,8 @@ nonisolated struct LayoutBackup: Codable, Equatable, Sendable {
     /// when the bar couldn't be read, and in a backup from before it was kept. A restore says which of them it
     /// couldn't put back on the bar.
     var drawn: [String]?
+    /// Nil for backups from before spacer appearance was recorded.
+    var spacers: [MenuBarSpacer]?
 
     /// How many items it places.
     var itemCount: Int {
@@ -59,7 +61,7 @@ nonisolated struct LayoutBackup: Codable, Equatable, Sendable {
 
     /// Whether other holds the same layout: sections, order and pinned apps, whatever its date, reason and table.
     func sameLayout(as other: LayoutBackup) -> Bool {
-        itemSectionMap == other.itemSectionMap && itemOrder == other.itemOrder
+        itemSectionMap == other.itemSectionMap && itemOrder == other.itemOrder && spacers == other.spacers
             && pinnedHiddenBundleIDs == other.pinnedHiddenBundleIDs && pinnedAlwaysHiddenBundleIDs == other.pinnedAlwaysHiddenBundleIDs
     }
 }
@@ -159,11 +161,13 @@ nonisolated enum LayoutBackups {
               Set(backup.itemSectionMap.values).isSubset(of: sections), Set(backup.itemOrder.keys).isSubset(of: sections),
               !backup.itemOrder.isEmpty, backup.itemOrder.values.allSatisfy({ $0.count <= cap }), backup.itemSectionMap.count <= cap * sections.count
         else { return false }
+        if let spacers = backup.spacers, !MenuBarSpacer.validForImport(spacers) { return false }
+        let knownSpacerIDs = backup.spacers.map { Set($0.map(\.id)) } ?? knownSpacerIDs
         let concealed = backup.itemSectionMap.filter { $0.value != MenuBarSectionName.visible.rawValue }.map(\.key)
             + backup.itemOrder.filter { $0.key != MenuBarSectionName.visible.rawValue }.values.joined()
         let protected = concealed.filter(isProtected)
         guard !protected.isEmpty else { return true }
-        // Explicit Restore can strip a proved spacer alias that predates its current title.
+        // Explicit Restore can match a proved spacer alias that predates its current title.
         return protected.allSatisfy { MenuBarSpacerIdentity.isLegacyAlias($0, knownIDs: knownSpacerIDs) }
     }
 
@@ -234,8 +238,16 @@ nonisolated enum LayoutBackups {
     /// Of a backup's items, how many the menu bar lists now (placed by a restore) and how many it doesn't (kept
     /// in the record for when their apps come back).
     static func coverage(of backup: LayoutBackup, listed: Set<String>) -> (placed: Int, absent: Int) {
-        let identifiers = Set(backup.itemSectionMap.keys.map(MenuBarItemTag.canonicalPersistentIdentifier))
-        let placed = identifiers.intersection(listed.map(MenuBarItemTag.canonicalPersistentIdentifier)).count
+        let live = Set(listed.map(MenuBarItemTag.canonicalPersistentIdentifier))
+        let known = Set(live.compactMap { key -> UUID? in
+            guard let parts = MenuBarItemTag.persistentIdentifierParts(key), ThawMenuBarIdentity.owns(bundleIdentifier: parts.namespace) else { return nil }
+            return MenuBarSpacerIdentity.currentID(in: parts.title)
+        })
+        let identifiers = Set(backup.itemSectionMap.keys.map { key in
+            if let id = MenuBarSpacerIdentity.savedID(for: key, knownIDs: known) { return MenuBarSpacer.identifier(for: id) }
+            return MenuBarItemTag.canonicalPersistentIdentifier(key)
+        })
+        let placed = identifiers.intersection(live).count
         return (placed, identifiers.count - placed)
     }
 

@@ -1993,7 +1993,7 @@ struct ModuleHostTests {
         // 1. launchConfiguration defaults to createsNewApplicationInstance == true with zero argv launch token.
         let freshConfig = ModuleHost.launchConfiguration()
         #expect(freshConfig.createsNewApplicationInstance == true)
-        #expect(freshConfig.arguments.isEmpty)
+        #expect(freshConfig.arguments == HelperLanguage.arguments())
         #expect(!freshConfig.activates)
         let reopenConfig = ModuleHost.launchConfiguration(createsNewApplicationInstance: false)
         #expect(reopenConfig.createsNewApplicationInstance == false)
@@ -3085,7 +3085,7 @@ struct ModuleHostTests {
         let background = ModuleHost.launchConfiguration(hostProcessIdentifier: 4242)
         #expect(background.environment[ModuleHostAddress.hostProcessIdentifierKey] == "4242")
         #expect(ModuleHostWatch.hostProcess(environment: background.environment) == .identifier(4242))
-        #expect(background.arguments.isEmpty)
+        #expect(background.arguments == HelperLanguage.arguments())
         #expect(background.createsNewApplicationInstance == true)
         #expect(background.allowsRunningApplicationSubstitution == false)
         #expect(ModuleHost.launchConfiguration().environment[ModuleHostAddress.hostProcessIdentifierKey] == String(getpid()))

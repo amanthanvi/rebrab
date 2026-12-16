@@ -98,11 +98,11 @@ extension MenuBarItemManager {
         )
     }
 
-    /// The injectable core of purgeDepartedOwners(): the live call site supplies the current process table, tests supply a fixture one.
     func purgeDepartedOwners(processIDs: Set<pid_t>, bundleIdentifiers: Set<String>) {
         let filtered = itemCache.retainingRunningOwners(
             processIDs: processIDs,
-            bundleIdentifiers: bundleIdentifiers
+            bundleIdentifiers: bundleIdentifiers,
+            withdrawnAppleItems: withdrawnAppleItems
         )
         guard filtered != itemCache else { return }
         let before = itemCache.managedItems.count
@@ -376,23 +376,20 @@ extension MenuBarItemManager {
         let request = OverflowRebalanceRequest(reason: reason, immediate: immediate)
         let merged = request.merged(into: overflowRebalance.intent)
         overflowRebalance.request(merged, cause: cause, on: repairs)
-        let readCache: @MainActor () async -> Void = { [weak self] in await self?.cacheItemsRegardless(skipRecentMoveCheck: true) }
         overflowRebalance.arm { turn in
             ExplicitLayoutEdit.automaticTask { [weak self] in
                 guard let self else { return }
                 try? await Task.sleep(for: .milliseconds(300))
+                await self.prepareOverflowRead()
                 guard !Task.isCancelled, let hold = await self.repairs.enter(.overflowRebalance) else { return }
                 // Read after the wait, so requests merged while queued are honoured.
                 let effective = self.overflowRebalance.intent ?? request
-                let aftermath = RepairTurn.Aftermath()
                 let didRebalance = await self.rebalanceOverflowIfNeeded(
                     reason: effective.reason,
                     immediate: effective.immediate,
-                    aftermath: aftermath,
                     permit: StoreWritePermit(hold)
                 )
                 self.repairs.leave(hold)
-                await aftermath.readCacheIfOwed(readCache)
                 // Cancelled tasks leave merged intent for their replacements.
                 guard !Task.isCancelled else { return }
                 self.overflowRebalance.fulfil(turn)

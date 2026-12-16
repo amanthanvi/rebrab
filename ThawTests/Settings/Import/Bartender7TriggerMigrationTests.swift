@@ -19,6 +19,7 @@ struct Bartender7TriggerMigrationTests {
     private func legacy(_ type: String, _ settings: [String: Any]) -> Bartender7TriggerReader {
         let trigger: [String: Any] = [
             "name": "Power rule", "type": [type], "isActive": true,
+            "description": ImportFixtures.secret, "isSpecial": false, "icon": Data(),
             "triggerSpecificDict": settings, "menuBarItemsToActivate": ["com.apple.controlcenter-Battery": "Battery"],
         ]
         var reader = Bartender7TriggerReader(knownBundleIDs: [], appName: { $0 })
@@ -54,7 +55,7 @@ struct Bartender7TriggerMigrationTests {
             #expect(legacy("Battery", ["Battery-When": "OnBatteryPower", "Battery-percentage": value]).drafts.isEmpty)
         }
         #expect(legacy("Battery", ["Battery-When": "OnBatteryPower", "extra": true]).drafts.isEmpty)
-        #expect(legacy("Battery", ["Battery-When": "Charging"]).drafts.isEmpty)
+        #expect(legacy("Battery", ["Battery-When": "NotCharging"]).drafts.isEmpty)
         #expect(legacy("Battery", ["Battery-percentage": 30]).drafts.isEmpty)
         let script = legacy("Script", ["body": "example"])
         #expect(script.drafts.isEmpty)
@@ -191,5 +192,50 @@ struct Bartender7TriggerMigrationTests {
         reader.read(domain: ["GoldenGateTriggerDocument": document])
         #expect(reader.drafts.isEmpty)
         #expect(reader.report.entries.count == Bartender7TriggerReader.maxTriggers + 1)
+    }
+
+    @Test("A focused app is distinct from a running app and never starts a program")
+    func focusedApp() throws {
+        let focused: ImportedTriggerDraft.Condition = .appFrontmost(bundleID: "com.example.editor", name: "com.example.editor")
+        let legacyApp = legacy("App", ["App-BundleID": "com.example.editor", "App-When": "Focused"])
+        #expect(legacyApp.drafts.first?.conditions == [focused])
+        #expect(legacyApp.drafts.first?.isEnabled == false)
+        let portable = read([app, ["appFrontmost": ["bundleIdentifier": "com.example.editor"]]], combination: "any")
+        let rule = try #require(portable.drafts.first)
+        #expect(rule.conditions == [.appRunning(bundleID: "com.example.editor", name: "Editor"),
+                                    .appFrontmost(bundleID: "com.example.editor", name: "Editor")])
+        #expect(!rule.isEnabled)
+        #expect(legacy("App", ["App-BundleID": "com.example.editor", "App-When": "Running", "negated": true]).drafts.isEmpty)
+        #expect(legacy("App", ["some-app": "com.example.editor", "not-when": "Running"]).drafts.isEmpty)
+    }
+
+    @Test("Power and Wi-Fi cases accept only the exact unfiltered conditions")
+    func additionalPower() {
+        #expect(legacy("Battery", ["Battery-When": "Charging"]).drafts.first?.conditions == [.charging])
+        #expect(legacy("Battery", ["Battery-When": "OnACPower"]).drafts.first?.conditions == [.onExternalPower])
+        #expect(legacy("Battery", ["Battery-When": "Charging", "Battery-percentage": false]).drafts.isEmpty)
+        let tests = read(["charging", "onBatteryPower", "onExternalPower", "wifiDisconnected"], combination: "any")
+        #expect(tests.drafts.first?.conditions == [.charging, .onBatteryPower, .onExternalPower, .wifiDisconnected])
+        #expect(tests.drafts.first?.isEnabled == false)
+        #expect(read([["wifiDisconnected": ["network": "private"]]]).drafts.isEmpty)
+        #expect(read([["charging": ["negated": true]]]).drafts.isEmpty)
+    }
+
+    @Test("A second action cannot be stripped off to make an otherwise valid rule")
+    func extraActions() {
+        let old: [String: Any] = [
+            "name": "Mixed", "type": ["Battery"], "triggerSpecificDict": ["Battery-When": "Charging"],
+            "menuBarItemsToActivate": ["module:Battery": "Battery"], "action": ["script": ImportFixtures.secret],
+        ]
+        let rule: [String: Any] = [
+            "name": "Mixed", "conditions": [["configuration": app]], "action": items,
+            "actions": [["launch": ImportFixtures.secret]],
+        ]
+        let document: [String: Any] = ["schemaVersion": 1, "triggers": [rule]]
+        var reader = Bartender7TriggerReader(knownBundleIDs: [], appName: { $0 })
+        reader.read(domain: ["TriggerSettings": ["old": old], "GoldenGateTriggerDocument": document])
+        #expect(reader.drafts.isEmpty)
+        #expect(reader.report.notImportedCount == 2)
+        #expect(!ImportFixtures.text(of: reader.report).contains(ImportFixtures.secret))
     }
 }

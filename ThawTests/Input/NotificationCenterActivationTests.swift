@@ -369,6 +369,42 @@ extension NotificationCenterActivationTests {
         #expect(reported == [outcome])
     }
 
+    @Test("A delayed or refused release is checked before input is posted", arguments: [false, true])
+    func waitsForConfirmedRelease(lands: Bool) async {
+        var pauses = 0
+        var sent = false
+        var restores = 0
+        let bridge = NotificationCenterActivation(activate: { _ in }, panelPresenting: { sent })
+        await bridge.replay(
+            begin: { .acquired },
+            restore: { restores += 1 },
+            ready: { lands && pauses >= 3 },
+            send: { sent = true; return true },
+            pause: { _ in pauses += 1 }
+        )
+        await bridge.waitUntilIdle()
+        #expect(sent == lands && restores == 1)
+        #expect(pauses >= 3 && pauses <= 11)
+    }
+
+    @Test("A delayed run loop does not restart the panel timeout")
+    func restorationDeadline() async {
+        var time = ContinuousClock.now
+        var polls = 0
+        var outcome: NotificationCenterActivation.Outcome?
+        let bridge = NotificationCenterActivation(
+            activate: { _ in }, panelPresenting: { false }, report: { outcome = $0 }, now: { time }
+        )
+        await bridge.replay(begin: { .acquired }, restore: {}, send: { true }, pause: { duration in
+            if duration == NotificationCenterActivation.pollInterval {
+                polls += 1
+                time += .seconds(2)
+            }
+        })
+        await bridge.waitUntilIdle()
+        #expect(polls == 1 && outcome == .panelNeverOpened)
+    }
+
     @Test("A cancelled release reports no panel outcome")
     func cancelledReleaseReportsNothing() async {
         var reported: [NotificationCenterActivation.Outcome] = []

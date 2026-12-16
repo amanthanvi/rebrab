@@ -23,12 +23,22 @@ struct WidgetDefinition: Codable, Equatable, Identifiable, Sendable {
     var summary = ""
     /// A disabled widget has no menu bar item and stays in the editor's list.
     var isEnabled = true
-    var nodes: [WidgetNode] = []
+    var nodes: [WidgetNode] = [] {
+        didSet {
+            guard let id = primaryEntryID else { return }
+            // Keep a rename or reorder, but never transfer a click to a different action.
+            if !hasDistinctIDs || Self.primaryAction(id, in: oldValue) != Self.primaryAction(id, in: nodes) {
+                primaryEntryID = nil
+            }
+        }
+    }
+
+    private(set) var primaryEntryID: String?
     /// Fields a later version added to the widget, kept as they were.
     var extras: [String: JSONValue] = [:]
 
-    private static let knownFields: Set<String> = ["version", "id", "title", "summary", "isEnabled", "nodes"]
-    private enum CodingKeys: String, CodingKey { case version, id, title, summary, isEnabled, nodes }
+    private static let knownFields: Set<String> = ["version", "id", "title", "summary", "isEnabled", "nodes", "primaryEntryID"]
+    private enum CodingKeys: String, CodingKey { case version, id, title, summary, isEnabled, nodes, primaryEntryID }
 
     init(id: UUID = UUID(), title: String, summary: String = "", isEnabled: Bool = true, nodes: [WidgetNode] = []) {
         self.id = id
@@ -47,6 +57,7 @@ struct WidgetDefinition: Codable, Equatable, Identifiable, Sendable {
         isEnabled = try container.decodeIfPresent(Bool.self, forKey: .isEnabled) ?? true
         nodes = try container.decodeIfPresent([WidgetNode].self, forKey: .nodes) ?? []
         extras = try decoder.unknownFields(excluding: Self.knownFields)
+        choosePrimaryEntry(try? container.decode(String.self, forKey: .primaryEntryID))
     }
 
     func encode(to encoder: Encoder) throws {
@@ -57,7 +68,29 @@ struct WidgetDefinition: Codable, Equatable, Identifiable, Sendable {
         try container.encode(summary, forKey: .summary)
         try container.encode(isEnabled, forKey: .isEnabled)
         try container.encode(nodes, forKey: .nodes)
+        if let id = primaryEntryID, Self.primaryAction(id, in: nodes)?.kind != WidgetAction.runScript {
+            try container.encode(id, forKey: .primaryEntryID)
+        }
         try encoder.encodeUnknown(extras, excluding: Self.knownFields)
+    }
+
+    /// Only a menu entry with a known action can replace the ordinary click.
+    mutating func choosePrimaryEntry(_ id: String?) {
+        guard let id, hasDistinctIDs, Self.primaryAction(id, in: nodes) != nil else {
+            primaryEntryID = nil
+            return
+        }
+        primaryEntryID = id
+    }
+
+    private static func primaryAction(_ id: String, in nodes: [WidgetNode]) -> WidgetAction? {
+        for node in nodes {
+            guard case let .menu(menu) = node.kind else { continue }
+            if let entry = menu.entries.first(where: { $0.id == id }) {
+                return entry.primaryAction
+            }
+        }
+        return nil
     }
 
     /// The status item's fixed name: its autosave name, which is also the identifier Layout,
@@ -163,6 +196,7 @@ struct WidgetNode: Codable, Equatable, Identifiable, Sendable {
 enum NodeKind: Equatable, Sendable {
     // Sources
     case cpu
+    case gpu
     case memory
     case network(NetworkSettings)
     case battery(BatterySettings)
@@ -175,6 +209,7 @@ enum NodeKind: Equatable, Sendable {
     case script(ScriptSettings)
     case urlRequest(URLRequestSettings)
     case nowPlaying(NowPlayingSettings)
+    case weather(WeatherSettings)
     // Logic
     case variable(VariableSettings)
     case onOff(OnOffSettings)
@@ -210,6 +245,7 @@ enum NodeKind: Equatable, Sendable {
     private var sourceTypeName: String? {
         switch self {
         case .cpu: "cpu"
+        case .gpu: "gpu"
         case .memory: "memory"
         case .network: "network"
         case .battery: "battery"
@@ -229,6 +265,7 @@ enum NodeKind: Equatable, Sendable {
         case .script: "script"
         case .urlRequest: "urlRequest"
         case .nowPlaying: "nowPlaying"
+        case .weather: "weather"
         default: nil
         }
     }
@@ -267,6 +304,7 @@ extension NodeKind: Codable {
     /// How to read each type's settings. A type missing from here reads as unknown and is kept.
     private static let readers: [String: @Sendable (JSONValue?) -> NodeKind] = [
         "cpu": { _ in .cpu },
+        "gpu": { _ in .gpu },
         "memory": { _ in .memory },
         "network": { .network(JSONValue.settings($0, defaults: NetworkSettings())) },
         "battery": { .battery(JSONValue.settings($0, defaults: BatterySettings())) },
@@ -278,6 +316,7 @@ extension NodeKind: Codable {
         "fileContents": { .fileContents(JSONValue.settings($0, defaults: FileContentsSettings())) },
         "script": { .script(JSONValue.settings($0, defaults: ScriptSettings())) },
         "urlRequest": { .urlRequest(JSONValue.settings($0, defaults: URLRequestSettings())) },
+        "weather": { .weather(JSONValue.settings($0, defaults: WeatherSettings())) },
         "nowPlaying": { .nowPlaying(JSONValue.settings($0, defaults: NowPlayingSettings())) },
         "variable": { .variable(JSONValue.settings($0, defaults: VariableSettings())) },
         "onOff": { .onOff(JSONValue.settings($0, defaults: OnOffSettings())) },
@@ -317,77 +356,5 @@ extension NodeKind: Codable {
         if let payload = settingsPayload {
             try container.encode(AnyEncodable(value: payload), forKey: .settings)
         }
-    }
-}
-
-/// Every widget the user made, as saved.
-struct WidgetLibrary: Equatable, Sendable {
-    /// The format of the file itself.
-    static let currentVersion = 1
-
-    var widgets: [WidgetDefinition] = []
-    /// Entries this version can't read, from a later format. They are written back as they were,
-    /// so opening an older Rebrab never destroys a widget.
-    var unreadable: [JSONValue] = []
-    /// Set when the saved library is from a later format, or can't be read at all. It is then shown
-    /// as far as it can be, and never saved over.
-    var readOnlyReason: ReadOnlyReason?
-
-    enum ReadOnlyReason: Equatable, Sendable {
-        case newerFormat(Int)
-        case unreadable
-
-        var message: String {
-            switch self {
-            case .newerFormat: String(localized: "These widgets were saved by a newer version of Rebrab. They are shown as far as this version can read them and can’t be changed here, so nothing is lost.")
-            case .unreadable: String(localized: "The saved widgets can’t be read. They are left as they are and can’t be changed here, so nothing is lost.")
-            }
-        }
-    }
-
-    var isReadOnly: Bool {
-        readOnlyReason != nil
-    }
-
-    /// Reads the saved bytes. A file of a later format or one that can't be read gives a read-only
-    /// library, so a save can never overwrite what this version doesn't understand.
-    static func decode(_ data: Data) -> WidgetLibrary {
-        guard let file = try? JSONDecoder().decode(File.self, from: data) else {
-            return WidgetLibrary(readOnlyReason: .unreadable)
-        }
-        var library = WidgetLibrary()
-        if file.version > currentVersion {
-            library.readOnlyReason = .newerFormat(file.version)
-        }
-        for entry in file.widgets {
-            if isFromNewerFormat(entry) {
-                library.unreadable.append(entry)
-            } else if let data = try? JSONEncoder().encode(entry), let widget = try? JSONDecoder().decode(WidgetDefinition.self, from: data) {
-                library.widgets.append(widget)
-            } else {
-                library.unreadable.append(entry)
-            }
-        }
-        return library
-    }
-
-    /// Whether the entry says it is of a later format. A version that isn't a plain whole number
-    /// (a huge or fractional one) counts as later, never as something to convert.
-    private static func isFromNewerFormat(_ entry: JSONValue) -> Bool {
-        guard case let .object(fields) = entry, case let .number(version)? = fields["version"] else { return false }
-        guard version.isFinite, version >= 0, version <= Double(Int32.max), version == version.rounded() else { return true }
-        return Int(version) > WidgetDefinition.currentVersion
-    }
-
-    func encoded() throws -> Data {
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.sortedKeys]
-        let entries = try widgets.map { try JSONValue(encoding: $0) } + unreadable
-        return try encoder.encode(File(version: Self.currentVersion, widgets: entries))
-    }
-
-    private struct File: Codable {
-        var version: Int
-        var widgets: [JSONValue]
     }
 }

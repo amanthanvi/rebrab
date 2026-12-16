@@ -9,6 +9,27 @@ import Combine
 import Observation
 import SwiftUI
 
+/// AppKit supplies both rectangles in screen coordinates. A hidden icon may still report
+/// a frame on a different display, so it cannot unconditionally serve as the anchor.
+nonisolated struct AppearancePopoverPlacement {
+    let visible: CGRect
+    let icon: CGRect?
+
+    var point: CGPoint {
+        let y = visible.maxY - 1
+        guard let icon, !icon.isEmpty, visible.minX ... visible.maxX ~= icon.midX,
+              abs(icon.minY - visible.maxY) <= icon.height else {
+            return CGPoint(x: visible.midX, y: y)
+        }
+        return CGPoint(x: icon.midX, y: y)
+    }
+
+    /// Leave room for the popover's arrow and shadow. The form scrolls inside the remaining height.
+    func size(for ideal: CGSize) -> CGSize {
+        CGSize(width: min(ideal.width, max(1, visible.width - 32)), height: min(ideal.height, max(1, visible.height - 48)))
+    }
+}
+
 /// Presents the appearance editor as a popover hanging from the top of a
 /// screen, for use outside the settings window.
 @MainActor
@@ -33,25 +54,30 @@ final class MenuBarAppearanceEditorPanel: NSObject, NSPopoverDelegate {
     /// The invisible window that hangs the popover off the top of the screen.
     private let anchor = PopoverAnchor()
 
+    isolated deinit {
+        configurationObservationTask?.cancel()
+    }
+
     func performSetup(with appState: AppState) {
         self.appState = appState
         configureObservers(appearanceManager: appState.appearanceManager)
     }
 
     func show(on screen: NSScreen, onDone: (() -> Void)? = nil) {
-        guard
-            let appState, let anchorView = anchor.view(atTopOf: screen)
-        else {
-            return
-        }
+        guard let appState else { return }
         close()
-        popover = makePopover(appState: appState, onDone: onDone)
+        let icon = appState.menuBarManager.section(withName: .visible)?.controlItem.onScreenFrame
+        let placement = AppearancePopoverPlacement(visible: screen.visibleFrame, icon: icon)
+        guard let anchorView = anchor.view(at: placement.point) else { return }
+        let popover = makePopover(appState: appState, placement: placement, onDone: onDone)
+        self.popover = popover
         updateContentSize()
-        popover?.show(relativeTo: anchorView.bounds, of: anchorView, preferredEdge: .maxY)
+        popover.show(relativeTo: anchorView.bounds, of: anchorView, preferredEdge: .maxY)
 
-        Task { @MainActor [weak self] in
+        Task { @MainActor [weak self, weak popover] in
+            guard let popover, self?.popover === popover, popover.isShown else { return }
             NSApp.activate(ignoringOtherApps: true)
-            self?.popover?.contentViewController?.view.window?.makeKeyAndOrderFront(nil)
+            popover.contentViewController?.view.window?.makeKeyAndOrderFront(nil)
         }
     }
 
@@ -66,7 +92,9 @@ final class MenuBarAppearanceEditorPanel: NSObject, NSPopoverDelegate {
         NSColorPanel.shared.hidesOnDeactivate = false
     }
 
-    func popoverDidClose(_: Notification) {
+    func popoverDidClose(_ notification: Notification) {
+        if let popover, notification.object as? NSPopover !== popover { return }
+        popover = nil
         anchor.hide()
         NSColorPanel.shared.hidesOnDeactivate = true
         NSColorPanel.shared.close()
@@ -94,14 +122,14 @@ final class MenuBarAppearanceEditorPanel: NSObject, NSPopoverDelegate {
         }
     }
 
-    private func makePopover(appState: AppState, onDone: (() -> Void)?) -> NSPopover {
+    private func makePopover(appState: AppState, placement: AppearancePopoverPlacement, onDone: (() -> Void)?) -> NSPopover {
         let popover = NSPopover()
         popover.behavior = .semitransient
         popover.animates = true
         popover.delegate = self
         popover.appearance = NSApp.effectiveAppearance
 
-        let controller = MenuBarAppearanceEditorHostingController(appState: appState, onDone: onDone)
+        let controller = MenuBarAppearanceEditorHostingController(appState: appState, placement: placement, onDone: onDone)
         popover.contentViewController = controller
         return popover
     }
@@ -123,26 +151,13 @@ final class MenuBarAppearanceEditorPanel: NSObject, NSPopoverDelegate {
 private final class MenuBarAppearanceEditorHostingController: NSHostingController<MenuBarAppearanceEditorContentView> {
     private weak var appState: AppState?
 
-    /// Watches the appearance configuration, replacing the old Combine
-    /// projection.
-    private var configurationObservationTask: Task<Void, Never>?
+    private let placement: AppearancePopoverPlacement
 
-    init(appState: AppState, onDone: (() -> Void)?) {
+    init(appState: AppState, placement: AppearancePopoverPlacement, onDone: (() -> Void)?) {
         self.appState = appState
+        self.placement = placement
         super.init(rootView: MenuBarAppearanceEditorContentView(appState: appState, onDone: onDone))
         updatePreferredContentSize()
-
-        configurationObservationTask = Task { @MainActor [weak self, appearanceManager = appState.appearanceManager] in
-            let changes = Observations { appearanceManager.editedConfiguration }
-            for await _ in changes {
-                guard let self else { return }
-                updatePreferredContentSize()
-            }
-        }
-    }
-
-    isolated deinit {
-        configurationObservationTask?.cancel()
     }
 
     @available(*, unavailable)
@@ -176,7 +191,7 @@ private final class MenuBarAppearanceEditorHostingController: NSHostingControlle
 
         height += partials.map { Self.backgroundExtraHeight(for: $0) }.max() ?? 0
 
-        preferredContentSize = NSSize(width: 525, height: height)
+        preferredContentSize = placement.size(for: NSSize(width: 525, height: height))
         view.setFrameSize(preferredContentSize)
     }
 

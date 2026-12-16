@@ -329,7 +329,7 @@ final class HIDEventManager {
     /// learn of an assertion being acquired quickly enough to bring the tap
     /// up before the click that needs it.
     private var canBridgeClockActivation: Bool {
-        guard activeTaps.isTrusted() else { return false }
+        guard NotificationCenterActivation.isBridgeEnabled(), activeTaps.isTrusted() else { return false }
         return appState.map { ClockBridgeAvailability.isPossible(engineIsOperational: $0.menuBarManager.sectionController.isOperational, nativeHidingActive: $0.menuBarManager.nativeAppHidingExperiment.isActive) } ?? false
     }
 

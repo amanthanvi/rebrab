@@ -104,6 +104,43 @@ struct AccessibilityReplayCommitTests {
         #expect(try mechanism.control.journal.load().tracked[rig.bundleA] == nil)
     }
 
+    @Test("A stop retires queued work, but a new request may hide again")
+    func stopRetiresOnlyEarlierRequests() async throws {
+        let rig = try ReplayOrderingRig(mode: .standard, allowStandard: true)
+        defer { rig.cleanUp() }
+        let mechanism = rig.makeMechanism()
+        defer { mechanism.stopHiding() }
+        let controller = rig.makeSectionController(mechanism)
+        controller.commit(reapply: false) { $0.setSection(.hidden, identifiers: [rig.itemA], drawn: []) }
+        controller.scheduleApply()
+        let pending = controller.applyTicket()
+        mechanism.stopHiding()
+        #expect(await controller.waitForApply(through: pending, within: .seconds(3)))
+        #expect(!mechanism.standard.isActive)
+        #expect(rig.assessment.activations == 0)
+        await controller.applyNow()
+        #expect(mechanism.standard.concealedBundleIDs == [rig.bundleA])
+        #expect(rig.assessment.activations == 1)
+    }
+
+    @Test("Stopping during Standard activation does not request another activation")
+    func stopDuringActivation() async throws {
+        let rig = try ReplayOrderingRig(mode: .standard, allowStandard: true)
+        defer { rig.cleanUp() }
+        let mechanism = rig.makeMechanism()
+        let controller = rig.makeSectionController(mechanism)
+        controller.commit(reapply: false) { $0.setSection(.hidden, identifiers: [rig.itemA], drawn: []) }
+        rig.assessment.onActivate = { [weak mechanism, weak rig] in
+            rig?.assessment.onActivate = nil
+            mechanism?.stopHiding()
+        }
+        await controller.applyNow()
+        #expect(rig.assessment.activations == 1)
+        #expect(!mechanism.standard.isActive)
+        #expect(try rig.switchValue(rig.bundleA) == false)
+        #expect(try mechanism.control.journal.load().tracked[rig.bundleA] != nil)
+    }
+
     @Test("Standard-only events do not undo a coincident Per-app replay")
     func standardEventsDoNotInvalidatePerAppReplay() async throws {
         let rig = try ReplayOrderingRig(mode: .perApp, allowStandard: true)

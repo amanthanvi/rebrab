@@ -842,8 +842,8 @@ public extension MenuBarItemTag {
     /// The tag for the system "Time Machine" item.
     static let timeMachine = MenuBarItemTag(namespace: .systemUIServer, title: "com.apple.menuextra.TimeMachine")
 
-    /// macOS 27's unnamed Time Machine needs a stable key because MenuBarAgent does not sort by positional Item-N.
-    /// Siri keeps its own title.
+    /// The same positive identity for inventory, capture and presses. An unnamed
+    /// extra might be VPN, Time Machine or another item on this shared host.
     static func legacySystemUIServerIdentity(
         namespace: Namespace,
         identifier: String?,
@@ -851,9 +851,9 @@ public extension MenuBarItemTag {
         axTitle: String?
     ) -> String? {
         guard namespace == .systemUIServer else { return nil }
-        let absent: (String?) -> Bool = { $0?.isEmpty ?? true }
-        guard absent(identifier), absent(accessibilityDescription), absent(axTitle) else { return nil }
-        return timeMachine.title
+        return SystemExtraIdentity.resolve(
+            identifier: identifier, description: accessibilityDescription, title: axTitle
+        )
     }
 
     /// The tag for the system "Game Mode" item.

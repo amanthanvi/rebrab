@@ -36,6 +36,29 @@ final class VisibilitySettings: SettingsURIHandling {
         }
     }
 
+    /// Explicit choices on this Mac. Neither a profile nor a settings link can opt in.
+    var zenClearsPerApp = Defaults.DefaultValue.zenClearsPerApp {
+        didSet {
+            guard oldValue != zenClearsPerApp else { return }
+            Defaults.set(zenClearsPerApp, forKey: .zenClearsPerApp)
+        }
+    }
+
+    var zenHidesControlIcon = Defaults.DefaultValue.zenHidesControlIcon {
+        didSet {
+            guard oldValue != zenHidesControlIcon else { return }
+            Defaults.set(zenHidesControlIcon, forKey: .zenHidesControlIcon)
+        }
+    }
+
+    /// Preserve the clock and Control Center in their ordinary sections during Zen.
+    var zenKeepsControls = Defaults.DefaultValue.zenKeepsControls {
+        didSet {
+            guard oldValue != zenKeepsControls else { return }
+            Defaults.set(zenKeepsControls, forKey: .zenKeepsControls)
+        }
+    }
+
     /// Automatic zen mode for mirroring or sharing; see PresentationMonitor for detection limits.
     var autoZenWhileSharingScreen = Defaults.DefaultValue.autoZenWhileSharingScreen {
         didSet {
@@ -205,6 +228,9 @@ final class VisibilitySettings: SettingsURIHandling {
         Defaults.ifPresent(key: .tooltipDelay, assign: &tooltipDelay)
         Defaults.ifPresent(key: .showMenuBarTooltips, assign: &showMenuBarTooltips)
         Defaults.ifPresent(key: .autoZenWhileSharingScreen, assign: &autoZenWhileSharingScreen)
+        Defaults.ifPresent(key: .zenKeepsControls, assign: &zenKeepsControls)
+        Defaults.ifPresent(key: .zenClearsPerApp, assign: &zenClearsPerApp)
+        Defaults.ifPresent(key: .zenHidesControlIcon, assign: &zenHidesControlIcon)
         Defaults.ifPresent(key: .enableMenuBarItemDescenders, assign: &enableMenuBarItemDescenders)
         // Read the legacy key only when the current key is absent. Assigning
         // it first would write it over the current key through didSet.
@@ -254,6 +280,7 @@ final class VisibilitySettings: SettingsURIHandling {
     private static let uriBoolKeys: [String: ReferenceWritableKeyPath<VisibilitySettings, Bool>] = [
         "showMenuBarTooltips": \.showMenuBarTooltips,
         "autoZenWhileSharingScreen": \.autoZenWhileSharingScreen,
+        "zenKeepsControls": \.zenKeepsControls,
         "enableMenuBarItemDescenders": \.enableMenuBarItemDescenders,
         "enableSwapBar": \.enableSwapBar,
         "swapOnThawIconClick": \.swapOnThawIconClick,

@@ -155,6 +155,11 @@ private struct TriggerRow: View {
                     .help("Switch back to the profile from before now. The trigger leaves yours alone until its condition ends.")
             }
             HStack {
+                if let choice = manager.runChoices.first(where: { $0.id == trigger.id }) {
+                    Button("Run Now") { manager.runNow(choice) }
+                        .help("Run the actions now. A timed reveal uses its saved duration. Otherwise the condition counts as met for 10 seconds.")
+                        .accessibilityLabel("Run trigger now, \(trigger.title())")
+                }
                 Button("Edit", action: edit)
                     .accessibilityLabel("Edit trigger: \(trigger.title())")
                 Button("Remove", role: .destructive, action: remove)

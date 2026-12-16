@@ -1,86 +1,136 @@
-# Rebrab URI Schemes & Deep Linking
+# Rebrab links and command-line tool
 
-Trigger Rebrab actions and read/write settings from `rebrab://` URLs. Use it with Raycast, Alfred, Shortcuts, or shell scripts.
+Use `rebrab://` links to toggle a section, open Search or automate settings from
+a launcher, script or app. For direct replies from a script, see
+[AppleScript](APPLESCRIPT.md). For keyboard shortcuts and Control Center, see
+[Shortcuts](SHORTCUTS.md).
 
-Rebrab registers its scheme in `Info.plist` (`CFBundleURLTypes`, from the `REBRAB_URL_SCHEME` build setting):
-- Signed builds, Rebrab and Rebrab Dev, register `rebrab://`. With both installed, macOS opens one of them, so test against a single installed build.
-- Unsigned builds, Rebrab Test, register `rebrab-test://`, so a test build never takes a link meant for the signed app.
+Try this in Terminal after setup. Rebrab opens Settings without asking for
+permission to change settings.
 
-The examples use `rebrab://`.
+```sh
+open "rebrab://open-settings"
+```
+
+The examples use the release scheme. Rebrab and Rebrab Dev both register
+`rebrab://`. If you have both, macOS chooses a handler. Rebrab Test registers
+`rebrab-test://` separately. For settings changes from Terminal, use the
+[command-line tool](#command-line-tool) with the intended signed build running.
 
 ## rebrab:// URL Scheme
 
 ### Supported Actions
 
-| URL                               | Action                | Description                              |
-| --------------------------------- | --------------------- | ---------------------------------------- |
-| `rebrab://toggle-hidden`            | Toggle Hidden Section | Shows/hides the hidden menu bar section; during Zen Mode it only hides |
-| `rebrab://toggle-always-hidden`     | Toggle Always-Hidden  | Shows/hides the always-hidden section; during Zen Mode it only hides |
-| `rebrab://search`                   | Open Search Panel     | Displays the menu bar item search panel; during Zen Mode it only closes an open panel, since Search lists hidden items |
-| `rebrab://search?query=…&layout=…`  | Open Search, Prefilled | Opens the panel with `query` in the field and, for this showing only, in `layout` (`extended` lists every item at once, `compact` waits for a letter). Either parameter alone is enough. Needs Settings URI on and an approved app, like the other routes that carry data; a bare `rebrab://search` needs neither. Turned away during Zen Mode, before anyone is asked, and again if Zen Mode began while the approval dialog was up |
-| `rebrab://toggle-swap`              | Toggle Swap           | Trades the shown and hidden items; a second call trades them back. During Zen Mode only the trade back runs |
-| `rebrab://toggle-thawbar`           | Toggle Rebrab Bar       | Toggles the Rebrab Bar on the active display and saves it; needs Settings URI on and an approved app |
-| `rebrab://toggle-application-menus` | Toggle App Menus      | Shows/hides application menus            |
-| `rebrab://toggle-zen-mode`          | Toggle Zen Mode       | Turns Zen Mode on or off. Zen Mode locks reveal gestures and conceals sections until toggled back (see below) |
-| `rebrab://toggle-layout-editor`     | Toggle Layout Editor  | Opens or closes the Layout editor; during Zen Mode it only closes, since Layout shows every item |
-| `rebrab://item-hints`               | Item Hints            | Puts a letter under every menu bar item; typing a letter opens that item |
-| `rebrab://open-settings`            | Open Settings         | Opens the Rebrab settings window           |
-| `rebrab://authorize`                | Authorize App         | Triggers auth dialog to grant an app whitelist access to settings |
+These links work without the privacy switch. They respect reveal locks.
+A toggle inverts the current state, so sending one twice can undo the first.
+
+| Link | Action |
+| --- | --- |
+| `rebrab://toggle-hidden` | Open or close Hidden |
+| `rebrab://toggle-always-hidden` | Open or close Always Hidden when enabled |
+| `rebrab://search` | Open or close [Search](SHORTCUTS.md#search-by-keyboard). Opening follows **Remember last search** |
+| `rebrab://toggle-swap` | Swap shown and hidden items or swap them back |
+| `rebrab://toggle-application-menus` | Hide or show the front app’s menu titles |
+| `rebrab://toggle-zen-mode` | Enter or leave Zen Mode |
+| `rebrab://toggle-layout-editor` | Open or close the quick layout editor |
+| `rebrab://item-hints` | Toggle letter hints for opening items by keyboard |
+| `rebrab://open-settings` | Open Settings |
+
+The next links use **Settings → Privacy → Apps that change settings → Let apps change settings**.
+See [authorizing an app](#authorizing-an-app) for who can send them.
+
+| Link | Action |
+| --- | --- |
+| `rebrab://authorize` | Request permission to use settings links |
+| `rebrab://toggle-thawbar` | Change and save the Rebrab Bar setting for the active display |
+| `rebrab://search?query=clock&layout=extended` | Open Search with the given text and layout. Either parameter can be used on its own |
+
+A nonempty `query` or a recognized `layout` requires approval. `extended` lists
+items immediately. `compact` shows just the field until there’s text. A layout
+override applies to this opening only. Specifying just the layout starts with
+an empty field. Rebrab ignores unknown layouts. Without a usable parameter,
+the link acts like bare `search` and can close an open panel.
+
+A prefilled search replaces any open module search. It never submits text to
+Clipboard History or runs a result. Check the highlighted row before pressing
+Return. A match can be an app, a profile or an automation.
 
 ### During Zen Mode
 
-Zen Mode [pauses Triggers](#how-zen-mode-pauses-triggers) and releases that module’s holds.
-Approved external apps can still use `apply-profile`, which can run profile scripts.
-See [Zen Mode and screen sharing](../FREQUENT_ISSUES.md#zen-mode-and-screen-sharing).
+Zen Mode [pauses Triggers](#how-zen-mode-pauses-triggers) and releases its holds.
+Approved apps can still use `apply-profile`, which can run approved scripts.
+Check the [screen sharing limits](../FREQUENT_ISSUES.md#zen-mode-and-screen-sharing)
+before presenting.
 
-Rebrab’s own hotkeys, icon, Search, group folders and Bar still let you reveal items at
-the Mac. External reveal actions can only hide or close items during Zen Mode.
-`toggle-hidden` and `toggle-always-hidden` hide what is out and otherwise do nothing, `search` and
-`toggle-layout-editor` only close what is open, and `toggle-swap` only trades back. The log says "Zen is on". `toggle-zen-mode`,
-`toggle-application-menus`, `item-hints` (it labels only what is shown) and `open-settings` work as always. Hovering,
-scrolling, clicking and ⌘-dragging in the menu bar show nothing either; a click on empty bar space or a scroll down still
-closes a section.
-
-A request let in just before Zen Mode began shows nothing after: a plain `reveal-item`, `reveal-section` or `search` with
-text approved while Zen Mode began is turned away, and a Touch ID or password prompt for a reveal answered after Zen Mode
-began unlocks nothing. Two things already under way when Zen Mode begins are left to finish. An item opened on its own,
-from Search, the Rebrab Bar or a `reveal-item` link, stays until its usual timer runs out: about 15 seconds, the
-`tempShowInterval` setting, and longer while its menu is open. A swap in force stays, and `toggle-swap` trades it back; a
-swap not yet in force when Zen Mode begins never takes effect.
-
-No Menu Bar Access dialog comes up during Zen Mode. `list-items`, `dump-items`, `activate-item` and `proxy-press` from
-an app that would be asked are turned away first, with a "Zen Mode is on" HUD (once per app in 10 seconds) and no callback; the log says `reason=zen-active`.
-The List Menu Bar Items shortcut action fails the same way and says Zen Mode is on. An app you allowed before Zen Mode
-began, and Rebrab's own modules, keep reading the list as before; an Allow given in a dialog that was up when Zen Mode
-began counts for nothing, and the dialog for List Menu Bar Items closes when Zen Mode begins. From any app, `activate-item` and `proxy-press` open
-only an item already on show in the menu bar: for any other item `activate-item` answers `zenModeOn`, with the same HUD,
-and `proxy-press` presses nothing. During Zen Mode `proxy-press` never presses an app's item through its process, only
-its one listed item, and only when that item is on show. A move out of a locked section, by `move-item` or in Layout,
-whose Touch ID or password prompt is answered after Zen Mode began moves nothing; make it again.
+- External section toggles can only close open sections. Bare `search` and
+  `toggle-layout-editor` can only close open panels. `toggle-swap` can undo a
+  swap. Zen Mode cancels pending swaps that haven’t taken effect.
+- A prefilled search and one-time `reveal-item` or `reveal-section` requests are
+  refused before approval. A pending reveal authentication can’t unlock a
+  section once Zen Mode starts. Retry a pending move out of a locked section
+  after Zen Mode ends.
+- No new Menu Bar Access dialog appears. A request that would need one receives
+  no callback. Existing read grants still work. `activate-item` can act only on
+  a visible item already in view. Otherwise it returns `zenModeOn` if admitted.
+  `proxy-press` can’t press a concealed item or fall back to its app process.
+- `toggle-zen-mode`, `toggle-application-menus`, `item-hints` and `open-settings`
+  still work. Hints only label items in view. Rebrab’s own icon, shortcuts,
+  Search, folders and Bar remain available at the Mac. Hovering, scrolling,
+  clicking empty space or Command-dragging won’t reveal items.
+- An item already opened on its own can stay visible through its usual interval
+  (`tempShowInterval`, 15 seconds by default) and while its menu remains open.
+  Check the bar before sharing.
 
 ### Usage Examples
 
-```bash
+Use `open` for links that require no sender approval.
+
+```sh
 open "rebrab://toggle-hidden"
 open "rebrab://search"
-open "rebrab://open-settings"
 ```
+
+An approved app can use `URLComponents` to encode search text. In a running
+AppKit app, send this from the main actor.
 
 ```swift
-NSWorkspace.shared.open(URL(string: "rebrab://search")!)
+import AppKit
+
+var request = URLComponents()
+request.scheme = "rebrab"
+request.host = "search"
+request.queryItems = [
+    URLQueryItem(name: "query", value: "Example Meter"),
+    URLQueryItem(name: "layout", value: "compact")
+]
+if let url = request.url {
+    NSWorkspace.shared.open(url)
+}
 ```
 
+For a script that must open Hidden only if it’s closed, use the
+[AppleScript command](APPLESCRIPT.md#sections-and-search).
+
 ```applescript
-tell application "System Events"
-    open location "rebrab://toggle-hidden"
-end tell
+tell application "Rebrab" to show hidden items
 ```
+
+### Reduced Mode
+
+Reduced Mode handles just four ordinary links. `rebrab://toggle-hidden` toggles
+hiding for the saved apps. `rebrab://list-apps` logs the numbers of available,
+hidden and shown apps. Neither needs approval or sends a reply.
+
+`rebrab://hide-app?bundle=org.example.meter` adds an app to the saved hidden
+list and turns hiding on. `rebrab://show-app?bundle=org.example.meter` removes
+it from that list. Replace the example with the app’s bundle ID. These edits
+require the switch and a sender already approved in the full app. Reduced Mode
+doesn’t offer a new approval dialog.
 
 ### Raycast Integration
 
-Quicklink: create one with link `rebrab://toggle-hidden` and assign a hotkey (e.g. `⌃⌥⌘H`).
-
-Script command with a dropdown:
+Create a Quicklink for `rebrab://toggle-hidden` and give it a hotkey such as
+⌃⌥⌘H. For a choice of actions, create a script command with this dropdown.
 
 ```bash
 #!/bin/bash
@@ -100,7 +150,7 @@ Add an `Open URL` object with `rebrab://toggle-hidden` and connect it to a hotke
 ## Info.plist URLs
 
 The [Info.plist](../Thaw/Resources/Info.plist) keys keep their upstream names.
-Rebrab reads release notes from the [changelog](../CHANGELOG.md) bundled with the app.
+The app includes the [changelog](../CHANGELOG.md).
 
 | Key | Value | Description |
 | --- | --- | --- |
@@ -109,7 +159,7 @@ Rebrab reads release notes from the [changelog](../CHANGELOG.md) bundled with th
 
 ## System URLs
 
-macOS Settings URLs Rebrab opens:
+Rebrab opens these panes in System Settings.
 
 | URL                                                                             | Opens                     |
 | ------------------------------------------------------------------------------- | ------------------------- |
@@ -122,16 +172,38 @@ macOS Settings URLs Rebrab opens:
 
 ## Settings URI
 
-Read and write Rebrab settings via `rebrab://` URLs, gated by a security whitelist.
-
 ### Security Model
 
-1. Feature toggle: Settings URI is off by default. Turn it on in **Settings → Privacy → Apps that change settings → Let apps change settings**
-2. Whitelist: only approved apps can modify settings
-3. First-time authorization: new apps trigger a confirmation dialog with app name and permissions. Apps can proactively request authorization via `rebrab://authorize` without reading or writing settings
-4. Silent failures: unauthorized requests fail without user interruption
-5. Signature pinning: the sending app is identified by its own code signature, not only by its bundle ID. An approval is tied to the app's signing team, or for an app signed without a team, to that exact build, so a rebuilt unsigned app is asked again
-6. Diagnostics: `rebrab://proxy-press` and `rebrab://dump-items` need the same switch, and ask you every time in a dialog of their own, whatever the list says (an approved app is asked too). `dump-items` writes its report to `~/Library/Logs/Rebrab` (keeping at most 5 dumps for at most 2 days, or the log retention if shorter) and sends the report path only to a `callback` whose URL scheme the requesting app handles itself, never to a web address. **Save…** in Troubleshooting writes only to the chosen file, and **Export** omits item dumps from the diagnostics archive
+Leave **Let apps change settings** off unless you need it. Turning it on lets
+apps request access and enables the [AppleScript commands](APPLESCRIPT.md#what-requires-approval)
+that ask for individual approval.
+
+| Request from another app | What Rebrab requires while the switch is on |
+| --- | --- |
+| `get?key=version` | No approval. A callback must belong to the live requesting app |
+| Settings, prefilled Search, Bar setting, reveal and release, profiles, moves and appearance | [Settings approval](#authorizing-an-app), saved for the sending app |
+| `list-items` or `activate-item` | Separate Menu Bar Access for reading or pressing. Each grant lasts at most until Rebrab quits |
+| `dump-items` or `proxy-press` | One approval for each request, even for an app with saved access |
+
+An approval to change settings gives no Menu Bar Access. A read or press
+approval adds nothing to the saved list. [Shortcuts](SHORTCUTS.md#the-list-actions)
+and AppleScript have separate rules.
+
+### Diagnostics
+
+`rebrab://proxy-press?bundle=org.example.meter` requests a press for an app.
+A click can change something immediately. For a particular item and a result,
+use [`activate-item`](#launcher-operations).
+
+`rebrab://dump-items` writes an item report to `~/Library/Logs/Rebrab`.
+A reveal lock prevents this export. Reports can contain private item titles,
+descriptions, help and values. Other programs running as you can read the file.
+Rebrab keeps up to five dumps for at most two days, or less if log retention
+is shorter. An optional `callback` sends the path and a summary only to a
+verified handler belonging to the sender. Web URLs are refused. This callback includes `type=item-dump`, `file` and a JSON `data` array of per-app counts. A refused callback can still leave a local file.
+
+In **Settings → Troubleshooting → Diagnostics**, **Save…** writes to your
+chosen location. **Export** leaves item dumps out of the diagnostics archive.
 
 ### Supported Settings Keys
 
@@ -139,15 +211,15 @@ Read and write Rebrab settings via `rebrab://` URLs, gated by a security whiteli
 
 | Key                                       | Type | Description                                  |
 | ----------------------------------------- | ---- | -------------------------------------------- |
-| `autoRehide`                              | Bool | Hide shown items again; `false` is Never in Hide items again |
+| `autoRehide`                              | Bool | Hide shown items again. `false` selects Never |
 | `showOnClick`                             | Bool | Show hidden items when clicking the menu bar |
 | `showOnHover`                             | Bool | Show hidden items on hover                   |
 | `showOnScroll`                            | Bool | Show hidden items on scroll                  |
-| `showAlwaysHiddenOnIconDoubleClick`       | Bool | Double-click the Rebrab icon to show always-hidden items (default: true) |
+| `showAlwaysHiddenOnIconDoubleClick`       | Bool | Double-click the Rebrab icon to show always-hidden items (on by default) |
 | `useThawBarOnlyOnNotchedDisplay`          | Bool | New displays get the Bar only if notched       |
-| `showAppIconsInThawBar`                   | Bool | Show each item's app icon beside it in the Rebrab Bar (default: false) |
+| `showAppIconsInThawBar`                   | Bool | Show each item's app icon beside it in the Rebrab Bar (off by default) |
 | `thawBarLocationOnHotkey`                 | Bool | For a section shortcut, `true` means “Centered on the pointer” and `false` means “Use Location”. The dedicated [Bar at the pointer shortcut](SHORTCUTS.md#set-a-keyboard-shortcut) ignores this setting |
-| `lockThawBarPosition`                     | Bool | Keep the Rebrab Bar where it opens; `false` lets you drag it by its background (default: true) |
+| `lockThawBarPosition`                     | Bool | Keep the Rebrab Bar where it opens. `false` lets you drag it by its background (on by default) |
 | `openHiddenItemsInMenuBar`                | Bool | Show an item opened from the Rebrab Bar or search in the menu bar and open its menu under its icon |
 | `hideApplicationMenus`                    | Bool | Hide application menu titles                 |
 | `enableDesktopMenuHiding`                 | Bool | Cover the Finder's menu titles while the desktop is frontmost |
@@ -160,35 +232,41 @@ Read and write Rebrab settings via `rebrab://` URLs, gated by a security whiteli
 | `customThawIconIsTemplate`                | Bool | Custom icon renders as template              |
 | `showThawIcon`                            | Bool | Show the Rebrab icon in menu bar               |
 | `simpleMode`                              | Bool | Show only the essential settings in Settings |
-| `showSettingDescriptions`                 | Bool | Explain each setting beneath it in Settings (default: true) |
-| `showDockIconWithSettings`                | Bool | Show the Dock icon while Settings is open (default: true) |
-| `enableExperimentalOverflowPrevention`    | Bool | Experimental. Give hidden items extreme weights so native overflow collapses them first on notched displays. Not in Settings |
+| `showSettingDescriptions`                 | Bool | Explain each setting beneath it in Settings (on by default) |
+| `showDockIconWithSettings`                | Bool | Show the Dock icon while Settings is open (on by default) |
+| `enableExperimentalOverflowPrevention`    | Bool | Legacy preference. Use `enableMenuBarItemOverflow` for automatic overflow |
 | `enableExperimentalSystemItemHiding`      | Bool | Read-only. `true` when the hiding method can hide Apple's own items |
 | `alwaysUseAppIconForMenuBarItems`         | Bool | Show each item's app icon in the Rebrab Bar and Layout instead of a live screenshot |
 | `enableSwapBar`                           | Bool | Show the Swap Bar, a strip under the menu bar that trades shown and hidden items in one click |
 | `swapOnThawIconClick`                     | Bool | Clicking the Rebrab icon swaps shown and hidden items |
 | `enableControlItemPanel`                  | Bool | Right-click the Rebrab icon for a panel of controls instead of a text menu |
+| `showNotifications` | Bool | Allow Rebrab notifications where macOS also permits them. On by default |
+| `showAppIconsInLayout` | Bool | Add app icons beside live item previews in Layout. Off by default |
+| `guardMovingItemClicks` | Bool | Check unmodified pointer clicks on moving Rebrab Bar items and defer certain moves near the pointer. Off by default. Other apps still handle their own clicks |
+| `enableMenuBarItemOverflow` | Bool | With Standard hiding and one display, automatically move eligible single-item apps aside when space runs out. Off by default. Saved layout order stays intact |
+| `makeRoomForOverflow` | Bool | With Standard hiding, temporarily hide other app items to open an overflow item. On by default |
+| `zenKeepsControls` | Bool | Keep the clock and Control Center when Standard hiding clears shown items in Zen Mode. Off by default |
 | `showSpaceIndicator`                      | Bool | Add a menu bar item with the name of the current Space |
 | `enableRecordingWatch`                    | Bool | Show a short notice when the camera or microphone turns on |
 | `zenModeWhileRecording`                   | Bool | Turn on Zen Mode while any app uses the camera or microphone |
 | `autoZenWhileSharingScreen`               | Bool | Turn on Zen Mode for macOS Screen Sharing or mirrored displays |
-| `fetchReleaseNotes`                       | Bool | Reserved for automatic updates. Setting this key has no effect in Rebrab 1.1.0. |
-| `showReleaseNotesAfterUpdate`             | Bool | Reserved for automatic updates. Setting this key has no effect in Rebrab 1.1.0. |
+| `fetchReleaseNotes`                       | Bool | Stored for compatibility. This key does not control update checks in Rebrab 1.2.0. |
+| `showReleaseNotesAfterUpdate`             | Bool | Stored for compatibility. This key does not control update checks in Rebrab 1.2.0. |
 
-`useThawBarOnNotchOverflow` was removed: Rebrab always uses its Bar when items don't fit beside the notch, and a `set` of it is refused as an unknown key.
+`useThawBarOnNotchOverflow` is no longer a valid key. Rebrab can use the Bar when an inline reveal won’t fit. For automatic overflow, use `enableMenuBarItemOverflow` with Standard hiding on one display.
 
-Older Ice-era names still work: `showIceIcon`, `customIceIconIsTemplate`, `useIceBarOnlyOnNotchedDisplay`, `iceBarLocationOnHotkey`, `useIceBar`, `iceBarLocation` and `iceBarLayout` are accepted for `showThawIcon`, `customThawIconIsTemplate`, `useThawBarOnlyOnNotchedDisplay`, `thawBarLocationOnHotkey`, `useThawBar`, `thawBarLocation` and `thawBarLayout`. Responses use the current names.
+Older Ice-era names still work. `showIceIcon`, `customIceIconIsTemplate`, `useIceBarOnlyOnNotchedDisplay`, `iceBarLocationOnHotkey`, `useIceBar`, `iceBarLocation` and `iceBarLayout` are accepted for `showThawIcon`, `customThawIconIsTemplate`, `useThawBarOnlyOnNotchedDisplay`, `thawBarLocationOnHotkey`, `useThawBar`, `thawBarLocation` and `thawBarLayout`. Responses use the current names.
 
 #### Double/Time Interval Settings
 
 | Key                      | Type | Range | Description |
 | ------------------------ | ---- | ----- | ----------- |
-| `rehideInterval`         | Double | 1-300 seconds | The delay for After N seconds in Hide items again (default: 15) |
-| `tempShowInterval`       | Double | 0-30 seconds | Keep opened items in the menu bar for: how long an item opened from search or the Rebrab Bar stays (default: 15) |
-| `showOnHoverDelay`       | Double | 0-5 seconds | Delay before hover reveals items (default: 0.2) |
-| `tooltipDelay`           | Double | 0-5 seconds | Delay before showing tooltips (default: 0.5) |
-| `iconRefreshInterval`    | Double | 0-5 seconds | Interval between icon refreshes in panels; `0` means Off (default: 0.25) |
-| `menuBarOrderFulfillmentTimeout` | Double | 1-15 seconds | How long Rebrab waits for the system to apply a menu bar reorder before it carries on (default: 3). The Layout setting for it is hidden because the timeout has no effect on macOS 27 |
+| `rehideInterval`         | Double | 1-300 seconds | Delay when hiding again after a fixed interval (15 by default) |
+| `tempShowInterval`       | Double | 0-30 seconds | How long an item opened from Search or the Rebrab Bar stays visible (15 by default) |
+| `showOnHoverDelay`       | Double | 0-5 seconds | Delay before hover reveals items (0.2 by default) |
+| `tooltipDelay`           | Double | 0-5 seconds | Delay before showing tooltips (0.5 by default) |
+| `iconRefreshInterval`    | Double | 0-5 seconds | Live preview refresh setting. `0` stops periodic checks. `0.25` selects Automatic, which waits at least 2.5 seconds between checks and slows down when icons stay unchanged |
+| `menuBarOrderFulfillmentTimeout` | Double | 1-15 seconds | How long Rebrab waits for the system to apply a menu bar reorder before it carries on (3 by default). The Layout setting for it is hidden because the timeout has no effect on macOS 27 |
 
 Values outside the valid range are clamped to the nearest boundary.
 
@@ -196,7 +274,7 @@ Values outside the valid range are clamped to the nearest boundary.
 
 | Key            | Type | Valid Values | Description |
 | -------------- | ---- | ------------ | ----------- |
-| `rehideStrategy` | String/Int | `smart` (0), `timed` (1), `focusedApp`/`focused_app` (2) | Hide items again: When I click elsewhere (`smart`), After N seconds (`timed`) or When I switch apps (`focusedApp`) (default: smart) |
+| `rehideStrategy` | String/Int | `smart` (0), `timed` (1), `focusedApp`/`focused_app` (2) | Hide again when I click elsewhere (`smart`), After N seconds (`timed`) or When I switch apps (`focusedApp`) (smart by default) |
 | `settingsAppearance` | String/Int | `system` (3), `light` (0), `dark` (1), `black` (2) | How Settings and onboarding look. `system` follows macOS. Black is dark on pure black, for OLED displays |
 
 The older `blackSettingsBackground` Boolean still works. `true` chooses Black. `false` changes Black back to System and leaves the other appearances as they are.
@@ -209,64 +287,96 @@ These settings affect specific displays. For writes, the **Scope** column applie
 | ------------------------ | ---- | ----- | ----------- |
 | `useThawBar`              | Bool | Active display only | Enable/disable Rebrab Bar on the display with the active menu bar |
 | `useThawBarForAlwaysHidden` | Bool | All displays without Rebrab Bar | Open only the always-hidden section in the Rebrab Bar, leaving hidden items to expand inline |
-| `thawBarLocation`         | String | All displays with Rebrab Bar enabled | Where the Rebrab Bar opens: `dynamic` (Pointer or Rebrab icon), `mousePointer` (Under the pointer), `thawIcon` or `iceIcon` (Under the Rebrab icon), `leftAligned` (Left edge) or `rightAligned` (Right edge). Numbers 0 to 4 work too |
+| `thawBarLocation`         | String | All displays with Rebrab Bar enabled | Choose `dynamic` (Pointer or Rebrab icon), `mousePointer` (Under the pointer), `thawIcon` or `iceIcon` (Under the Rebrab icon), `leftAligned` (Left edge), `rightAligned` (Right edge) or `centered` (Center of display). Numbers 0 to 5 work too |
 | `alwaysShowHiddenItems`  | Bool | All displays without Rebrab Bar | Show hidden items inline when Rebrab Bar is disabled |
-| `thawBarLayout`           | String | All displays with Rebrab Bar enabled | Rebrab Bar layout: `horizontal` (`0`), `vertical` (`1`), or `grid` (`2`) |
+| `thawBarLayout`           | String | All displays with Rebrab Bar enabled | Choose `horizontal` (`0`), `vertical` (`1`), or `grid` (`2`) |
 | `gridColumns`            | Int | All displays with Rebrab Bar enabled | Maximum items per row in grid layout (2 to 10) |
-| `thawBarItemScale`       | Double | All displays with Rebrab Bar enabled | How large the Rebrab Bar draws items: 0.6 to 1, where 1 is the menu bar's size |
-| `thawBarContents`         | String | All displays with Rebrab Bar enabled | What the Rebrab Bar lists: `hidden` (Hidden's items, the default) or `hiddenAndVisible` (Hidden's items, then a divider and the Visible items a click on the menu bar reaches now). A forced open on a display whose Bar is off lists Hidden only |
-| `itemSpacingOffset`      | Double | Active display only | Menu bar item spacing for the display, from -16 to 16 points; applied when it has the active menu bar. A link can't ask first, so while **When spacing changes** is set to **Ask before restarting menu bar apps**, the value is saved and each app picks it up when it next starts |
+| `thawBarItemScale`       | Double | All displays with Rebrab Bar enabled | Item scale from 0.6 to 1. At 1, icons match the menu bar’s size |
+| `thawBarContents`         | String | All displays with Rebrab Bar enabled | Choose `hidden` (Hidden's items, the default) or `hiddenAndVisible` (Hidden's items, then a divider and the Visible items a click on the menu bar reaches now). A forced open on a display whose Bar is off lists Hidden only |
+| `itemSpacingOffset`      | Double | Active display only | Menu bar item spacing for the display, from -16 to 16 points, rounded to a whole point. Applied when the display has the active menu bar. A link can't ask first, so while **When spacing changes** is set to **Ask before restarting menu bar apps**, the value is saved and each app picks it up when it next starts |
 
-Find display UUIDs in System Settings → Displays, or via `system_profiler SPDisplaysDataType`.
+Use [`get?key=displays`](#getting-settings-read-operations) to find connected display UUIDs. Copy the exact `uuid` returned by Rebrab. When you read one display setting without a UUID, Rebrab uses the active display or its global fallback.
+
+### Command-line tool
+
+Build `rebrabctl` from the [ThawCtl package](../packages/ThawCtl) at the root
+of the [Rebrab source tree](https://github.com/amanthanvi/rebrab). The following
+commands make the local build available in this Terminal session.
+
+```sh
+swift build --package-path packages/ThawCtl --product rebrabctl
+export PATH="$PWD/packages/ThawCtl/.build/debug:$PATH"
+rebrabctl --help
+```
+
+Start Rebrab and turn on **Settings → Privacy → Apps that change settings → Let
+apps change settings** for requests that need approval. Run `rebrabctl authorize`
+once and check the sender before choosing **Allow**. Any program you run can
+invoke an approved command-line tool. Rebuilding a tool can require fresh approval.
+
+| Command | Behavior |
+| --- | --- |
+| `search`, `open-settings`, `toggle-hidden`, `toggle-always-hidden`, `toggle-application-menus`, `toggle-zen-mode`, `toggle-layout-editor` | Can launch Rebrab. `search` takes no arguments |
+| `authorize` | Request settings approval for this tool |
+| `set <key>=<value>` or `toggle-setting <key>` | Change a setting. Add `--display <uuid>` for one display |
+| `toggle-thawbar` | Change and save the Bar setting for the active display |
+| `reveal-item --item-id <id>` or `reveal-item --bundle <bundle-id>` | Show one item temporarily without clicking. A bundle must identify one item |
+| `dump-items` | Request a fresh approval to write a [diagnostic report](#diagnostics) |
+| `restore-per-app-hides --build <bundle-id>` | Maintenance request to restore Per-app hides and quit a running build. Rebrab requires a matching team signature and trusted sender identifier. A local ad hoc build of the tool cannot do this |
+
+The CLI has no callback handler. Use [an app callback](#getting-settings-read-operations)
+for `get` or launcher operations. For item and profile lists from a script, use
+[AppleScript](APPLESCRIPT.md#find-an-item).
+
+Commands that need approval target a running signed build, preferring Rebrab
+over Rebrab Dev. The tool stays alive for about three seconds after delivery
+so Rebrab can identify the sender. If the app is busy for longer than that, it
+may ignore the request. Run the tool as the logged-in user.
+
+| Exit code | Meaning |
+| --- | --- |
+| `0` | Help was displayed or macOS accepted the URL. Check the actual result in Rebrab. A `sent` message can precede a refusal |
+| `1` | Delivery failed, timed out or the explicitly requested maintenance build was absent |
+| `64` | Unknown command or invalid arguments, including `get` |
+| `69` | A command needed a running signed build and found none |
+| `70` | The tool couldn’t construct the URL |
+| `77` | The tool refused to run as root |
 
 ### Settings URL Format
 
-**Send commands that need approval from `rebrabctl` or your own running app.** Rebrab cannot approve `/usr/bin/open` as a sender. The actions in the first table that need no approval still work with `open`; `rebrab://authorize`, `rebrab://toggle-thawbar` and a `rebrab://search` with `query` or `layout` don't.
-
-For the shell examples, put `rebrabctl` on your `PATH` or use its full path. Build it from [the ThawCtl package](../packages/ThawCtl) with `swift build --package-path packages/ThawCtl --product rebrabctl`. Start a signed copy of Rebrab and turn on **Settings → Privacy → Apps that change settings → Let apps change settings**. Replace the example UUIDs with your display's UUID.
-
-Set a boolean:
+Send requests that need approval from a running app or `rebrabctl`.
+Rebrab can’t approve `/usr/bin/open` as a sender. These are the two write forms.
 
 ```text
-rebrab://set?key=<setting>&value=<true|false>
+rebrab://set?key=<setting>&value=<value>[&display=<uuid>]
+rebrab://toggle?key=<boolean-setting>[&display=<uuid>]
 ```
 
-```bash
-rebrabctl set autoRehide=true
+Use `set` for a predictable result. For example, to place Rebrab Bar in the
+center of one display and see app icons beside previews in Layout, replace the
+display UUID and run these commands separately after approval.
+
+```sh
 rebrabctl set useThawBar=true --display 37D8832A-2D66-02CA-B9F7-8F30A301B230
+rebrabctl set thawBarLocation=centered --display 37D8832A-2D66-02CA-B9F7-8F30A301B230
+rebrabctl set showAppIconsInLayout=true
 ```
 
-Toggle a boolean:
+Check the display’s Bar location and **Settings → Layout → Overflow and previews**.
+The badges appear beside live previews when those previews are available.
+To toggle the same preference, run `rebrabctl toggle-setting showAppIconsInLayout`.
 
-```text
-rebrab://toggle?key=<setting>
-```
+For a timed reveal that hides again after ten seconds, set all three preferences.
 
-```bash
-rebrabctl toggle-setting autoRehide
-rebrabctl toggle-setting useThawBar --display 37D8832A-2D66-02CA-B9F7-8F30A301B230
-```
-
-Set a non-boolean (enum, double, location, layout) with `rebrab://set`:
-
-```bash
-rebrabctl set thawBarLocation=mousePointer
-rebrabctl set thawBarLayout=grid
-rebrabctl set gridColumns=5
+```sh
+rebrabctl set autoRehide=true
+rebrabctl set rehideStrategy=timed
 rebrabctl set rehideInterval=10
-rebrabctl set showOnHoverDelay=0.5
-rebrabctl set rehideStrategy=timed  # or rehideStrategy=1
 ```
 
 ### Authorizing an App
 
-An external app can ask for settings approval without reading or writing settings by sending `rebrab://authorize`. If you want to approve the CLI first, run:
-
-```bash
-rebrabctl authorize
-```
-
-To approve your own app, send the request from that running app:
+A running app can request approval before making a change.
 
 ```swift
 import AppKit
@@ -274,35 +384,48 @@ import AppKit
 NSWorkspace.shared.open(URL(string: "rebrab://authorize")!)
 ```
 
-After you choose **Allow**, send the read or write from the same sender. Opening the URL only hands the request to Rebrab.
+An approved app receives no further prompt for ordinary settings requests.
+For a new sender, review the app name, bundle identifier and signing details.
+Rebrab ties the approval to its signing team or, for code without a team,
+that exact build. It shows the path for an unsigned tool and warns if the
+identity differs from an earlier approval.
 
-- If the app is already whitelisted: silent no-op.
-- If not whitelisted: shows the authorization dialog with app name, bundle ID, and signing info. After approval, the app can use all settings URIs. The four that press or read other apps' menu bar items (`activate-item`, `list-items`, `proxy-press` and `dump-items`) ask separately, in a dialog that says which it is; see "What this protects against" below.
-- The dialog makes approving the harder answer: **Deny** is the default button (Return) and Escape also denies, **Allow** needs a click, and Allow stays disabled for the first second after the dialog appears, so a keystroke meant for another app cannot approve it. Only a click on Allow approves.
-- The dialog is limited, so a program that keeps asking can't wear you down:
-  - Only one is up at a time, and no two open within 3 seconds of each other, an Allow included.
-  - After you Deny an app it gets no dialog for 60 seconds. The wait before any dialog for an app you haven't approved grows with every refusal in a row (3 seconds, then 10, 30 and 60 seconds, then 5 minutes), until you allow an app (which keeps the 3-second pause), or add or remove an approval in Privacy (which ends it too). Opening Privacy, or changing the stored list from outside, resets nothing.
-  - A request from another login session (an SSH session, say), or one whose session can't be read, raises no dialog on the console. A tool that claims to come with macOS says so in the dialog only when Apple signed it.
-  - Shells and script hosts (`sh`, `bash`, `python`, `node`, `osascript`, `nc` and the like) and pass-through tools (`/usr/bin/open`, Script Editor, Automator and its command-line tool) can't be approved, since approving one would approve whatever it is fed. Shortcuts can be: it runs shortcuts you wrote, and its dialog says any shortcut you run can use it. An app is judged by its signing identifier, a bare tool by its executable name too. An entry made for one earlier is no longer honoured, and Privacy says so.
-  - A malformed request, one naming a setting that doesn't exist or can't be written, or one with a value that doesn't parse or a display that isn't known, is dropped before any dialog.
-  - **Nothing the sender wrote is in the title or the text.** Its name, identifier and path are in labels of their own that never wrap and cut a long value in the middle, each cleaned first (invisible and control characters, quotes and look-alikes removed, the length capped; an identifier shows only letters, digits, dots, dashes and underscores). An unsigned program's path is shown, a program that comes with macOS says so, and when a different program is using the identifier of one you approved before, the dialog says so. For a command-line tool such as `rebrabctl`, it adds "Any program you run can use this tool to control Rebrab." For Shortcuts and the `shortcuts` command-line tool, it adds "Any shortcut you run can use this to control Rebrab." The Menu Bar Access dialog ends each warning with "to do the same."
-  - On this path the dialog stays up until you answer, even if the sender has gone.
-- Approving an automation app that runs commands or scripts for other programs passes your approval on to everything it runs for, so approve one only if you trust what it runs.
-- **What this protects against, and what it doesn't.** The dialog protects against a program that only sends a `rebrab://` link. A program running as you can add itself to the list of approved apps by writing Rebrab's preferences, with no dialog. That gives it the settings, reveal, layout and profile routes, and it can turn the reveal lock off, since the lock is a preference too. Pressing other apps' menu bar items (which opens a menu, or does what a click on the item does, such as turning something on or off) and reading their names and text need your approval in a separate dialog that says which it is: once per Rebrab launch for `activate-item` and `list-items` (the approval ends when Rebrab quits, when your Mac locks, sleeps or switches to another user, or when you turn off "Let apps change settings", choose End Menu Bar Access Now, add or remove an approved app in Privacy, or reset all settings), and every time for `proxy-press` and `dump-items`. Rebrab's own modules, signed by its team, aren't asked. No route chooses a command in a menu or types. A dump is saved in `~/Library/Logs/Rebrab`, where every program you run can read it. Settings › Privacy shows how each approved app is identified (its signing team, or that exact build) and marks a row that doesn't match the app installed under its identifier: remove any you didn't approve, and leave the switch off unless you use it. [ADR 0017](adr/0017-accept-a-same-user-writable-approval-list-gate-the-menu-bar-deputy-in-memory.md) records this decision.
+- Return or Esc denies a request. **Allow** requires a click and stays disabled
+  for the first second. The dialog can stay open after the sender exits.
+- Rebrab asks once at a time, with at least three seconds between dialogs.
+  Denial blocks that sender for one minute. Repeated refusals increase the
+  delay between prompts from three seconds to ten, thirty, sixty and finally
+  five minutes. An approval or an approval list edit resets the increasing delay.
+- Requests from a different or unverifiable login session can’t raise a dialog.
+  Rebrab checks requests for malformed parameters before asking.
+- Shells, script interpreters, Script Editor, Automator and `/usr/bin/open`
+  can’t be approved as URL senders. Approving Shortcuts as a URL sender allows
+  every shortcut you run to use that approval. The
+  [Shortcuts actions](SHORTCUTS.md#shortcuts-and-spotlight) use separate rules.
 
-- Privacy waits for Rebrab to confirm an approval edit, the switch, or End Menu Bar Access Now, each of which ends Menu Bar Access first. A dialog that is up when that happens is withdrawn. See [the approval settings](PERMISSIONS.md#who-may-change-settings-through-a-link) for which dialogs each withdraws, Reset and recovery after a lost reply.
+**Only approve senders whose callers you trust.** Settings approval covers
+layout, reveal and profile requests too. Programs running with your user’s
+file access can change preferences, including the approval list and reveal
+lock. Menu Bar Access to read names or press items is held in memory separately.
 
-`rebrabctl authorize`, `set`, `toggle-setting` and the other commands that need an approved sender stay running for about three seconds after macOS accepts the URL. Rebrab looks the sender up when the event arrives, and a process that has already exited can't be looked up (the app logs "Cannot identify the sender" and does nothing). The tool then prints `sent: <url>; Rebrab will ask for approval if needed`. That line means only that the URL was handed over: it doesn't say anything was approved or changed. If Rebrab is too busy to read the event within the wait, the request is still ignored and logged.
-
-Those commands go to the running signed build (the release build, else the `.dev` build) and never start one: with none running, `rebrabctl` prints `not running` and exits 69. The commands that need no sender (`search`, `open-settings`, `toggle-hidden`, `toggle-always-hidden`, `toggle-application-menus`, `toggle-zen-mode` and `toggle-layout-editor`) still start Rebrab when it isn't running. `toggle-thawbar` and `toggle-setting` need an approved sender, so they never do. `rebrabctl` refuses to run as root (exit 77): Rebrab's approvals belong to the person who runs it.
+Menu Bar Access ends when Rebrab quits, your Mac locks or sleeps, you switch
+users, enable a reveal lock, edit the approval list, disable the feature, reset
+settings or choose **End Menu Bar Access Now**. A pending Menu Bar Access
+dialog closes when its grant is cleared. See
+[Privacy controls](PERMISSIONS.md#who-may-change-settings-through-a-link)
+for revocation and recovery.
 
 ### Getting Settings (Read Operations)
 
-Read settings via `rebrab://get`. Provide a response mechanism: a `callback` URL (recommended, receives full data) or `broadcast=true` (acknowledgement only).
+Send `rebrab://get` with a `key` and a `callback` URL to receive JSON.
+`broadcast=true` sends only an acknowledgement, with the app version included
+for `key=version`. Anyone can listen to a broadcast.
 
-For security, full settings data is only sent via callback. `broadcast=true` returns only an acknowledgement.
-
-Use the RebrabCtl companion app (built with `bash packages/ThawCtl/build.sh`) or send the request from your own running, approved app. Register a callback scheme in your app's Info.plist, handle the incoming URL and keep the app running until the reply arrives. Replace `myapp` below with your scheme. The `rebrabctl` CLI has no callback handler.
+Use the RebrabCtl companion app (built with `bash packages/ThawCtl/build.sh`)
+or a running app you approve. Register a custom scheme in its signed
+`Info.plist` and keep the requesting app running until the reply arrives.
+Replace `myapp` with that scheme. Send one request at a time and use a fresh
+`requestId` when matching replies.
 
 ```swift
 import AppKit
@@ -320,7 +443,7 @@ With **Let apps change settings** on, the app version is readable without approv
 NSWorkspace.shared.open(URL(string: "rebrab://get?key=version&callback=myapp://rebrab-response&requestId=abc123")!)
 ```
 
-From Terminal or scripts, use `broadcast=true` (which needs no sender identification and returns `appVersion` in the acknowledgement):
+To request a version broadcast from Terminal, use `broadcast=true`. This needs no sender identification. The response goes to listeners and won’t print in Terminal.
 
 ```bash
 open "rebrab://get?key=version&broadcast=true&requestId=abc123"
@@ -328,14 +451,14 @@ open "rebrab://get?key=version&broadcast=true&requestId=abc123"
 
 #### Response shapes
 
-All-settings (via callback):
+An abbreviated `key=all` callback includes global settings and connected displays keyed by UUID.
 
 ```json
 {
   "requestId": "abc123",
   "status": "success",
   "data": {
-    "appVersion": {"value": "1.2.3", "build": "42"},
+    "appVersion": {"value": "1.2.0", "build": "6"},
     "global": {
       "autoRehide": {"value": true, "type": "boolean"},
       "rehideInterval": {"value": 5.0, "type": "double", "range": {"min": 1, "max": 300}},
@@ -354,6 +477,7 @@ All-settings (via callback):
         "thawBarLayout": "horizontal",
         "gridColumns": 6,
         "thawBarItemScale": 1.0,
+        "thawBarContents": "hidden",
         "itemSpacingOffset": 0,
         "alwaysShowHiddenItems": false
       }
@@ -362,7 +486,7 @@ All-settings (via callback):
 }
 ```
 
-Single setting:
+A single setting includes its type and value.
 
 ```json
 {
@@ -373,7 +497,7 @@ Single setting:
 }
 ```
 
-Displays:
+`key=displays` returns an array of connected displays.
 
 ```json
 {
@@ -382,7 +506,7 @@ Displays:
   "data": {
     "displays": [
       {
-        "uuid": "37D8832A-...",
+        "uuid": "37D8832A-2D66-02CA-B9F7-8F30A301B230",
         "name": "Built-in Retina Display",
         "isConnected": true,
         "isPrimary": true,
@@ -394,6 +518,7 @@ Displays:
         "thawBarLayout": "horizontal",
         "gridColumns": 6,
         "thawBarItemScale": 1.0,
+        "thawBarContents": "hidden",
         "itemSpacingOffset": 0,
         "alwaysShowHiddenItems": false
       }
@@ -402,7 +527,7 @@ Displays:
 }
 ```
 
-Broadcast (ack only; `key=version` also includes `appVersion`):
+An ordinary broadcast carries only an acknowledgement.
 
 ```json
 {
@@ -412,18 +537,18 @@ Broadcast (ack only; `key=version` also includes `appVersion`):
 }
 ```
 
-Broadcast for `key=version`:
+A version broadcast adds the version and build.
 
 ```json
 {
-  "appVersion": {"build": "42", "value": "1.2.3"},
+  "appVersion": {"build": "6", "value": "1.2.0"},
   "message": "Use callback URL to receive full settings data",
   "requestId": "abc123",
   "status": "ack"
 }
 ```
 
-Error:
+An unknown display can produce this error.
 
 ```json
 {
@@ -436,13 +561,26 @@ Error:
 
 #### Response mechanisms
 
-Callback URL (recommended): Rebrab opens `yourapp://rebrab-response?data=<url-encoded-json>` with the full payload. Your app must implement a URI handler. Rebrab never opens a callback URL without verifying the sender's code signature and blocks its own URL schemes (`rebrab://`, `rebrab-test://`, and the current build's scheme) globally on all callbacks. Public `key=version` callbacks deliver only to the live running sending app when it declares that custom scheme in its signed `Info.plist`, and refuse web and messaging schemes.
+Rebrab opens `myapp://rebrab-response?data=<url-encoded-json>` in the
+background. Register your own custom scheme. Read the `data` query item with
+`URLComponents` and decode its value as JSON. Treat the response as untrusted
+input. Match a fresh request ID and, for launcher operations, the exact operation
+you’re waiting for. Ignore unsolicited or duplicate replies. Never execute a
+command supplied in a callback.
 
-The callback goes to the copy of your app that sent the request when that copy declares the callback's scheme in its signed Info.plist. If that copy has quit, no callback is sent: the scheme's registered handler could be another copy with the same bundle ID, which opening it would start. A callback in a scheme the sending app doesn't declare goes to the scheme's registered handler, which must carry the sender's signature. Rebrab's own modules are launched with `THAW_HOST_PID`, the launching Rebrab's process ID, and receive host push events (profile switches, active-profile updates, and host-quitting notices) only over Rebrab's authenticated local socket, which admits solely team-signed modules bundled inside `<Rebrab.app>/Contents/Library/Modules/` (never standalone or unsigned copies). A module Rebrab launched quits when that process ends, however it ends, so a Rebrab stopped by a signal or a crash leaves none of them running. A module Rebrab took over instead, one already running because it was opened by hand, by LaunchServices or by an older build, may not quit with it. A module inside a Rebrab bundle talks only to that Rebrab; a standalone module talks to the copy that launched it, else to the first one running; either way the module first checks the running Rebrab's own signature, by its process, against an Apple-issued certificate for the module's team, so Finder tags, labels or a custom icon on the app don't stop it. The code that checks out must be the app at that bundle's place, signed with Rebrab's identifier. Only a module whose running code checks out and names no team at all (an ad-hoc test build) trusts its enclosing Rebrab for outbound `rebrab://` requests without that team check; the host event socket itself remains team-only. A module whose own running code doesn't check out, or names a team its signature can't back, trusts no Rebrab. Every callback opens its app in the background, so a reply never brings that app to the front.
+Rebrab checks the sender’s signature and refuses its own URL schemes as
+callbacks. If a sender declares the custom scheme, the reply goes to the running
+copy that made the request. If it quits, the reply is dropped. For an ordinary
+settings callback using another scheme, a registered handler must match the
+sender’s signature. The public version callback always requires a declared
+custom scheme and a live requesting app.
 
-If Rebrab.app is overwritten or deleted on disk while it runs, the running copy no longer matches its files, so its signature no longer checks out (or its code can no longer be found). From then on a module checking that copy refuses it, and a module from that bundle that hasn't yet read its own signature trusts no Rebrab. A module that had already checked that copy keeps sending to it. Each refusal is logged with its reason. If the old bundle is moved aside instead, to the Trash or by an updater, the running copy still checks out while its files exist, now at their new place, so the place checks decide: a module inside a Rebrab bundle talks only to the Rebrab at its own enclosing place (otherwise it logs that no Rebrab is running), and any module refuses a copy whose running code isn't at the place macOS reports for it. A copy accepted this way is still the signed code it was. This lasts until Rebrab restarts from the new files, which starts the modules it launches again.
-
-Distributed notification (ack only): Rebrab broadcasts on `DistributedNotificationCenter`, notification name `com.amanthanvi.rebrab.settingsURIGetResponse`. Returns only an acknowledgement (plus `appVersion` when `key=version`), not full settings data.
+Use `broadcast=true` to receive an acknowledgement on
+`DistributedNotificationCenter` under
+`com.amanthanvi.rebrab.settingsURIGetResponse`. An acknowledgement contains
+no settings data. `key=version` also includes the app version and build.
+Check a change through a separate `get` callback. An acknowledgement can’t
+confirm the new value.
 
 ```swift
 NSWorkspace.shared.open(URL(string: "rebrab://get?key=all&broadcast=true&requestId=abc123")!)
@@ -450,29 +588,35 @@ NSWorkspace.shared.open(URL(string: "rebrab://get?key=all&broadcast=true&request
 
 #### Testing from Terminal (Debug builds only)
 
-Use `rebrabctl` for terminal testing. A Debug build can also take a manual `bundleId` when it cannot identify the sender, for example if `/usr/bin/open` exits before Rebrab checks it:
-
-```bash
-open "rebrab://set?key=showOnHover&value=true&bundleId=com.example.test"
-```
-
-If Rebrab identifies `/usr/bin/open`, it refuses the request. A manual sender has no code signature, so each request needs fresh approval and rate limits can suppress the prompt. Release builds ignore `bundleId`.
+Use [`rebrabctl`](#command-line-tool) for approval requests. Debug builds
+recognize a manual `bundleId` only when sender identification fails. This
+provides no code signature, saved approval or way to override an identified
+sender. Release builds ignore the parameter.
 
 ### Launcher Operations
 
-Five operations let a launcher list, drive and arrange menu bar items and profiles. They use the same `callback`, `broadcast`, and `requestId` parameters as `rebrab://get`. External apps need the feature switch on. `list-profiles`, `apply-profile`, and `move-item` use the settings approval list in Privacy. The first eligible `list-items` and `activate-item` requests ask separately for Menu Bar Access to read or press items. That consent lasts in memory until Rebrab quits or clears it, for example when the Mac locks or sleeps, you switch users, edit the list in Privacy, or turn on a reveal lock. A `list-items` with neither `callback` nor `broadcast`, or an `activate-item` with no `item-id`, is dropped before anyone is asked. During Zen Mode nobody is asked: a request that would be is turned away (see During Zen Mode).
+The six operations below share the `callback`, `broadcast` and `requestId`
+parameters of `rebrab://get`. External apps need **Let apps change settings**.
+Listing and clicking items have separate [Menu Bar Access](#security-model)
+prompts. Profiles, appearance and moves use the settings approval list.
+A missing reply destination on a list request or missing `item-id` on an
+activation can prevent any prompt or reply. See [Zen Mode](#during-zen-mode)
+for restrictions during screen sharing.
 
-Floe (`com.thaw.floe`) and Rebrab's own module apps can use these routes without the feature switch or a dialog when Rebrab verifies them as built-in senders signed by its team.
+Rebrab can verify its own modules and the partner ID `com.thaw.floe` as
+built-in senders only with Rebrab’s own signing team. Verified built-in
+senders can use these operations without the switch or an approval dialog.
 
 | URL | Parameters | Description |
 | --- | ---------- | ----------- |
 | `rebrab://list-items` | `callback` or `broadcast` | Menu bar items that can be activated |
-| `rebrab://activate-item` | `item-id` | Presses an item, revealing it first if hidden: opens its menu, or does what a click on it does |
+| `rebrab://activate-item` | `item-id` | Reveals an item if needed and clicks it. A click can change a setting immediately |
 | `rebrab://list-profiles` | `callback` or `broadcast` | Saved profiles and which one is active |
 | `rebrab://apply-profile` | `profile-id` | Applies a saved profile and waits for its layout |
+| [`rebrab://get-appearance`](#get-appearance) | `callback` or `broadcast` | Reads the appearance for the current color scheme |
 | `rebrab://move-item` | `item-id` (repeatable), `section`, optional `after-id` | Moves items into a section as a drop in Layout does |
 
-Send these from the app that handles the callback. Use the item and profile IDs returned by the list calls in place of the examples:
+Send these from the app that handles the callback. Replace the example identifiers with values from the list calls. Send each request separately.
 
 ```swift
 NSWorkspace.shared.open(URL(string: "rebrab://list-items?callback=myapp://rebrab-response&requestId=1")!)
@@ -481,11 +625,15 @@ NSWorkspace.shared.open(URL(string: "rebrab://list-profiles?callback=myapp://reb
 NSWorkspace.shared.open(URL(string: "rebrab://apply-profile?profile-id=1B4E28BA-2FA1-11D2-883F-0016D3CCA427&callback=myapp://rebrab-response&requestId=4")!)
 ```
 
-`item-id` is an `id` from `list-items`, percent-encoded; `profile-id` is an `id` from `list-profiles`. The actions run with or without a response mechanism. The lists need one.
+Use the exact `id` returned by `list-items` for `item-id` and by `list-profiles`
+for `profile-id`. Percent-encode the value once. The actions work without a
+reply destination. The lists and appearance query require one.
 
-Responses use the `rebrab://get` envelope plus an `operation` field. `data` always carries a `version` (currently `1`); fields may be added without changing it. As with `rebrab://get`, the full response goes only to the callback, and `broadcast=true` returns an acknowledgement.
+A reply adds `operation` to the `rebrab://get` response. When present, `data`
+includes a `version` (currently `1`). Allow for new fields. Only a callback
+receives the full reply. A broadcast carries an acknowledgement.
 
-`list-items`:
+#### List items
 
 ```json
 {
@@ -501,11 +649,14 @@ Responses use the `rebrab://get` envelope plus an `operation` field. `data` alwa
 }
 ```
 
-`section` is `visible`, `hidden`, or `alwaysHidden`. `bundleId` is omitted when the owner is unknown. Items come in the order
-Layout lists them, section by section, each labelled with the section Layout lists it in: while Always Hidden is off, its
-items read `hidden`. An item caught mid-move is listed once.
+`section` is `visible`, `hidden` or `alwaysHidden`. Rebrab omits `bundleId`
+when the owner is unknown. Items follow Layout order, and an item moving
+between sections appears once. While Always Hidden is off, items assigned to
+it appear in Hidden. The list excludes locked items, even when an individual
+item is temporarily visible, and controls without an action. Item names and
+identifiers can contain private information.
 
-`activate-item`:
+#### Activate an item
 
 ```json
 {
@@ -518,13 +669,14 @@ items read `hidden`. An item caught mid-move is listed once.
 
 | `outcome` | `status` | Meaning |
 | --------- | -------- | ------- |
-| `completed` | `success` | The press or click was delivered. `reactionObserved` says whether the app was then seen opening a menu or window; an item that acts without opening one reports `false` |
+| `completed` | `success` | The press or click was delivered. `reactionObserved` says whether the app was then seen opening a menu or window. A `false` value can still mean the item acted. Avoid repeating the click automatically |
 | `itemUnavailable` | `error` | No actionable item has that identifier, for example because its app quit |
 | `permissionMissing` | `error` | Rebrab lacks Accessibility permission |
+| `identityUnverified` | `error` | Rebrab couldn’t verify the intended item. Refresh the list and inspect the target before retrying |
 | `activationFailed` | `error` | The item is present but did not respond to any activation method |
 | `zenModeOn` | `error` | Zen Mode is on and the item isn't on show in the menu bar, so nothing was pressed (see During Zen Mode) |
 
-`list-profiles`:
+#### List profiles
 
 ```json
 {
@@ -545,22 +697,41 @@ items read `hidden`. An item caught mid-move is listed once.
 is a separate choice in Settings. The list reports the active profile, and `apply-profile`
 leaves the startup choice unchanged.
 
-`apply-profile`:
+#### Apply a profile
 
 ```json
 {
   "requestId": "4",
   "operation": "apply-profile",
   "status": "success",
-  "data": {"version": 1, "profileId": "1B4E28BA-2FA1-11D2-883F-0016D3CCA427", "outcome": "applied"}
+  "data": {"version": 1, "profileId": "1B4E28BA-2FA1-11D2-883F-0016D3CCA427", "outcome": "applied", "settingsApplied": true, "retryPending": false}
 }
 ```
 
-An `applied` outcome has status `success`. A `layoutUnverified` outcome has status `unverified` and includes a human-readable explanation in `details`. Refusals and failures have status `error`, with codes `layoutRefused`, `layoutFailed`, `interrupted`, `superseded`, `profileUnavailable`, `applyFailed`, or `profilesOff`. When an attempt ran, `data.settingsApplied` says whether its settings took effect.
+Applying a profile can change saved settings and run approved profile scripts.
+Inspect `status` and `data.outcome` together. A layout failure can occur after
+the settings have changed. `settingsApplied` tells you whether they did.
 
-Rebrab's own Triggers module adds `profile-episode=<UUID>` to `apply-profile`, so the apply counts as one automatic switch: the same episode sent again doesn't apply the profile a second time. Rebrab honours it only from that module, verified as a built-in sender signed by its team; from anyone else it's ignored and the request applies as a manual one. A reply to such a request carries the episode in `data.profileEpisode`. When Rebrab couldn't read the bar to back it up first, the reply has `data.retryPending: true` and Rebrab tries once more when the bar is next readable; a second reply with the same `requestId` then gives the retry's outcome, `superseded` if the retry was dropped.
+| Status | Outcomes |
+| --- | --- |
+| `success` | `applied` when the layout applied or the profile requested none |
+| `unverified` | `layoutUnverified` when Rebrab couldn’t verify the arrangement. Read `details` |
+| `error` | `layoutRefused`, `layoutFailed`, `interrupted`, `superseded`, `profileUnavailable`, `applyFailed` or `profilesOff` |
 
-An error response puts a stable code in `error` and a readable explanation in `details`. A failed action that produced an outcome can include it in `data`. An early refusal such as `permissionMissing` for `move-item` has no `data`. The common codes include `invalidRequest` (a missing required parameter) and `permissionMissing` (for example when Accessibility is off for `list-items` or `move-item`):
+When Rebrab is quitting it may return `host_quitting` without a payload.
+A normal request counts as a manual switch. Only the verified Triggers
+module can use `profile-episode=<UUID>` to identify one automatic switch and
+avoid reapplying the same episode. Its reply includes `data.profileEpisode`.
+If Rebrab couldn’t read the bar for a backup, `retryPending` can be true.
+For that module only, a second reply with the same `requestId` reports the
+retry result or `superseded` when Rebrab dropped the retry.
+
+#### Error responses
+
+`error` gives a stable code and `details` explains the problem. An action that
+reached an outcome can include `data`. Early errors such as `permissionMissing`
+on a move can omit it. A malformed request can yield `invalidRequest` or be
+discarded before prompting. Here’s an example of an unavailable item.
 
 ```json
 {
@@ -573,7 +744,30 @@ An error response puts a stable code in `error` and a readable explanation in `d
 }
 ```
 
-`move-item`:
+#### get-appearance
+
+`rebrab://get-appearance?callback=<url>[&requestId=<id>]` returns the menu bar appearance resolved for the current color scheme, so a partner app can match it.
+
+The reply describes the closest supported rendering. A material fill reports
+as plain glass. Some glass finishes share a style. Dim and solid finishes
+report `regular`, and edge and sheer finishes report `clear`.
+
+```json
+{"requestId":"5","operation":"get-appearance","status":"success",
+ "data":{"version":1,"colorScheme":"dark","shape":"full","hasRoundedShape":true,"hasShadow":true,
+  "border":{"color":{"red":0,"green":0,"blue":0,"alpha":1},"width":1,"style":"solid"},
+  "tint":{"kind":"solid","opacity":0.2,"color":{"red":0,"green":0,"blue":0,"alpha":1}},
+  "background":{"kind":"none","opacity":1}}}
+```
+
+- `shape` is `none`, `full`, `split` or `notch`.
+- A fill's `kind` is `none`, `solid`, `gradient`, `glass`, `adaptive` or (tint only) `adaptiveGradient`. The adaptive kinds follow the wallpaper and carry no color. `color` is present for `solid` and for colored glass, `stops` (each with `color` and `location` from 0 to 1) and `angle` (in degrees, with 0 running top to bottom and 90 leading to trailing) for `gradient`, and `glassStyle` (`regular`, `clear`, `liquid`, `dynamic`) with `glassIsColored` for `glass`.
+- Colors are sRGB components from 0 to 1.
+- When enabled, `border` includes a `style` of `solid`, `dashed` or `dotted`.
+
+Rebrab posts the distributed notification `com.amanthanvi.rebrab.appearanceDidChange` when the appearance changes. It carries no payload. Fetch the new values when notified. The values are for one color scheme, so also fetch again when the system switches between light and dark.
+
+#### Move items
 
 ```text
 rebrab://move-item?item-id=<id>[&item-id=<id>...]&section=<visible|hidden|alwaysHidden>[&after-id=<id>]
@@ -584,7 +778,7 @@ NSWorkspace.shared.open(URL(string: "rebrab://move-item?item-id=com.example.app%
 NSWorkspace.shared.open(URL(string: "rebrab://move-item?item-id=com.example.a%3AItem-0&item-id=com.example.b%3AItem-0&section=visible&after-id=com.example.c%3AItem-0")!)
 ```
 
-`item-id` is an `id` from `list-items`, percent-encoded. Repeat it to move several items in one call; they keep the order given. `section` is matched without regard to case. Without `after-id`, the items go to the right end of the section. With `after-id`, they go directly to the right of that item as the Layout pane shows the section. `after-id` must already be in the target section and must not be one of the moved items.
+`item-id` is an `id` from `list-items`, percent-encoded. Repeat it to move several items in one call in the given order. `section` is matched without regard to case. Without `after-id`, the items go to the right end of the section. With `after-id`, they go directly to the right of that item as the Layout pane shows the section. `after-id` must already be in the target section and must not be one of the moved items.
 
 Rebrab checks every item before it moves any. If one is unknown, is one of Rebrab's own control items, belongs to a group whose other members aren't listed too, or can't go to that section, the whole call is refused and `details` names that item. Groups move as a whole, as in Layout, so list every member to move one. `alwaysHidden` is refused while that section is turned off. The items then move in one pass, the same way a drop in Layout does, so the bar is laid out once. Rebrab counts the move as a user edit, so automatic layout passes waiting at the time give way to it.
 
@@ -597,7 +791,10 @@ Rebrab checks every item before it moves any. If one is unknown, is one of Rebra
 }
 ```
 
-`afterId` is included when `after-id` was given. `outcome` is `moved` (Rebrab recorded the new order and started applying it; as with a drop in Layout, the bar can take a moment to catch up), `unchanged` (the items were already there), or one of these error codes:
+If you supplied `after-id`, the reply includes `afterId`. An outcome of
+`moved` means Rebrab recorded the order and started applying it. The menu bar
+can take a moment to catch up. `unchanged` means the items were already in
+place. Check these codes if the move failed.
 
 | Code | Meaning |
 | ---- | ------- |
@@ -612,33 +809,35 @@ Rebrab checks every item before it moves any. If one is unknown, is one of Rebra
 
 `move-item` is not available in reduced mode.
 
-A callback is a response, not a command. Any app can open your callback URL, so accept one only when its `requestId` and `operation` match a request you sent and are still waiting on, and never act on a callback beyond completing that request.
+Moving an item out of a locked section can require Touch ID or a password.
+This authorizes only that move. As with every [callback](#response-mechanisms),
+verify the pending request ID and operation before accepting the result.
 
 ### Showing One Item
 
 `rebrab://reveal-item` shows one hidden item without opening its section. Pass exactly one of `item-id` (an `id` from `list-items`) or `bundle` (an app with a single item). The item hides again on its own after a short delay, the same way an item opened from the Rebrab Bar does.
 
-With `hold=true` (only the literal `true` counts), the item stays shown until the same app sends `rebrab://release-item` with the same `item-id` or `bundle`. A bundle in `release-item` is matched against the items that app holds. Several apps can hold one item; it hides once the last of them releases it. Clicking the item, or Rebrab showing it for another reason, leaves it shown while it is held. Holds end when Rebrab quits, and a module's holds end when the module stops running. Removing the app in Privacy, turning off **Let apps change settings** or Reset All Settings ends its holds too. A hold shows the item as a reveal of its own, so its end leaves a reveal made by a click, Search or an icon change to run out on its own timer. The [Triggers module](#how-zen-mode-pauses-triggers) also uses this route, with extra checks.
+With `hold=true` (only the literal `true` counts), the item stays shown until the same app sends `rebrab://release-item` with the same `item-id` or `bundle`. A bundle in `release-item` is matched against the items that app holds. Several apps can hold one item. The last release ends the hold. Clicking the item, or Rebrab showing it for another reason, leaves it shown while it is held. Holds end when Rebrab or the holding app quits. Removing the app in Privacy, turning off **Let apps change settings** or Reset All Settings ends its holds too. A hold shows the item as a reveal of its own, so its end leaves a reveal made by a click, Search or an icon change to run out on its own timer. The [Triggers module](#how-zen-mode-pauses-triggers) also uses this route, with extra checks.
 
 During Zen Mode a request without `hold=true` is turned away at once, with no dialog or
 callback. The log says `reason=zen-active`. A hold from an approved external app stays
 registered but shows nothing. If the hold is still active when Zen ends, the item can return.
 
-Both URLs pass the same feature toggle and whitelist as the settings URLs, need macOS 27, and send no callback.
+Both URLs use the settings switch and approval list. Neither sends a callback.
 
-For a one-shot reveal from the shell, use your item ID:
+For a one-time reveal from the shell, substitute your item ID here.
 
 ```bash
 rebrabctl reveal-item --item-id "com.example.app:Item-0"
 ```
 
-To hold the reveal, send this from an approved app:
+To hold the reveal, send this from an approved app.
 
 ```swift
 NSWorkspace.shared.open(URL(string: "rebrab://reveal-item?item-id=com.example.app%3AItem-0&hold=true")!)
 ```
 
-When your app is ready to let go, have it send:
+Send the matching release from the same app.
 
 ```swift
 NSWorkspace.shared.open(URL(string: "rebrab://release-item?item-id=com.example.app%3AItem-0")!)
@@ -646,7 +845,7 @@ NSWorkspace.shared.open(URL(string: "rebrab://release-item?item-id=com.example.a
 
 ### Keeping the Hidden Section Open
 
-`rebrab://reveal-section?section=hidden` shows the hidden section. With `hold=true` (only the literal `true` counts) it stays open until the same app sends `rebrab://release-section?section=hidden`, and the automatic rehide leaves it alone meanwhile. Several apps can hold it; it closes once the last one lets go. Only `hidden` is accepted for now.
+`rebrab://reveal-section?section=hidden` shows the hidden section. With `hold=true` (only the literal `true` counts) it stays open until the same app sends `rebrab://release-section?section=hidden`, and the automatic rehide leaves it alone meanwhile. Several apps can hold it. The final release ends the hold. Only `hidden` is accepted for now.
 
 A hold shows Hidden on the menu bar itself, including on a display set to use the Rebrab Bar.
 It leaves the front app’s menus in place. A wide menu or the notch can still cover held items.
@@ -675,13 +874,13 @@ It leaves the front app’s menus in place. A wide menu or the notch can still c
 
 Both URLs use the settings feature switch and approval list. Neither sends a callback.
 
-To hold the section open, send this from an approved app:
+To hold the section open, send this from an approved app.
 
 ```swift
 NSWorkspace.shared.open(URL(string: "rebrab://reveal-section?section=hidden&hold=true")!)
 ```
 
-When your app is ready to let go, have it send:
+Send the matching release from the same app.
 
 ```swift
 NSWorkspace.shared.open(URL(string: "rebrab://release-section?section=hidden")!)
@@ -689,9 +888,16 @@ NSWorkspace.shared.open(URL(string: "rebrab://release-section?section=hidden")!)
 
 ### Following the Active Profile
 
-Rebrab no longer broadcasts profile switches, active-profile changes, or host-quitting notices over `DistributedNotificationCenter` (`<host>.module.profile.*` and `<host>.module.hostQuitting` were removed). Rebrab's bundled modules (`Scripts`, `Triggers`, and `Widgets`) receive those events exclusively over Rebrab's authenticated per-host local socket, where both peers verify each other's kernel audit token (`LOCAL_PEERTOKEN`) and Apple-anchored signing team and bind the peer to a bundled copy inside `<Rebrab.app>/Contents/Library/Modules/`.
+Use `rebrab://list-profiles` or [List Menu Bar Profiles](SHORTCUTS.md#the-list-actions)
+to find out which profile is active. Rebrab does not broadcast profile switches,
+active-profile changes or quit notices through `DistributedNotificationCenter`.
 
-External tools or scripts that previously observed `<Rebrab's bundle ID>.module.profile.active` should migrate to the approval-gated `rebrab://list-profiles` route or the **List Menu Bar Profiles** App Intent. Under [ADR 0017](adr/0017-accept-a-same-user-writable-approval-list-gate-the-menu-bar-deputy-in-memory.md), the authenticated socket closes forged notifications from both sandboxed apps (which could post payload-free `hostQuitting` and readiness notices) and unsandboxed same-user apps (which could forge switch payloads and active-profile broadcasts), while same-user preference files remain writable by unsandboxed processes of the same user.
+Rebrab’s bundled Scripts, Triggers and Widgets modules exchange host events over
+an authenticated local socket. Both sides verify the process and signing team.
+Only modules inside the signed app bundle can use that channel. A module
+launched by Rebrab normally quits when the host exits. If the app bundle was
+overwritten while running, the signature check can fail. Restart Rebrab from
+the new bundle to reconnect its modules.
 
 ### How Zen Mode pauses Triggers
 
@@ -727,13 +933,14 @@ A Bartender import can add up to 50 triggers, **all switched off**. The preview 
 unsupported rules and explains why Rebrab skipped them. Review the drafts in **Triggers**
 before enabling them. A draft waits if the module is off or can’t save its rules.
 
-- Older rules can show items while one app is running, the Mac is on battery power
-  or Wi-Fi is on but disconnected. The power rule ignores any saved slider position.
-  Disconnection needs no network name or location grant. Rules filtered to a specific
-  network are skipped.
-- Bartender 7’s newer rules can combine up to 50 conditions using **all** or **any**.
-  Each checks whether an app is running or the battery level is above or below
-  a threshold from 1% to 99%.
+- Older rules can show items when an app is running or frontmost, the Mac
+  uses battery or external power, the battery is charging, or Wi-Fi is on
+  but disconnected. A power-source rule ignores the saved percentage slider.
+  Checking disconnection needs no network name or location grant. Rebrab
+  skips rules filtered to a named network and rules that run scripts.
+- Newer rules can combine up to 50 conditions using **all** or **any**.
+  They support those same checks and a battery level above or below a threshold
+  from 1% to 99%.
 - A rule can show up to 50 identified items or switch to one preset in the same import.
   Rebrab keeps the choice to restore the previous profile or keep the new one. A preset
   must match uniquely, and Rebrab must confirm the new profile IDs before queuing a
@@ -772,27 +979,54 @@ the limits on both sides.
 
 ### Telling Modules About Spaces
 
-The Triggers module's "desktop is showing" condition needs to know which Space each display shows. Rebrab reads that through private window server calls, so the call stays in Rebrab and the module gets a report instead.
+The Triggers module needs the active desktop on each display. An approved
+sender can request reports with `rebrab://watch-spaces` and stop them with
+`rebrab://unwatch-spaces`. The usual settings switch and approval rules apply.
+Removing the sender, switching off access or resetting settings ends its watch.
+A module also stops watching when it quits.
 
-A module asks for it with `rebrab://watch-spaces` and says it is done with `rebrab://unwatch-spaces`. Both go through the same Settings URI switch and sender approval as the hold routes, so another process can neither start nor stop the reports. Rebrab also forgets a module's request when the module quits, and the module asks again when Rebrab launches. Removing the app in Privacy, turning off **Let apps change settings** or Reset All Settings ends its watch: a change already waiting to be reported then reaches no one, and modules still watching keep getting the shared report.
+While a sender is watching, Rebrab posts
+`com.amanthanvi.rebrab.module.spaces.report` on `DistributedNotificationCenter`
+for the release build. It sends an initial report and updates when desktops
+change, appear or disappear. The user info contains two strings, `version`
+(currently `1`) and `report`. The latter contains JSON with display UUIDs,
+display names, desktop numbers and the current desktop number on each display.
+It omits Space IDs, labels and app names. Consumers should treat unknown
+versions as unavailable.
 
-Rebrab answers by posting `<Rebrab's bundle ID>.module.spaces.report` on `DistributedNotificationCenter`: at once, then each time the active Space changes (`NSWorkspace.activeSpaceDidChangeNotification` and the window server's own events) or a Space is made or removed, while any module is watching. Nothing polls, and nothing is posted while none is. User info is two strings, `version` and `report`. The report is a JSON object with, for each display, its UUID, its name, the numbers of its desktops and the number of the one it shows. It holds no Space ID, label or app name. Its `version` is 1. A change a reader could misread raises it, and a module treats a report of a version it doesn't know as missing, so its conditions read unknown.
+Space IDs change at login. Match a desktop by display UUID and desktop number
+while the ordering stays the same. When displays share Spaces, Rebrab uses
+the main display’s UUID.
 
-Only the report is a broadcast, so any process can read it. It holds display UUIDs and names and the desktop numbers. This is accepted: any process of the same user can read the same UUIDs and names through public CoreGraphics and NSScreen calls, so the broadcast gives away nothing it couldn't already get.
-
-Any process of the same user can also post a forged report, and the module believes it until the next real one. The next real one comes on the next Space change, on wake (the module asks again then), or when a module launches or asks again. Until then a forged report can make a Space condition read wrongly, so it can fire a Space trigger's actions, including a profile switch. This is an accepted same-user risk: a process of the same user can already edit the trigger store directly. Nothing a forger posts can start or stop the real reports.
-
-A Space's ID changes at every login, so a module must not save one. It matches a desktop by its display's UUID and its number on that display, which survive a restart while the desktops keep their order. With displays sharing their Spaces the window server names the one display "Main", and Rebrab reports the main screen's UUID in its place.
+Other processes in the same login session can read or forge a distributed
+notification. A false report can affect a Space trigger until the next real
+report on a desktop change, wake or new request. Consider that risk before
+using a Space condition to switch profiles or run actions.
 
 ### Now Playing for the Widgets module
 
-A widget's Now playing step shows the title, the artist or whether it is playing. The Widgets module asks Rebrab for them with `rebrab://watch-now-playing?fields=title,artist,playing` and says it is done with `rebrab://unwatch-now-playing`. `fields` is any subset of `title`, `artist` and `playing` (the file's `isPlaying`); a request with no `fields`, an empty one or any other name is refused, never taken as all three.
+Only the verified Widgets module signed by Rebrab’s team can send
+`rebrab://watch-now-playing?fields=title,artist,playing` or
+`rebrab://unwatch-now-playing`. Rebrab refuses other senders without prompting.
+Supply one or more of `title`, `artist` and `playing`. Missing, empty and unknown
+fields are refused. A second watch from the same process replaces its fields.
+Each process’s watch ends when it exits.
 
-Unlike every other route, these two are for one sender alone: the Widgets module, by its exact bundle ID (`<Rebrab's bundle ID>.module.widgets`) and a signature from Rebrab's own team. Anyone else, an approved app included, is refused with no dialog and no approval is stored, whatever the Settings URI switch says. Each watch belongs to the process that sent it, from its audit token (or its sender PID when there is none); a request without one is refused. A watch ends with its process: Rebrab keeps a process source for each watcher, keyed by the process's ID and start time, since macOS posts no quit notification for a background app. A second watch from the same process replaces its fields, and a process that exits, or a module that quits, takes only its own watch.
+Rebrab writes a binary property list to
+`~/Library/Caches/<Rebrab bundle ID>/nowPlaying.plist` while a watch is active.
+It sends no notification or callback.
 
-Rebrab answers by writing `~/Library/Caches/<Rebrab's bundle ID>/nowPlaying.plist`, a binary property list, and by nothing else: no broadcast and no callback. It holds `version`, `state` (`off`, `idle` or `track`), `reason` with `off` (`moduleOff`, `suiteOff` or `keptOffAfterCrash`), `title`, `artist` and `isPlaying` with `track` and only for the fields asked for, and the nested `host` dictionary with Rebrab's process ID and start time, so a module uses it only if both match the Rebrab that launched it. It is written at once when the first watch arrives, when the fields change and when Now Playing starts or goes off, and at most once a second for a change of title, artist or whether it is playing. It is deleted when the last watcher goes, at quit, and at the next launch if a crash left it. Nothing is written while no one watches.
+- `version` describes the file format. `state` is `off`, `idle` or `track`.
+- `off` includes `reason`, one of `moduleOff`, `suiteOff` or `keptOffAfterCrash`.
+- `track` includes the requested fields. The file calls `playing` `isPlaying`.
+- `host` identifies the launching process by ID and start time.
 
-The file is hygiene, not a boundary: any process of the same user can write a forged one, so the module cleans the text, reads the file only when it is the user's own regular file with no group or other access, and only ever shows what it reads.
+The file updates immediately on the first request, field changes and module
+start or stop. Track changes update at most once per second. Rebrab removes
+the file when the last watcher leaves, at quit or on the next launch after a
+crash. Other programs running as the same user can modify the file. Widgets
+checks its ownership and permissions, cleans the text and uses it for display
+only.
 
 ### Raycast Settings Integration
 
@@ -811,7 +1045,7 @@ rebrabctl toggle-setting "${1}"
 
 ### Whitelist Management
 
-Manage authorized apps in **Settings → Privacy → Apps that change settings**:
+Manage authorized apps in **Settings → Privacy → Apps that change settings**.
 
 - Each allowed app is listed with its icon and name, with the switch on or off
 - **Remove** revokes an app's access, with the switch on or off, and ends its reveal holds and Spaces watches. **Remove again**, for an app whose row went from the list before Rebrab confirmed, ends whatever access the app still had, or says nothing was left
@@ -821,26 +1055,11 @@ Manage authorized apps in **Settings → Privacy → Apps that change settings**
 
 ### Error Handling
 
-Settings URI requests fail silently when the feature is disabled, the requesting app is not whitelisted (and the user denied authorization), the setting key is invalid, or the boolean value is not `true`/`false`/`1`/`0`/`yes`/`no`. Check Rebrab's diagnostic logs for details.
-
-#### get-appearance
-
-`rebrab://get-appearance?callback=<url>[&requestId=<id>]` returns the menu bar appearance resolved for the current color scheme, so a partner app can match it.
-
-```
-{"requestId":"5","operation":"get-appearance","status":"success",
- "data":{"version":1,"colorScheme":"dark","shape":"full","hasRoundedShape":true,"hasShadow":true,
-  "border":{"color":{"red":0,"green":0,"blue":0,"alpha":1},"width":1,"style":"solid"},
-  "tint":{"kind":"solid","opacity":0.2,"color":{"red":0,"green":0,"blue":0,"alpha":1}},
-  "background":{"kind":"none","opacity":1}}}
-```
-
-- `shape` is `none`, `full`, `split` or `notch`.
-- A fill's `kind` is `none`, `solid`, `gradient`, `glass`, `adaptive` or (tint only) `adaptiveGradient`. The adaptive kinds follow the wallpaper and carry no color. `color` is present for `solid` and for colored glass, `stops` (each with `color` and `location` from 0 to 1) and `angle` (degrees: 0 runs top to bottom, 90 leading to trailing) for `gradient`, and `glassStyle` (`regular`, `clear`, `liquid`, `dynamic`) with `glassIsColored` for `glass`.
-- Colors are sRGB components from 0 to 1.
-- `border` is omitted when the border is off; its `style` is `solid`, `dashed` or `dotted`.
-
-Rebrab posts the distributed notification `com.amanthanvi.rebrab.appearanceDidChange` when the appearance changes. It carries no payload: fetch again. The values are for one color scheme, so also fetch again when the system switches between light and dark.
+If a settings change has no effect, check the privacy switch, sender approval,
+key spelling and display UUID. Boolean values accept `true`, `false`, `1`, `0`,
+`yes` or `no`. Rebrab can discard an invalid or unauthorized request without
+sending a reply. Allow a timeout in your client, then check the current state
+before repeating a toggle, click or profile switch.
 
 ## Notes
 

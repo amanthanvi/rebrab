@@ -22,6 +22,7 @@ public enum ConditionKind: String, CaseIterable, Identifiable, Sendable {
     case script
     case timeMachine
     case screenWidth
+    case itemImage
     case screenSharing
     case recording
     case vpn
@@ -48,6 +49,7 @@ public enum ConditionKind: String, CaseIterable, Identifiable, Sendable {
         case .focus: String(localized: "Focus")
         case .script: String(localized: "Script")
         case .timeMachine: String(localized: "Time Machine")
+        case .itemImage: String(localized: "Menu bar icon")
         case .screenWidth: String(localized: "Screen width")
         case .screenSharing: String(localized: "Screen sharing or mirroring")
         case .recording: String(localized: "Camera or microphone")
@@ -75,6 +77,7 @@ public enum ConditionKind: String, CaseIterable, Identifiable, Sendable {
         case .script: .script(ScriptCondition())
         case .timeMachine: .timeMachine(TimeMachineCondition())
         case .screenWidth: .screenWidth(ScreenWidthCondition())
+        case .itemImage: .itemImage(ItemImageCondition())
         case .screenSharing: .screenSharing(ScreenSharingCondition())
         case .recording: .recording(RecordingCondition())
         case .vpn: .vpn(VPNCondition())
@@ -123,6 +126,7 @@ public enum ConditionKind: String, CaseIterable, Identifiable, Sendable {
         case .schedule: .schedule
         case .dateRange: .dateRange
         case .display: .display
+        case .itemImage: .itemImage
         case .appRunning: .appRunning
         case .appFrontmost: .appFrontmost
         default: nil

@@ -7,11 +7,16 @@
 	<array>
 		<string>$(REBRAB_APP_GROUP)</string>
 	</array>
-	<!-- Selected preference files and user-requested actions. The unreleased
-	     notch suite's Location and Calendar entitlements stay in Debug. -->
+	<!-- Selected preference files and user-requested actions. -->
 	<key>com.apple.security.files.bookmarks.app-scope</key>
 	<true/>
 	<key>com.apple.security.automation.apple-events</key>
+	<true/>
+	<!-- Weather only requests location for the current location setting.
+	     The Calendar module reads upcoming events after the user enables it. -->
+	<key>com.apple.security.personal-information.location</key>
+	<true/>
+	<key>com.apple.security.personal-information.calendars</key>
 	<true/>
 </dict>
 </plist>

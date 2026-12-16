@@ -14,9 +14,25 @@ extension MenuBarItemManager {
     /// terminal refusals distinct from an ordinary non-opening attempt.
     enum RevealClickAttemptOutcome: Equatable {
         case opened(ConcealedItemOpenMethod)
+        case widgetPressDelivered
         case submittedUnacknowledged
         case notOpened
         case refused(PressRefusalReason)
+
+        /// A widget can mute sound or run a program without opening a window. Never repeat a
+        /// delivered primary press just to see a menu, or report that a window was observed.
+        static func delivered(
+            to item: MenuBarItem,
+            via method: ConcealedItemOpenMethod,
+            reacted: Bool,
+            button: CGMouseButton = .left,
+            modifiers: ItemClickModifiers = []
+        ) -> Self {
+            if !reacted, button == .left, method != .showMenuInPlace, item.isRebrabWidget {
+                return .widgetPressDelivered
+            }
+            return ClickAttemptPolicy.revealedClickOpened(didReact: reacted, modifiers: modifiers) ? .opened(method) : .notOpened
+        }
     }
 
     func runSyntheticClickAttempts(
@@ -97,6 +113,7 @@ extension MenuBarItemManager {
         controller: any MenuBarSectionControlling,
         modifiers: ItemClickModifiers = [],
         authorization: PressAuthorization,
+        allowsPlacement: Bool,
         mintedItemGrantID: UInt64? = nil,
         priorSiblings: SiblingIdentityContext? = nil,
         revealToken: inout UInt64?
@@ -107,6 +124,7 @@ extension MenuBarItemManager {
             for: item.uniqueIdentifier,
             controller: controller,
             grantID: mintedItemGrantID,
+            placement: allowsPlacement ? (item, authorization) : nil,
             revealToken: &revealToken
         )
         if let reason = authorization.refusalReason() { return .refused(reason) }
@@ -129,7 +147,7 @@ extension MenuBarItemManager {
             authorization: authorization
         )
         let finalResult: RevealClickAttemptOutcome = switch directResult {
-        case .opened, .submittedUnacknowledged, .refused:
+        case .opened, .widgetPressDelivered, .submittedUnacknowledged, .refused:
             directResult
         case .notOpened:
             await attemptRevealSyntheticClick(
@@ -150,18 +168,19 @@ extension MenuBarItemManager {
         )
     }
 
-    private func finishRevealClickOutcome(
+    /// An in-place fallback or a withdrawn Apple item may already own a reveal.
+    /// Every successful dispatch retires that exact reveal when its menu closes.
+    func finishRevealClickOutcome(
         _ outcome: RevealClickAttemptOutcome,
         item: MenuBarItem,
         controller: any MenuBarSectionControlling,
         revealToken: UInt64?
     ) async -> RevealClickAttemptOutcome {
         switch outcome {
-        case .opened, .submittedUnacknowledged:
+        case .opened, .widgetPressDelivered, .submittedUnacknowledged:
+            guard let token = revealToken else { return outcome }
             await eventSleep(for: Constants.MenuBarTuning.thawBarPostClickSettle)
-            if let token = revealToken {
-                controller.scheduleTemporaryItemConceal(item.uniqueIdentifier, token: token)
-            }
+            controller.scheduleTemporaryItemConceal(item.uniqueIdentifier, token: token)
             return outcome
         case .notOpened, .refused:
             return outcome
@@ -177,10 +196,14 @@ extension MenuBarItemManager {
         for identifier: String,
         controller: any MenuBarSectionControlling,
         grantID: UInt64? = nil,
+        placement: (item: MenuBarItem, authorization: PressAuthorization)? = nil,
         revealToken: inout UInt64?
     ) async {
         guard revealToken == nil else { return }
         revealToken = controller.beginTemporaryItemReveal(identifier, grantID: grantID)
+        if let placement, let revealToken, let controller = controller as? RebrabSectionController {
+            await placeTemporaryItem(placement.item, controller: controller, token: revealToken, authorization: placement.authorization)
+        }
         controller.refresh(forceRestrictionPulse: false, forceReapply: true)
         await (controller as? any HidingApplying)?.applyNow()
         await eventSleep(for: Constants.MenuBarTuning.thawBarRevealSettle)
@@ -242,6 +265,8 @@ extension MenuBarItemManager {
             MenuBarItemManager.diagLog.debug("Opened the item without synthesizing events")
             failureLedger.recordSuccess(for: pressTarget)
             return .opened(.revealAndPress)
+        case .opened:
+            return .delivered(to: item, via: .revealAndPress, reacted: false)
         case let .refused(reason):
             return .refused(reason)
         default:
@@ -273,9 +298,7 @@ extension MenuBarItemManager {
                     authorization: authorization
                 )
             }
-            return ClickAttemptPolicy.revealedClickOpened(didReact: reaction.didReact, modifiers: modifiers)
-                ? .opened(.revealAndClick)
-                : .notOpened
+            return .delivered(to: item, via: .revealAndClick, reacted: reaction.didReact, button: mouseButton, modifiers: modifiers)
         } catch EventError.clickSubmittedAcknowledgmentLost {
             MenuBarItemManager.diagLog.warning(
                 "revealInPlaceAndClick: click submitted without acknowledgment; stopping plan"

@@ -54,12 +54,15 @@ public final class NowPlayingController {
 
     /// What plays, updated by every stream line. Only the open tray reads all of it.
     public internal(set) var track: NowPlayingTrack?
-    /// The track's artwork, decoded and downsampled once when it changes.
-    public internal(set) var artworkImage: NSImage?
+    /// Only the host can supply a missing cover. Player artwork always takes precedence.
+    public var artworkImage: NSImage? { playerArtwork ?? lookupArtwork }
+    var playerArtwork: NSImage?
+    var lookupArtwork: NSImage?
+    @ObservationIgnored public var artworkInputsChanged: (@MainActor () -> Void)?
     /// Whether the track plays, set only when it changes, so the ear redraws only then.
     public internal(set) var isPlaying = false
     /// The ear's accessibility label, set only when it changes.
-    public internal(set) var compactLabel = "Now Playing"
+    public internal(set) var compactLabel = String(localized: "Now Playing")
     /// The title the Capsule's pill shows, set only when it changes.
     public internal(set) var compactTitle: String?
     public internal(set) var route: Route = .adapter
@@ -82,8 +85,12 @@ public final class NowPlayingController {
     public var tintsFromArtwork = true
     public var usesVividColors = false
     /// The animated visualizer (NS-MEDIA-007), off by default, and whether the ear shows it.
-    public var visualizerStyle = NowPlayingVisualizerStyle.off
-    public var earContent = NowPlayingEarContent.artwork
+    public var visualizerStyle = NowPlayingVisualizerStyle.off {
+        didSet { if oldValue != visualizerStyle { artworkInputsChanged?() } }
+    }
+    public var earContent = NowPlayingEarContent.artwork {
+        didSet { if oldValue != earContent { artworkInputsChanged?() } }
+    }
 
     public var phase: Phase {
         if let track {

@@ -12,7 +12,7 @@ import Testing
 
 /// A drag as a layout bar sees it, from a chosen source at a fixed spot in the window.
 @MainActor
-private final class BarDrag: NSObject, NSDraggingInfo {
+final class BarDrag: NSObject, NSDraggingInfo {
     let draggingSource: Any?
     var draggingLocation: NSPoint
     var draggingFormation = NSDraggingFormation.default
@@ -65,16 +65,16 @@ private final class BarDrag: NSObject, NSDraggingInfo {
     func resetSpringLoading() {}
 }
 
-/// The layout bar's drag preview, group handle and refused drops. Every drop sent here is
-/// one the bar refuses, so nothing is committed to the menu bar.
+/// The layout bar's drag preview, group handle and refused drops. The accepted drop
+/// records its hidden spacer against a test controller.
 @MainActor
 @Suite("Layout bar drops", .serialized, .scratchDefaults)
 struct LayoutBarPaddingViewTests {
-    private typealias World = LayoutEditorWorld
+    typealias World = LayoutEditorWorld
 
     /// One bar per section asked for, stacked in one offscreen window.
     @MainActor
-    private final class Bars {
+    final class Bars {
         let world = World()
         let window: NSWindow
         var scrollViews = [MenuBarSection.Name: LayoutBarScrollView]()
@@ -134,19 +134,20 @@ struct LayoutBarPaddingViewTests {
         #expect(LayoutBarPaddingView.allowsAnchoredSystemItemReordering(appState: world.appState) == expected)
     }
 
-    @Test("Dragging a spacer tile onto Hidden explains the refused drop")
-    func spacerTileDragExplainsRefusal() throws {
+    @Test("Dragging a spacer tile onto Hidden previews a move")
+    func spacerTileDragPreviewsMove() throws {
         let spacer = try World.spacer()
         let bars = try Bars([spacer], sections: [.visible, .hidden])
         let source = try #require(bars.itemViews().first)
         let hidden = try bars.padding(.hidden)
         let drag = BarDrag(source: source, location: bars.point(on: hidden))
-        #expect(hidden.draggingEntered(drag) == [])
-        #expect(bars.world.appState.layoutFeedback.refusal?.message == MenuBarSpacerIdentity.visibleOnlyReason)
+        #expect(hidden.draggingEntered(drag) == .move)
+        #expect(bars.world.appState.layoutFeedback.refusal == nil)
+        hidden.draggingEnded(drag)
     }
 
-    @Test("Dragging a selection with a spacer after an app explains why Hidden refuses the selection")
-    func spacerSelectionDragExplainsRefusal() throws {
+    @Test("A spacer after an app can join a selection drag into Hidden")
+    func spacerSelectionDragPreviewsMove() throws {
         let app = World.item("Alpha"), spacer = try World.spacer()
         let selection = LayoutSelectionModel(announce: { _ in })
         let bars = try Bars([app, spacer], sections: [.visible, .hidden], selection: selection)
@@ -163,9 +164,36 @@ struct LayoutBarPaddingViewTests {
         drag.draggingPasteboard.clearContents()
         let token = try #require(sessions.begin(ids, from: selection, bar: source))
         drag.draggingPasteboard.setData(token, forType: .layoutBarSelection)
+        #expect(hidden.draggingEntered(drag) == .move)
+        #expect(bars.world.appState.layoutFeedback.refusal == nil)
+        hidden.draggingEnded(drag)
+    }
+
+    @Test("Only a local Add Spacer button can drop a new spacer onto an empty bar")
+    func addSpacerFromThisWindow() throws {
+        let bars = try Bars([], sections: [.visible, .hidden])
+        let hidden = try #require(bars.scrollViews[.hidden])
+        let button = LayoutSpacerButton()
+        button.appState = bars.world.appState
+        let drag = BarDrag(source: button, location: bars.point(on: hidden))
         #expect(hidden.draggingEntered(drag) == [])
-        #expect(bars.world.appState.layoutFeedback.refusal?.message == MenuBarSpacerIdentity.visibleOnlyReason)
         #expect(!hidden.performDragOperation(drag))
+        let manager = bars.world.appState.spacerManager
+        let controller = RecordingSectionController()
+        bars.world.appState.menuBarManager.sectionController = controller
+        manager.performSetup(controller: controller)
+        defer { manager.replaceSpacers([]) }
+        bars.window.contentView?.addSubview(button)
+        #expect(hidden.draggingEntered(drag) == .copy)
+        #expect(hidden.draggingUpdated(drag) == .copy)
+        hidden.draggingExited(drag)
+        #expect(manager.spacers.isEmpty)
+        #expect(hidden.draggingEntered(drag) == .copy)
+        #expect(hidden.performDragOperation(drag))
+        #expect(manager.spacers.count == 1)
+        #expect(controller.identifierAssignments.count == 1)
+        #expect(controller.identifierAssignments.first?.0 == .hidden)
+        #expect(controller.identifierAssignments.first?.1 == manager.spacers.first?.identifier)
     }
 
     @Test("Dragging an item across its own bar previews the move and puts the bar back when the drag ends")

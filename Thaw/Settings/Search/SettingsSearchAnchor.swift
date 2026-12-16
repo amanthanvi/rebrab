@@ -113,6 +113,10 @@ struct SettingsSearchScroller: ViewModifier {
     }
 
     private func reveal(_ row: String, with proxy: ScrollViewProxy) {
+        // The child keeps the request for the handoff. Only the window
+        // that actually hosts the pane should spend it and announce it.
+        let pane = navigationState.settingsNavigationIdentifier.rawValue
+        if SettingsProcessApp.isRequested, !SettingsProcessRoute.ownProcessPanes.contains(pane) { return }
         Task { @MainActor in
             try? await Task.sleep(for: Self.settle)
             guard Self.spends(row, requested: navigationState.requestedSettingsRow, showingResults: isShowingResults) else { return }

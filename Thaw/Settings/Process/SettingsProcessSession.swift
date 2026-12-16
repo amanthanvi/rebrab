@@ -29,6 +29,7 @@ final class SettingsProcessSession {
         var answered: (_ id: UUID, _ payload: Data?, _ failure: String?) -> Void = {
             SettingsRemote.current?.answered(id: $0, payload: $1, failure: $2)
         }
+
         /// Ends every request still waiting for the app's answer.
         var disconnected: () -> Void = { SettingsRemote.current?.disconnect() }
     }
@@ -104,6 +105,16 @@ final class SettingsProcessSession {
         }
     }
 
+    /// Once the last message is sent, the app must not reuse this process while it
+    /// waits for a download to clean up after Quit, window closure or a pane handoff.
+    func disconnectForTermination() {
+        paneWatch?.cancel()
+        handOver?.cancel()
+        handOver = nil
+        link?.close(disconnectPipes: true)
+        linkEnded()
+    }
+
     private func select(_ pane: String?) {
         if let pane, let identifier = SettingsNavigationIdentifier(storedValue: pane) {
             navigationState.settingsNavigationIdentifier = identifier
@@ -152,7 +163,7 @@ final class SettingsProcessSession {
         // Simple Mode's page arranges items, which only the app can do, so it moves there like Layout.
         guard SettingsProcessRoute.runsInOwnProcess(pane: identifier.rawValue, simpleMode: isSimpleMode, isEnabled: true) else {
             guard side.isSettingsShown() else { return true }
-            handOverToApp(identifier.rawValue)
+            handOverToApp(identifier.rawValue, row: isSimpleMode ? nil : navigationState.requestedSettingsRow)
             return false
         }
         link?.send(.pageChanged(pane: identifier.rawValue))
@@ -161,10 +172,10 @@ final class SettingsProcessSession {
 
     /// Sends the pane to the app and keeps this window up until the app's is, so Settings
     /// doesn't disappear for the moment the app takes to open its window.
-    private func handOverToApp(_ pane: String) {
+    private func handOverToApp(_ pane: String, row: String?) {
         // Ahead of the debounced notice, so the app's window opens with a setting changed just now, such as Simple Mode.
         link?.send(.settingsChanged)
-        link?.send(.openInApp(pane: pane, frame: side.settingsFrame()))
+        link?.send(.openInApp(pane: pane, frame: side.settingsFrame(), row: row))
         isClosingItself = true
         handOver = Task { @MainActor [weak self, handOverTimeout] in
             guard (try? await Task.sleep(for: handOverTimeout)) != nil else { return }

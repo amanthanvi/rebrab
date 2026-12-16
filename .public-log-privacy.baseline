@@ -44,7 +44,6 @@
     "disallowed-interpolation | \\(callerLine) | \"focus-trace deactivate policy=\\(String(describing: policy)) from \\(callerFile):\\(callerLine) stack=\\(Thread.callStackSymbols.prefix(8).joined(separator: \" | \"))\"",
     "disallowed-interpolation | \\(callerLine) | \"focus-trace restoreAccessoryPolicyIfUnused from \\(callerFile):\\(callerLine) stack=\\(Thread.callStackSymbols.prefix(8).joined(separator: \" | \"))\"",
     "disallowed-interpolation | \\(callerLine) | \"focus-trace setActivationPolicy \\(policy.rawValue) from \\(callerFile):\\(callerLine) stack=\\(Thread.callStackSymbols.prefix(8).joined(separator: \" | \"))\"",
-    "disallowed-interpolation | \\(error.localizedDescription) | diagLog.error(\"Failed to relaunch app: \\(error.localizedDescription)\")",
     "disallowed-interpolation | \\(frontmost?.bundleIdentifier ?? \"nil\") | \"focus-trace activate re-assert after 50ms frontmost=\\(frontmost?.bundleIdentifier ?? \"nil\") stack=\\(Thread.callStackSymbols.prefix(8).joined(separator: \" | \"))\"",
     "disallowed-interpolation | \\(id) | diagLog.debug(\"Fulfilling pending window request for id: \\(id)\")",
     "disallowed-interpolation | \\(id) | self.diagLog.debug(\"Deferring window request until SwiftUI scene setup: \\(id)\")",
@@ -453,9 +452,6 @@
     "disallowed-interpolation | \\(item.logString) | MenuBarItemManager.diagLog.error(\"eventSemaphore timed out (3.5s) in postClickEvents for \\(item.logString)\")",
     "disallowed-interpolation | \\(item.logString) | MenuBarItemManager.diagLog.error(\"postClickEvents: synthetic click budget spent; not clicking \\(item.logString)\")"
   ],
-  "Thaw/Items/Manager/MenuBarItemManager+ConcealedClick.swift" : [
-    "disallowed-interpolation | \\(item.logString) | MenuBarItemManager.diagLog.info(\"clickConcealedItem: \\(item.logString) not pressed: macOS has folded it, and no press reaches a folded item on macOS 27; it opens from macOS's » menu\")"
-  ],
   "Thaw/Items/Manager/MenuBarItemManager+ControlItemOrder.swift" : [
     "disallowed-interpolation | \\(arrivalIdentity) | \"Not planning relocation of \\(candidate.logString); refused for \\(arrivalIdentity) at \\(refusedAt)\"",
     "disallowed-interpolation | \\(arrivalIdentity) | \\(arrivalIdentity) until the item leaves the bar or its owner relaunches",
@@ -498,25 +494,15 @@
     "disallowed-interpolation | \\(identifier) | MenuBarItemManager.diagLog.info(\"Cannot activate item \\(identifier): \\(decided)\")"
   ],
   "Thaw/Items/Manager/MenuBarItemManager+LayoutReset.swift" : [
-    "disallowed-interpolation | \\(String(describing: availableWidth)) | availableWidth=\\(String(describing: availableWidth)) \\",
-    "disallowed-interpolation | \\(String(describing: capacity.trailingBoundary)) | trailingBoundary=\\(String(describing: capacity.trailingBoundary)) \\",
     "disallowed-interpolation | \\(error) | \"applySavedLayout: failed macOS 27 visible control restore \\(plannedMove.item.logString): \\(error)\"",
-    "disallowed-interpolation | \\(occlusionDeficit.previousWidth ?? 0) | \"macOS 27 overflow: notch occlusion deficit \\(occlusionDeficit.width ?? 0) pt (was \\(occlusionDeficit.previousWidth ?? 0))\"",
-    "disallowed-interpolation | \\(occlusionDeficit.width ?? 0) | \"macOS 27 overflow: notch occlusion deficit \\(occlusionDeficit.width ?? 0) pt (was \\(occlusionDeficit.previousWidth ?? 0))\"",
-    "disallowed-interpolation | \\(parkedDeficit.previousWidth ?? 0) | \"macOS 27 overflow: \\(parkedWidths.count) visible item(s) left off the bar; deficit \\(parkedDeficit.width ?? 0) pt (was \\(parkedDeficit.previousWidth ?? 0))\"",
-    "disallowed-interpolation | \\(parkedDeficit.width ?? 0) | \"macOS 27 overflow: \\(parkedWidths.count) visible item(s) left off the bar; deficit \\(parkedDeficit.width ?? 0) pt (was \\(parkedDeficit.previousWidth ?? 0))\"",
     "disallowed-interpolation | \\(plannedMove.item.logString) | \"applySavedLayout: failed macOS 27 visible control restore \\(plannedMove.item.logString): \\(error)\"",
     "disallowed-interpolation | \\(plannedMove.item.logString) | \"applySavedLayout: re-nudging MenuBarAgent and retrying visible control restore for \\(plannedMove.item.logString)\"",
     "disallowed-interpolation | \\(plannedMove.item.logString) | \"applySavedLayout: restored macOS 27 visible control order for \\(plannedMove.item.logString) after re-nudge\"",
     "disallowed-interpolation | \\(plannedMove.item.logString) | \"applySavedLayout: restored macOS 27 visible control order for \\(plannedMove.item.logString)\"",
-    "disallowed-interpolation | \\(screen.displayID) | macOS 27 overflow budget: display=\\(screen.displayID) \\",
     "disallowed-interpolation | \\(skippedProtectedItems) | MenuBarItemManager.diagLog.info(\"macOS 27 reset: skipped \\(skippedProtectedItems.count) protected item(s): \\(skippedProtectedItems)\")",
     "disallowed-interpolation | \\(target.rawValue) | MenuBarItemManager.diagLog.info(\"macOS 27 reset: swept \\(assignment.count) item(s) to \\(target.rawValue)\")",
-    "disallowed-interpolation | \\(trailingLaneItemWidth) | trailingLaneItemWidth=\\(trailingLaneItemWidth) collapsedWidthCount=\\(collapsedWidthCount)",
     "non-literal-message | message argument is not a single string literal: \"applySavedLayout: could not fulfill macOS 27 visible control restore via prefer... | \"applySavedLayout: could not fulfill macOS 27 visible control restore via preferred positions \" +",
-    "non-literal-message | message argument is not a single string literal: \"applySavedLayout: could not fulfill macOS 27 visible control restore via prefer... | \"applySavedLayout: could not fulfill macOS 27 visible control restore via preferred positions \" +",
-    "non-literal-message | message argument is not a single string literal: \"macOS 27 overflow: \\(result.missingWidthUIDs.count) item(s) had no measured wid... | \"macOS 27 overflow: \\(result.missingWidthUIDs.count) item(s) had no measured width \" +",
-    "non-literal-message | message argument is not a single string literal: \"macOS 27 overflow: group \\(group.joined(separator: \", \")) is wider than the who... | \"macOS 27 overflow: group \\(group.joined(separator: \", \")) is wider than the whole \" +"
+    "non-literal-message | message argument is not a single string literal: \"applySavedLayout: could not fulfill macOS 27 visible control restore via prefer... | \"applySavedLayout: could not fulfill macOS 27 visible control restore via preferred positions \" +"
   ],
   "Thaw/Items/Manager/MenuBarItemManager+ManualMembership.swift" : [
     "disallowed-interpolation | \\(grabbed) | MenuBarItemManager.diagLog.debug(\"observed membership (\\(reason)): grabbed \\(grabbed)\")",
@@ -800,9 +786,7 @@
     "disallowed-interpolation | \\(id.uuidString) | diagLog.info(\"Group \\(id.uuidString) is \\(isFolder ? \"now\" : \"no longer\") a folder\")"
   ],
   "Thaw/Items/Spacers/MenuBarSpacerManager.swift" : [
-    "disallowed-interpolation | \\(error) | diagLog.error(\"Error decoding spacers: \\(error)\")",
     "disallowed-interpolation | \\(error) | diagLog.error(\"Error encoding spacers: \\(error)\")",
-    "disallowed-interpolation | \\(id) | diagLog.info(\"Removed spacer \\(id)\")",
     "disallowed-interpolation | \\(id) | diagLog.warning(\"Spacer \\(id) never produced a button window; title not set\")",
     "disallowed-interpolation | \\(spacer.id) | diagLog.info(\"Created spacer \\(spacer.id), width=\\(Int(spacer.width))pt\")"
   ],
@@ -1056,13 +1040,6 @@
     "disallowed-interpolation | \\(edge.map { \"\\(Int($0))\" } ?? \"nil\") | diagLog.debug(\"leading edge moved \\(leadingEdge.map { \"\\(Int($0.x))\" } ?? \"nil\") → \\(edge.map { \"\\(Int($0))\" } ?? \"nil\")\")",
     "disallowed-interpolation | \\(leadingEdge.map { \"\\(Int($0.x))\" } ?? \"nil\") | diagLog.debug(\"leading edge moved \\(leadingEdge.map { \"\\(Int($0.x))\" } ?? \"nil\") → \\(edge.map { \"\\(Int($0))\" } ?? \"nil\")\")"
   ],
-  "Thaw/MenuBar/MenuBarManager.swift" : [
-    "disallowed-interpolation | \\(error) | self?.diagLog.error(\"Failed to apply profile \\(profileID): \\(error)\")",
-    "disallowed-interpolation | \\(profileID) | self?.diagLog.error(\"Failed to apply profile \\(profileID): \\(error)\")"
-  ],
-  "Thaw/MenuBar/MenuBarSection+RebrabBarPresentation.swift" : [
-    "disallowed-interpolation | \\(name.logString) | if !fit.prefersRebrabBar { diagLog.info(\"show(\\(name.logString)): the items do not fit inline; using the Rebrab Bar\") }"
-  ],
   "Thaw/MenuBar/MenuBarWallpaperColorMonitor+Capture.swift" : [
     "disallowed-interpolation | \\(displayID) | diagLog.debug(\"Refreshing wallpaper palette for display \\(displayID): \\(reason)\")",
     "disallowed-interpolation | \\(reason) | diagLog.debug(\"Refreshing wallpaper palette for display \\(displayID): \\(reason)\")"
@@ -1128,8 +1105,6 @@
     "disallowed-interpolation | \\($0) | return NowPlayingFileWriter(host: host, sink: NowPlayingFileSystemSink(url: url, host: host), log: { diagLog.debug(\"\\($0)\") })"
   ],
   "Thaw/Notch/NotchSuiteController+Modules.swift" : [
-    "disallowed-interpolation | \\(error) | Self.diagLog.error(\"notch: \\(id) failed to start: \\(error)\")",
-    "disallowed-interpolation | \\(id) | Self.diagLog.error(\"notch: \\(id) failed to start: \\(error)\")",
     "disallowed-interpolation | \\(id) | Self.diagLog.error(\"notch: registry entry \\(id) made module \\(module.id)\")",
     "disallowed-interpolation | \\(id) | Self.diagLog.info(\"notch: started \\(id)\")",
     "disallowed-interpolation | \\(id) | Self.diagLog.info(\"notch: stopped \\(id)\")",
@@ -1214,8 +1189,7 @@
     "disallowed-interpolation | \\(item.windowID) | (windowID \\(item.windowID)); anchoring to its last known bounds \\(item.bounds) \\",
     "disallowed-interpolation | \\(resolved) | \"ThawBar: \\(resolved) did not resolve an anchor; parking at the screen's right edge\"",
     "disallowed-interpolation | \\(resolved) | \"ThawBar: \\(resolved) wanted x=\\(desiredX) but the fittable range \\(xRange) clamped it to \\(clamped)\"",
-    "disallowed-interpolation | \\(xRange) | \"ThawBar: \\(resolved) wanted x=\\(desiredX) but the fittable range \\(xRange) clamped it to \\(clamped)\"",
-    "non-literal-message | message argument is not a single string literal: \"ThawBar: visible control item anchor \\(anchor) is off-band; \" +                ... | \"ThawBar: visible control item anchor \\(anchor) is off-band; \" +"
+    "disallowed-interpolation | \\(xRange) | \"ThawBar: \\(resolved) wanted x=\\(desiredX) but the fittable range \\(xRange) clamped it to \\(clamped)\""
   ],
   "Thaw/Panels/ThawBar/ThawBarContentView.swift" : [
     "disallowed-interpolation | \\(String(describing: layout)) | layout=\\(String(describing: layout)) \\",
@@ -1329,9 +1303,6 @@
     "disallowed-interpolation | \\(error) | diagLog.error(\"Couldn't start the settings process: \\(error)\")",
     "disallowed-interpolation | \\(pane) | diagLog.info(\"Started the settings process (pid \\(child.processIdentifier)) on \\(pane)\")"
   ],
-  "Thaw/Settings/SettingsPanes/Layout/LayoutBarsLoading.swift" : [
-    "disallowed-interpolation | \\(self.itemManager.itemDisplayID.map { \"\\($0)\" } ?? \"nil\") | diagLog.error(\"Menu bar layout failed to load items after 3s timeout. cacheItems: \\(itemManager.managedItems.count), images: \\(appState.imageCache.capturesByTag.count), displayID: \\(self.itemManager.itemDisplayID.map { \"\\($0)\" } ?? \"nil\")\")"
-  ],
   "Thaw/Settings/SettingsWindowDiagnostics.swift" : [
     "disallowed-interpolation | \\(reading.summary) | diagLog.info(\"Settings window opened: \\(reading.summary)\")"
   ],
@@ -1369,9 +1340,6 @@
   ],
   "Thaw/System/ReducedMode/ReducedModeController+Live.swift" : [
     "disallowed-interpolation | \\(self.environment.hidingIsAvailable()) | Self.diagLog.info(\"reduced mode started; hiding available=\\(self.environment.hidingIsAvailable())\")"
-  ],
-  "Thaw/System/UserNotifications/UserNotificationManager.swift" : [
-    "disallowed-interpolation | \\(error) | diagLog.error(\"Failed to request notification authorization: \\(error)\")"
   ],
   "Thaw/UI/Tips/FeatureTips.swift" : [
     "disallowed-interpolation | \\(error) | Self.diagLog.error(\"TipKit configuration failed: \\(error)\")"

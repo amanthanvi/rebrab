@@ -31,6 +31,9 @@ public final class TriggersManager {
     public internal(set) var isPausedForZen = false
     public internal(set) var waitingForHost = false
     @ObservationIgnored var channel: TriggerSync?
+    @ObservationIgnored let controls = TriggerControls()
+    @ObservationIgnored public var sendControls: ((TriggerPauseWire, TriggerControlState) -> Void)?
+    public internal(set) var runChoices: [TriggerRunChoice] = []
 
     /// A profile picked in the window, by the identity Rebrab knows it by.
     public struct ProfileChoice: Codable, Equatable, Sendable {
@@ -47,7 +50,7 @@ public final class TriggersManager {
     @ObservationIgnored private let triggerStore: TriggerStore
     static let switchKey = "TriggersAreOnV1"
     static let offProfileKey = "TriggersOffProfileV1"
-    @ObservationIgnored private let now: () -> Date
+    @ObservationIgnored let now: () -> Date
     @ObservationIgnored var engine: TriggerEngine?
     @ObservationIgnored private var sources: (any TriggerSources)?
     @ObservationIgnored private var needs = SourceNeeds()
@@ -119,6 +122,8 @@ public final class TriggersManager {
             triggerStore.saveSession(record)
         }
         engine = nil
+        controls.reset()
+        runChoices = []
         channel = nil
         profileOverrideOwner = nil
         isPausedForZen = false
@@ -181,9 +186,9 @@ public final class TriggersManager {
         reconfigureSources()
     }
 
-    private func apply(_ change: (inout TriggerEnvironment) -> Void, generation: UUID?) {
+    func apply(_ change: (inout TriggerEnvironment) -> Void, generation: UUID?) {
         guard let engine else { return }
-        var environment = engine.environment
+        var environment = engine.currentReading
         environment.now = now()
         change(&environment)
         if let generation {
@@ -200,7 +205,8 @@ public final class TriggersManager {
         isPausedForZen = engine.pause?.zen == true
         waitingForHost = engine.pause?.synchronized == false
         channel?.synchronize(engine)
-        environment = engine.environment
+        environment = engine.currentReading
+        refreshControls()
         statuses = Dictionary(uniqueKeysWithValues: triggers.map { trigger in
             (trigger.id, areTriggersOn || !trigger.isEnabled ? engine.status(of: trigger) : .allOff)
         })
@@ -225,7 +231,7 @@ public final class TriggersManager {
         guard let engine, let sources, engine.pause?.canSample != false else { return }
         let enabled = runningTriggers.filter(\.isEnabled)
         let wanted = SourceNeeds(
-            kinds: enabled.reduce(into: previewKinds) { $0.formUnion($1.condition.sources) },
+            kinds: localSources(enabled.reduce(into: previewKinds) { $0.formUnion($1.condition.sources) }),
             scripts: enabled.flatMap { $0.condition.scripts },
             nextClockChange: enabled
                 .compactMap { $0.condition.nextClockChange(after: engine.environment.now, calendar: engine.environment.calendar) }
@@ -294,6 +300,10 @@ extension TriggersManager {
             updated[index] = trigger
         } else {
             updated.append(trigger)
+        }
+        guard Set(updated.filter(\.isEnabled).flatMap { $0.condition.watchedImages }).count <= TriggerControlState.maximumItems else {
+            errorMessage = String(localized: "Watch up to \(TriggerControlState.maximumItems) icons at once. Turn off another icon trigger first.")
+            return false
         }
         guard persist(updated) else { return false }
         // With every trigger switched off nothing watches, so a prompt now would come with no reason. It comes when

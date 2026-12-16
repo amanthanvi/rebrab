@@ -41,6 +41,8 @@ jobs:
       - name: Check notices and test the release tools
         run: |
           python3 scripts/check-bundled-notices.py
+          python3 scripts/check-localizations.py
+          python3 scripts/tests/test-localizations.py
           python3 scripts/tests/test-bundled-notices.py
           python3 scripts/tests/test-xcode-annotations.py
           sh scripts/tests/test-package-selection.sh
@@ -154,7 +156,7 @@ jobs:
             -scmProvider system -packageAuthorizationProvider netrc \
             -onlyUsePackageVersionsFromResolvedFile -skipPackageUpdates \
             -derivedDataPath "$RUNNER_TEMP/DerivedData" \
-            "${options[@]}" CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY=''
+            "${options[@]}" SWIFT_EMIT_LOC_STRINGS=YES CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY=''
 
       - name: Report failed test locations
         if: failure() && steps.build.outcome == 'failure' && matrix.configuration == 'Debug'
@@ -165,10 +167,13 @@ jobs:
           fi
 
       - name: Check the string catalog against the build
-        run: python3 scripts/string-catalog.py check-build "$RUNNER_TEMP/DerivedData"
+        run: python3 scripts/string-catalog.py check-build "$RUNNER_TEMP/DerivedData" --packages
 
-      - name: Check bundled license and notices
-        run: python3 scripts/check-bundled-notices.py "$RUNNER_TEMP/DerivedData/Build/Products/$CONFIGURATION/Rebrab Test.app"
+      - name: Check bundled license, notices and translations
+        run: |
+          app="$RUNNER_TEMP/DerivedData/Build/Products/$CONFIGURATION/Rebrab Test.app"
+          python3 scripts/check-bundled-notices.py "$app"
+          python3 scripts/check-localizations.py "$app"
 
       - name: Run package tests
         run: |

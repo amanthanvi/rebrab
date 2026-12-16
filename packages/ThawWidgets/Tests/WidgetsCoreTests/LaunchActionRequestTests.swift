@@ -98,7 +98,7 @@ struct LaunchActionRequestTests {
     }
 
     @Test("Every other kind is refused with no call to the runner, and says so", arguments: [
-        WidgetAction.emptyTrash, WidgetAction.performShortcut, WidgetAction.desktopIcons, WidgetAction.lockScreen,
+        WidgetAction.emptyTrash, WidgetAction.performShortcut, WidgetAction.desktopIcons, WidgetAction.lockScreen, WidgetAction.lockImmediately,
         WidgetAction.openTrash, WidgetAction.runScript, WidgetAction.openURL, "somethingAddedLater",
     ])
     func refusedKinds(kind: String) async {

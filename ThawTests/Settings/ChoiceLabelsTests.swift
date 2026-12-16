@@ -40,7 +40,7 @@ struct ChoiceLabelsTests {
 
     @Test("The Effect menu lists plain glass under Glass, then every other finish under Liquid Glass")
     func glassStyleGroups() {
-        #expect(MenuBarGlassStyle.glassFinishes == [.regular])
+        #expect(MenuBarGlassStyle.glassFinishes == [.regular, .clear])
         #expect(MenuBarGlassStyle.liquidGlassFinishes == [.edge, .sheer, .dim, .solid, .dynamic])
         let listed = MenuBarGlassStyle.glassFinishes + MenuBarGlassStyle.liquidGlassFinishes
         #expect(Set(listed) == Set(MenuBarGlassStyle.allCases) && listed.count == MenuBarGlassStyle.allCases.count)
@@ -49,7 +49,7 @@ struct ChoiceLabelsTests {
 
     @Test("Saved glass finishes keep their stored numbers", arguments: [
         (MenuBarGlassStyle.regular, 0), (.dynamic, 3),
-        (.solid, 4), (.edge, 5), (.sheer, 6), (.dim, 7),
+        (.solid, 4), (.edge, 5), (.sheer, 6), (.dim, 7), (.clear, 8),
     ])
     func glassStyleRawValues(style: MenuBarGlassStyle, rawValue: Int) throws {
         #expect(style.rawValue == rawValue)

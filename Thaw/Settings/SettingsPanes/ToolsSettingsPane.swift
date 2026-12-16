@@ -185,6 +185,7 @@ struct ToolsSettingsPane: View {
         if MaintenanceTools.layoutWritesAreAvailable, isLayoutTableReadable {
             LayoutBackupsSection(refreshToken: backupsRefresh, remote: remote)
         }
+        SettingsBackupsSection(settings: appState.settings, remote: remote)
         MacOSChecklistSection()
     }
 
@@ -192,7 +193,7 @@ struct ToolsSettingsPane: View {
         ThawSection("Reset") {
             toolRow(
                 title: "All settings",
-                detail: "Restore every setting to its default and clear the apps allowed to change them, the welcome and What's New, dismissed tips and item pictures. Item and notch shortcuts are cleared. New menu bar spacing takes effect when apps relaunch. Your menu bar layout and saved profiles stay. This can't be undone.",
+                detail: "Restore every setting to its default and clear the apps allowed to change them, the welcome and What's New, dismissed tips and item pictures. Item and notch shortcuts are cleared. New menu bar spacing takes effect when apps relaunch. Your menu bar layout and saved profiles stay. Repair can restore backed-up preferences. Permissions and cleared shortcuts stay cleared.",
                 buttonTitle: "Reset \(Constants.displayName)…",
                 role: .destructive,
                 statusFor: .resetSettings
@@ -316,13 +317,13 @@ extension MaintenanceToolAction {
     var confirmationMessage: LocalizedStringResource {
         switch self {
         case .resetSettings:
-            "Every setting goes back to its default, and Rebrab forgets the apps allowed to change settings, the welcome and What's New, dismissed tips and item pictures. Item and notch shortcuts are cleared. New menu bar spacing takes effect when apps relaunch. Your menu bar layout and saved profiles stay. This can't be undone."
+            "Every setting goes back to its default, and Rebrab forgets the apps allowed to change settings, the welcome and What's New, dismissed tips and item pictures. Item and notch shortcuts are cleared. New menu bar spacing takes effect when apps relaunch. Your menu bar layout and saved profiles stay. Repair can restore backed-up preferences. Permissions and cleared shortcuts stay cleared."
         case .resetMenuBarLayoutPositions:
             "Items on the bar and items stuck off it go back to the section and place your layout gives them; items in macOS's overflow and Apple's own items stay where they are. What the bar shows is backed up first, and Layout backups on this page can put it back."
         case .restartMenuBar:
             "The menu bar will disappear for a moment and come back. Your layout is kept. \(Constants.displayName) relaunches afterward."
         case .resetPermissions:
-            "Accessibility and Screen Recording are cleared for \(Constants.displayName), and so is its access to the files you picked: the menu bar layout table and Control Center's app list. \(Constants.displayName) quits so you can grant them again on next launch."
+            "Accessibility and Screen Recording are cleared for \(Constants.displayName), along with access to the menu bar layout table, Control Center’s app list and any sync folder you chose. \(Constants.displayName) quits so you can grant them again on next launch."
         case .enterReducedMode:
             "\(ReducedModeOfferButton.consequence) \(Constants.displayName) relaunches as one icon; switch back from its menu."
         }

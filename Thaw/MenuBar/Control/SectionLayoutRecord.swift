@@ -280,18 +280,23 @@ nonisolated struct SectionLayoutRecord: Equatable, Codable, Sendable {
         order[section]?.removeAll { $0 == key }
     }
 
-    /// Removes stale spacer aliases and concealed slots without adding a Visible slot.
-    mutating func stripSpacerAliases(_ aliases: Set<String>, keepingVisible visible: String?) {
-        for key in aliases {
-            if key != visible { assignment[key] = nil }
-            departed?[key]?[.hidden] = nil
-            departed?[key]?[.alwaysHidden] = nil
-            if key != visible || departed?[key]?.isEmpty == true { departed?[key] = nil }
-        }
-        if departed?.isEmpty == true { departed = nil }
+    /// An imported spacer can use another build's owner or an older title. Keep the chosen slot in its own section.
+    mutating func unifySpacerKeys(_ obsolete: Set<String>, preferred: String?, current: String) {
+        let keys = obsolete.union([current])
+        let saved = preferred.flatMap { assignment[$0] }
+        let slots = departed?[current] ?? obsolete.sorted().compactMap { departed?[$0] }.first
         for section in MenuBarSectionName.allCases {
-            order[section]?.removeAll { aliases.contains($0) && (section != .visible || $0 != visible) }
+            order[section] = order[section]?.compactMap { key in
+                if key == preferred, section == saved { return current }
+                return keys.contains(key) ? nil : key
+            }
         }
+        departed?[current] = slots
+        for key in obsolete {
+            assignment[key] = nil
+            renameDepartedAnchors(from: key, to: current)
+        }
+        assignment[current] = saved
     }
 
     /// What `forget(_:)` took of one key, so `restore(_:)` can put it back as it was (#309's Forget Missing Items).
@@ -367,7 +372,7 @@ extension SectionLayoutRecord {
     }
 
     /// Drops from's own departed slots, and names to instead of from in every other key's anchors, each anchor once.
-    private mutating func renameDepartedAnchors(from: String, to: String) {
+    private nonisolated mutating func renameDepartedAnchors(from: String, to: String) {
         guard var slots = departed else { return }
         slots[from] = nil
         for (key, sections) in slots {

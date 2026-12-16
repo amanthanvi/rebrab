@@ -101,7 +101,6 @@ nonisolated enum HotkeyAction: String, Codable, CaseIterable {
         case .revealSystemMenuBar:
             let provider = MenuBarPresentationProvider.current
             guard provider.isSupported else {
-                appState.userNotificationManager.requestAuthorization()
                 appState.userNotificationManager.addRequest(
                     with: .hotkeyToggleFeedback,
                     title: String(localized: "Not available on this version of macOS"),
@@ -125,7 +124,6 @@ nonisolated enum HotkeyAction: String, Codable, CaseIterable {
                 return
             }
             let isActive = appState.menuBarManager.isZenModeActive
-            appState.userNotificationManager.requestAuthorization()
             appState.userNotificationManager.addRequest(
                 with: .hotkeyToggleFeedback,
                 title: isActive
@@ -182,7 +180,6 @@ nonisolated enum HotkeyAction: String, Codable, CaseIterable {
         )
         // The toggle has no visible effect until the next reveal, so
         // confirm the new state with a notification.
-        appState.userNotificationManager.requestAuthorization()
         appState.userNotificationManager.addRequest(
             with: .hotkeyToggleFeedback,
             title: choice.summaryLine,

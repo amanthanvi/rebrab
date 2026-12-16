@@ -76,7 +76,7 @@ enum MenuBarItemDisplayName {
         // Labels aren't the stable half, so they are read fresh and never cached. A folder's is rewritten after a rename,
         // a relock or a move behind a lock (02#2). A sibling label's drawn-order number can change, and sibling labels
         // arrive after the first publish (ItemSiblingLabels).
-        if let label = GroupFolders.label(for: item.tag) ?? ItemSiblingLabels.label(for: item) {
+        if let label = item.widgetTitle ?? GroupFolders.label(for: item.tag) ?? ItemSiblingLabels.label(for: item) {
             return label
         }
         let key = item.uniqueIdentifier

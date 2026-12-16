@@ -21,6 +21,7 @@ struct ThawBarLocationTests {
             (2, .thawIcon),
             (3, .leftAligned),
             (4, .rightAligned),
+            (5, .centered),
         ]
     )
     func storedRawValues(raw: Int, location: ThawBarLocation) {
@@ -45,6 +46,7 @@ struct ThawBarLocationTests {
         #expect(ThawBarLocation.fromString("iceIcon") == .thawIcon)
         #expect(ThawBarLocation.fromString("leftAligned") == .leftAligned)
         #expect(ThawBarLocation.fromString("rightAligned") == .rightAligned)
+        #expect(ThawBarLocation.fromString("centered") == .centered)
     }
 
     @Test("The default for new installs is still Pointer or Rebrab icon")
@@ -109,7 +111,7 @@ struct ThawBarLocationTests {
         ) == nil)
     }
 
-    @Test("The edges ignore the pointer and the icon", arguments: [ThawBarLocation.leftAligned, .rightAligned])
+    @Test("Fixed placements ignore the pointer and the icon", arguments: [ThawBarLocation.leftAligned, .rightAligned, .centered])
     func edgeResolution(location: ThawBarLocation) {
         for inEmptySpace in [true, false] {
             for showsIcon in [true, false] {

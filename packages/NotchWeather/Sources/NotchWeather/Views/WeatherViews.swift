@@ -30,7 +30,16 @@ enum WeatherText {
 
     /// The eight-point compass name for a bearing in degrees, from which the wind blows.
     static func compass(_ degrees: Double) -> String {
-        let names = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"]
+        let names = [
+            String(localized: "Weather.Compass.North", defaultValue: "N"),
+            String(localized: "Weather.Compass.Northeast", defaultValue: "NE"),
+            String(localized: "Weather.Compass.East", defaultValue: "E"),
+            String(localized: "Weather.Compass.Southeast", defaultValue: "SE"),
+            String(localized: "Weather.Compass.South", defaultValue: "S"),
+            String(localized: "Weather.Compass.Southwest", defaultValue: "SW"),
+            String(localized: "Weather.Compass.West", defaultValue: "W"),
+            String(localized: "Weather.Compass.Northwest", defaultValue: "NW"),
+        ]
         let normalized = degrees.truncatingRemainder(dividingBy: 360)
         let index = whole(((normalized < 0 ? normalized + 360 : normalized) / 45).rounded()) % 8
         return names[index]
@@ -39,11 +48,11 @@ enum WeatherText {
     static func uv(_ value: Double) -> String {
         let value = Double(whole(value))
         let level = switch value {
-        case ..<3: "Low"
-        case ..<6: "Moderate"
-        case ..<8: "High"
-        case ..<11: "Very high"
-        default: "Extreme"
+        case ..<3: String(localized: "Low")
+        case ..<6: String(localized: "Moderate")
+        case ..<8: String(localized: "High")
+        case ..<11: String(localized: "Very high")
+        default: String(localized: "Extreme")
         }
         return "\(whole(value)) (\(level))"
     }
@@ -58,12 +67,12 @@ enum WeatherText {
     static func placeTime(_ date: Date, in zone: TimeZone, macZone: TimeZone = .current) -> String {
         let text = time(date, in: zone)
         guard zone.secondsFromGMT(for: date) != macZone.secondsFromGMT(for: date) else { return text }
-        return "\(text) \(zone.abbreviation(for: date) ?? zone.identifier) (place time)"
+        return String(localized: "\(text) \(zone.abbreviation(for: date) ?? zone.identifier) (place time)")
     }
 
     /// The banner's second line for alert: when it is expected, in the place's own time.
     static func alertTime(_ alert: WeatherAlert, in zone: TimeZone, macZone: TimeZone = .current) -> String {
-        "From about \(placeTime(alert.expectedAt, in: zone, macZone: macZone))"
+        String(localized: "From about \(placeTime(alert.expectedAt, in: zone, macZone: macZone))")
     }
 
     static func hour(_ date: Date, in zone: TimeZone) -> String {
@@ -76,20 +85,20 @@ enum WeatherText {
 
     static func updated(_ fetchedAt: Date, now: Date) -> String {
         let minutes = Int(now.timeIntervalSince(fetchedAt) / 60)
-        if minutes < 1 { return "Updated just now" }
-        if minutes < 60 { return "Updated \(minutes) min ago" }
-        return "Updated \(minutes / 60) h ago"
+        if minutes < 1 { return String(localized: "Updated just now") }
+        if minutes < 60 { return String(localized: "Updated \(minutes) min ago") }
+        return String(localized: "Updated \(minutes / 60) h ago")
     }
 
     /// What the page says when the place is "My location" and Location is off.
-    static let locationOffMessage = "Location access is off for Rebrab, so \"My location\" isn't used. Allow it again in System Settings › Privacy & Security › Location Services and choose Use my location, or search for a city."
+    static let locationOffMessage = String(localized: "Location access is off for Rebrab, so \"My location\" isn't used. Allow it again in System Settings › Privacy & Security › Location Services and choose Use my location, or search for a city.")
 
     static func message(for failure: WeatherFailure) -> String {
         switch failure {
-        case .networkOff: "Weather has no network access. Turn it on in Privacy › Network access."
-        case .unreachable: "Couldn't reach Open-Meteo. It will try again."
-        case let .server(status): "Open-Meteo answered with an error (\(status)). It will try again."
-        case .tooLarge, .malformed: "Open-Meteo's answer couldn't be read. It will try again."
+        case .networkOff: String(localized: "Weather has no network access. Turn it on in Privacy › Network access.")
+        case .unreachable: String(localized: "Couldn't reach Open-Meteo. It will try again.")
+        case let .server(status): String(localized: "Open-Meteo answered with an error (\(status)). It will try again.")
+        case .tooLarge, .malformed: String(localized: "Open-Meteo's answer couldn't be read. It will try again.")
         }
     }
 }
@@ -100,52 +109,25 @@ struct WeatherCompactView: View {
 
     var body: some View {
         if let report = controller.report {
-            // An ear is about 34 pt wide: the symbol and the temperature are small and are never clipped to one of them.
-            HStack(spacing: 2) {
-                Image(systemName: report.current.code.symbol(isDay: report.current.isDay))
-                    .symbolRenderingMode(.multicolor)
-                    .imageScale(.small)
-                Text(WeatherText.temperature(report.current.temperature, unit: controller.settings.unit))
-                    .monospacedDigit()
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.7)
+            let temperature = WeatherText.temperature(report.current.temperature, unit: controller.settings.unit)
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 2) {
+                    Image(systemName: report.current.code.symbol(isDay: report.current.isDay))
+                        .symbolRenderingMode(.multicolor)
+                        .imageScale(.small)
+                    Text(temperature)
+                }
+                .fixedSize()
+                Text(temperature).minimumScaleFactor(0.7)
             }
             .font(.system(size: 10))
-            .fixedSize()
+            .monospacedDigit()
+            .lineLimit(1)
             .foregroundStyle(.white)
             .accessibilityElement(children: .combine)
             .accessibilityLabel("\(report.current.code.title), \(WeatherText.temperature(report.current.temperature, unit: controller.settings.unit))")
         } else {
             Image(systemName: "cloud.sun").foregroundStyle(.white)
-        }
-    }
-}
-
-/// A forecast-based alert as a banner. It says so, since it is not an official warning.
-struct WeatherBannerView: View {
-    let controller: WeatherController
-
-    var body: some View {
-        if !controller.alerts.isEmpty {
-            let zone = controller.report?.timeZone ?? .current
-            VStack(alignment: .leading, spacing: 4) {
-                ForEach(controller.alerts) { alert in
-                    HStack(spacing: 12) {
-                        Image(systemName: alert.code.symbol(isDay: controller.report?.isDay(at: alert.expectedAt) ?? true))
-                            .symbolRenderingMode(.multicolor)
-                            .font(.title2)
-                        VStack(alignment: .leading, spacing: 1) {
-                            Text(alert.title).font(.headline)
-                            Text(WeatherText.alertTime(alert, in: zone)).font(.subheadline)
-                        }
-                        Spacer(minLength: 0)
-                    }
-                }
-                Text(WeatherAlert.basis).font(.caption).foregroundStyle(.secondary)
-            }
-            .foregroundStyle(.white)
-            .padding(.horizontal, 12)
-            .accessibilityElement(children: .combine)
         }
     }
 }
@@ -163,7 +145,7 @@ struct WeatherTrayView: View {
                 VStack(alignment: .leading, spacing: 8) {
                     switch controller.status {
                     case .needsPlace:
-                        note("Choose a city in Settings › Notch › Weather.")
+                        note(String(localized: "Choose a city in Settings › Notch › Weather."))
                     case .networkOff:
                         note(WeatherText.message(for: .networkOff))
                     case .locationOff:
@@ -248,7 +230,7 @@ struct WeatherTrayView: View {
             }
             if settings.showsMoon {
                 let moon = MoonPhase(at: controller.services.clock())
-                Label("\(moon.name.rawValue), \(Int((moon.illumination * 100).rounded()))%", systemImage: moon.name.symbol)
+                Label("\(moon.name.title), \(Int((moon.illumination * 100).rounded()))%", systemImage: moon.name.symbol)
             }
             Spacer(minLength: 0)
             Text(WeatherText.updated(report.fetchedAt, now: controller.services.clock())).foregroundStyle(.secondary)

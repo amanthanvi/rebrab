@@ -29,9 +29,15 @@ struct ProfileLayoutLiveVerification {
         // writes no arrangement, so nothing here is expected. savedSectionOrder is never an order to verify.
         let askedOrder = layout.itemOrder ?? [:]
         let map = askedOrder.isEmpty ? [:] : layout.itemSectionMap ?? [:]
-        let askedIDs = Set(Set(askedOrder.values.joined()).union(map.keys).map(SectionLayoutRecord.key))
+        let resolver = layout.spacerInput.resolver
+        let askedIDs = Set(Set(askedOrder.values.joined()).union(map.keys).map { key in
+            if resolver.permitsSavedAliases, let id = MenuBarSpacerIdentity.savedID(for: key, knownIDs: resolver.knownIDs) {
+                return MenuBarSpacer.identifier(for: id)
+            }
+            return SectionLayoutRecord.key(key)
+        })
         if let controller = appState.menuBarManager.sectionController as? RebrabSectionController {
-            let preview = controller.previewProfile(itemSectionMap: map, itemOrder: askedOrder, input: layout.imported == true ? .imported : .local)
+            let preview = controller.previewProfile(itemSectionMap: map, itemOrder: askedOrder, input: layout.spacerInput)
             sections = Dictionary(askedIDs.map { ($0, preview.record.assignedSection(of: $0) ?? .visible) }, uniquingKeysWith: { first, _ in first })
             order = Dictionary(uniqueKeysWithValues: MenuBarSectionName.allCases.map { section in
                 (section, preview.record.members(of: section).filter(askedIDs.contains))
@@ -45,6 +51,9 @@ struct ProfileLayoutLiveVerification {
     func verdict(report: LayoutApplyReport) async -> ProfileApplyResult.LayoutVerdict {
         guard let controller = appState.menuBarManager.sectionController as? RebrabSectionController else {
             return .unverified(limits: [])
+        }
+        if let expected = profile.menuBarLayout.spacers, expected != appState.spacerManager.spacers {
+            return .failed(.arrangementMismatch, limits: [])
         }
         let display = CGMainDisplayID()
         let first = await Self.readOnce()
@@ -191,6 +200,10 @@ struct ProfileLayoutLiveVerification {
     ) -> (table: [[String]], drawn: [[String]]) {
         var keysForSections: [[String]] = []
         var drawnOrder: [[String]] = []
+        // A withdrawn gap has no order-table seat. Its section and slot are checked in recordedOrder.
+        let manager = appState.spacerManager
+        let displayed = manager.displayedIDs
+        let withdrawn = Set(manager.spacers.filter { !displayed.contains($0.id) }.map(\.identifier))
 
         for (section, list) in order where !list.isEmpty {
             if report.orderExclusions.contains(where: { $0.scope == .section(section) }) { continue }
@@ -203,7 +216,7 @@ struct ProfileLayoutLiveVerification {
                 continue
             }
             var keys: [String] = []
-            for identifier in list {
+            for identifier in list where !withdrawn.contains(identifier) {
                 guard let item = byIdentifier[identifier],
                       let key = paired[identifier]
                 else {
@@ -217,7 +230,7 @@ struct ProfileLayoutLiveVerification {
                 keys.append(key.rawValue)
             }
             guard keys.count > 1 else {
-                if section != .visible { limits.insert(.tooFewComparableItems) }
+                if section != .visible, !Set(list).isSubset(of: withdrawn) { limits.insert(.tooFewComparableItems) }
                 continue
             }
             keysForSections.append(keys)
@@ -269,8 +282,8 @@ extension ProfileLayoutLiveVerification {
                 scope: TestingWriteScope.locations
             ) {
                 limits.insert(.testingWriteScope)
-            } else if controller.appsWithoutSystemSwitch.contains(owner) || controller.appsChangedInSystemSettings.contains(owner) {
-                limits.insert(.perAppExclusion)
+            } else if let limit = visibilityLimit(for: owner, controller: controller) {
+                limits.insert(limit)
             } else if controller.presentingBundleIDs.contains(owner) || controller.isClockBridgeShowingBar() {
                 limits.insert(.presentationOrRevealLock)
             } else if section != .visible, !HidingPlan.concealedSections(revealed: controller.revealedSection).contains(section) {
@@ -287,6 +300,18 @@ extension ProfileLayoutLiveVerification {
             }
         }
         return expected
+    }
+
+    private func visibilityLimit(for owner: String, controller: RebrabSectionController) -> ProfileApplyResult.Limit? {
+        if controller.hider.isPerApp, AppleMenuItems.isSharedHost(owner) {
+            // Another icon of the same host may still be drawn. Neither its presence nor
+            // its absence verifies the particular switch that this profile assigned.
+            return .anchoredOrUnlistedAppleItem
+        }
+        if controller.appsWithoutSystemSwitch.contains(owner) || controller.appsChangedInSystemSettings.contains(owner) {
+            return .perAppExclusion
+        }
+        return nil
     }
 
     private func limit(for policy: OrderPolicyLimit) -> ProfileApplyResult.Limit {

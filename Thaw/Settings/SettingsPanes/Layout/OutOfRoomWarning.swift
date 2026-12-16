@@ -152,9 +152,8 @@ struct OutOfRoomWarning: View {
         var refusals: [LayoutBarFeedbackCenter.Refusal] = []
         for item in items {
             if !canAssign(item) {
-                refusals.append(LayoutBarFeedbackCenter.spacerRefusal(for: [item], to: .hidden)
-                    ?? LayoutBarFeedbackCenter.itemCannotMove(itemName: item.displayName, section: .hidden).naming(items: [item.uniqueIdentifier]))
-            } else if !HidingPlan.concealsAlone(item.canonicalIdentifier, record: record, live: liveIdentifiers) {
+                refusals.append(LayoutBarFeedbackCenter.itemCannotMove(itemName: item.displayName, section: .hidden).naming(items: [item.uniqueIdentifier]))
+            } else if !MenuBarSpacerIdentity.matches(item.tag), !HidingPlan.concealsAlone(item.canonicalIdentifier, record: record, live: liveIdentifiers) {
                 let appName = MenuBarItemDisplayName.ownerName(for: item) ?? item.displayName
                 refusals.append(LayoutBarFeedbackCenter.hidesWithItsApp(itemName: item.displayName, appName: appName).naming(
                     items: [item.uniqueIdentifier],

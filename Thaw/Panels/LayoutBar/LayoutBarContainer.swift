@@ -165,9 +165,9 @@ final class LayoutBarContainer: NSView {
         if let appState {
             // MenuBarItemManager is @Observable; one Observations sequence
             // covers the pair.
-            let rebuildTask = Task { @MainActor [weak self, itemManager = appState.itemManager] in
+            let rebuildTask = Task { @MainActor [weak self, itemManager = appState.itemManager, spacers = appState.spacerManager] in
                 let changes = Observations {
-                    (itemManager.itemCache, itemManager.newItemsPlacement,
+                    (itemManager.itemCache, itemManager.newItemsPlacement, spacers.spacers,
                      MenuBarItemIconChoices.shared.revision)
                 }
                 for await _ in changes {

@@ -13,10 +13,10 @@ nonisolated extension SearchIndex {
     static let aboutEntries: [SearchEntry] = [
         SearchEntry(
             id: "about.releases",
-            title: "Releases on GitHub",
-            descriptionText: String(localized: "Open the More menu in About to find new versions and download updates."),
+            title: "Check for Updates…",
+            descriptionText: String(localized: "Open the More menu in About to check for updates, choose a channel or download a verified disk image."),
             pane: .about,
-            keywords: ["update", "check", "version", "release", "download", "manual"],
+            keywords: ["update", "check", "version", "release", "download", "manual", "channel", "stable", "preview", "beta", "github"],
             property: nil
         ),
         SearchEntry(

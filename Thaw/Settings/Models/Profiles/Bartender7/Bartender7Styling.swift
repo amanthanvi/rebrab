@@ -30,12 +30,11 @@ nonisolated struct Bartender7Styling: Equatable {
     var borderWidth = 0.0
     var borderColor: Stop?
     var isRounded = false
+    var roundsBottomOnly = false
     var separatesPills = false
-    var hidesNotch = false
-    var hidesInactiveMenuBar = false
 
     /// The most color stops read from one style.
-    static let maxStops = 16
+    static let maxStops = ThawGradient.editorStopLimit
 
     static let keys: Set<String> = ["MenuBarColoring-SpaceSettings", "MenuBarStyle", "stored_style", "MenuBarShape", "SeperatePills"]
 
@@ -46,9 +45,8 @@ nonisolated struct Bartender7Styling: Equatable {
             .sorted { $0.key < $1.key }
             .prefix(Bartender7Values.maxListCount)
             .compactMap { Bartender7Values.dictionary($0.value) }
-        let perSpace = spaces.compactMap { space in
-            Bartender7Values.dictionary(space["menuBarStyling"]).map { (perSpace($0), Bartender7Values.bool($0["defaultForNewSpace"]) ?? false) }
-        }
+        let styles = spaces.compactMap { Bartender7Values.dictionary($0["menuBarStyling"]) }
+        let perSpace = supportedStyles(styles, report: &report)
         if !perSpace.isEmpty {
             let distinct = perSpace.map(\.0).reduce(into: [Self]()) { if !$0.contains($1) { $0.append($1) } }
             let chosen = perSpace.first { $0.1 }?.0 ?? distinct[0]
@@ -67,6 +65,27 @@ nonisolated struct Bartender7Styling: Equatable {
         return (styling, report)
     }
 
+    /// A display-only flag must not turn into a blank style that clears the user's colors.
+    /// Report each unsupported request once, including when it occurs on another Space.
+    private static func supportedStyles(
+        _ styles: [[String: Any]],
+        report: inout Bartender7ImportReport
+    ) -> [(Self, Bool)] {
+        if styles.contains(where: { Bartender7Values.bool($0["hiddenInactiveMenuBar"]) == true }) {
+            report.notImported(.styling, "hiddenInactiveMenuBar", reason: .inactiveDisplayItems)
+        }
+        if styles.contains(where: { Bartender7Values.bool($0["hideNotch"]) == true }) {
+            report.notImported(.styling, "hideNotch", reason: .noEquivalent)
+        }
+        let supported: Set<String> = [
+            "backgroundColors", "borderThickness", "borderColor", "roundedMenuBar", "roundedCorners", "seperatePills", "shadow",
+        ]
+        return styles.compactMap { style in
+            guard !supported.isDisjoint(with: style.keys) else { return nil }
+            return (perSpace(style), Bartender7Values.bool(style["defaultForNewSpace"]) ?? false)
+        }
+    }
+
     private static func perSpace(_ stored: [String: Any]) -> Self {
         var styling = Self()
         styling.colors = (Bartender7Values.array(stored["backgroundColors"]) ?? []).prefix(maxStops).compactMap { element in
@@ -78,8 +97,7 @@ nonisolated struct Bartender7Styling: Equatable {
         styling.borderColor = stop(stored["borderColor"], location: 0)
         styling.isRounded = (Bartender7Values.bool(stored["roundedMenuBar"]) ?? false) || (Bartender7Values.double(stored["roundedCorners"]) ?? 0) > 0
         styling.separatesPills = Bartender7Values.bool(stored["seperatePills"]) ?? false
-        styling.hidesNotch = Bartender7Values.bool(stored["hideNotch"]) ?? false
-        styling.hidesInactiveMenuBar = Bartender7Values.bool(stored["hiddenInactiveMenuBar"]) ?? false
+        styling.roundsBottomOnly = styling.isRounded && Bartender7Values.bool(stored["roundTopOfMenuBar"]) == false
         return styling
     }
 
@@ -122,23 +140,36 @@ nonisolated extension Bartender7Styling {
         configuration.staticConfiguration = overlay(base.staticConfiguration)
         configuration.lightModeConfiguration = overlay(base.lightModeConfiguration)
         configuration.darkModeConfiguration = overlay(base.darkModeConfiguration)
-        configuration.shapeKind = separatesPills ? .split : (isRounded ? .full : .noShape)
-        report.imported(.styling, "menu bar color, border and shadow")
+        // A tint, border or shadow on a shape-less bar would be invisible. Keep the
+        // user's background behind it, with square ends for a rectangular imported bar.
+        configuration.separatesPills = separatesPills
+        configuration.separatesGroups = separatesPills
+        if separatesPills {
+            configuration.shapeKind = .split
+        } else if isRounded {
+            configuration.shapeKind = .full
+            if !configuration.fullShapeInfo.hasRoundedShape {
+                configuration.fullShapeInfo = .defaultValue
+            }
+            configuration.fullShapeInfo.roundsBottomOnly = roundsBottomOnly
+        } else {
+            let fill = configuration.staticConfiguration
+            configuration.shapeKind = fill.tintKind != .noTint || fill.hasBorder || fill.hasShadow ? .full : .noShape
+            configuration.fullShapeInfo = MenuBarFullShapeInfo(leadingEndCap: .square, trailingEndCap: .square, roundness: 0)
+        }
+        report.imported(.styling, .literal("menu bar color, border and shadow"))
         if separatesPills || isRounded {
-            report.imported(.styling, "menu bar shape", note: "Rebrab's closest shape; corner sizes stay as Rebrab has them")
-        }
-        if hidesNotch {
-            report.notImported(.styling, "hideNotch", reason: .noEquivalent)
-        }
-        if hidesInactiveMenuBar {
-            report.notImported(.styling, "hiddenInactiveMenuBar", reason: .noEquivalent)
+            report.imported(.styling, .literal("menu bar shape"), note: "Rebrab's closest shape; corner sizes stay as Rebrab has them")
         }
         return configuration
     }
 
     private func overlay(_ base: MenuBarAppearancePartialConfiguration) -> MenuBarAppearancePartialConfiguration {
         var partial = base
-        let visible = colors.filter { $0.alpha > 0 }
+        partial.tintUsesAccentColor = false
+        // A transparent stop beside a visible one defines a fade. Drop the whole
+        // list only when the entire gradient is transparent.
+        let visible = colors.contains { $0.alpha > 0 } ? colors.sorted { $0.location < $1.location } : []
         switch visible.count {
         case 0:
             partial.tintKind = .noTint
@@ -153,7 +184,10 @@ nonisolated extension Bartender7Styling {
         }
         partial.hasShadow = hasShadow
         partial.hasBorder = borderWidth > 0 && (borderColor?.alpha ?? 0) > 0
-        partial.borderWidth = borderWidth.clamped(to: 0 ... 10)
+        if partial.hasBorder {
+            partial.borderWidth = borderWidth.clamped(to: 0.5 ... 10)
+            partial.borderStyle = .solid
+        }
         if let borderColor {
             partial.borderColor = Self.cgColor(borderColor, alpha: borderColor.alpha)
         }

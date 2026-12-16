@@ -92,11 +92,16 @@ final class MenuBarControlSession: NSObject {
                 return Self.savedLayoutIdentifiers(in: state.profileManager, groups: groups.loadState == .unreadable ? nil : groups.snapshot())
             }
         }
+        var previousMode = mechanism.mode
         mechanism.onStateChange = { [weak self] in
             guard let self else { return }
             self.appState?.permissions.fullDiskAccess.refreshStatus()
             self.appState?.permissions.controlCenterAppList.refreshStatus()
             guard let controller = self.controller else { return }
+            if previousMode != self.mechanism.mode {
+                previousMode = self.mechanism.mode
+                controller.endPresentationsForModeChange()
+            }
             controller.refreshHidingAvailability()
             controller.scheduleApply()
             self.updateDriftCorrection()
@@ -124,18 +129,6 @@ final class MenuBarControlSession: NSObject {
     }
 
     // MARK: Coexistence
-
-    /// The running apps Rebrab must not share the menu bar with, by name.
-    nonisolated static func conflictingManagers(
-        among running: [(bundleIdentifier: String?, name: String?, isTerminated: Bool)],
-        ownBundleIdentifier: String?
-    ) -> [String] {
-        running.compactMap { app in
-            guard !app.isTerminated, let bundle = app.bundleIdentifier else { return nil }
-            guard ConflictingAppDetector.sharesMechanism(bundle, ownBundleIdentifier: ownBundleIdentifier) else { return nil }
-            return app.name ?? bundle
-        }
-    }
 
     private static let coexistencePrefix = "Another menu bar manager is running"
     static let restoringReason = "Restoring the original layout"
@@ -175,23 +168,27 @@ final class MenuBarControlSession: NSObject {
         runningApplications = observer
     }
 
-    /// Ends a stand-down. A launch that started stood down skipped the replay
-    /// of an earlier session's Per-app hides; it runs now.
+    /// Recovery is independent of a cancelled reset. Only the owner of a
+    /// stand-down may remove it, even if the cause changed while awaiting.
     func resumeControl() async {
-        mechanism.resume()
-        guard mechanism.standDownReason == nil, mechanism.hasJournaledPerAppHides else { return }
+        if Task.isCancelled {
+            await Task { @MainActor in await self.recoverWhenIdle() }.value
+        } else {
+            await recoverWhenIdle()
+        }
+    }
+
+    private func recoverWhenIdle() async {
+        guard mechanism.standDownReason == nil, activeExclusiveOperation == nil else { return }
+        await restorePendingPlacement(appState)
+        guard mechanism.standDownReason == nil, activeExclusiveOperation == nil, mechanism.hasJournaledPerAppHides else { return }
         await recoverLeftoverPerAppHides(controller: controller)
     }
 
-    /// The running manager that blocks Rebrab, offered to quit.
-    func conflictingApplications() -> [NSRunningApplication] {
-        let own = Bundle.main.bundleIdentifier
-        return NSWorkspace.shared.runningApplications.filter { app in
-            !Self.conflictingManagers(
-                among: [(app.bundleIdentifier, app.localizedName, app.isTerminated)],
-                ownBundleIdentifier: own
-            ).isEmpty
-        }
+    /// A menu can close while a maintenance operation blocks the position writer.
+    /// Use the same checked writer once the operation has released its slot.
+    var restorePendingPlacement: @MainActor (AppState?) async -> Void = { appState in
+        await appState?.itemManager.restoreTemporaryPlacement()
     }
 
     // MARK: Leftover journal
@@ -202,7 +199,7 @@ final class MenuBarControlSession: NSObject {
     func recoverLeftoverPerAppHides(controller: RebrabSectionController?) async {
         // Compute kept dynamically whenever the replay runs (Opus S1), so a mode/plan change across regain never clobbers hidden apps.
         let replay = mechanism.reserveLeftoverReplay { [weak controller] in
-            controller?.currentPlan().hiddenApps ?? []
+            controller?.currentPlan(ignoreClockBridge: true).hiddenApps ?? []
         }
         let problem = await replay?.value
         if let problem {
@@ -234,24 +231,25 @@ final class MenuBarControlSession: NSObject {
         // The restore waits off the main actor; overlapping maintenance operations are refused.
         guard beginExclusiveOperation(.restoringOriginalLayout) else { return }
         Self.restoring += 1
-        defer {
-            Self.restoring -= 1
-            endExclusiveOperation(.restoringOriginalLayout)
-        }
         // Nothing may hide or move items behind the restore or after it.
         mechanism.standDown(cause: .restoringOriginalLayout, reason: Self.restoringReason)
         stopResilience()
         checkCoexistence()
         let report = await restoreOriginalLayout()
+        // Release both guards synchronously, while our stand-down still
+        // prevents writes. Recovery may suspend and admit another operation.
+        Self.restoring -= 1
+        endExclusiveOperation(.restoringOriginalLayout)
         guard report.completionProblems.isEmpty else {
             // Quitting now would leave the bar half restored with nothing to finish it: stay, and say why.
             diagLog.error("Restore and Quit: \(report.failures.joined(separator: "; "))")
             // Check coexistence before dropping our own cause so a manager that started meanwhile never flickers through nil.
             checkCoexistence()
             mechanism.resume(cause: .restoringOriginalLayout)
-            if mechanism.standDownReason == nil { await resumeControl() }
-            // Staying: drift correction and the rest come back, and run once the stand-down ends.
+            // Start observers before yielding so a new operation may stop them.
             if let controller, let appState, mechanism.isLiveSystemAllowed { startResilience(controller: controller, appState: appState) }
+            await resumeControl()
+            guard activeExclusiveOperation == nil else { return }
             // Under a Debug write scope the order table is left to the unscoped app, so a retry can't finish it, and a modal
             // would block a scripted session: the log says why.
             guard !TestingWriteScope.isRestricted else {

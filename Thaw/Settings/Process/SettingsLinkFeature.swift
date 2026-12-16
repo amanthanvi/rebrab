@@ -239,6 +239,8 @@ enum SettingsLinkFeatures {
             RevealLockSettingsLink.app(appState),
             .hotkeys(appState),
             ProfilesLink.app(appState),
+            ProfileSyncLink.app(appState.profileSync),
+            SettingsBackupLink.app(appState.settings),
             OnboardingLink.app(appState),
             ApprovalsSettingsLink.app(deputyGrants: deputyGrants),
             PermissionsLink.app(appState.permissions),
@@ -258,6 +260,7 @@ enum SettingsLinkFeatures {
             .hotkeys(appState),
             .triggers(appState),
             ProfilesLink.child(profiles: appState.profileManager),
+            ProfileSyncLink.child(appState.profileSync),
             PermissionsLink.child(appState.permissions),
             ApprovalsSettingsLink.child(appState.settings.privacy),
         ]

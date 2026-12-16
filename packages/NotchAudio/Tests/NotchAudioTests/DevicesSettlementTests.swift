@@ -241,7 +241,9 @@ struct DevicesSettlementTests {
         defer { controller.stop() }
         power.state = MacPowerState(level: 9, isPluggedIn: true, isCharging: true, charged: nil)
         controller.powerChanged()
-        #expect(controller.model.banners[DevicesController.macKey] != nil && controller.model.banners[DevicesController.macLowKey] != nil)
+        #expect(controller.model.banners[DevicesController.macKey] != nil)
+        #expect(controller.model.banners[DevicesController.macLowKey] == nil, "Charging dismisses the low warning")
+        #expect(recorder.ended.contains(ActivityID(module: "huds", key: DevicesController.macLowKey)))
         settings?.macBattery = false
         controller.sync()
         #expect(controller.model.banners[DevicesController.macKey] == nil)

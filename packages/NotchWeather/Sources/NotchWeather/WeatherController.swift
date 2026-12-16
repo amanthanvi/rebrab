@@ -38,9 +38,14 @@ public final class WeatherController {
     public internal(set) var report: WeatherReport?
     /// The alerts the banner is about, all of one reading together.
     public internal(set) var alerts: [WeatherAlert] = []
+    var submittedSearch: WeatherCitySearch?
     public internal(set) var searchResults: [WeatherPlace] = []
     public internal(set) var searchState: WeatherSearchState = .idle
     public internal(set) var locationNotes: [WeatherSlot: WeatherLocationNote] = [:]
+
+    /// The app supplies this only for an active module. No location, coordinates or
+    /// time zone leave the module. The host checks its own notification preferences.
+    @ObservationIgnored public var onForecastNotification: (@MainActor (String) -> Void)?
 
     @ObservationIgnored let services: WeatherServices
     @ObservationIgnored let saveSetting: @MainActor (WeatherSettings, WeatherSetting) -> Void
@@ -89,14 +94,18 @@ public final class WeatherController {
         isRunning = false
         cancelTimerNow()
         fetchTask?.cancel()
-        searchTask?.cancel()
+        resetSearch()
         locationTasks.values.forEach { $0.cancel() }
         fetchTask = nil
-        searchTask = nil
         locationTasks.removeAll()
         endConditions()
-        if !alerts.isEmpty { services.end(WeatherActivity.alert) }
+        endAlerts()
+    }
+
+    func endAlerts() {
+        guard !alerts.isEmpty else { return }
         alerts = []
+        services.end(WeatherActivity.alert)
     }
 
     func endConditions() {
@@ -119,11 +128,13 @@ public final class WeatherController {
         guard let place = settings.activePlace else {
             report = nil
             status = .needsPlace
+            endAlerts()
             endConditions()
             return
         }
         if let blocked = reasonNotToRequest(for: place) {
             status = blocked
+            endAlerts()
             endConditions()
             return
         }
@@ -200,11 +211,10 @@ public final class WeatherController {
     public func networkSwitchMayHaveChanged() {
         guard isRunning else { return }
         let available = services.source.isAvailable
-        if !available, status != .networkOff {
+        if !available {
             fetchTask?.cancel()
             fetchTask = nil
-            searchTask?.cancel()
-            if searchState == .searching { searchState = .failed(.networkOff) }
+            if submittedSearch != nil { resetSearch(failure: .networkOff) }
             cancelTimerNow()
             if settings.activePlace != nil { enterNetworkOff() }
         } else if available, status == .networkOff {
@@ -219,12 +229,15 @@ public final class WeatherController {
 
     private func enterNetworkOff() {
         status = .networkOff
+        endAlerts()
         // A forecast with no way to keep it current isn't shown in the ear as if it were.
         endConditions()
     }
+}
 
-    // MARK: Results
+// MARK: - Reports and activities
 
+extension WeatherController {
     private func received(_ report: WeatherReport, for place: WeatherPlace) {
         guard isRunning, !Task.isCancelled, place == settings.activePlace else { return }
         fetchTask = nil
@@ -268,6 +281,12 @@ public final class WeatherController {
     /// One banner for the reading, however many alerts it has.
     private func raise(_ raised: [WeatherAlert], now: Date) {
         alerts = raised
+        if settings.postsForecastNotifications, let notify = onForecastNotification {
+            let times = raised.sorted { $0.expectedAt < $1.expectedAt }.map { alert in
+                "\(alert.code.title) · \(WeatherText.time(alert.expectedAt, in: .current))"
+            }
+            notify((times + [WeatherAlert.basis]).joined(separator: "\n"))
+        }
         services.publish(Activity(
             id: services.activityID(WeatherActivity.alert),
             priority: 10,
@@ -284,7 +303,7 @@ public final class WeatherController {
             id: services.activityID(WeatherActivity.conditions),
             priority: 0,
             interruption: .passive,
-            lanes: [.trailing],
+            lanes: [.trailing, .center],
             createdAt: report.fetchedAt
         ))
     }

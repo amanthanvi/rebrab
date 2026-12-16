@@ -246,29 +246,10 @@ final class ThawBarPanel: NSPanel {
             return CGPoint(x: rightEdgeX, y: y)
         }
 
-        let desiredX: CGFloat? = switch resolved {
-        case .dynamic:
-            // Reduced to a concrete location above.
-            nil
-        case .mousePointer:
-            pointerLocation().map { $0.x - frame.width / 2 }
-        case .thawIcon:
-            controlItemAnchorBounds(appState: appState).flatMap { anchor -> CGFloat? in
-                guard Self.isUsableThawIconAnchor(anchor, screenFrame: screen.frame) else {
-                    diagLog.warning(
-                        "ThawBar: visible control item anchor \(anchor) is off-band; " +
-                            "parking at the screen's right edge"
-                    )
-                    return nil
-                }
-                return anchor.midX - frame.width / 2
-            }
-        case .leftAligned:
-            screen.frame.minX + 24
-        case .rightAligned:
-            screen.frame.maxX - frame.width - 24
+        let desiredX = resolved.originX(on: screen.frame, width: frame.width, pointer: pointerLocation()) {
+            guard let frame = controlItemAnchorBounds(appState: appState) else { return nil }
+            return Self.iconAnchor(frame, on: CGDisplayBounds(screen.displayID), displays: NSScreen.allDisplayBoundsCG)?.midX
         }
-
         guard let desiredX else {
             // Log the unresolved anchor so right-edge fallback is distinguishable from an ignored setting.
             diagLog.warning(
@@ -328,8 +309,8 @@ final class ThawBarPanel: NSPanel {
         // Probe once per open; the stale marker only suppresses repeated layout-pass lookups.
         staleAnchorWindowID = nil
 
-        hasShadow = appState.appearanceManager.configuration.resolvedThawBarAppearance.hasShadow
-            || appState.appearanceManager.configuration.resolvedThawBarAppearance.backgroundHasShadow
+        let appearance = appState.appearanceManager.effectiveConfiguration(on: screen).resolvedThawBarAppearance
+        hasShadow = appearance.hasShadow || appearance.backgroundHasShadow
 
         appState.navigationState.beginThawBarPresentation()
         settleKeyboard(triggeredByHotkey: shortcut != nil)

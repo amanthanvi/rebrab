@@ -21,14 +21,18 @@ struct NowPlayingTransport: View {
         self.controller = controller
         pressed = controller.currentPress
         playing = controller.isPlaying
-        canControl = controller.canControl
+        canControl = controller.canControl && !controller.scriptedAutomationDenied
         needsAutomation = controller.scriptedPlayerNeedsAutomation
         automationDenied = controller.scriptedAutomationDenied
     }
 
     var body: some View {
         TransportControls(transport: self)
+            // A button tracking a press must retain the instance the user saw.
+            .id(pressed.instance)
             .fixedSize(horizontal: false, vertical: true)
+            // Refresh the system's grant after a trip to Settings, without asking the player.
+            .onAppear { controller.updateAutomationNeed() }
     }
 
     var caption: String? {
@@ -91,15 +95,14 @@ final class NowPlayingTransportView: NSStackView {
         super.init(frame: .zero)
         orientation = .vertical
         alignment = .leading
-        spacing = 8
-        let controls = NSStackView(views: [previous, playPause, next])
+        spacing = 3
+        let controls = NSStackView(views: [previous, playPause, next, permissionLink])
         controls.spacing = 22
+        controls.setCustomSpacing(12, after: next)
         addArrangedSubview(controls)
         caption.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
         caption.textColor = .white.withAlphaComponent(0.7)
-        caption.maximumNumberOfLines = 2
         addArrangedSubview(caption)
-        setCustomSpacing(4, after: caption)
         permissionLink.isBordered = false
         permissionLink.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
         permissionLink.contentTintColor = .linkColor
@@ -107,7 +110,6 @@ final class NowPlayingTransportView: NSStackView {
         permissionLink.setAccessibilityURL(NowPlayingTrayView.automationSettings)
         permissionLink.target = self
         permissionLink.action = #selector(openAutomationSettings)
-        addArrangedSubview(permissionLink)
     }
 
     required init?(coder _: NSCoder) { nil }
@@ -132,6 +134,8 @@ final class NowPlayingTransportButton: NSButton {
     }
 
     required init?(coder _: NSCoder) { nil }
+
+    override func acceptsFirstMouse(for _: NSEvent?) -> Bool { true }
 
     @objc private func invoke() {
         performCommand?()

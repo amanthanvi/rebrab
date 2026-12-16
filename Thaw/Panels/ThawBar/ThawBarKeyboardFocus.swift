@@ -52,6 +52,8 @@ final class ThawBarKeyboardFocus {
     }
 
     private var itemIDs: [String] = []
+    /// Spacers occupy grid cells but cannot be pressed.
+    private var spacerIDs: Set<String> = []
     private var arrangement = Arrangement.row
     private var awaitingInitialItems = false
     private var nextActivationToken: UInt64 = 0
@@ -65,8 +67,9 @@ final class ThawBarKeyboardFocus {
         awaitingInitialItems = true
         if let initialItemIDs {
             itemIDs = initialItemIDs
+            spacerIDs = []
         }
-        focusedID = itemIDs.first
+        focusedID = itemIDs.first { !spacerIDs.contains($0) }
     }
 
     /// A show that isn't a keyboard one ends the session a show it replaced had. The items stay known, unlike `end()`, whose close
@@ -85,33 +88,27 @@ final class ThawBarKeyboardFocus {
         pendingActivation = nil
         awaitingInitialItems = false
         itemIDs = []
+        spacerIDs = []
     }
 
     /// Reconciles focus against the current renderable item IDs and layout.
-    func update(itemIDs: [String], arrangement: Arrangement) {
+    func update(itemIDs: [String], arrangement: Arrangement, spacerIDs: Set<String> = []) {
         self.itemIDs = itemIDs
         self.arrangement = arrangement
+        self.spacerIDs = spacerIDs
+        if let pendingActivation, spacerIDs.contains(pendingActivation.itemID) {
+            self.pendingActivation = nil
+        }
         guard isActive else {
             focusedID = nil
             return
         }
-        if awaitingInitialItems {
-            if let focusedID, itemIDs.contains(focusedID) {
-                if !itemIDs.isEmpty {
-                    awaitingInitialItems = false
-                }
-                return
-            }
-            if let first = itemIDs.first {
-                focusedID = first
-                awaitingInitialItems = false
-            } else {
-                focusedID = nil
-            }
-            return
-        }
-        if let focusedID, !itemIDs.contains(focusedID) {
+        if let focusedID, !itemIDs.contains(focusedID) || spacerIDs.contains(focusedID) {
             self.focusedID = nil
+        }
+        if awaitingInitialItems {
+            focusedID = focusedID ?? itemIDs.first { !spacerIDs.contains($0) }
+            awaitingInitialItems = focusedID == nil
         }
     }
 
@@ -124,7 +121,7 @@ final class ThawBarKeyboardFocus {
         if case let .grid(columns, breakAt) = arrangement, dy != 0, let current = index {
             // A vertical step is by rows of the part the highlight is in, and crosses the break by column.
             awaitingInitialItems = false
-            focusedID = itemIDs[Self.gridIndex(from: current, dy: dy, columns: columns, count: itemIDs.count, breakAt: breakAt)]
+            focusedID = itemIDs[gridStop(from: current, dy: dy, columns: columns, breakAt: breakAt)]
             if dx == 0 { return }
             step = dx
         } else {
@@ -136,12 +133,40 @@ final class ThawBarKeyboardFocus {
         }
         guard step != 0 else { return }
         awaitingInitialItems = false
-        guard let currentID = focusedID, let currentIndex = itemIDs.firstIndex(of: currentID) else {
-            focusedID = step > 0 ? itemIDs.first : itemIDs.last
+        let stops = spacerIDs.isEmpty ? itemIDs : itemIDs.filter { !spacerIDs.contains($0) }
+        guard let currentID = focusedID, let currentIndex = stops.firstIndex(of: currentID) else {
+            focusedID = step > 0 ? stops.first : stops.last
             return
         }
-        let targetIndex = min(itemIDs.count - 1, max(0, currentIndex + step))
-        focusedID = itemIDs[targetIndex]
+        let targetIndex = min(stops.count - 1, max(0, currentIndex + step))
+        focusedID = stops[targetIndex]
+    }
+
+    /// Prefer the same physical column, then its closest neighbor. A row made entirely of
+    /// spacers is skipped, including a short row immediately before the section divider.
+    private func gridStop(from index: Int, dy: Int, columns: Int, breakAt: Int) -> Int {
+        let width = max(1, columns)
+        let count = itemIDs.count
+        let split = (1 ..< count).contains(breakAt) ? breakAt : count
+        let column = (index < split ? index : index - split) % width
+        var target = Self.gridIndex(from: index, dy: dy, columns: width, count: count, breakAt: split)
+        while spacerIDs.contains(itemIDs[target]) {
+            let start = target < split ? 0 : split
+            let end = target < split ? split : count
+            let first = start + (target - start) / width * width
+            let row = first ..< min(end, first + width)
+            let stops = row.filter { !spacerIDs.contains(itemIDs[$0]) }
+            if let closest = stops.min(by: { abs($0 - target) < abs($1 - target) }) {
+                return closest
+            }
+            let next = Self.gridIndex(from: target, dy: dy.signum(), columns: width, count: count, breakAt: split)
+            guard !row.contains(next) else { return index }
+            let nextPart = next < split ? 0 : split
+            let nextStart = next - (next - nextPart) % width
+            let nextEnd = min(next < split ? split : count, nextStart + width)
+            target = min(nextStart + column, nextEnd - 1)
+        }
+        return target
     }
 
     /// Where one row up or down lands in a grid: the same column of the next row, and across the break (the first item of the
@@ -176,7 +201,7 @@ final class ThawBarKeyboardFocus {
 
     /// The pointer moved onto an item: the highlight follows it while keyboard mode is active.
     func pointerEntered(_ itemID: String) {
-        guard isActive, itemIDs.contains(itemID) else { return }
+        guard isActive, itemIDs.contains(itemID), !spacerIDs.contains(itemID) else { return }
         awaitingInitialItems = false
         focusedID = itemID
     }

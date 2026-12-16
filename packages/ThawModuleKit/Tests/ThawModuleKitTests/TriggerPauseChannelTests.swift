@@ -36,6 +36,7 @@ struct TriggerPauseChannelTests {
         defer { server.stop() }
         var epochs: [UUID] = []
         var acknowledgments = 0
+        var commands: [TriggerControlCommand] = []
         let client = ModuleEventClient(
             configuration: .init(
                 role: .triggers, hostBundleIdentifier: name, hostProcessIdentifier: host.pid, socketPathHint: server.socketPath,
@@ -49,6 +50,7 @@ struct TriggerPauseChannelTests {
                 switch message {
                 case let .state(wire, _): epochs.append(wire.epoch)
                 case .acknowledgment: acknowledgments += 1
+                case let .command(_, command, _): commands.append(command)
                 }
             }
         )
@@ -71,6 +73,15 @@ struct TriggerPauseChannelTests {
         server.sendPause(to: peer) { wire.encodeSyncAck(sequence: $0, revision: 1, desired: snapshot, retained: snapshot) }
         for _ in 0 ..< 100 where acknowledgments == 0 { try await Task.sleep(for: .milliseconds(20)) }
         #expect(acknowledgments == 1)
+        let choice = TriggerRunChoice(id: UUID(), title: "Focus", token: UUID())
+        client.sendControls(.choices([choice]), on: wire)
+        for _ in 0 ..< 100 where received.count < 3 { try await Task.sleep(for: .milliseconds(20)) }
+        try #require(received.count == 3)
+        #expect(wire.decodeControls(from: received[2]) == .choices([choice]))
+        let command = TriggerControlCommand.run(id: choice.id, token: choice.token)
+        server.sendPause(to: peer) { wire.encodeCommand(command, sequence: $0, issued: .now) }
+        for _ in 0 ..< 100 where commands.isEmpty { try await Task.sleep(for: .milliseconds(20)) }
+        #expect(commands == [command])
         let next = UUID()
         server.sendPause(to: peer) { wire.encodeEpoch(next, sequence: $0, zen: true) }
         for _ in 0 ..< 100 where epochs.count < 2 { try await Task.sleep(for: .milliseconds(20)) }

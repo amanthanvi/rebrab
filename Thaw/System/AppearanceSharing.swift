@@ -177,7 +177,7 @@ nonisolated extension SharedAppearance {
         case .dynamic: "dynamic"
         // Floe only knows the public styles, so the experimental finishes share their nearest one.
         case .solid, .dim: "regular"
-        case .edge, .sheer: "clear"
+        case .clear, .edge, .sheer: "clear"
         }
     }
 

@@ -74,6 +74,7 @@ extension NodeKind {
     var sourceNeed: SourceNeeds {
         switch self {
         case .cpu: .cpu
+        case .gpu: .gpu
         case .memory: .memory
         case .network: .network
         case .battery: .battery
@@ -88,7 +89,7 @@ extension NodeKind {
     /// waits for a beat and neither adds one.
     var refreshInterval: TimeInterval? {
         switch self {
-        case .cpu, .memory, .network, .fileContents, .delay, .forDuration: 1
+        case .cpu, .gpu, .memory, .network, .fileContents, .delay, .forDuration: 1
         case .battery, .wifi, .audio, .itemImage: 2
         case let .random(settings): max(settings.intervalSeconds, 0.5)
         case let .timer(settings): max(settings.intervalSeconds, 0.5)

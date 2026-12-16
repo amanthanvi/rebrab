@@ -66,8 +66,8 @@ public struct WeatherPlace: Equatable, Hashable, Codable, Sendable, Identifiable
     /// The name with its region, or "My location, set <date>" for the device's position, which says it is a snapshot.
     public var displayName: String {
         if isCurrentLocation {
-            guard let setAt else { return "My location" }
-            return "My location, set \(setAt.formatted(date: .abbreviated, time: .omitted))"
+            guard let setAt else { return String(localized: "My location") }
+            return String(localized: "My location, set \(setAt.formatted(date: .abbreviated, time: .omitted))")
         }
         return detail.isEmpty ? name : "\(name), \(detail)"
     }
@@ -82,8 +82,8 @@ public enum WeatherSlot: String, CaseIterable, Codable, Sendable, Identifiable {
 
     public var title: String {
         switch self {
-        case .home: "Home"
-        case .away: "Away"
+        case .home: String(localized: "Home")
+        case .away: String(localized: "Away")
         }
     }
 }

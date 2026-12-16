@@ -6,6 +6,7 @@
 //  Licensed under the GNU GPLv3
 
 import MenuBarModel
+import NotchCoreUI
 import SwiftUI
 import ThawUI
 
@@ -24,12 +25,94 @@ struct MenuBarSearchFooter: View {
             // Shows only while a move from search was refused.
             LayoutRefusalNotice()
                 .padding(.horizontal, ThawSpacing.inset)
-            if showsShortcutBar {
+            if model.notchScopes.requiresExplicitSearch {
+                if let clipboard = model.notchScopes.clipboardProvider, panel.canRunCommands {
+                    clipboardBar(clipboard)
+                } else if let provider = model.notchScopes.explicitProvider, panel.canRunCommands {
+                    PanelBottomBar {
+                        if model.notchScopes.actionFailed {
+                            Label("Couldn’t copy. Search again to refresh the results.", systemImage: "exclamationmark.triangle")
+                                .foregroundStyle(.orange)
+                        } else {
+                            Text("Searches here are never remembered.")
+                                .foregroundStyle(.secondary)
+                        }
+                        Spacer(minLength: 0)
+                        Button("Search") { panel.submitNotchSearch() }
+                            .disabled(model.notchScopes.isSearching)
+                        if let selection = model.selection {
+                            Button {
+                                panel.performExplicitAction(for: selection)
+                            } label: {
+                                Text(verbatim: provider.actionTitle)
+                            }
+                            .accessibilityHint(Text(verbatim: provider.actionHint))
+                        }
+                    }
+                }
+            } else if showsShortcutBar {
                 PanelBottomBar {
                     actionRow
                 }
             }
         }
+    }
+
+    private func clipboardBar(_ provider: any NotchClipboardSearchProvider) -> some View {
+        PanelBottomBar {
+            if model.notchScopes.actionFailed {
+                Label("Couldn’t complete that action. Search again to refresh the results.", systemImage: "exclamationmark.triangle")
+                    .foregroundStyle(.orange)
+            } else if model.notchScopes.pasteTask != nil {
+                ProgressView().controlSize(.small)
+                Text("Preparing to paste…")
+            } else if model.selection == nil {
+                Text("Searches here are never remembered.")
+                    .foregroundStyle(.secondary)
+            } else if panel.activationState.pasteTarget == nil {
+                Text("No previous app")
+                    .foregroundStyle(.secondary)
+            }
+            Spacer(minLength: 0)
+            Button("Search") { panel.submitNotchSearch() }
+                .disabled(model.notchScopes.isSearching)
+            if !model.notchScopes.actionFailed, model.notchScopes.pasteTask == nil,
+               let selection = model.selection, let result = panel.clipboardResult(for: selection) {
+                clipboardButtons(for: selection, pinned: provider.isPinned(result))
+            }
+        }
+        .disabled(model.notchScopes.pasteTask != nil)
+    }
+
+    @ViewBuilder
+    private func clipboardButtons(for row: MenuBarSearchModel.ItemID, pinned: Bool) -> some View {
+        ShortcutHintButton(title: pinned ? String(localized: "Unpin") : String(localized: "Pin")) {
+            panel.editClipboardResult(for: row, change: .togglePin)
+        } hint: {
+            KeyCapView(text: "⌘")
+            KeyCapView(text: "P")
+        }
+        Button(role: .destructive) {
+            panel.editClipboardResult(for: row, change: .delete)
+        } label: {
+            Image(systemName: "trash")
+        }
+        .accessibilityLabel("Delete item")
+        .help("Delete this copy from history (⇧⌘⌫)")
+        ShortcutHintButton(title: String(localized: "Copy")) {
+            panel.performExplicitAction(for: row)
+        } hint: {
+            KeyCapView(text: "⌘")
+            KeyCapView(systemImage: "return")
+        }
+        .accessibilityHint("Copies the selected item without pasting it")
+        ShortcutHintButton(title: String(localized: "Paste")) {
+            panel.pasteClipboardResult(for: row)
+        } hint: {
+            KeyCapView(systemImage: "return")
+        }
+        .help("Paste into the previous app, then restore the clipboard if it hasn’t changed.")
+        .disabled(panel.activationState.pasteTarget == nil)
     }
 
     @ViewBuilder
@@ -55,6 +138,11 @@ struct MenuBarSearchFooter: View {
 
         Spacer(minLength: 0)
 
+        if panel.listCover == nil { resultActions }
+    }
+
+    @ViewBuilder
+    private var resultActions: some View {
         if model.renameSession == nil, model.canJumpBetweenSections {
             ShortcutHintButton(title: String(localized: "Next Section")) {
                 panel.jumpToNextSection()

@@ -58,12 +58,12 @@ nonisolated struct SearchEntry: Identifiable, Sendable {
             .layoutSpacers
         // Layout's Options tab.
         case "advanced.menuBarArrangementMode", "advanced.enableAlwaysHiddenSection", "advanced.sectionDividerStyle", "layout.showAllSectionsOnUserDrag",
-             "layout.newAppArrival",
-             "layout.revealRoom",
+             "layout.newAppArrival", "layout.iconRefreshInterval",
+             "layout.revealRoom", "layout.automaticOverflow", "layout.makeRoomForOverflow",
              "advanced.enableNativeAppHiding",
-             "advanced.alwaysUseAppIconForMenuBarItems", "layout.resetMenuBarLayout":
+             "advanced.alwaysUseAppIconForMenuBarItems", "layout.showAppIconsInLayout", "layout.resetMenuBarLayout":
             .layoutOptions
-        case "layout.replaceControlCenterItems":
+        case "layout.replaceControlCenterItems", "layout.standardAppleItems", "layout.perAppAppleItems":
             .layoutAppleItems
         case "appearance.shapeFill":
             .appearanceInsideShape
@@ -111,8 +111,9 @@ nonisolated extension SearchEntry {
 
 nonisolated enum SearchIndex {
     /// Entries indexed on every supported macOS release.
-    private static let sharedEntries: [SearchEntry] = paneEntries + generalEntries + revealEntries + advancedEntries
+    @MainActor private static let sharedEntries: [SearchEntry] = paneEntries + generalEntries + revealEntries + advancedEntries
         + toolsEntries + displayEntries + hotkeyEntries + layoutEntries + appearanceEntries + aboutEntries + privacyEntries
+        + notchEntries
 
     /// macOS 27-only settings rows, appended when the sidebar search UI is available.
     private static let platformEntries: [SearchEntry] = [
@@ -126,6 +127,24 @@ nonisolated enum SearchIndex {
             property: .layout("menuBarArrangementMode")
         ),
         SearchEntry(
+            id: "layout.automaticOverflow",
+            title: "Automatically hide items that don’t fit",
+            descriptionText: String(localized: "Move app icons into the Rebrab Bar until there’s room. Your layout stays in order."),
+            pane: .menuBarLayout,
+            section: "Overflow and previews",
+            keywords: ["overflow", "hide", "notch", "room", "automatic"],
+            property: .layout("enableMenuBarItemOverflow")
+        ),
+        SearchEntry(
+            id: "layout.makeRoomForOverflow",
+            title: "Make room when opening overflow items",
+            descriptionText: String(localized: "Temporarily hide other app icons to open an item clear of the notch."),
+            pane: .menuBarLayout,
+            section: "Overflow and previews",
+            keywords: ["overflow", "notch", "placement", "open"],
+            property: .layout("makeRoomForOverflow")
+        ),
+        SearchEntry(
             id: "advanced.alwaysUseAppIconForMenuBarItems",
             title: "Use app icons instead of live previews",
             descriptionText: String(localized: "Show each item's app icon in the Rebrab Bar and Layout instead of a live screenshot."),
@@ -133,6 +152,15 @@ nonisolated enum SearchIndex {
             section: "Overflow and previews",
             keywords: ["app icon", "live preview", "screenshot", "capture", "overflow", "notch", "advanced layout controls"],
             property: .layout("alwaysUseAppIconForMenuBarItems")
+        ),
+        SearchEntry(
+            id: "layout.showAppIconsInLayout",
+            title: "Show app icons beside live previews in Layout",
+            descriptionText: String(localized: "A small app icon beside each captured item helps you tell which app it belongs to."),
+            pane: .menuBarLayout,
+            section: "Overflow and previews",
+            keywords: ["badge", "app icon", "owner", "preview", "capture"],
+            property: .layout("showAppIconsInLayout")
         ),
         SearchEntry(
             id: "layout.captureHiddenItems",
@@ -204,14 +232,14 @@ nonisolated enum SearchIndex {
     /// Entries backed by optional features must disappear with their controls.
     static func offers(_ id: String, notch: Bool, notchPermissions: Bool) -> Bool {
         if id == "privacy.notchPermissions" { return notchPermissions }
-        if id == "pane.notch" || id.hasPrefix("notch.") { return notch }
+        if id == "pane.notch" || id.hasPrefix("notch.") || id.hasPrefix("privacy.notchNetwork.") { return notch }
         return true
     }
 
     /// All searchable settings entries, in pane order.
     ///
     /// Resolved once, since search reads it per keystroke.
-    static let entries: [SearchEntry] = (sharedEntries + (PresentationController.supportsPerSpace ? perSpaceEntries : []) + platformEntries)
+    @MainActor static let entries: [SearchEntry] = (sharedEntries + (PresentationController.supportsPerSpace ? perSpaceEntries : []) + platformEntries)
         .filter {
             offers(
                 $0.id,
@@ -220,7 +248,7 @@ nonisolated enum SearchIndex {
             )
         }
 
-    static func entry(withID id: String) -> SearchEntry? {
+    @MainActor static func entry(withID id: String) -> SearchEntry? {
         entries.first { $0.id == id }
     }
 
@@ -245,8 +273,6 @@ nonisolated enum SearchIndex {
         // Stored but no longer read: Time Machine and the Input menu get no stand-in (L2).
         .layout("enableTimeMachineTakeover"),
         .layout("enableTextInputTakeover"),
-        // Stored but read as off since M2 S3 (#76), with no Settings row: macOS's own overflow holds what doesn't fit.
-        .layout("enableMenuBarItemOverflow"),
         // Set by Replace Control Center items, indexed under layout.enableModuleStandIns.
         .layout("skippedModuleStandIns"),
         // Experimental toggles with no Settings UI.
@@ -255,8 +281,6 @@ nonisolated enum SearchIndex {
         // Set by Hide items again, indexed under visibility.autoRehide.
         .visibility("rehideStrategy"),
         .visibility("rehideInterval"),
-        // Tuning kept out of Settings on purpose; settings URIs still reach it.
-        .layout("iconRefreshInterval"),
         // Shown under the alerts switch, which search finds.
         .visibility("recordingWatchScreen"),
         .visibility("recordingWatchPlacement"),
@@ -272,7 +296,7 @@ nonisolated enum SearchIndex {
     ])
 
     /// Returns the entries that belong to the given pane.
-    static func entries(for pane: SettingsNavigationIdentifier) -> [SearchEntry] {
+    @MainActor static func entries(for pane: SettingsNavigationIdentifier) -> [SearchEntry] {
         entries.filter { $0.pane == pane }
     }
 }

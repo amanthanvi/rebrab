@@ -51,8 +51,13 @@ struct SettingsLinkThawBarTests {
 
     private func item(_ title: String, app bundleID: String) -> MenuBarItem {
         MenuBarItem(
-            tag: MenuBarItemTag(namespace: .string(bundleID), title: title, windowID: 5), windowID: 5, ownerPID: 1, sourcePID: 2,
-            bounds: CGRect(x: 10, y: 0, width: 24, height: 22), title: title, isOnScreen: true
+            tag: MenuBarItemTag(namespace: .string(bundleID), title: title, windowID: 5),
+            windowID: 5,
+            ownerPID: 1,
+            sourcePID: 2,
+            bounds: CGRect(x: 10, y: 0, width: 24, height: 22),
+            title: title,
+            isOnScreen: true
         )
     }
 
@@ -87,14 +92,60 @@ struct SettingsLinkThawBarTests {
         let child = ThawBarSettings()
         child.lockThawBarPosition.toggle()
         child.openHiddenItemsInMenuBar.toggle()
+        #expect(child.temporaryItemPlacement == .original)
+        child.temporaryItemPlacement = .right
         child.showAppIconsInThawBar.toggle()
+        child.guardMovingItemClicks.toggle()
+        child.useThawBarOnNativeOverflow.toggle()
         child.thawBarLocationOnHotkey.toggle()
 
         app.loadInitialState()
         #expect(app.lockThawBarPosition == child.lockThawBarPosition)
         #expect(app.openHiddenItemsInMenuBar == child.openHiddenItemsInMenuBar)
+        #expect(app.temporaryItemPlacement == .right)
         #expect(app.showAppIconsInThawBar == child.showAppIconsInThawBar)
+        #expect(app.guardMovingItemClicks == child.guardMovingItemClicks)
+        #expect(app.useThawBarOnNativeOverflow == child.useThawBarOnNativeOverflow)
         #expect(app.thawBarLocationOnHotkey == child.thawBarLocationOnHotkey)
+    }
+
+    @Test("Automatic Bar opening starts on, follows settings links and resets independently of automatic hiding")
+    func nativeOverflowPreference() {
+        let settings = AppSettings()
+        let key = "useThawBarOnNativeOverflow"
+        #expect(settings.thawBar.useThawBarOnNativeOverflow)
+        #expect(Defaults.thawBarRegistrations[.useThawBarOnNativeOverflow] as? Bool == true)
+        #expect(SettingsURIHandler.keyTable[key]?.defaultsKey == .useThawBarOnNativeOverflow)
+        #expect(SettingsURIHandler.keyTable[key]?.isWritable == true)
+        settings.layout.enableMenuBarItemOverflow = true
+        settings.thawBar.handleExternalSettingsChange(Notification(name: .settingsDidChangeViaURI, userInfo: ["key": key, "value": false]))
+        #expect(!settings.thawBar.useThawBarOnNativeOverflow)
+        #expect(!Defaults.bool(forKey: .useThawBarOnNativeOverflow))
+        settings.resetThawBar()
+        #expect(settings.thawBar.useThawBarOnNativeOverflow)
+        #expect(Defaults.bool(forKey: .useThawBarOnNativeOverflow))
+        #expect(settings.layout.enableMenuBarItemOverflow)
+    }
+
+    @Test("The overflow switch is searchable under the Rebrab Bar's All Displays tab")
+    func nativeOverflowSearch() throws {
+        let entry = try #require(SearchIndex.entry(withID: "general.notchOverflow"))
+        let section = try #require(entry.sectionText)
+        #expect(entry.property == .thawBar("useThawBarOnNativeOverflow"))
+        #expect(entry.pane == .thawBar)
+        #expect(ThawBarTab(section: section) == .allDisplays)
+        #expect(entry.keywords.contains("overflow"))
+    }
+
+    @Test("Stray click protection starts off and follows settings links")
+    func movingClickLink() {
+        let app = ThawBarSettings()
+        #expect(!app.guardMovingItemClicks)
+        let key = "guardMovingItemClicks"
+        #expect(SettingsURIHandler.keyTable[key] != nil)
+        app.handleExternalSettingsChange(Notification(name: .settingsDidChangeViaURI, userInfo: ["key": key, "value": true]))
+        #expect(app.guardMovingItemClicks)
+        #expect(Defaults.bool(forKey: .guardMovingItemClicks))
     }
 
     @Test("The bar's own look edited on the page is sent to the app as it is saved")
@@ -126,7 +177,8 @@ struct SettingsLinkThawBarTests {
 
     @Test("The app names Apple's items its stand-ins replace, and the settings process takes them as its own")
     func replacedOriginalsAreMirrored() throws {
-        let app = Link.app(displaySettings: appDisplays, hiding: appHiding, replacedOriginals: { ["b:B", "a:A"] }) { _, _ in
+        let originals: @MainActor () -> Set<String> = { ["b:B", "a:A"] }
+        let app = Link.app(displaySettings: appDisplays, hiding: appHiding, replacedOriginals: originals) { _, _ in
             // Not opened here.
         }
         let sent = try #require(app.statuses[Link.replacedOriginals]?())

@@ -16,8 +16,10 @@ final class IslandHostingView: NSHostingView<IslandView> {
     /// A real entry or exit of the Island's own areas.
     var onPointerEvent: (() -> Void)?
     var onDrag: ((IslandDrag) -> Bool)?
+    weak var fileDrop: IslandFileDrop?
+    private var contentDrag: Int?
 
-    /// Takes file and URL drags only while a running module accepts drops.
+    /// Takes file drags only while a running module accepts drops.
     var acceptsDrags = false {
         didSet {
             guard acceptsDrags != oldValue else { return }
@@ -111,37 +113,52 @@ final class IslandHostingView: NSHostingView<IslandView> {
         reportPointer(at: event.locationInWindow)
     }
 
-    // SwiftUI drop targets in module content get the drag too; the unit only keeps the tray open.
+    // SwiftUI targets take precedence. AppKit delivers to a registered child view directly.
     override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
         let content = super.draggingEntered(sender)
-        // A drag out of the tray itself (a Shelf file) is never a drop the tray opens for.
-        guard !isOwnDrag(sender) else { return content }
-        let opened = onDrag?(.entered) == true
-        return content.isEmpty && opened ? .copy : content
+        contentDrag = nil
+        guard content.isEmpty else {
+            contentDrag = sender.draggingSequenceNumber
+            fileDrop?.yieldToContent()
+            return content
+        }
+        return fileDrop?.enter(sender, in: self) ?? []
+    }
+
+    override func draggingUpdated(_ sender: NSDraggingInfo) -> NSDragOperation {
+        // NSView's default update repeats the last operation, including our own .copy.
+        // Only a drag SwiftUI accepted at entry belongs to its update path.
+        if contentDrag == sender.draggingSequenceNumber { return super.draggingUpdated(sender) }
+        return fileDrop?.update(sender, in: self) ?? []
     }
 
     override func draggingExited(_ sender: NSDraggingInfo?) {
         super.draggingExited(sender)
-        guard !isOwnDrag(sender) else { return }
-        _ = onDrag?(.exited)
+        contentDrag = nil
+        fileDrop?.exit(sender, from: self)
     }
 
     override func draggingEnded(_ sender: NSDraggingInfo) {
         super.draggingEnded(sender)
-        guard !isOwnDrag(sender) else { return }
-        _ = onDrag?(.ended)
+        contentDrag = nil
+        fileDrop?.end(sender)
     }
 
-    /// Whether a drag started in this view's own window.
-    private func isOwnDrag(_ info: NSDraggingInfo?) -> Bool {
-        guard let source = info?.draggingSource as? NSView else { return false }
-        return source.window === window
+    override func prepareForDragOperation(_ sender: NSDraggingInfo) -> Bool {
+        if contentDrag == sender.draggingSequenceNumber { return super.prepareForDragOperation(sender) }
+        return fileDrop?.prepare(sender, in: self) == true
+    }
+
+    override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
+        if contentDrag == sender.draggingSequenceNumber { return super.performDragOperation(sender) }
+        return fileDrop?.perform(sender, in: self) == true
     }
 
     // MARK: Messages from a module's AppKit views, up the responder chain
 
     /// A module's drop target took over the drag inside the panel.
     @objc func islandDragEntered(_: Any?) {
+        fileDrop?.yieldToContent()
         _ = onDrag?(.entered)
     }
 

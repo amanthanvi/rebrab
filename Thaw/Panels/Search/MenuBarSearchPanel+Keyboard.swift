@@ -9,10 +9,21 @@ import AppKit
 import ThawUI
 
 extension MenuBarSearchPanel {
+    /// The handler's answer, nil for a key it took, or the event itself once the panel is gone.
+    static func monitoredKey(_ event: NSEvent, panel: MenuBarSearchPanel?) -> NSEvent? {
+        guard let panel else { return event }
+        if event.type == .flagsChanged {
+            // Not a key: the footer follows the modifiers, so it says what Return would do.
+            panel.model.returnActivation = SearchActivation(returnKeyModifiers: Modifiers(nsEventFlags: event.modifierFlags)) ?? .click
+            return event
+        }
+        return panel.handleKeyDown(event)
+    }
+
     /// Whether a result row shows. Compact collapsed to its field shows none, so keys that act on the
     /// highlighted row pass through.
     var showsAResultRow: Bool {
-        !(presentation.isCollapsed(query: model.searchText) && model.renameSession == nil)
+        model.notchScope != nil || model.renameSession != nil || !presentation.isCollapsed(query: model.searchText)
     }
 
     /// Whether an input method, such as Japanese or Chinese, is composing in the field. Its composition
@@ -42,7 +53,9 @@ extension MenuBarSearchPanel {
         guard showsAResultRow else { return event }
         // A rename field keeps all its keys. Consume a repeated ⌘E so the editor doesn't beep.
         guard model.renameSession == nil else { return modifiers == .command && key == .e ? nil : event }
+        if handleClipboardEdit(key, modifiers: modifiers, repeated: event.isARepeat) { return nil }
         guard let action = RowAction(key, modifiers) else { return event }
+        if case .open = action, event.isARepeat { return nil }
         guard prepareForRowAction() else { return nil }
         if action.passesThroughWithoutItem, selectedItem == nil { return event }
         return perform(action) ? nil : event
@@ -62,7 +75,11 @@ extension MenuBarSearchPanel {
 
     /// A stopped provider ends its scope. Never pass that action on to the menu bar list.
     private func prepareForRowAction() -> Bool {
-        guard model.needsQueryRefresh else { return true }
+        if appState?.navigationState.isSearchPresented == true, !canRunCommands {
+            leaveNotchScope()
+            return false
+        }
+        guard model.needsQueryRefresh || !model.notchScopes.isAvailable else { return true }
         let scope = model.notchScope
         relistResults()
         return model.notchScope == scope
@@ -114,8 +131,7 @@ extension MenuBarSearchPanel {
             // Tab at either end, in a single group or from a button moves focus as usual.
             return keyboardIsOnTheList && jumpSection(by: step, wraps: false)
         case let .open(activation):
-            guard let result = model.selectedResult else { return false }
-            activate(result, as: activation)
+            return openSelection(as: activation)
         case .rename:
             beginRenamingSelection()
         case .actions:
@@ -127,6 +143,33 @@ extension MenuBarSearchPanel {
         case let .assign(index):
             moveSelection(toDestinationAt: index)
         }
+        return true
+    }
+
+    private func handleClipboardEdit(_ key: KeyCode, modifiers: Modifiers, repeated: Bool) -> Bool {
+        let pin = key == .p && modifiers == .command
+        let delete = key == .delete && modifiers == [.command, .shift]
+        guard pin || delete, model.notchScopes.clipboardProvider != nil, let selection = model.selection else { return false }
+        if !repeated, keyboardIsOnTheList, prepareForRowAction() {
+            editClipboardResult(for: selection, change: pin ? .togglePin : .delete)
+        }
+        return true
+    }
+
+    private func openSelection(as activation: SearchActivation) -> Bool {
+        if model.notchScopes.requiresExplicitSearch {
+            if activation == .click, model.notchScopes.awaitsSubmission || model.notchScopes.actionFailed {
+                submitNotchSearch()
+            } else if model.notchScopes.clipboardProvider != nil, let selection = model.selection {
+                // Return on a focused footer control belongs to that control.
+                guard keyboardIsOnTheList else { return false }
+                if activation == .click { pasteClipboardResult(for: selection) }
+                if activation == .rightClick { performExplicitAction(for: selection) }
+            }
+            return true
+        }
+        guard let result = model.selectedResult else { return false }
+        activate(result, as: activation)
         return true
     }
 

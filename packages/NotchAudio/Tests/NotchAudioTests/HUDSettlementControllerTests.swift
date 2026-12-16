@@ -61,6 +61,8 @@ private final class Rig {
     let settings: HUDSettings
     let controller: HUDController
     let advance: (Duration) -> Void
+    let setSecure: (Bool) -> Void
+    let askedPresenter = DispatchSemaphore(value: 0)
 
     init(volume: Bool = true, brightness on: Bool = false, tapMade: Bool = true) throws {
         let clock = Mutex(ContinuousClock.now)
@@ -69,7 +71,8 @@ private final class Rig {
         settings = HUDSettings(defaults: recorder.context.defaults)
         var parts = HUDControllerParts()
         // Only advance() spends the press's 250 ms. The wall clock guards against a deadlock.
-        parts.mainBridge.waitForAnswer = { done, _ in
+        parts.mainBridge.waitForAnswer = { [askedPresenter] done, _ in
+            askedPresenter.signal()
             if done.wait(timeout: .now() + .seconds(10)) == .timedOut {
                 Issue.record("The main actor never answered the HUD request")
             }
@@ -80,7 +83,9 @@ private final class Rig {
         parts.builtInDisplay = { 1 }
         parts.isBuiltIn = { $0 == 1 }
         parts.session = HUDSessionState { true }
-        parts.secureInput = { false }
+        let secure = Mutex(false)
+        setSecure = { value in secure.withLock { $0 = value } }
+        parts.secureInput = { secure.withLock { $0 } }
         parts.feedbackOn = { false }
         parts.makeTap = { _, _, _ in ReadyTap(made: tapMade) }
         controller = HUDController(
@@ -139,6 +144,152 @@ private final class Rig {
 
     var volumeSets: [Float] {
         output.lock.withLock { output.volumeSets }
+    }
+
+    func taken(_ key: HUDKey, _ phase: HUDKeyEvent.Phase) -> Bool {
+        controller.core?.handle(HUDKeyEvent(keyType: key.rawValue, phase: phase, time: controller.now())) == true
+    }
+
+    /// Keep the main actor occupied just until the writer has queued its question.
+    func untilPresenterQueued() -> Bool {
+        askedPresenter.wait(timeout: .now() + .seconds(2)) == .success
+    }
+}
+
+extension HUDSettlementControllerTests {
+    @Test("Secure Input passes an interrupted press through release and cancels its blocked write", arguments: [HUDKeyEvent.Phase.repeat, .up, .down])
+    func secureHeldPress(_ phase: HUDKeyEvent.Phase) async throws {
+        let rig = try Rig()
+        defer { rig.tearDown() }
+        rig.start()
+        let calls = rig.output.lock.withLock { rig.output.volumeStateCalls }
+        rig.output.configure { $0.holdVolumeStateAt = calls + 2 }
+        try #require(rig.taken(.soundUp, .down))
+        try await rig.withHeldCall {
+            rig.setSecure(true)
+            #expect(!rig.taken(.soundUp, phase))
+            rig.setSecure(false)
+            if phase != .up {
+                #expect(!rig.taken(.soundUp, .down), "A duplicate down still belongs to the passed press")
+                #expect(!rig.taken(.soundUp, .repeat))
+                #expect(!rig.taken(.soundUp, .up))
+            }
+        }
+        await rig.drainWriter()
+        #expect(rig.volumeSets.isEmpty)
+        #expect(rig.controller.writer?.trackedPresses == 0)
+        #expect(rig.controller.core?.heldAdmissions == 0)
+        #expect(rig.taken(.soundUp, .down))
+        _ = rig.taken(.soundUp, .up)
+        await rig.drainWriter()
+        #expect(rig.volumeSets.count == 1, "Only a fresh key may write after Secure Input")
+    }
+
+    @Test("The writer rechecks Secure Input during both samples even with no further event", arguments: [1, 2])
+    func secureDuringRead(sample: Int) async throws {
+        let rig = try Rig()
+        defer { rig.tearDown() }
+        rig.start()
+        let calls = rig.output.lock.withLock { rig.output.volumeStateCalls }
+        rig.output.configure { $0.holdVolumeStateAt = calls + sample }
+        try #require(rig.taken(.soundUp, .down))
+        let published = try await rig.withHeldCall {
+            rig.setSecure(true)
+            return rig.recorder.published.count
+        }
+        await rig.drainWriter()
+        #expect(rig.volumeSets.isEmpty)
+        #expect(rig.recorder.published.count == published)
+        rig.setSecure(false)
+        #expect(!rig.taken(.soundUp, .repeat))
+        #expect(!rig.taken(.soundUp, .up))
+        await rig.drainWriter()
+        #expect(rig.volumeSets.isEmpty)
+        #expect(rig.controller.writer?.trackedPresses == 0)
+    }
+
+    @Test("A waiting presentation cannot publish after Secure Input starts, even if it already ended", arguments: [true, false])
+    func secureBeforePresentation(reopened: Bool) async throws {
+        let rig = try Rig()
+        defer { rig.tearDown() }
+        rig.start()
+        try #require(rig.taken(.soundUp, .down))
+        try #require(rig.untilPresenterQueued())
+        rig.setSecure(true)
+        if reopened {
+            #expect(!rig.taken(.mute, .down))
+            rig.setSecure(false)
+        }
+        await rig.drainWriter()
+        rig.setSecure(false)
+        #expect(rig.recorder.published.isEmpty)
+        #expect(rig.volumeSets.isEmpty)
+        #expect(!rig.taken(.soundUp, .up))
+        #expect(rig.controller.writer?.trackedPresses == 0)
+    }
+
+    @Test("Secure Input beginning during the probe read prevents even a same-level write")
+    func secureProbeDuringRead() throws {
+        let secure = Mutex(false)
+        let brightness = DisplayBrightness(get: { _ in
+            secure.withLock { $0 = true }
+            return 0.5
+        }, set: { _, _ in
+            Issue.record("A protected read must never lead to a Set")
+            return true
+        })
+        let probe = HUDBrightnessProbe(brightness: brightness, marker: .none, secureInput: { secure.withLock { $0 } }, builtInDisplay: { 1 })
+        _ = probe.noteKey(2, .down)
+        let token = try #require(probe.noteKey(2, .up))
+        #expect(probe.run(token: token) == .waiting)
+        #expect(!probe.isCurrent(token))
+    }
+
+    @Test("An unrelated key during Secure Input retires released and held presses queued on the audio thread")
+    func securePendingPresses() async throws {
+        let rig = try Rig()
+        defer { rig.tearDown() }
+        rig.start()
+        let parked = DispatchSemaphore(value: 0)
+        rig.output.queue.async { parked.wait() }
+        #expect(rig.taken(.soundUp, .down))
+        #expect(rig.taken(.soundUp, .up))
+        #expect(rig.taken(.soundDown, .down))
+        rig.setSecure(true)
+        #expect(!rig.taken(.keyboardUp, .down))
+        rig.setSecure(false)
+        parked.signal()
+        await rig.drainWriter()
+        #expect(!rig.taken(.soundDown, .up))
+        #expect(rig.volumeSets.isEmpty)
+        #expect(rig.recorder.published.isEmpty)
+        #expect(rig.controller.writer?.trackedPresses == 0)
+    }
+
+    @Test("Secure Input invalidates a pending same-level probe", arguments: [true, false])
+    func secureProbe(event: Bool) async throws {
+        let rig = try Rig(brightness: true)
+        defer { rig.tearDown() }
+        rig.start()
+        try #require(rig.taken(.soundDown, .down))
+        await rig.drainWriter()
+        #expect(rig.volumeSets.count == 1)
+        let probe = try #require(rig.controller.probe)
+        _ = probe.noteKey(2, .down)
+        let token = try #require(probe.noteKey(2, .up))
+        rig.setSecure(true)
+        if event {
+            #expect(!rig.taken(.soundUp, .down))
+            rig.setSecure(false)
+        }
+        #expect(probe.run(token: token) == .waiting)
+        rig.setSecure(false)
+        #expect(probe.run(token: token) == .waiting)
+        #expect(rig.brightness.lock.withLock { rig.brightness.sets.isEmpty })
+        #expect(!rig.taken(.soundDown, .repeat), "A probe detecting Secure Input must retire other held keys too")
+        #expect(!rig.taken(.soundDown, .up))
+        await rig.drainWriter()
+        #expect(rig.volumeSets.count == 1)
     }
 }
 

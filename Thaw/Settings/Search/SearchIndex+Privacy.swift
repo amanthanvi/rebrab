@@ -50,9 +50,18 @@ nonisolated extension SearchIndex {
             property: nil
         ),
         SearchEntry(
+            id: "privacy.notificationCenterBridge",
+            title: "Allow Notification Center while hiding items",
+            descriptionText: String(localized: "In Standard, the clock and Notification Center shortcut can temporarily show locked items."),
+            pane: .privacy,
+            section: "Reveal lock",
+            keywords: ["notification center", "clock", "fn n", "privacy", "hidden", "lock", "flash"],
+            property: nil
+        ),
+        SearchEntry(
             id: "privacy.notifications",
             title: "Notifications",
-            descriptionText: String(localized: "Lets Rebrab tell you when a shortcut changes a setting. Optional."),
+            descriptionText: String(localized: "Get macOS notifications for shortcut changes and any weather alerts you enable."),
             pane: .privacy,
             section: "Permissions",
             keywords: ["notifications", "alerts", "permission", "banner", "shortcut", "optional"],
@@ -81,12 +90,21 @@ nonisolated extension SearchIndex {
             property: nil
         ),
         SearchEntry(
-            id: "privacy.widgetsNetworkAccess",
-            title: "Let widgets make web requests",
-            descriptionText: String(localized: "A widget with a Web page source asks the https address you gave it, and nothing else. With this off, no widget goes online."),
+            id: "privacy.updateChecks",
+            title: "Check for updates automatically",
+            descriptionText: String(localized: "Allow Rebrab to check GitHub for updates in the background. Downloads start only when you ask."),
             pane: .privacy,
             section: "Network access",
-            keywords: ["network", "widgets", "web", "web page", "url", "request", "https", "privacy", "internet", "online"],
+            keywords: ["updates", "automatic", "release", "network", "download", "github", "battery", "power"],
+            property: nil
+        ),
+        SearchEntry(
+            id: "privacy.widgetsNetworkAccess",
+            title: "Let widgets make web requests",
+            descriptionText: String(localized: "Web page requests the HTTPS address you enter. Weather sends your chosen coordinates, rounded to two decimal places, to Open-Meteo. Turn this off to stop both sources."),
+            pane: .privacy,
+            section: "Network access",
+            keywords: ["network", "widgets", "web", "web page", "weather", "open-meteo", "url", "request", "https", "privacy", "internet", "online"],
             property: .widgets("widgetsNetworkAccess")
         ),
     ]

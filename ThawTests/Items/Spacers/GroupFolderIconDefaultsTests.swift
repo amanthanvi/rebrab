@@ -43,6 +43,14 @@ struct GroupFolderIconDefaultsTests {
             #expect(Defaults.store.bool(forKey: key), "\(key) is in the injected store")
             #expect(UserDefaults.standard.object(forKey: key) == nil, "\(key) never reaches the host's own defaults")
         }
+        folders.markFolder(group.id, false)
+        #expect(folders.statusItems[group.id] == nil)
+        for key in keys {
+            #expect(Defaults.store.object(forKey: key) == nil)
+        }
+        folders.markFolder(group.id, true)
+        #expect(keys.allSatisfy { Defaults.store.bool(forKey: $0) }, "Undo republishes both flags")
+        folders.markFolder(group.id, false)
         withExtendedLifetime(folders) {}
     }
 }

@@ -178,6 +178,34 @@ struct IslandEarsTests {
         #expect(controller.surfaces == [.notch(id: "notch-1", leadingEarAvailable: false)])
     }
 
+    @Test("The hovered ear owns its preview, including the move down into the preview")
+    func hoverChoosesPreview() throws {
+        let box = Box()
+        box.screens = [Self.notchScreen()]
+        box.menus = Self.shortMenus
+        let controller = makeController(box)
+        controller.start()
+        defer { controller.stop() }
+        controller.update(arbitration: placed([(.leading, "left"), (.trailing, "right")]))
+        let unit = try #require(controller.unit(for: 1))
+        let ear = try #require(unit.leftEarRect)
+        box.pointer = CGPoint(x: ear.midX, y: ear.midY)
+        unit.recheckPointer()
+        controller.showPreview()
+        #expect(controller.states[1] == .preview)
+        #expect(unit.model.previewed?.key == "left")
+        box.pointer = CGPoint(x: Self.metrics.notch.midX, y: ear.minY - 25)
+        unit.recheckPointer()
+        #expect(unit.model.previewed?.key == "left")
+        box.pointer = CGPoint(x: Self.metrics.notch.maxX + 5, y: ear.midY)
+        unit.recheckPointer()
+        #expect(unit.model.previewed?.key == "right")
+        box.pointer = CGPoint(x: ear.midX, y: ear.midY)
+        unit.recheckPointer()
+        controller.update(arbitration: placed([(.trailing, "other")]))
+        #expect(unit.model.previewed?.key == "other")
+    }
+
     @Test("Entering the drawn left ear asks for a fresh menu frame, once per entry")
     func leftEarEntryRereads() async throws {
         let box = Box()
@@ -302,6 +330,8 @@ struct IslandEarsTests {
         #expect(unit.appliedBody == IslandGeometry.capsuleCompact(pill: capsule.metrics.notch, room: room, earWidth: controller.earWidth))
         #expect(unit.appliedBody.maxY <= Self.frame.maxY)
         #expect(unit.model.shape.isPill)
+        #expect(controller.visibleModules() == ["test"])
+        #expect(controller.visibleModules(includingCompact: false).isEmpty)
     }
 
     @Test("The drawn right ear stops short of the first item; the reservation stays whole")
@@ -316,11 +346,18 @@ struct IslandEarsTests {
         controller.update(arbitration: placed([(.trailing, "right")]))
         let unit = try #require(controller.unit(for: 1))
         #expect(unit.appliedBody.maxX == Self.metrics.notch.maxX + 26)
+        #expect(controller.visibleModules() == ["test"])
+        #expect(controller.visibleModules(includingCompact: false).isEmpty)
+        controller.firstItemMinX = { _ in Self.metrics.notch.maxX }
+        controller.earInputsDidChange()
+        #expect(unit.appliedBody.maxX == Self.metrics.notch.maxX)
+        #expect(controller.visibleModules().isEmpty)
         #expect(controller.reservedRightEar(on: 1) == IslandGeometry.reservedRightEar(Self.metrics, earWidth: 80))
         // The items move into overflow: the ear widens to its reservation.
         controller.firstItemMinX = { _ in Self.metrics.notch.maxX + 200 }
         controller.earInputsDidChange()
         #expect(unit.appliedBody.maxX == Self.metrics.notch.maxX + 80)
+        #expect(controller.visibleModules() == ["test"])
     }
 
     @Test("A capsule's pill is ordered out while the bar isn't shown, so it never sits over an app's content")

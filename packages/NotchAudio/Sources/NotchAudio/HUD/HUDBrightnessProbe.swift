@@ -28,6 +28,7 @@ final class HUDBrightnessProbe: @unchecked Sendable {
 
     private let brightness: DisplayBrightness
     private let marker: NotchCallMarker
+    private let secureInput: @Sendable () -> Bool
     private let builtInDisplay: @Sendable () -> CGDirectDisplayID?
     /// The level the probe read, for "couldn't change" before any taken press.
     private let levelRead: @Sendable (HUDLevel) -> Void
@@ -43,11 +44,13 @@ final class HUDBrightnessProbe: @unchecked Sendable {
     init(
         brightness: DisplayBrightness,
         marker: NotchCallMarker,
+        secureInput: @escaping @Sendable () -> Bool = { false },
         builtInDisplay: @escaping @Sendable () -> CGDirectDisplayID?,
         levelRead: @escaping @Sendable (HUDLevel) -> Void = { _ in /* Not kept. */ }
     ) {
         self.brightness = brightness
         self.marker = marker
+        self.secureInput = secureInput
         self.builtInDisplay = builtInDisplay
         self.levelRead = levelRead
     }
@@ -103,12 +106,14 @@ final class HUDBrightnessProbe: @unchecked Sendable {
     /// the marker's store runs under the token's lock.
     @discardableResult
     func run(token: Int) -> State {
+        guard !secureInput() else { invalidate(); return current }
         guard let target = lock.withLock({ state == .waiting && self.token == token ? armedTarget : nil }) else { return current }
         let wrote: Bool? = marker.around {
             // In clamshell mode, or on another target, nothing is written.
             guard builtInDisplay() == target, let value = brightness.get(target) else { return nil }
             levelRead(HUDLevel(value: value))
             // Read immediately before writing the same value back; any key since cancels it.
+            guard !secureInput() else { invalidate(); return nil }
             guard claim(token) else { return nil }
             return brightness.set(target, value)
         }

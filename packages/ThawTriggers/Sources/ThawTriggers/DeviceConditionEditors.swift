@@ -9,6 +9,13 @@ import SwiftUI
 import ThawUI
 import TriggersCore
 
+extension Binding where Value == Condition {
+    /// The payload of one kind of condition as its own binding, so a kind's editor needs no case matching.
+    func payload<T: Sendable>(_ extract: @escaping @Sendable (Condition) -> T?, _ wrap: @escaping @Sendable (T) -> Condition, default fallback: T) -> Binding<T> {
+        Binding<T>(get: { extract(wrappedValue) ?? fallback }, set: { wrappedValue = wrap($0) })
+    }
+}
+
 /// The settings of the conditions about backups, screens, camera and microphone, VPN, sound, power state, desktops
 /// and Bluetooth. Only Bluetooth asks macOS for a permission.
 struct DeviceConditionEditor: View {
@@ -79,13 +86,25 @@ private struct ScreenWidthEditor: View {
     let currentWidth: Double?
 
     var body: some View {
-        Stepper(value: $value.minimumWidth, in: ScreenWidthCondition.widthRange, step: 80) {
-            Text("At least \(Int(value.minimumWidth)) points wide")
+        Picker("Active screen width", selection: $value.comparison) {
+            Text("At least").tag(ScreenWidthCondition.Comparison.atLeast)
+            Text("Wider than").tag(ScreenWidthCondition.Comparison.wider)
+            Text("Narrower than").tag(ScreenWidthCondition.Comparison.narrower)
         }
-        .accessibilityLabel("Least width of the active screen in points")
-        .accessibilityValue("\(Int(value.minimumWidth)) points")
+        HStack {
+            TextField("Points", value: $value.minimumWidth, format: .number.precision(.fractionLength(0)))
+                .accessibilityLabel("Screen width in points")
+            Stepper("Points", value: $value.minimumWidth, in: ScreenWidthCondition.widthRange)
+                .labelsHidden()
+                .accessibilityValue("\(value.minimumWidth) points")
+        }
+        if !ScreenWidthCondition.widthRange.contains(value.minimumWidth) {
+            Note("Choose a width between 640 and 16,384 points.")
+        }
         if let currentWidth {
             Note("The active screen is \(Int(currentWidth)) points wide now.")
+            Button("Use Current Width") { value.minimumWidth = currentWidth }
+                .disabled(!ScreenWidthCondition.widthRange.contains(currentWidth))
         }
         Note("The screen the menu bar is active on, as macOS counts its width in points: about 1512 for a 14-inch MacBook Pro and 2560 for a 27-inch display.")
     }

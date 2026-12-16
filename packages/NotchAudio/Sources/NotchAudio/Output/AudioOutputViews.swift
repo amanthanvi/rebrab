@@ -39,10 +39,10 @@ struct AudioOutputTrayView: View {
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 8) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(controller.current?.name ?? "No audio output")
+                    Text(controller.current?.name ?? String(localized: "No audio output"))
                         .font(.headline)
                         .lineLimit(1)
-                    Text(controller.current?.kind.label ?? "No audio output is connected.")
+                    Text(controller.current?.kind.label ?? String(localized: "No audio output is connected."))
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
@@ -120,7 +120,7 @@ struct AudioOutputTrayView: View {
                     dragDevice = nil
                 }
                 .accessibilityLabel("Volume")
-                .accessibilityValue(state.isMuted ? "Muted" : "\(Int((shown * 100).rounded())) percent")
+                .accessibilityValue(state.isMuted ? Text("Muted") : Text("\(Int((shown * 100).rounded())) percent"))
             }
         } else if controller.current != nil {
             Text("This output sets its own volume.")
@@ -146,7 +146,7 @@ struct AudioRoutePicker: NSViewRepresentable {
         picker.setRoutePickerButtonColor(.white, for: .normal)
         picker.setRoutePickerButtonColor(.white, for: .active)
         picker.delegate = context.coordinator
-        picker.setAccessibilityLabel("AirPlay")
+        picker.setAccessibilityLabel(String(localized: "AirPlay"))
         return picker
     }
 
@@ -190,6 +190,6 @@ struct AudioOutputCompactView: View {
             .foregroundStyle(.white)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .accessibilityElement()
-            .accessibilityLabel(controller.current.map { "Output: \($0.name)" } ?? "Audio output")
+            .accessibilityLabel(controller.current.map { Text("Output: \($0.name)") } ?? Text("Audio output"))
     }
 }

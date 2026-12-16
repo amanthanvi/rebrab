@@ -11,9 +11,12 @@ import Foundation
 /// tested without one (S10 plan §3, §7). It reads only the snapshot and the press memory, both
 /// behind their own locks, and never waits on the main actor or the writer.
 final class HUDTapCore: @unchecked Sendable {
+    let listenOnly: Bool
+    private let systemKey: @Sendable (HUDSystemKey) -> Void
     private let store: HUDSnapshotStore
     private let writer: HUDWriter
     private let secureInput: @Sendable () -> Bool
+    private let onSecureInput: @Sendable () -> Void
     /// A brightness key went to macOS, on the tap's thread, with its key type: the probe's token
     /// moves here, at once; only the probe's scheduling goes to the main actor (S10 plan §10).
     private let brightnessKeyPassed: @Sendable (Int, HUDKeyEvent.Phase) -> Void
@@ -27,12 +30,18 @@ final class HUDTapCore: @unchecked Sendable {
     init(
         store: HUDSnapshotStore,
         writer: HUDWriter,
+        listenOnly: Bool = false,
+        systemKey: @escaping @Sendable (HUDSystemKey) -> Void = { _ in /* Not observing. */ },
+        onSecureInput: @escaping @Sendable () -> Void = { /* No probe or HUD. */ },
         secureInput: @escaping @Sendable () -> Bool,
         brightnessKeyPassed: @escaping @Sendable (Int, HUDKeyEvent.Phase) -> Void = { _, _ in /* No probe. */ }
     ) {
+        self.listenOnly = listenOnly
+        self.systemKey = systemKey
         self.store = store
         self.writer = writer
         self.secureInput = secureInput
+        self.onSecureInput = onSecureInput
         self.brightnessKeyPassed = brightnessKeyPassed
     }
 
@@ -48,14 +57,52 @@ final class HUDTapCore: @unchecked Sendable {
 
     /// Whether to swallow the event. Anything not taken goes to macOS unchanged.
     func handle(_ event: HUDKeyEvent) -> Bool {
+        // This applies to every phase, including held repeats, duplicate downs and releases.
+        // Another media key can also be the first signal that Secure Input began.
+        let secure = secureInput()
+        if secure {
+            interruptForSecureInput(event)
+            return false
+        }
         let snapshot = store.snapshot
+        if let key = event.key, snapshot.observed.contains(key.part) {
+            if let request = HUDSystemKey(event, snapshot: snapshot, secureInput: secure) { systemKey(request) }
+            return false
+        }
+        guard !listenOnly else { return false }
+        let taken = handleActive(event, snapshot: snapshot, secure: secure)
+        if !taken, event.key?.part == .brightness, event.phase != .up,
+           snapshot.guides[.brightness] != nil, snapshot.brightnessReady
+        {
+            // macOS owns this step. Never use the previous level to take a key near the floor.
+            store.update { $0.lastKnown[.brightness] = nil }
+            if let request = HUDSystemKey(event, snapshot: snapshot, secureInput: secure) { systemKey(request) }
+        }
+        return taken
+    }
+
+    /// The writer can notice the transition before another event reaches the tap. Use the
+    /// same tap → writer lock order as enqueue. No event is posted or replayed.
+    func interruptForSecureInput(_ event: HUDKeyEvent? = nil) {
+        lock.withLock {
+            memory.passAll(during: event)
+            admissions.removeAll()
+            writer.interruptForSecureInput()
+        }
+        if event?.key?.part == .brightness, event?.phase != .up {
+            store.update { $0.lastKnown[.brightness] = nil }
+        }
+        onSecureInput()
+    }
+
+    private func handleActive(_ event: HUDKeyEvent, snapshot: HUDSnapshot, secure: Bool) -> Bool {
         // Deciding, registering a new press and queueing its first request are one transaction, so a
         // memory clear can't come between them (council r3 #6). The writer never calls into the tap
         // while it holds its own lock.
         let routed: Routed = lock.withLock {
             let held = memory.press(of: event.keyType)
             let decision = memory.route(event) { key in
-                HUDTakeRule.step(for: key, flags: event.flags, snapshot: snapshot, secureInput: secureInput(), now: event.time)
+                HUDTakeRule.step(for: key, flags: event.flags, snapshot: snapshot, secureInput: secure, now: event.time)
             }
             guard case let .take(press, step) = decision else { return .passed(held: held) }
             guard event.phase == .down, held == nil else { return .held(press, step, admissions[press]) }
@@ -82,7 +129,7 @@ final class HUDTapCore: @unchecked Sendable {
             // A held press is taken only under the admission it was taken with: a repeat or an up after
             // that changed (admission lost or re-admitted elsewhere, a permission gone, its part off, the
             // writer or main actor stalled) passes, and the writer abandons the rest.
-            guard let admission, Self.stillValid(press, admission, snapshot, at: event.time) else {
+            guard let admission, Self.stillValid(press, admission, snapshot, for: event) else {
                 passRest(of: press)
                 if event.phase == .up { release(press) }
                 return false
@@ -124,13 +171,18 @@ final class HUDTapCore: @unchecked Sendable {
         )
     }
 
-    static func stillValid(_ press: HUDPressID, _ admission: HUDTarget, _ snapshot: HUDSnapshot, at now: ContinuousClock.Instant) -> Bool {
+    static func stillValid(_ press: HUDPressID, _ admission: HUDTarget, _ snapshot: HUDSnapshot, for event: HUDKeyEvent) -> Bool {
+        let now = event.time
         let current = snapshot.admission
         guard current.admits(at: now), current.display == admission.display, current.surface == admission.surface,
               current.generation == admission.generation,
               snapshot.permissionsGranted, snapshot.enabled.contains(press.key.part), !snapshot.failed.contains(press.key.part),
               snapshot.liveness.isRunning(at: now)
         else { return false }
+        // Only a repeat needs room for another step. A release still belongs to the down.
+        if event.phase == .repeat, let guide = snapshot.guides[press.key.part] {
+            guard guide.allows(press.key, level: snapshot.lastKnown[press.key.part], display: admission.display) else { return false }
+        }
         // Brightness only on the built-in display, the press's own.
         return press.key.part != .brightness || current.displayIsBuiltIn
     }

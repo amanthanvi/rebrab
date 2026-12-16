@@ -222,6 +222,20 @@ func drain(_ system: FakeOutputSystem) async {
 
 @Suite("Audio output decisions")
 struct AudioOutputDecisionTests {
+    @Test("Unnamed devices get the localized kind and diagnostics retain only the English category")
+    func localizedOutputKinds() {
+        let keys = [
+            "Built-in speakers", "Headphones", "Bluetooth", "Bluetooth headphones", "AirPlay", "USB",
+            "Thunderbolt", "Display", "Multi-output device", "Aggregate device", "Aggregate device",
+            "Virtual device", "Audio output",
+        ]
+        #expect(AudioOutputKind.allCases.map(\.labelResource.key) == keys)
+        for kind in AudioOutputKind.allCases {
+            #expect(AudioOutputDevice.displayName(nil, kind: kind) == String(localized: kind.labelResource))
+            #expect(AudioOutputDevice.displayName(" Fixture output ", kind: kind) == "Fixture output")
+        }
+    }
+
     @Test func theKindComesFromTheRouteTheTerminalTypeTheDataSourceThenTheTransport() {
         let builtIn = kAudioDeviceTransportTypeBuiltIn
         #expect(AudioOutputKind.from(transport: builtIn, terminalTypes: [kAudioStreamTerminalTypeSpeaker]) == .builtInSpeakers)
@@ -332,7 +346,16 @@ struct AudioOutputControllerTests {
         #expect(system.recorded.defaultsSet.isEmpty, "a switch made elsewhere is followed, never undone")
         let activity = try #require(recorder.published.first)
         #expect(activity.id.key == AudioOutputController.routeActivity)
-        #expect(activity.lanes == [.trailing])
+        #expect(activity.lanes == [.trailing, .center])
+        let inputs = ArbitrationInputs(now: recorder.now)
+        let pill = SurfaceSlots.capsule(id: "pill")
+        let notch = SurfaceSlots.notch(id: "notch", leadingEarAvailable: true)
+        let floating = SurfaceArbiter.arbitrate([activity], on: [pill], inputs: inputs)
+        let notched = SurfaceArbiter.arbitrate([activity], on: [notch], inputs: inputs)
+        #expect(floating.activities(in: .center, on: pill.id) == [activity.id])
+        #expect(notched.activities(in: .trailing, on: notch.id) == [activity.id])
+        let after = ArbitrationInputs(now: recorder.now.addingTimeInterval(AudioOutputController.routeActivityDuration))
+        #expect(SurfaceArbiter.arbitrate([activity], on: [pill], inputs: after).unplaced[activity.id] == .expired)
         #expect(activity.interruption == .passive)
         #expect(activity.expiresAt == recorder.now.addingTimeInterval(AudioOutputController.routeActivityDuration))
 
@@ -405,7 +428,7 @@ struct AudioOutputControllerTests {
 
         #expect(controller.outputs.map(\.id) == [75])
         #expect(controller.current?.id == 75)
-        #expect(recorder.logs.contains { $0.level == .warning && $0.message.contains("didn't take") })
+        #expect(recorder.logs.contains { $0.level == .warning && $0.message == "CoreAudio didn't take Bluetooth as the output" })
     }
 
     @Test func aFailedVolumeWriteReadsEverythingAgain() async throws {

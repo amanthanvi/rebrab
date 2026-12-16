@@ -40,16 +40,28 @@ struct LeftoverReplayState {
     var recheckSleep: (Duration) async throws -> Void = { try await Task.sleep(for: $0) }
     var keepProvider: (@MainActor () -> Set<String>)?
     let version = OSAllocatedUnfairLock(initialState: LeftoverReplayVersion())
+    // A successful assertion changes the replay version while still belonging to the same
+    // Apple handoff. A new layout, mode or overlapping apply invalidates both.
+    let appleRevision = OSAllocatedUnfairLock(initialState: UInt64(0))
+    /// Final Standard restoration must win over any apply queued by ending presentations.
+    var endingStandard = false
+    var standardSwitchPassStarted = false
+    /// A temporary reveal may finish before the next AX walk. A confirmed switch
+    /// in this session can be re-hidden until its assignment or consent changes.
+    var verifiedStandardItems: Set<AppleMenuSwitch> = []
+    var standardLocks: Set<AppleMenuSwitch> = []
 }
 
 extension MenuBarMechanism {
     var pendingLeftoverPerAppReplay: Bool { leftoverReplay.pending }
 
-    func invalidateLeftoverReplayPlan() {
+    func invalidateLeftoverReplayPlan(includingApple: Bool = true) {
+        if includingApple { advanceAppleRevision() }
         leftoverReplay.version.withLock { $0.generation &+= 1 }
     }
 
     func updateLeftoverReplayMode(_ mode: HidingBackendMode) {
+        advanceAppleRevision()
         leftoverReplay.version.withLock {
             $0.mode = mode
             $0.generation &+= 1
@@ -166,7 +178,7 @@ extension MenuBarMechanism {
     func reserveLeftoverReplay(keeping kept: @escaping @MainActor () -> Set<String>) -> Task<String?, Never>? {
         guard isLiveSystemAllowed else { return nil }
         leftoverReplay.keepProvider = kept
-        invalidateLeftoverReplayPlan()
+        invalidateLeftoverReplayPlan(includingApple: false)
         if let task = leftoverReplay.task { return task }
         leftoverReplay.pending = true
         let task = Task<String?, Never> { @MainActor [weak self] in

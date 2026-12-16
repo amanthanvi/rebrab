@@ -52,6 +52,7 @@ struct NetworkAccessInventoryTests {
     /// Repository-relative paths for the optional network features.
     private static let allowedFiles: Set<String> = [
         "Thaw/Notch/NotchNetworkAccess.swift",
+        "Thaw/System/Updates/UpdateNetwork.swift",
         // A widget's Web page source: behind its own switch in Privacy › Network access, off by default.
         "packages/ThawWidgets/Sources/WidgetsCore/Actions/WidgetNetwork.swift",
     ]

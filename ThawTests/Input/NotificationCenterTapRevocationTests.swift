@@ -141,6 +141,73 @@ struct NotificationCenterTapRevocationTests {
         return (rig, appState, controller, CGPoint(x: 1450, y: 12))
     }
 
+    private func mouse(_ type: CGEventType, _ point: CGPoint, flags: CGEventFlags = []) throws -> CGEvent {
+        let event = try #require(CGEvent(mouseEventSource: nil, mouseType: type, mouseCursorPosition: point, mouseButton: .left))
+        event.flags = flags
+        return event
+    }
+
+    @Test("Modified Clock presses pass to macOS. A cancelled plain click never shows the bar")
+    func cancelledClockClicks() async throws {
+        let (rig, app, controller, point) = makeClockRig(trusted: true)
+        defer { rig.manager.stopAll() }
+        let tap = try #require(rig.taps.tap(.clockActivation) as? RecordingActiveTap)
+        for flag in [CGEventFlags.maskControl, .maskCommand, .maskShift, .maskAlternate, .maskSecondaryFn] {
+            let down = try mouse(.leftMouseDown, point, flags: flag)
+            let up = try mouse(.leftMouseUp, point, flags: flag)
+            #expect(tap.handler(down) === down)
+            #expect(tap.handler(up) === up)
+            #expect(try tap.handler(mouse(.leftMouseDown, point)) == nil)
+            #expect(tap.handler(up) == nil)
+        }
+        #expect(try tap.handler(mouse(.leftMouseDown, point)) == nil)
+        #expect(try tap.handler(mouse(.leftMouseDragged, .zero)) == nil)
+        #expect(try tap.handler(mouse(.leftMouseDragged, point)) == nil)
+        #expect(try tap.handler(mouse(.leftMouseUp, point)) == nil)
+        #expect(try tap.handler(mouse(.leftMouseDown, point)) == nil)
+        rig.trust.value = false
+        #expect(try tap.handler(mouse(.leftMouseUp, point)) == nil)
+        await rig.manager.notificationCenterActivation.waitUntilIdle()
+        #expect(controller.clockBridgeBegins == 0 && controller.clockBridgeEnds == 0)
+        #expect(!app.itemManager.isNotificationCenterLayoutSuspended)
+        #expect(!rig.manager.notificationCenterInput.hasClockPress && rig.postedEventBatches.isEmpty)
+    }
+
+    @Test("A completed click can lift once and revocation cancels the queued replay")
+    func completedClockClickRevokedBeforePosting() async throws {
+        let (rig, app, controller, point) = makeClockRig(trusted: true)
+        defer { rig.manager.stopAll() }
+        let tap = try #require(rig.taps.tap(.clockActivation) as? RecordingActiveTap)
+        #expect(try tap.handler(mouse(.leftMouseDown, point, flags: .maskAlphaShift)) == nil)
+        #expect(controller.clockBridgeBegins == 0 && !app.itemManager.isNotificationCenterLayoutSuspended)
+        #expect(try tap.handler(mouse(.leftMouseUp, point, flags: .maskAlphaShift)) == nil)
+        #expect(controller.clockBridgeBegins == 1 && app.itemManager.isNotificationCenterLayoutSuspended)
+        rig.trust.value = false
+        rig.manager.standDownActiveTaps(cause: "after click")
+        #expect(controller.clockBridgeEnds == 1)
+        await rig.manager.notificationCenterActivation.waitUntilIdle()
+        #expect(rig.postedEventBatches.isEmpty)
+    }
+
+    @Test("Turning the bridge off retires a pending press and the preference resets locally")
+    func clockPreference() async throws {
+        let (rig, app, controller, point) = makeClockRig(trusted: true)
+        defer { rig.manager.stopAll() }
+        let tap = try #require(rig.taps.tap(.clockActivation) as? RecordingActiveTap)
+        #expect(try tap.handler(mouse(.leftMouseDown, point)) == nil)
+        Defaults.set(true, forKey: .disableNotificationCenterBridge)
+        rig.manager.notificationCenterPreferenceChanged()
+        #expect(try tap.handler(mouse(.leftMouseUp, point)) == nil)
+        let next = try mouse(.leftMouseDown, point)
+        #expect(tap.handler(next) === next)
+        await rig.manager.notificationCenterActivation.waitUntilIdle()
+        #expect(rig.postedEventBatches.isEmpty && controller.clockBridgeBegins == 0)
+        #expect(!app.itemManager.isNotificationCenterLayoutSuspended)
+        #expect(!NotificationCenterActivation.isBridgeEnabled())
+        AppSettings().resetPrivacy()
+        #expect(NotificationCenterActivation.isBridgeEnabled())
+    }
+
     @Test("Revoked Clock press stays balance-only across regain and never replays or acquires a new lease (Sol 1, Sol SF3)")
     func revokedClockPressStaysBalanceOnlyAcrossRegain() async throws {
         let (rig, appState, controller, clockPoint) = makeClockRig(trusted: true)
@@ -150,14 +217,15 @@ struct NotificationCenterTapRevocationTests {
 
         let clockTap = try #require(rig.taps.tap(.clockActivation) as? RecordingActiveTap)
         let down = try #require(CGEvent(mouseEventSource: nil, mouseType: .leftMouseDown, mouseCursorPosition: clockPoint, mouseButton: .left))
+        down.flags = []
         #expect(clockTap.handler(down) == nil)
-        #expect(controller.clockBridgeBegins == 1 && appState.itemManager.isNotificationCenterLayoutSuspended)
+        #expect(controller.clockBridgeBegins == 0 && !appState.itemManager.isNotificationCenterLayoutSuspended)
 
-        // Stand-down restores production lease synchronously and marks the press balance-only.
+        // Stand-down marks the press balance-only. A held press cannot acquire a lease.
         rig.trust.value = false
         rig.manager.standDownActiveTaps(cause: "revoke during hold")
-        #expect(controller.clockBridgeEnds == 1, "stand-down must end production Clock bridge synchronously (Sol SF3)")
-        #expect(appState.itemManager.notificationCenterLayoutHold.isSettling, "stand-down must release layout suspension synchronously (Sol SF3)")
+        #expect(controller.clockBridgeEnds == 0)
+        #expect(!appState.itemManager.notificationCenterLayoutHold.isSettling)
         #expect(rig.manager.notificationCenterInput.hasBalanceOnlyClockPress)
 
         // Regain and rebuild BEFORE mouse-up: up over Clock swallows balance-only with ZERO replay and ZERO new lease.
@@ -168,7 +236,7 @@ struct NotificationCenterTapRevocationTests {
         #expect(rebuiltTap.handler(up) == nil && rig.postedEventBatches.isEmpty)
         #expect(rig.taps.owedClockPressToken == nil, "the rebuilt tap must retire the deadline on release")
         for _ in 0 ..< 20 { await Task.yield() }
-        #expect(rig.postedEventBatches.isEmpty && controller.clockBridgeBegins == 1 && !rig.manager.notificationCenterInput.hasClockPress)
+        #expect(rig.postedEventBatches.isEmpty && controller.clockBridgeBegins == 0 && !rig.manager.notificationCenterInput.hasClockPress)
     }
 
     @Test("Original deadline retires the balance-only Clock press even across another trust loss", arguments: [false, true])
@@ -181,6 +249,7 @@ struct NotificationCenterTapRevocationTests {
 
         let clockTap = try #require(rig.taps.tap(.clockActivation) as? RecordingActiveTap)
         let down = try #require(CGEvent(mouseEventSource: nil, mouseType: .leftMouseDown, mouseCursorPosition: clockPoint, mouseButton: .left))
+        down.flags = []
         #expect(clockTap.handler(down) == nil)
 
         rig.trust.value = false

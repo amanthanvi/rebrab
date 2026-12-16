@@ -166,4 +166,21 @@ struct ImportedTriggerMigrationTests {
             #expect(added.map(\.id) == (version == 2 ? [good.id] : []))
         }
     }
+
+    @Test("Charging, external power and frontmost app drafts round-trip separately and stay disabled")
+    func extraConditions() throws {
+        let conditions: [Draft.Condition] = [
+            .charging, .onExternalPower, .onBatteryPower, .appFrontmost(bundleID: "com.example.app", name: "Editor"), app,
+        ]
+        let existing = try read(conditions.map { Draft(conditions: [$0], action: items) })
+        try #require(existing.count == 5)
+        #expect(existing.allSatisfy { !$0.isEnabled })
+        #expect(existing[0].condition == .power(.init(kind: .charging)))
+        #expect(existing[1].condition == .power(.init(kind: .onPower)))
+        #expect(existing[3].condition == .appFrontmost(.init(bundleID: "com.example.app", name: "Editor")))
+        let repeated = conditions.map { Draft(conditions: [$0], action: items) }
+        #expect(try read(repeated, existing: existing).isEmpty)
+        let invalid = Draft(conditions: [.appFrontmost(bundleID: "bad id", name: "Editor")], action: items)
+        #expect(try read([invalid]).isEmpty)
+    }
 }

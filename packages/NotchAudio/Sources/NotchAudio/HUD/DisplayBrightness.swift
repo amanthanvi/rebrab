@@ -20,8 +20,8 @@ struct DisplayBrightness: Sendable {
 
     static let frameworkPath = "/System/Library/PrivateFrameworks/DisplayServices.framework/DisplayServices"
 
-    /// Loads both symbols, or nil. Called only when brightness is switched on and verified, so
-    /// nothing private enters the process otherwise. One load serves the whole process, across
+    /// Loads both symbols, or nil. Called for verified brightness controls or to read the level
+    /// after a key in opt-in listen-only mode. One load serves the whole process, across
     /// controller restarts (council r3 #12).
     static func load() -> DisplayBrightness? {
         shared

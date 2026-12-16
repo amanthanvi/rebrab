@@ -30,14 +30,31 @@ nonisolated extension SearchIndex {
             property: .visibility("zenModeWhileRecording")
         ),
         SearchEntry(
+            id: "layout.standardAppleItems",
+            title: "Manage Apple items in Standard",
+            descriptionText: String(localized: "Temporarily change the Menu Bar switches for Time Machine, Siri and Weather."),
+            pane: .menuBarLayout,
+            section: "Apple’s items",
+            keywords: ["standard", "siri", "time machine", "backup", "weather"],
+            property: .layout("enableStandardAppleItems")
+        ),
+        SearchEntry(
+            id: "layout.perAppAppleItems",
+            title: "Manage Apple items in Per-app",
+            descriptionText: String(localized: "Use the Menu Bar switches for Siri, Spotlight, Time Machine, Weather, VPN and the Input menu."),
+            pane: .menuBarLayout,
+            section: "Apple’s items",
+            keywords: ["per-app", "siri", "spotlight", "time machine", "backup", "weather", "vpn", "input menu", "text input", "keyboard"],
+            property: .layout("enablePerAppAppleItems")
+        ),
+        SearchEntry(
             id: "layout.replaceControlCenterItems",
             title: "Replace Control Center items",
-            descriptionText: String(localized: "Puts \(Constants.displayName) icons in place of Focus, AirDrop, Now Playing, Fast User Switching, Time Machine and the Input menu, so you can move or hide them."),
+            descriptionText: String(localized: "Puts \(Constants.displayName) icons in place of Focus, AirDrop, Now Playing and Fast User Switching, so you can move or hide them."),
             pane: .menuBarLayout,
             section: "Apple’s items",
             keywords: [
                 "focus", "do not disturb", "dnd", "moon", "airdrop", "now playing", "music", "user", "fast user switching",
-                "time machine", "backup", "input menu", "text input", "keyboard", "input source", "language",
                 "menu extra", "system item", "replace", "replacement", "stand-in",
             ],
             property: .layout("enableModuleStandIns")
@@ -112,6 +129,33 @@ nonisolated extension SearchIndex {
             property: .visibility("showMenuBarTooltips")
         ),
         SearchEntry(
+            id: "visibility.zenClearsPerApp",
+            title: "Use Standard hiding during Zen Mode",
+            descriptionText: String(localized: "Temporarily hide shown items without changing their Per-app switches."),
+            pane: .visibility,
+            section: "Zen Mode",
+            keywords: ["presenting", "per-app", "hide", "clear"],
+            property: .visibility("zenClearsPerApp")
+        ),
+        SearchEntry(
+            id: "visibility.zenHidesControlIcon",
+            title: "Hide Rebrab’s icon in Zen Mode",
+            descriptionText: String(localized: "Hide the menu bar icon while the Toggle Zen Mode shortcut is available."),
+            pane: .visibility,
+            section: "Zen Mode",
+            keywords: ["presenting", "focus", "icon", "shortcut"],
+            property: .visibility("zenHidesControlIcon")
+        ),
+        SearchEntry(
+            id: "visibility.zenKeepsControls",
+            title: "Keep the clock and Control Center in Zen Mode",
+            descriptionText: String(localized: "Leave the clock and Control Center in their usual sections when Standard hiding clears the bar."),
+            pane: .visibility,
+            section: "Zen Mode",
+            keywords: ["clock", "control center", "zen", "presenting", "time", "date"],
+            property: .visibility("zenKeepsControls")
+        ),
+        SearchEntry(
             id: "advanced.autoZenWhileSharingScreen",
             title: "Zen Mode while sharing your screen",
             descriptionText: String(localized: "Turns on Zen Mode while you share your screen or mirror a display."),
@@ -152,7 +196,7 @@ nonisolated extension SearchIndex {
         SearchEntry(
             id: "advanced.enableNativeAppHiding",
             title: "Hiding method",
-            descriptionText: String(localized: "Native keeps Live Activities, the camera indicator and Apple’s own items on the menu bar. Standard hides any app’s items, and Clock, Control Center and Siri too."),
+            descriptionText: String(localized: "Per-app uses System Settings and keeps Live Activities on the menu bar. Standard can hide Clock and Control Center."),
             pane: .menuBarLayout,
             section: "Hiding",
             keywords: [

@@ -18,6 +18,16 @@ import NotchIsland
 extension NotchSuiteController {
     // MARK: Displays
 
+    var followsActiveDisplay: Bool {
+        isRunning && settings.displayChoice == .followActive
+    }
+
+    /// Window focus can move the active menu bar without changing apps or Spaces.
+    func activeDisplayChanged() {
+        guard followsActiveDisplay else { return }
+        island?.refreshScreens()
+    }
+
     /// The screens to draw on, by the display choice: the notch where there is one, the Floating
     /// Capsule elsewhere. A capsule needs room in the bar's middle and is ordered out while a
     /// hidden section is shown, since hidden items expand into that middle.

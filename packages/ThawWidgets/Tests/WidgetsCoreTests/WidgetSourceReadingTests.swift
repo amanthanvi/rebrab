@@ -12,6 +12,43 @@ import Testing
 
 @Suite("Widget sources read what the system reports")
 struct WidgetSourceReadingTests {
+    @MainActor
+    @Test("GPU sampling stops between uses without replaying a stale percentage")
+    func graphicsLifetime() async throws {
+        let readings = SystemReadings(readGraphics: { 0.48 })
+        defer { readings.stop() }
+        #expect(readings.read(needs: [], now: Date()).gpu == nil)
+        #expect(!readings.isReadingGPU)
+        #expect(readings.read(needs: .gpu, now: Date()).gpu == nil)
+        #expect(readings.isReadingGPU)
+        for _ in 0 ..< 100 where readings.isReadingGPU {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        #expect(readings.read(needs: .gpu, now: Date()).gpu == 0.48)
+        readings.stop()
+        #expect(!readings.isReadingGPU)
+        #expect(readings.read(needs: .gpu, now: Date()).gpu == nil)
+        #expect(readings.read(needs: [], now: Date()).gpu == nil)
+        #expect(!readings.isReadingGPU)
+    }
+
+    @Test("GPU usage follows the busiest reporting accelerator and skips missing or invalid readings")
+    func graphics() {
+        #expect(GPUSource.fraction(from: [[:], ["Device Utilization %": 103], ["Device Utilization %": false]]) == nil)
+        #expect(GPUSource.fraction(from: [["Device Utilization %": 0]]) == 0)
+        #expect(GPUSource.fraction(from: [["Device Utilization %": 12], ["Device Utilization %": 67.5]]) == 0.675)
+        let unconnected = WidgetDefinition(title: "Graphics").addingNode(.gpu).widget
+        #expect(unconnected.sourceNeeds.isEmpty)
+        let widget = unconnected.addingNode(.text(TextSettings())).widget
+        #expect(widget.sourceNeeds == [.gpu])
+        #expect(widget.refreshInterval == 1)
+        let now = Date()
+        var context = FlowContext(now: now, startedAt: now, readings: SourceReadings(gpu: 0.42))
+        #expect(WidgetEvaluator.evaluate(widget, context: context).presentation.parts == [.text("42%")])
+        context.readings.gpu = nil
+        #expect(WidgetEvaluator.evaluate(widget, context: context).presentation.parts == [.text("–")])
+    }
+
     @Test("Battery level is the current capacity over the maximum")
     func batteryFraction() {
         #expect(BatteryLevelSource.level(from: [kIOPSCurrentCapacityKey: 40, kIOPSMaxCapacityKey: 80]) == 0.5)

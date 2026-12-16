@@ -11,13 +11,17 @@ struct ApplyTickets {
     /// How many applies were requested, and how many of those a pass has covered and run (passes run in order).
     private(set) var requested = 0
     private(set) var applied = 0
+    private(set) var stopGeneration: UInt64 = 0
     private var waiters: [Int: (ticket: Int, continuation: CheckedContinuation<Bool, Never>)] = [:]
     private var nextID = 0
 
     /// How many callers are waiting for a ticket.
     var waiterCount: Int { waiters.count }
 
-    mutating func request() { requested += 1 }
+    mutating func request(stopGeneration: UInt64) {
+        requested += 1
+        self.stopGeneration = stopGeneration
+    }
 
     /// A pass that was built with every request up to covered in view has run (it applied, failed or found hiding unavailable;
     /// a superseded pass hasn't run and finishes nothing). A request made after the pass was built stays pending for the next.

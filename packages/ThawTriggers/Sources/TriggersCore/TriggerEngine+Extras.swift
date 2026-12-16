@@ -46,7 +46,7 @@ extension TriggerEngine {
 
     /// What a trigger would do if the conditions were as they are now, without doing it.
     public func testRun(of trigger: Trigger) -> TriggerTestRun {
-        let run = trigger.testRun(in: environment)
+        let run = trigger.testRun(in: currentReading)
         record(.testRun(run.overall), trigger: triggers.contains { $0.id == trigger.id } ? trigger.id : nil)
         return run
     }
@@ -128,5 +128,31 @@ extension TriggerEngine {
     func cancelPending(_ id: UUID) {
         pending[id]?.cancel()
         pending[id] = nil
+    }
+}
+
+extension TriggerEngine {
+    public func status(of trigger: Trigger) -> TriggerStatus {
+        guard trigger.isEnabled else { return .disabled }
+        // A trigger that is still acting says so first, even with its permission gone, until it stops.
+        if active.contains(trigger.id) {
+            let yielded = (profile?.owner == trigger.id && profile?.overridden == true)
+                || (conditionWinner?.owner == trigger.id && conditionWasOverridden)
+            return yielded ? .yieldedToYou : .active
+        }
+        if holds.contains(trigger.id) { return .holding }
+        for permission in trigger.requiredPermissions.sorted(by: { $0.rawValue < $1.rawValue })
+            where !environment.permission(permission).isGranted {
+            return .needsPermission(permission, environment.permission(permission))
+        }
+        let cooling = cooldownRemaining(trigger) > 0
+        if let wanted = pending[trigger.id]?.wantsActive, wanted { return cooling ? .coolingDown : .starting }
+        switch trigger.condition.evaluate(in: currentReading) {
+        case .yes: return cooling ? .coolingDown : .starting
+        case .no: return .notMet
+        case .unknown:
+            let failed = trigger.condition.scripts.contains { environment.scripts[$0.readingKey] == .failed }
+            return failed ? .scriptFailed : .unknown
+        }
     }
 }

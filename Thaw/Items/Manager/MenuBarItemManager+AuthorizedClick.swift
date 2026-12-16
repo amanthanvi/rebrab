@@ -120,6 +120,7 @@ extension MenuBarItemManager {
     func clickVisibleItemAtFrame(
         _ item: MenuBarItem,
         with mouseButton: CGMouseButton,
+        on otherDisplay: CGDirectDisplayID? = nil,
         modifiers: ItemClickModifiers,
         authorization: PressAuthorization,
         controller: any MenuBarSectionControlling,
@@ -127,7 +128,9 @@ extension MenuBarItemManager {
         trigger: ItemActivationTrigger
     ) async -> MenuBarItemActivationOutcome {
         guard authorization.isStillAuthorized else { return .activationFailed }
-        if mouseButton == .left, ClickAttemptPolicy.mayPress(modifiers: modifiers), isElectronItem(item) {
+        // An accessibility press opens on the active display. A different bar needs a
+        // real click at the mirrored seat, with the usual positive identity checks.
+        if otherDisplay == nil, mouseButton == .left, ClickAttemptPolicy.mayPress(modifiers: modifiers), isElectronItem(item) {
             let pressOutcome = await pressItemViaAccessibilityOutcome(item, authorization: authorization, priorSiblings: priorSiblings)
             switch pressOutcome {
             case .delivered:
@@ -147,13 +150,17 @@ extension MenuBarItemManager {
             }
         }
         do {
-            let reaction = try await click(
-                item: item,
-                with: mouseButton,
-                modifiers: modifiers,
-                priorSiblings: priorSiblings,
-                authorization: authorization
-            )
+            if otherDisplay != nil { barSettling.note(.thawPressFlipsDisplay) }
+            let reaction = try await ClickAim.$barDisplay.withValue(otherDisplay) {
+                try await click(
+                    item: item,
+                    with: mouseButton,
+                    pressFirst: otherDisplay == nil,
+                    modifiers: modifiers,
+                    priorSiblings: priorSiblings,
+                    authorization: authorization
+                )
+            }
             return .completed(reactionObserved: reaction.didReact)
         } catch EventError.identityUnverified {
             return handleVisibleIdentityUnverified(

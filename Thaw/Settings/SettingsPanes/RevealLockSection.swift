@@ -16,6 +16,7 @@ struct RevealLockSection: View {
     @Environment(AppState.self) private var appState
     @AppStorage(RevealGate.Settings.hiddenKey) private var locksHidden = false
     @AppStorage(RevealGate.Settings.alwaysHiddenKey) private var locksAlwaysHidden = false
+    @AppStorage(NotificationCenterActivation.bridgeDisabledKey) private var disablesClockBridge = false
     /// While a switch waits for the app, or for the dialog turning a lock off raises.
     @State private var isTurningOff = false
 
@@ -37,6 +38,15 @@ struct RevealLockSection: View {
             .annotation {
                 Text(Self.note(canAsk: canAsk))
             }
+            Toggle("Allow Notification Center while hiding items", isOn: Binding(
+                get: { !disablesClockBridge },
+                set: { disablesClockBridge = !$0 }
+            ))
+            .settingsSearchAnchor("privacy.notificationCenterBridge")
+            .onChange(of: disablesClockBridge) { appState.hidEventManager.notificationCenterPreferenceChanged() }
+            .annotation {
+                Text("In Standard, opening or closing Notification Center can expose hidden items for several seconds, including locked items. Turn this off to keep them hidden. The clock and keyboard shortcut may then stop opening Notification Center, as they can in Zen.")
+            }
             let unprotectable = unprotectableApps(gate: gate)
             if !unprotectable.isEmpty {
                 Text("These apps have items in a shown section, so their locked items can show: \(unprotectable.joined(separator: ", "))")
@@ -57,7 +67,7 @@ struct RevealLockSection: View {
 
     static func note(canAsk: Bool) -> LocalizedStringResource {
         canAsk
-            ? "A privacy screen for people looking over your shoulder, not a security boundary: anyone using your unlocked Mac can quit \(Constants.displayName), which shows every item. A click, shortcut, swap, link or Shortcuts action asks; hovering, scrolling and triggers don’t show a locked section. An unlock lasts until the section hides or 5 minutes pass, and ends when the screen locks or the Mac sleeps. Search, Layout and Shortcuts leave a locked section’s items out. macOS hides items per app, so an app with an item in Visible can show its locked items too, and opening one item shows its app’s others. Opening or closing Notification Center (a click on the clock, its keyboard shortcut, or the click that closes it) shows the whole menu bar for up to about a second, locked items included. Restore Original Layout, profiles and Layout backups always work, and a profile, a trigger’s profile switch or a backup restore can still move items out of a locked section. Profile exports, backups and diagnostics you save name every item, locked ones included."
+            ? "An unlock ends when you hide the section, after 5 minutes, or when the Mac locks or sleeps. Clicks, shortcuts, swaps and links can ask for an unlock. Hovering, scrolling and triggers can’t unlock a section. Search, Layout and Shortcuts omit locked items. Items from the same app can appear together. Anyone using your unlocked Mac can quit Rebrab or change the layout. Profiles, triggers and restores can move items out of a locked section. Saved profiles, backups and diagnostics can include locked items."
             : "macOS can’t ask for Touch ID or a password on this Mac now, so a lock can’t be turned on, and one that’s on can be turned off without asking."
     }
 

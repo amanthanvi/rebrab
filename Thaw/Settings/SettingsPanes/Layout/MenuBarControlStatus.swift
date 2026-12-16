@@ -114,7 +114,7 @@ struct MenuBarControlStatus: View {
                 )
             }
             if mechanism.mode == .standard {
-                Text("Standard hiding: while anything is hidden, macOS also hides Focus, Live Activities, Apple items other than Battery, Bluetooth, Clock, Displays, Keyboard, Sound, Wi-Fi, Screen Mirroring and Control Center, and every app running from outside the Applications folder. Opening such an app’s hidden item from search doesn’t show it. Those other Apple items can’t be hidden one at a time: putting one in a hidden section hides all of them.")
+                Text("While Standard hides items, macOS can also hide Focus, Live Activities and icons for apps outside Applications. Search can’t bring those apps’ icons back. With separate permission, Standard can manage Time Machine, Siri and Weather. Per-app also supports Spotlight, VPN and the Input menu.")
                     .font(ThawType.caption)
                     .foregroundStyle(ThawInk.supporting)
                     .fixedSize(horizontal: false, vertical: true)
@@ -163,7 +163,7 @@ struct MenuBarControlStatus: View {
     static func shouldNeedTrackedGrant(permissions: AppPermissions, mechanism: MenuBarMechanism) -> Bool {
         (mechanism.isLiveSystemAllowed || permissions.mirror != nil)
             && !permissions.controlCenterAppList.hasPermission
-            && (mechanism.mode == .perApp || mechanism.hasJournaledPerAppHides)
+            && (mechanism.mode == .perApp || AppleMenuItems.hasStandardConsent || mechanism.hasJournaledPerAppHides)
     }
 
     /// Production action descriptor bound directly to the Table-grant `SettingsWarningPill` in `body`.

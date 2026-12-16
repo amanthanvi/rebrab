@@ -75,14 +75,6 @@ extension HIDEventManager {
             return
         }
 
-        // No items on screen means a fullscreen app auto-hid the bar and the
-        // click hit the trigger zone. currentSystemPresentationOptions is
-        // per-app and cannot see another app's fullscreen state.
-        if !screen.isSystemMenuBarVisible() {
-            Self.diagLog.debug("handleShowOnClick: suppressing, no menu bar items on-screen for active space")
-            return
-        }
-
         guard isMouseInsideEmptyMenuBarSpace(appState: appState, screen: screen) else {
             return
         }

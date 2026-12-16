@@ -46,9 +46,39 @@ nonisolated struct Bartender7ImportReport: Equatable {
         }
     }
 
+    /// Source keys and names are verbatim. Generated descriptions have a
+    /// separate caption so lookup and conflict resolution never use a translation.
+    nonisolated struct Subject: Equatable {
+        let id: String
+        let caption: LocalizedStringResource?
+
+        var displayName: String {
+            caption.map { String(localized: $0) } ?? id
+        }
+
+        /// Only for fixed captions. An interpolated caption needs its own ID
+        /// because its catalog key contains placeholders instead of values.
+        static func literal(_ caption: LocalizedStringResource) -> Self {
+            Self(id: caption.key, caption: caption)
+        }
+
+        static func moreSettings(_ count: Int) -> Self {
+            Self(id: "\(count) more settings", caption: "\(count) more settings")
+        }
+
+        static func automaticDisplay(_ name: String) -> Self {
+            Self(id: "\(name): automatic display", caption: "\(name): automatic display")
+        }
+
+        static func applyShortcut(_ name: String) -> Self {
+            Self(id: "\(name): apply shortcut", caption: "\(name): apply shortcut")
+        }
+    }
+
     nonisolated struct Entry: Equatable {
         let area: Area
-        let subject: String
+        let title: Subject
+        var subject: String { title.id }
         let outcome: Outcome
         /// A binding outside the profile content takes effect at import time.
         var activation: Activation?
@@ -61,12 +91,29 @@ nonisolated struct Bartender7ImportReport: Equatable {
 
     private(set) var entries: [Entry] = []
 
+    mutating func importedDisplaySet(for name: String) {
+        imported(
+            .presets,
+            .init(id: "\(name): automatic displays", caption: "\(name): automatic displays"),
+            note: "Switches when exactly these displays are connected. Any profile using the same combination loses that assignment.",
+            activation: .association
+        )
+    }
+
     mutating func imported(_ area: Area, _ subject: String, note: LocalizedStringResource? = nil, activation: Activation? = nil) {
-        entries.append(Entry(area: area, subject: subject, outcome: .imported(note: note), activation: activation))
+        imported(area, Subject(id: subject, caption: nil), note: note, activation: activation)
+    }
+
+    mutating func imported(_ area: Area, _ title: Subject, note: LocalizedStringResource? = nil, activation: Activation? = nil) {
+        entries.append(Entry(area: area, title: title, outcome: .imported(note: note), activation: activation))
     }
 
     mutating func notImported(_ area: Area, _ subject: String, reason: Bartender7ImportReason) {
-        entries.append(Entry(area: area, subject: subject, outcome: .notImported(reason: reason)))
+        notImported(area, Subject(id: subject, caption: nil), reason: reason)
+    }
+
+    mutating func notImported(_ area: Area, _ title: Subject, reason: Bartender7ImportReason) {
+        entries.append(Entry(area: area, title: title, outcome: .notImported(reason: reason)))
     }
 
     mutating func append(contentsOf other: Self) {
@@ -78,7 +125,7 @@ nonisolated struct Bartender7ImportReport: Equatable {
     mutating func markNotApplied(where matches: (Entry) -> Bool, reason: Bartender7ImportReason) {
         entries = entries.map { entry in
             guard entry.outcome.isImported, matches(entry) else { return entry }
-            return Entry(area: entry.area, subject: entry.subject, outcome: .notImported(reason: reason))
+            return Entry(area: entry.area, title: entry.title, outcome: .notImported(reason: reason))
         }
     }
 

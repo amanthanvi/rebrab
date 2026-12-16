@@ -63,7 +63,7 @@ nonisolated struct NotchModuleRegistry: Sendable {
         NotchModuleEntry(
             type: NowPlayingModule.self,
             name: "Now Playing",
-            summary: "Controls for whatever is playing, with artwork and a scrubber.",
+            summary: "Playback controls, artwork and a scrubber. Online cover lookup is optional and off by default.",
             systemImage: "music.note",
             hasLanded: NowPlayingReport.hasLanded,
             permissionRows: [.automation],
@@ -81,7 +81,7 @@ nonisolated struct NotchModuleRegistry: Sendable {
             name: "Audio Output",
             summary: "Switch speakers and headphones, and set the volume.",
             systemImage: "hifispeaker",
-            hasLanded: false,
+            hasLanded: true,
             make: { AudioOutputModule() }
         ),
         NotchModuleEntry(
@@ -89,7 +89,7 @@ nonisolated struct NotchModuleRegistry: Sendable {
             name: "HUDs and AirPods",
             summary: "Volume and brightness in the notch, and AirPods, Bluetooth device and Mac battery banners.",
             systemImage: "speaker.wave.2",
-            hasLanded: false,
+            hasLanded: true,
             permissionRows: [.inputMonitoring, .bluetooth],
             make: { HUDModule() }
         ),
@@ -98,7 +98,7 @@ nonisolated struct NotchModuleRegistry: Sendable {
             name: "Weather",
             summary: "The forecast and forecast-based alerts, from Open-Meteo. It stays off the network until you allow it in Privacy.",
             systemImage: "cloud.sun",
-            hasLanded: false,
+            hasLanded: true,
             permissionRows: [.location],
             make: { WeatherModule() }
         ),
@@ -107,17 +107,17 @@ nonisolated struct NotchModuleRegistry: Sendable {
             name: "Calendar",
             summary: "Your next events, with a Join button for video calls. Switching it on asks for full access to your calendars.",
             systemImage: "calendar",
-            hasLanded: false,
+            hasLanded: true,
             permissionRows: [.calendars],
             make: { CalendarModule() }
         ),
         NotchModuleEntry(
             type: ClipboardModule.self,
             name: "Clipboard History",
-            summary: "Recent copies, encrypted on this Mac and kept for 24 hours.",
+            summary: "Save selected kinds of copies in encrypted history on this Mac. Recording requires a separate choice.",
             systemImage: "doc.on.clipboard",
-            hasLanded: false,
-            permissionRows: [.pasteboard],
+            hasLanded: true,
+            permissionRows: [.pasteboard, .accessibility],
             make: { ClipboardModule() }
         ),
         NotchModuleEntry(
@@ -125,7 +125,7 @@ nonisolated struct NotchModuleRegistry: Sendable {
             name: "Shelf",
             summary: "Drop files on the notch to keep them close, or AirDrop them.",
             systemImage: "tray",
-            hasLanded: false,
+            hasLanded: true,
             make: { ShelfModule(launchFiles: TestingLaunchOptions.shelfLaunchFiles) }
         ),
         NotchModuleEntry(
@@ -133,10 +133,15 @@ nonisolated struct NotchModuleRegistry: Sendable {
             name: "Agents",
             summary: "Codex and Claude Code sessions: working, waiting for you, or done.",
             systemImage: "sparkles",
-            hasLanded: false,
-            make: { AgentsModule() }
+            hasLanded: true,
+            make: { AgentsModule(host: Self.agentsHost()) }
         ),
     ]
+
+    /// Only the primary process can own the local socket or manage installed hooks.
+    @MainActor static func agentsHost() -> AgentsHost {
+        AgentsHost(mayListen: SingleInstanceGuard.holdsInstanceLock && !TestHosting.isActive(environment: ProcessInfo.processInfo.environment))
+    }
 
     /// Settings search reads this same inventory off the main actor. No module is created.
     static let current = NotchModuleRegistry(debug: UnderTheNotchRules.isDebugBuild)

@@ -321,7 +321,7 @@ extension HIDEventManager {
                 vertical: event.scrollingDeltaY,
                 overBar: NSScreen.pointerMayBeInMenuBar
             ),
-            let screen = NSScreen.activeMenuBarScreenOrMain,
+            let screen = NSScreen.screenWithMouse,
             isMouseInsideEmptyMenuBarSpace(appState: appState, screen: screen),
             !isCursorOverForeignWidgetUIElement(),
             let hiddenSection = appState.menuBarManager.section(

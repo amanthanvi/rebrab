@@ -14,6 +14,30 @@ import Testing
 @MainActor
 @Suite("Appearance values, labels and decoding")
 struct AppearanceValueTests {
+    @Test("Appearance omits repeated default color profiles but retains every custom fill")
+    func compactColors() throws {
+        let defaults = MenuBarAppearancePartialConfiguration.defaultConfiguration
+        let encoder = AppearanceArchive.encoder()
+        let decoder = JSONDecoder()
+        let data = try encoder.encode(defaults)
+        let object = try #require(try JSONSerialization.jsonObject(with: data) as? [String: Any])
+        let fields = ["borderColor", "backgroundBorderColor", "tintColor", "backgroundColor", "tintGradient", "backgroundGradient"]
+        #expect(fields.allSatisfy { object[$0] == nil })
+        #expect(try decoder.decode(MenuBarAppearancePartialConfiguration.self, from: data) == defaults)
+        var custom = defaults
+        custom.borderColor = .white
+        custom.tintColor = .white
+        custom.backgroundBorderColor = .white
+        custom.backgroundColor = .white
+        custom.tintGradient.angle = 15
+        custom.backgroundGradient.angle = 300
+        let encoded = try encoder.encode(custom)
+        let stored = try #require(try JSONSerialization.jsonObject(with: encoded) as? [String: Any])
+        #expect(fields.allSatisfy { stored[$0] != nil })
+        let restored = try decoder.decode(MenuBarAppearancePartialConfiguration.self, from: encoded)
+        #expect(restored == custom)
+    }
+
     @Test("Each shape kind is identified by its stored raw value")
     func shapeKindIdentity() {
         for kind in MenuBarShapeKind.allCases {

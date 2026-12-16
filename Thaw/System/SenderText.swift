@@ -36,14 +36,14 @@ nonisolated enum SenderText {
     /// line, close the quotes it is shown in, reorder the text around it or leave an empty-looking name.
     static func display(_ raw: String, limit: Int = maximumCharacters) -> String {
         let cleaned = clean(raw)
-        guard !cleaned.isEmpty else { return "(no name)" }
+        guard !cleaned.isEmpty else { return String(localized: "(no name)") }
         return capped(cleaned, limit: limit)
     }
 
     /// The cleaned text without the cut to the shown length, for a tooltip that holds the whole value.
     static func full(_ raw: String, scalarLimit: Int = maximumScalars) -> String {
         let cleaned = clean(raw, scalarLimit: scalarLimit)
-        return cleaned.isEmpty ? "(no name)" : capped(cleaned, limit: .max)
+        return cleaned.isEmpty ? String(localized: "(no name)") : capped(cleaned, limit: .max)
     }
 
     /// At most limit visible characters, each with at most `maximumScalarsPerCluster` scalars. The count is of the text
@@ -67,7 +67,7 @@ nonisolated enum SenderText {
             result.append(isPlain ? scalar : "?")
         }
         let text = String(result)
-        guard !text.isEmpty else { return "(no identifier)" }
+        guard !text.isEmpty else { return String(localized: "(no identifier)") }
         return text.count > limit ? String(text.prefix(limit)) + "…" : text
     }
 
@@ -77,8 +77,8 @@ nonisolated enum SenderText {
     /// A path with the home folder written as `~`, cleaned like any other sender text (without losing its end to the cap
     /// a name gets), and cut in the middle when it is long, keeping the end: the part that says which program it is.
     static func displayPath(_ path: String, home: String = NSHomeDirectory(), limit: Int = maximumPathCharacters) -> String {
-        let cleaned = fullPath(path, home: home)
-        guard cleaned != "(no path)" else { return cleaned }
+        let cleaned = cleanedPath(path, home: home)
+        guard !cleaned.isEmpty else { return String(localized: "(no path)") }
         let characters = Array(cleaned)
         // `fullPath` has already capped every character, so a path that fits is shown as it is.
         guard characters.count > limit else { return cleaned }
@@ -89,9 +89,14 @@ nonisolated enum SenderText {
 
     /// The cleaned path in full, for a tooltip.
     static func fullPath(_ path: String, home: String = NSHomeDirectory()) -> String {
+        let cleaned = cleanedPath(path, home: home)
+        return cleaned.isEmpty ? String(localized: "(no path)") : cleaned
+    }
+
+    private static func cleanedPath(_ path: String, home: String) -> String {
         let abbreviated = path.hasPrefix(home + "/") ? "~" + path.dropFirst(home.count) : path
         let cleaned = clean(abbreviated, scalarLimit: maximumPathScalars, marksDropped: true)
-        return cleaned.isEmpty ? "(no path)" : capped(cleaned, limit: .max)
+        return capped(cleaned, limit: .max)
     }
 
     // MARK: Cleaning

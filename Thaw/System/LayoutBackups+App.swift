@@ -38,6 +38,7 @@ extension LayoutBackups {
             build: Bundle.main.bundleIdentifier ?? "unknown",
             automatic: automatic
         )
+        captured.spacers = snapshot.spacers
         let visible = Set(captured.itemSectionMap.filter { $0.value == MenuBarSectionName.visible.rawValue }.keys.map(MenuBarItemTag.canonicalPersistentIdentifier))
         let items = appState.itemManager.managedItems
         captured.drawn = places(items).map { places in
@@ -64,12 +65,14 @@ extension LayoutBackups {
     /// MenuBarAgent has drawn it: from the cache (which lists overflowed items an app's own walk leaves out) and a
     /// fresh walk, placed by a fresh bar read. Also returns the items listed now, for the absent count.
     private static func offBarAfterRestore(of backup: LayoutBackup, appState: AppState) async -> (inOverflow: [String], offBar: [String], live: Set<String>) {
-        let cached = appState.itemManager.managedItems
-        guard backup.drawn?.isEmpty == false else { return ([], [], Set(cached.map(\.canonicalIdentifier))) }
+        guard backup.drawn?.isEmpty == false else {
+            let live = Set(appState.itemManager.managedItems.map(\.canonicalIdentifier)).union(appState.spacerManager.spacers.map(\.identifier))
+            return ([], [], live)
+        }
         try? await Task.sleep(for: .milliseconds(600))
         let fresh = await MenuBarItem.getFreshMenuBarItemsForMove() ?? []
         let known = SettledEdit.merged(cached: appState.itemManager.managedItems, fresh: fresh)
-        let live = Set(known.map(\.canonicalIdentifier))
+        let live = Set(known.map(\.canonicalIdentifier)).union(appState.spacerManager.spacers.map(\.identifier))
         guard let places = barPlaces(of: known) else { return ([], [], live) }
         let found = offBar(of: backup, live: known, places: places)
         let name = { (item: MenuBarItem) in MenuBarItemDisplayName.displayName(for: item) }
@@ -280,6 +283,7 @@ extension LayoutBackups {
             let named = Set(controller.sectionAssignment.keys).union(layout.itemSectionMap.keys)
             before.shown = Dictionary(uniqueKeysWithValues: named.map { ($0, controller.section(for: $0)) })
             before.pinned = (appState.itemManager.pinnedHiddenBundleIDs, appState.itemManager.pinnedAlwaysHiddenBundleIDs)
+            before.spacers = appState.spacerManager.spacers
             return layout
         }
         let store = MenuBarPositionStoreProvider.current
@@ -308,7 +312,8 @@ extension LayoutBackups {
             sectionsChanged: sectionsChanged(before.shown) { controller.section(for: $0) },
             pinnedChanged: pinned,
             absent: 0,
-            spacersKeptVisible: report.spacersKeptVisible.isEmpty ? nil : report.spacersKeptVisible.count
+            spacersKeptVisible: report.spacersKeptVisible.isEmpty ? nil : report.spacersKeptVisible.count,
+            spacersChanged: before.spacers != appState.spacerManager.spacers ? true : nil
         )
     }
 }
@@ -323,6 +328,7 @@ extension LayoutBackups {
     @MainActor
     final class Before {
         var shown: [String: MenuBarSectionName] = [:]
+        var spacers: [MenuBarSpacer] = []
         var pinned: (hidden: Set<String>, alwaysHidden: Set<String>) = ([], [])
     }
 

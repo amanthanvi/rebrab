@@ -908,8 +908,8 @@ nonisolated enum MenuBarItemAXProvider {
         return identifier
     }
 
-    /// Identity title for an item; restores Time Machine's stable identity for
-    /// an unnamed SystemUIServer extra before the default derivation.
+    /// Resolve named SystemUIServer extras before the default derivation.
+    /// A missing label remains generic even if a saved assignment names an extra.
     static func resolvedIdentityTitle(
         namespace: MenuBarItemTag.Namespace,
         identifier: String?,

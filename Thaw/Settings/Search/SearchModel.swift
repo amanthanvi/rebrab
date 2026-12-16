@@ -6,6 +6,7 @@
 //  Licensed under the GNU GPLv3
 
 import SwiftUI
+import ThawUI
 
 // MARK: - SearchGroup
 
@@ -26,11 +27,34 @@ struct SearchGroup: Identifiable {
 final class SearchModel {
     var searchText = "" {
         didSet {
+            if oldValue != searchText { highlightedID = nil }
             updateDisplayedItems()
         }
     }
 
-    var displayedGroups = [SearchGroup]()
+    private(set) var displayedGroups = [SearchGroup]()
+    private(set) var highlightedID: String?
+
+    /// Walk the groups in display order while the search field keeps the insertion point.
+    func moveHighlight(by offset: Int) -> SearchEntry? {
+        let entries = displayedGroups.flatMap(\.entries)
+        guard let index = entries.firstIndex(where: { $0.id == highlightedID }) else { return nil }
+        let next = LauncherListStep.moved(index, by: offset, count: entries.count)
+        guard next != index else { return nil }
+        highlightedID = entries[next].id
+        return entries[next]
+    }
+
+    /// Both Return and a click resolve the row again. A disabled setting or old
+    /// button cannot navigate to the row that has since taken its place.
+    @discardableResult
+    func openResult(_ id: String?, in navigationState: AppNavigationState) -> Bool {
+        guard let id else { return false }
+        updateDisplayedItems()
+        guard let entry = displayedGroups.lazy.flatMap(\.entries).first(where: { $0.id == id }) else { return false }
+        SettingsSearchNavigation.selectSearchResult(entry, navigationState: navigationState, query: &searchText)
+        return true
+    }
 
     /// Ends the search for a row asked for from outside it, such as a spacer tile's Edit Spacer… (GRP-010): results would
     /// keep showing in place of the row's page, and the scroll to the row would be spent on them. A search result's own
@@ -78,6 +102,7 @@ final class SearchModel {
             // The view renders the normal pane list when the query is empty, so
             // the model only ever owns filtered results.
             displayedGroups = []
+            highlightedID = nil
             return
         }
 
@@ -103,6 +128,9 @@ final class SearchModel {
 
         displayedGroups = paneOrder.map { pane in
             SearchGroup(pane: pane, entries: grouped[pane] ?? [])
+        }
+        if highlightedID == nil || !ranked.contains(where: { $0.entry.id == highlightedID }) {
+            highlightedID = displayedGroups.first?.entries.first?.id
         }
     }
 }

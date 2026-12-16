@@ -76,7 +76,7 @@ struct SystemExtraStandInLauncherTests {
         #expect(!open.activates)
         #expect(!open.addsToRecentItems)
         #expect(!open.promptsUserIfNeeded)
-        #expect(open.arguments == ["--parent-pid", String(ProcessInfo.processInfo.processIdentifier)])
+        #expect(open.arguments == ["--parent-pid", String(ProcessInfo.processInfo.processIdentifier)] + HelperLanguage.arguments())
         #expect(launcher.wanted == [.timer])
         #expect(launcher.placed == [.timer])
         #expect(try #require(fake.startedProcesses.only).isWatched)

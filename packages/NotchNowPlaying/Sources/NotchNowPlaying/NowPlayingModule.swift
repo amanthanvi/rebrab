@@ -21,12 +21,17 @@ import SwiftUI
 @MainActor
 public final class NowPlayingModule: NotchModule {
     public static let moduleID: ModuleID = "nowPlaying"
+    // Only the host's optional artwork lookup can use these origins.
+    public static let networkHosts = ["musicbrainz.org", "coverartarchive.org"]
+    public static let worksWithoutNetwork = true
+    // The scripted route asks only on a deliberate transport command.
+    public var permissionsAtStart: [NotchPermission] { [] }
     public let permissions: [NotchPermission] = [
         .automation(bundleIdentifier: "com.apple.Music"),
         .automation(bundleIdentifier: "com.spotify.client"),
     ]
     public static let acknowledgement: NotchAcknowledgement? = NotchAcknowledgement(
-        text: "Now Playing runs mediaremote-adapter by Jonas van den Berg and contributors, licensed under the BSD 3-Clause License.",
+        text: String(localized: "Now Playing runs mediaremote-adapter by Jonas van den Berg and contributors, licensed under the BSD 3-Clause License."),
         url: URL(string: "https://github.com/ungive/mediaremote-adapter")
     )
 
@@ -178,7 +183,7 @@ public final class NowPlayingModule: NotchModule {
 
     public var trayPage: NotchTrayPage? {
         guard let controller else { return nil }
-        return NotchTrayPage(id: id, title: "Now Playing", systemImage: "music.note") {
+        return NotchTrayPage(id: id, title: String(localized: "Now Playing"), systemImage: "music.note") {
             AnyView(NowPlayingTrayView(controller: controller))
         }
     }
@@ -186,10 +191,10 @@ public final class NowPlayingModule: NotchModule {
     /// The music widget for a side of the tray's Widgets page.
     public var trayWidgets: [NotchTrayWidget] {
         guard let controller else { return [] }
-        let music = NotchTrayWidget(key: NowPlayingModule.musicWidget, title: "Music", systemImage: "music.note") { style in
+        let music = NotchTrayWidget(key: NowPlayingModule.musicWidget, title: String(localized: "Music"), systemImage: "music.note") { style in
             AnyView(NowPlayingMusicWidget(controller: controller, style: style))
         }
-        let vinyl = NotchTrayWidget(key: NowPlayingModule.vinylWidget, title: "Vinyl", systemImage: "opticaldisc") { style in
+        let vinyl = NotchTrayWidget(key: NowPlayingModule.vinylWidget, title: String(localized: "Vinyl"), systemImage: "opticaldisc") { style in
             AnyView(NowPlayingVinylWidget(controller: controller, style: style))
         }
         return [music, vinyl]

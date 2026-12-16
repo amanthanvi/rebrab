@@ -42,7 +42,16 @@ final class MenuBarSearchModel {
 
     /// Text currently typed into the search field.
     var searchText = "" {
-        didSet { trimmedQuery = searchText.trimmingCharacters(in: .whitespacesAndNewlines) }
+        didSet {
+            trimmedQuery = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
+            if oldValue != searchText, notchScopes.requiresExplicitSearch {
+                notchScopes.discardDraftResults()
+                results = []
+                resultsQuery = nil
+                selection = nil
+                announcedRow = nil
+            }
+        }
     }
 
     private(set) var trimmedQuery = ""
@@ -57,10 +66,18 @@ final class MenuBarSearchModel {
     /// What the list shows for searchText.
     var results = [MenuBarSearchResult]()
 
+    /// A disappearing automation must not transfer Return to a different action.
+    /// Keep the list unselected until the user navigates or edits the query.
+    @ObservationIgnored private var awaitingManualSelection = false
+
     /// The highlighted row, if there is one. While the panel is shown the highlighted item is outlined on the real menu bar.
     var selection: ItemID? {
         didSet {
-            if oldValue != selection { spotlight.select(identifier: highlightedItemIdentity) }
+            if selection != nil { awaitingManualSelection = false }
+            if oldValue != selection {
+                if notchScopes.pasteTask != nil { notchScopes.cancelPaste() }
+                spotlight.select(identifier: highlightedItemIdentity)
+            }
         }
     }
 
@@ -96,6 +113,8 @@ final class MenuBarSearchModel {
 
     /// The displayed order changed without republishing the item cache.
     var listingRevision = 0
+
+    var isBarUnreachable = false
 
     @ObservationIgnored private var snapshot: MenuBarSearchInventory?
 
@@ -140,7 +159,7 @@ final class MenuBarSearchModel {
             self.announcedRow = nil
             if !results.contains(where: { $0.id == announcedRow }) { return true }
         }
-        return requested && !trimmedQuery.isEmpty
+        return requested && (!trimmedQuery.isEmpty || notchScopes.clipboardProvider != nil)
     }
 
     /// A row key can arrive before the view observes the field edit.
@@ -175,13 +194,15 @@ final class MenuBarSearchModel {
     /// provider results even when the user wants to keep their general search text.
     func dismiss(rememberQuery: Bool) {
         spotlight.dismiss()
-        if notchScopes.isActive || !rememberQuery { searchText = "" }
+        let forget = notchScopes.isActive || !rememberQuery
         notchScopes.leave()
+        if forget { searchText = "" }
         results = []
         resultsQuery = nil
         selection = nil
         renameSession = nil
         returnActivation = .click
+        isBarUnreachable = false
         commandSource = nil
         invalidateCandidates()
     }
@@ -222,6 +243,7 @@ final class MenuBarSearchModel {
         }
         // A moved item slides to its new section; typing still swaps the list at once.
         let sameQuery = query == resultsQuery
+        let wasAutomation = sameQuery && selectedResult?.command?.group == .automations
         resultsQuery = query
         if Self.isRearrangement(from: results, to: fresh, sameQuery: sameQuery) {
             withThawAnimation(ThawMotion.settle) { results = fresh }
@@ -230,7 +252,10 @@ final class MenuBarSearchModel {
         }
         // A new query starts at the best match. A second refresh of the same query
         // must keep any keyboard move already made before the view caught up.
-        if sameQuery {
+        if wasAutomation, selectedIndex == nil {
+            awaitingManualSelection = true
+            selection = nil
+        } else if sameQuery {
             revalidateSelection()
         } else {
             selectFirstRow()
@@ -240,6 +265,12 @@ final class MenuBarSearchModel {
 
     /// While a scope is entered the list holds its results alone.
     private func showNotchScopeRows() {
+        if !notchScopes.isActive {
+            // A late answer retired an unavailable provider. Its draft cannot reach general search.
+            searchText = ""
+            resultsQuery = nil
+        }
+        awaitingManualSelection = false
         results = notchScopes.rows
         revalidateSelection()
     }
@@ -290,12 +321,13 @@ final class MenuBarSearchModel {
     }
 
     func selectFirstRow() {
+        awaitingManualSelection = false
         selection = results.first?.id
     }
 
     /// Moves the highlight to the first row once its own row is gone.
     func revalidateSelection() {
-        if selectedIndex == nil {
+        if !awaitingManualSelection, selectedIndex == nil {
             selectFirstRow()
         }
     }

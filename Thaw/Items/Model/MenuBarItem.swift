@@ -33,6 +33,7 @@ extension MenuBarItem {
         if MenuBarSpacerManager.isSpacerTag(tag) {
             return String(localized: "Spacer")
         }
+        if let widgetTitle { return widgetTitle }
         if let folder = GroupFolders.label(for: tag) {
             return folder
         }
@@ -45,6 +46,21 @@ extension MenuBarItem {
         }
 
         return autoDetectedName
+    }
+
+    /// Only this build's own flow widgets support direct actions. The composite icon has a different ID.
+    nonisolated var isRebrabWidget: Bool {
+        let prefix = "Rebrab.Widget."
+        return tag.title.hasPrefix(prefix)
+            && tag.namespace.bundleIdentifier == ThawMenuBarIdentity.bundleIdentifier + ".module.widgets"
+            && UUID(uuidString: String(tag.title.dropFirst(prefix.count))) != nil
+    }
+
+    /// Widgets publish the editable name as AXTitle and their stable UUID as AXIdentifier.
+    /// The process name is shared by every widget and the description includes live readings.
+    nonisolated var widgetTitle: String? {
+        guard isRebrabWidget, let title, title != tag.title else { return nil }
+        return ItemSiblingLabels.cleaned(title, keepingEmojiJoins: true)
     }
 
     /// Whether the item has a menu or action to launch, rather than being bar

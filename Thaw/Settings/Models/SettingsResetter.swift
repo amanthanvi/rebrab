@@ -58,9 +58,13 @@ extension AppSettings {
     /// check after the last, returned rather than thrown so the swap is traded back either way. The approvals slot is
     /// given back before the trade back waits for its lane.
     private func resetEverySetting(zoomDefaults: UserDefaults, approvals: ApprovalsSettingsLink.Context) throws -> Result<Void, any Error> {
+        // Checkpoint only the allowed preferences before revocation. Failure leaves the grants alone.
+        try SettingsBackups.before(.beforeReset, settings: self)
         let privacyReset = try beginApprovalsReset(approvals)
         // Gives the approvals slot back if the reset ever leaves before `finish`, which disarms it.
         defer { privacyReset?.releaseIfUnfinished() }
+        appState?.profileSync.disconnect()
+        Defaults.removeObject(forKey: .profileSync)
         resetGeneral(zoomDefaults: zoomDefaults)
         resetLayout()
         resetVisibility()
@@ -102,6 +106,7 @@ extension AppSettings {
 
     func resetGeneral(zoomDefaults: UserDefaults = .standard) {
         zoomDefaults.removeObject(forKey: AppUIZoom.defaultsKey)
+        general.showNotifications = Defaults.DefaultValue.showNotifications
         general.showThawIcon = Defaults.DefaultValue.showThawIcon
         general.thawIcon = Defaults.DefaultValue.thawIcon
         general.lastCustomThawIcon = nil
@@ -118,6 +123,7 @@ extension AppSettings {
     }
 
     func resetLayout() {
+        layout.showAppIconsInLayout = Defaults.DefaultValue.showAppIconsInLayout
         layout.enableAlwaysHiddenSection = Defaults.DefaultValue.enableAlwaysHiddenSection
         layout.showAllSectionsOnUserDrag = Defaults.DefaultValue.showAllSectionsOnUserDrag
         layout.revealRoom = .off
@@ -133,8 +139,11 @@ extension AppSettings {
         layout.iconRefreshInterval = Defaults.DefaultValue.iconRefreshInterval
         layout.menuBarOrderFulfillmentTimeout = Defaults.DefaultValue.menuBarOrderFulfillmentTimeout
         layout.enableMenuBarItemOverflow = Defaults.DefaultValue.enableMenuBarItemOverflow
+        layout.makeRoomForOverflow = Defaults.DefaultValue.makeRoomForOverflow
         layout.enableExperimentalOverflowPrevention = Defaults.DefaultValue.enableExperimentalOverflowPrevention
         layout.alwaysUseAppIconForMenuBarItems = Defaults.DefaultValue.alwaysUseAppIconForMenuBarItems
+        layout.enablePerAppAppleItems = Defaults.DefaultValue.enablePerAppAppleItems
+        layout.enableStandardAppleItems = Defaults.DefaultValue.enableStandardAppleItems
         layout.enableNativeAppHiding = Defaults.DefaultValue.enableNativeAppHiding
         layout.enableModuleStandIns = Defaults.DefaultValue.enableModuleStandIns
         layout.skippedModuleStandIns = Set(Defaults.DefaultValue.skippedModuleStandIns)
@@ -155,6 +164,9 @@ extension AppSettings {
         visibility.tooltipDelay = Defaults.DefaultValue.tooltipDelay
         visibility.showMenuBarTooltips = Defaults.DefaultValue.showMenuBarTooltips
         visibility.autoZenWhileSharingScreen = Defaults.DefaultValue.autoZenWhileSharingScreen
+        visibility.zenKeepsControls = Defaults.DefaultValue.zenKeepsControls
+        visibility.zenClearsPerApp = Defaults.DefaultValue.zenClearsPerApp
+        visibility.zenHidesControlIcon = Defaults.DefaultValue.zenHidesControlIcon
         visibility.enableMenuBarItemDescenders = Defaults.DefaultValue.enableMenuBarItemDescenders
         visibility.enableSwapBar = Defaults.DefaultValue.enableSwapBar
         visibility.swapOnThawIconClick = Defaults.DefaultValue.swapOnThawIconClick
@@ -181,7 +193,10 @@ extension AppSettings {
     func resetThawBar() {
         thawBar.lockThawBarPosition = Defaults.DefaultValue.lockThawBarPosition
         thawBar.openHiddenItemsInMenuBar = Defaults.DefaultValue.openHiddenItemsInMenuBar
+        thawBar.temporaryItemPlacement = Defaults.DefaultValue.temporaryItemPlacement
         thawBar.showAppIconsInThawBar = Defaults.DefaultValue.showAppIconsInThawBar
+        thawBar.guardMovingItemClicks = Defaults.DefaultValue.guardMovingItemClicks
+        thawBar.useThawBarOnNativeOverflow = Defaults.DefaultValue.useThawBarOnNativeOverflow
         thawBar.useThawBar = Defaults.DefaultValue.useThawBar
         thawBar.useThawBarOnlyOnNotchedDisplay = Defaults.DefaultValue.useThawBarOnlyOnNotchedDisplay
         thawBar.thawBarLocation = Defaults.DefaultValue.thawBarLocation
@@ -198,16 +213,16 @@ extension AppSettings {
     }
 
     func resetPrivacy() {
+        UpdateCenter.reset(in: Defaults.store)
+        Defaults.removeObject(forKey: .disableNotificationCenterBridge)
+        appState?.hidEventManager.notificationCenterPreferenceChanged()
         privacy.fetchReleaseNotes = Defaults.DefaultValue.fetchReleaseNotes
         privacy.showReleaseNotesAfterUpdate = Defaults.DefaultValue.showReleaseNotesAfterUpdate
     }
 
-    /// Turns every notch module's network switch off: Weather's and any later module's, so no
-    /// module can still reach a server after a reset. It only turns egress off. Reset runs in the
-    /// Settings process; the app, which observes the switch (`NotchNetworkAccess.observe`), stops
-    /// each module's next request and drops what it held for it.
+    /// Stop the tray and all of its modules, including those running in the other process.
     static func resetNotch(in store: UserDefaults) {
-        store.removeObject(forKey: NotchNetworkAccess.allowedModulesKey)
+        NotchSettings.reset(in: store)
     }
 
     /// Turns rebrab:// links off and forgets every app allowed to send them, with its own revocation first.

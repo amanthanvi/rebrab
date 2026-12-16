@@ -7,9 +7,9 @@
 
 import AppKit
 import NotchCoreUI
+@testable import NotchIsland
 import SwiftUI
 import Testing
-@testable import NotchIsland
 
 /// A drag that reaches the notch opens the tray on the page that takes its drop (NS-SHELF-002);
 /// any other opening shows the default page.
@@ -20,7 +20,7 @@ struct IslandDropPageTests {
         NotchTrayPage(id: id, title: id.rawValue, systemImage: "circle") { AnyView(EmptyView()) }
     }
 
-    private func makeController(drawsEars: Bool = false, autoHideDelay: Double = 5) -> IslandController {
+    func makeController(drawsEars: Bool = false, autoHideDelay: Double = 5) -> IslandController {
         let frame = CGRect(x: -40000, y: -40000, width: 1728, height: 1117)
         let metrics = NotchScreenMetrics(screenFrame: frame, notch: CGRect(x: frame.midX - 90, y: frame.maxY - 32, width: 180, height: 32))
         let screen = NSScreen.main ?? NSScreen.screens[0]
@@ -62,6 +62,68 @@ struct IslandDropPageTests {
         #expect(controller.openPage(on: 1) == "nowPlaying")
     }
 
+    @Test("A page shortcut switches directly, renews the hold and never steals a drag")
+    func switchOpenPage() throws {
+        let controller = makeController()
+        controller.start()
+        defer { controller.stop() }
+        let unit = try #require(controller.unit(for: 1))
+        controller.toggleTray(holdFor: 2)
+        let first = try #require(unit.machine.deadline)
+        let interaction = unit.model.trayInteraction
+        controller.toggleTray(holdFor: 5, page: "shelf")
+        try #require(controller.openPage(on: 1) == "shelf")
+        #expect(!interaction.claimKeyboard())
+        #expect(try #require(unit.machine.deadline) > first)
+        #expect(unit.wantsKeyboard)
+        controller.isOpeningBlocked = { true }
+        controller.toggleTray(page: "nowPlaying")
+        #expect(controller.openPage(on: 1) == "shelf")
+        controller.isOpeningBlocked = { false }
+        _ = unit.drag(.entered)
+        controller.toggleTray(page: "nowPlaying")
+        #expect(controller.openPage(on: 1) == "shelf")
+        #expect(unit.machine.isDragging)
+    }
+
+    @Test("Stopping a module removes its open page, closure and one-shot keyboard request")
+    func refreshStoppedPage() throws {
+        let controller = makeController()
+        controller.start()
+        defer { controller.stop() }
+        let unit = try #require(controller.unit(for: 1))
+        controller.toggleTray(page: "shelf")
+        let old = unit.model.trayInteraction
+        controller.content.pages = { [Self.page("nowPlaying")] }
+        controller.refreshPages()
+        #expect(controller.openPage(on: 1) == "nowPlaying")
+        #expect(unit.model.pages.map(\.id) == ["nowPlaying"])
+        #expect(!old.claimKeyboard())
+        #expect(!old.consumePageRequest())
+        #expect(!unit.model.trayInteraction.consumePageRequest())
+        controller.content.pages = { [] }
+        controller.refreshPages()
+        #expect(unit.model.pages.isEmpty)
+        #expect(unit.model.selectedPage == nil)
+    }
+
+    @Test("Typing keeps the targeted tray open and never cancels a hold from another window")
+    func keyboardKeepsOpen() throws {
+        let controller = makeController()
+        controller.start()
+        defer { controller.stop() }
+        let unit = try #require(controller.unit(for: 1))
+        controller.toggleTray(holdFor: 4, page: "shelf")
+        let deadline = try #require(unit.machine.deadline)
+        controller.noteKeyboardInput(in: nil)
+        #expect(unit.machine.deadline == deadline)
+        controller.noteKeyboardInput(in: try #require(unit.panel))
+        #expect(unit.machine.deadline == nil)
+        #expect(controller.openPage(on: 1) == "shelf")
+        controller.toggleTray(page: "shelf")
+        #expect(!unit.machine.isOpen)
+    }
+
     @Test("Where the tray shortcut can't open, a module's shortcut can't either, and leaves no page behind")
     func ownPageRefusedLeavesNothing() throws {
         var visibility = IslandVisibility.hidden
@@ -78,12 +140,37 @@ struct IslandDropPageTests {
         #expect(controller.openPage(on: 1) == "nowPlaying", "A later open isn't steered by the refused one")
     }
 
+    @Test("A shortcut cannot show data on another page or survive switching away, closing or refusal")
+    func shortcutCannotLeak() throws {
+        let controller = makeController()
+        controller.start()
+        defer { controller.stop() }
+        let unit = try #require(controller.unit(for: 1))
+        controller.toggleTray(page: "shelf")
+        let old = unit.model.trayInteraction
+        unit.model.selectedPage = "nowPlaying"
+        #expect(!old.consumePageRequest())
+        #expect(!old.claimKeyboard())
+        unit.model.selectedPage = "shelf"
+        #expect(!unit.model.trayInteraction.consumePageRequest())
+        controller.toggleTray(page: "shelf")
+        controller.isOpeningBlocked = { true }
+        controller.toggleTray(page: "shelf")
+        controller.isOpeningBlocked = { false }
+        controller.toggleTray(page: "absent")
+        #expect(unit.model.selectedPage == "nowPlaying")
+        #expect(!unit.model.trayInteraction.consumePageRequest())
+        controller.closeTray()
+        controller.openTray()
+        #expect(!unit.model.trayInteraction.consumePageRequest())
+    }
+
     @Test func dragOpensOnTheDropPage() throws {
         let controller = makeController()
         controller.start()
         defer { controller.stop() }
         let unit = try #require(controller.unit(for: 1))
-        _ = unit.tracking.onDrag?(.entered)
+        _ = unit.drag(.entered)
         #expect(controller.states[1] == .expanded)
         #expect(unit.model.selectedPage == "shelf")
     }
@@ -104,7 +191,7 @@ struct IslandDropPageTests {
         controller.openTray()
         let unit = try #require(controller.unit(for: 1))
         #expect(unit.model.selectedPage == "nowPlaying")
-        _ = unit.tracking.onDrag?(.entered)
+        _ = unit.drag(.entered)
         #expect(unit.model.selectedPage == "shelf")
     }
 
@@ -134,9 +221,10 @@ struct IslandDropPageTests {
         #expect(!unit.machine.isDragging, "Left the panel")
     }
 
-    @Test("The Island takes promise drags, as Photos and Mail offer, as well as files and URLs")
+    @Test("The Island takes file URLs and promises, as Photos and Mail offer")
     func takesPromiseTypes() {
         #expect(islandDraggedTypes.contains(.fileURL))
+        #expect(!islandDraggedTypes.contains(.URL))
         for type in NSFilePromiseReceiver.readableDraggedTypes {
             #expect(islandDraggedTypes.contains(NSPasteboard.PasteboardType(type)))
         }

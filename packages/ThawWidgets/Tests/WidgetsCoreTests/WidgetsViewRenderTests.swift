@@ -59,6 +59,9 @@ struct WidgetsViewRenderTests {
         #expect(image.size.width > 40)
         #expect(!image.isTemplate)
         #expect(WidgetItemPublisher.image(for: [.text("x")], darkMenuBar: true).isTemplate)
+        #expect(WidgetItemPublisher.image(for: [.text("42%")], darkMenuBar: true).isTemplate)
+        #expect(!WidgetItemPublisher.image(for: [.text("☀️ 19°C")], darkMenuBar: false).isTemplate)
+        #expect(!WidgetItemPublisher.image(for: [.text("🌙 72°F")], darkMenuBar: true).isTemplate)
     }
 }
 

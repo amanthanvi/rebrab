@@ -127,6 +127,24 @@ struct SaneValueTests {
         #expect(huge.track?.duration == nil)
     }
 
+    @Test func invalidPlayerDataDoesNotAuthorizeOnlineLookup() {
+        var decoder = AdapterStreamDecoder()
+        var payload = samplePayload()
+        payload["artworkData"] = "invalid!base64"
+        _ = decoder.apply(streamLine(payload))
+        #expect(decoder.track?.hasPlayerArtwork == true)
+        #expect(decoder.track?.artworkID == nil)
+        _ = decoder.apply(streamLine(diff: true, ["playing": false]))
+        #expect(decoder.track?.hasPlayerArtwork == true)
+        _ = decoder.apply(streamLine(diff: true, ["artworkData": NSNull()]))
+        #expect(decoder.track?.hasPlayerArtwork == false)
+        _ = decoder.apply(streamLine(diff: true, ["artworkData": 42]))
+        #expect(decoder.track?.hasPlayerArtwork == true)
+        payload["artworkData"] = nil
+        _ = decoder.apply(streamLine(payload))
+        #expect(decoder.track?.hasPlayerArtwork == false)
+    }
+
     @Test func artworkOverTheLimitIsRefusedAndRepeatedArtworkIsntHandedOverAgain() {
         var decoder = AdapterStreamDecoder()
         var payload = samplePayload()
@@ -137,6 +155,9 @@ struct SaneValueTests {
         }
         #expect(track.artwork == nil)
         #expect(track.artworkID == nil)
+        #expect(track.hasPlayerArtwork)
+        _ = decoder.apply(streamLine(diff: true, ["elapsedTimeMicros": 33_000_000]))
+        #expect(decoder.track?.hasPlayerArtwork == true)
 
         guard case let .track(first?) = decoder.apply(streamLine(samplePayload())),
               case let .track(again?) = decoder.apply(streamLine(samplePayload()))

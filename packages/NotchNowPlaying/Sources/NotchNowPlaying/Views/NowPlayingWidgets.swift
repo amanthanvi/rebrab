@@ -17,33 +17,17 @@ import SwiftUI
 struct NowPlayingMusicWidget: View {
     let controller: NowPlayingController
     let style: NotchTrayWidgetStyle
+    var activate: @MainActor (WidgetPlayer) -> Void = WidgetPlayer.activate
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @Environment(\.colorSchemeContrast) private var contrast
     /// The artwork's average colour, read once per artwork.
     @State private var average: NowPlayingTint.RGB?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 10) {
-                NowPlayingArtwork(image: controller.artworkImage, size: 48)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(controller.track?.title ?? String(localized: "Nothing playing"))
-                        .font(.headline)
-                        .lineLimit(1)
-                    if !style.showsSimpleTitle, let artist = controller.track?.artist, !artist.isEmpty {
-                        Text(artist)
-                            .font(.subheadline)
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
-                    }
-                }
-            }
-            if style.showsControls {
-                NowPlayingTransport(controller: controller)
-            }
+        PlayerWidgetContent(controller: controller, style: style, vinyl: false) { size in
+            NowPlayingArtwork(image: controller.artworkImage, size: size)
         }
-        .padding(10)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+        .background { WidgetPlayerButton(controller: controller, activate: activate) }
         .background {
             // The side's gradient, with the same colour, Vivid and fallbacks as the player's tint.
             NowPlayingTintFill(fill: NowPlayingTint.decide(
@@ -72,35 +56,22 @@ struct NowPlayingMusicWidget: View {
 struct NowPlayingVinylWidget: View {
     let controller: NowPlayingController
     let style: NotchTrayWidgetStyle
+    var activate: @MainActor (WidgetPlayer) -> Void = WidgetPlayer.activate
 
     /// One turn every few seconds, as a record at 33⅓ rpm is too fast to read.
     static let secondsPerTurn: Double = 6
 
     var body: some View {
-        HStack(spacing: 12) {
+        PlayerWidgetContent(controller: controller, style: style, vinyl: true) { size in
             TimelineView(.animation(minimumInterval: 1.0 / 30, paused: controller.track?.isPlaying != true)) { timeline in
                 record.rotationEffect(.degrees(Self.angle(at: timeline.date)))
             }
             .frame(width: 64, height: 64)
+            .scaleEffect(size / 64)
+            .frame(width: size, height: size)
             .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(controller.track?.title ?? String(localized: "Nothing playing"))
-                    .font(.headline)
-                    .lineLimit(2)
-                if !style.showsSimpleTitle, let artist = controller.track?.artist, !artist.isEmpty {
-                    Text(artist)
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                }
-                if style.showsControls {
-                    NowPlayingTransport(controller: controller)
-                }
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .padding(10)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+        .background { WidgetPlayerButton(controller: controller, activate: activate) }
         .foregroundStyle(.white)
         .accessibilityElement(children: .contain)
         .accessibilityLabel(controller.compactLabel)
@@ -124,6 +95,55 @@ struct NowPlayingVinylWidget: View {
     /// The record's angle at `date`, in degrees within one turn.
     static func angle(at date: Date) -> Double {
         (date.timeIntervalSinceReferenceDate / secondsPerTurn).truncatingRemainder(dividingBy: 1) * 360
+    }
+}
+
+/// A scripted transport names its destination and explains the Automation grant. Use the
+/// whole widget width for that caption, including on the Vinyl side of a two-widget tray.
+private struct PlayerWidgetContent<Artwork: View>: View {
+    let controller: NowPlayingController
+    let style: NotchTrayWidgetStyle
+    let vinyl: Bool
+    let artwork: (CGFloat) -> Artwork
+
+    private var title: String {
+        if let track = controller.track { return track.title }
+        if let player = controller.scriptedPlayer { return String(localized: "Waiting for \(player.displayName)") }
+        return String(localized: "Nothing playing")
+    }
+
+    var body: some View {
+        let captioned = style.showsControls && controller.scriptedInstance != nil
+        let inline = vinyl && !captioned
+        VStack(alignment: .leading, spacing: captioned ? 3 : 8) {
+            HStack(spacing: vinyl ? 12 : 10) {
+                artwork(captioned ? 34 : vinyl ? 64 : 48)
+                    .allowsHitTesting(false)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title)
+                        .font(.headline)
+                        .lineLimit(inline ? 2 : 1)
+                        .allowsHitTesting(false)
+                    if !style.showsSimpleTitle, let artist = controller.track?.artist, !artist.isEmpty {
+                        Text(artist)
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                            .allowsHitTesting(false)
+                    }
+                    if style.showsControls, inline {
+                        NowPlayingTransport(controller: controller)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            if style.showsControls, !inline {
+                NowPlayingTransport(controller: controller)
+            }
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, captioned ? 4 : 10)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
     }
 }
 

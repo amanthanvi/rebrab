@@ -17,11 +17,11 @@ struct SettingsLinkVersionTests {
 
     // MARK: The decision, on arguments
 
-    @Test("The link is at version 4 and names it as a flag and its value")
-    func versionIsFour() {
-        #expect(Version.current == 4)
+    @Test("The link is at version 6 and names it as a flag and its value")
+    func versionIsSix() {
+        #expect(Version.current == 6)
         #expect(Version.argument == "--link-version")
-        #expect(Version.arguments() == ["--link-version", "4"])
+        #expect(Version.arguments() == ["--link-version", "6"])
         #expect(Version.arguments(version: 7) == ["--link-version", "7"])
     }
 
@@ -29,10 +29,10 @@ struct SettingsLinkVersionTests {
     func decidesOnTheFlag() {
         let pane = ["--settings", "About"]
         #expect(Version.decide(arguments: pane) == .refuse(.missing), "an older host passes no flag")
-        #expect(Version.decide(arguments: pane + ["--link-version", "4"]) == .run)
-        #expect(Version.decide(arguments: pane + ["--link-version", "3"]) == .refuse(.mismatch), "the previous version lacks profile review routing")
-        #expect(Version.decide(arguments: pane + ["--link-version", "5"]) == .refuse(.mismatch), "a higher version")
-        #expect(Version.decide(arguments: pane + ["--link-version", "4"], ownVersion: 3) == .refuse(.mismatch))
+        #expect(Version.decide(arguments: pane + ["--link-version", "6"]) == .run)
+        #expect(Version.decide(arguments: pane + ["--link-version", "5"]) == .refuse(.mismatch), "the previous version lacks settings transfer")
+        #expect(Version.decide(arguments: pane + ["--link-version", "7"]) == .refuse(.mismatch), "a higher version")
+        #expect(Version.decide(arguments: pane + ["--link-version", "6"], ownVersion: 4) == .refuse(.mismatch))
         #expect(Version.decide(arguments: pane + ["--link-version", "2"], ownVersion: 2) == .run)
         #expect(Version.decide(arguments: pane + ["--link-version", "1"], ownVersion: 2) == .refuse(.mismatch))
     }
@@ -47,8 +47,8 @@ struct SettingsLinkVersionTests {
 
     @Test("The first flag decides, since the host's own comes before the testing arguments it forwards")
     func firstFlagDecides() {
-        #expect(Version.decide(arguments: ["--link-version", "4", "--link-version", "2"]) == .run)
-        #expect(Version.decide(arguments: ["--link-version", "2", "--link-version", "4"]) == .refuse(.mismatch))
+        #expect(Version.decide(arguments: ["--link-version", "6", "--link-version", "2"]) == .run)
+        #expect(Version.decide(arguments: ["--link-version", "2", "--link-version", "6"]) == .refuse(.mismatch))
     }
 
     @Test("A refusal is logged by a fixed name")
@@ -71,7 +71,7 @@ struct SettingsLinkVersionTests {
         )
         #expect(host.show(pane: "About", simpleMode: false))
         let arguments = try #require(child.launches.first).arguments
-        #expect(arguments == ["--settings", "About", "--link-version", "4"] + testing)
+        #expect(arguments == ["--settings", "About", "--link-version", "6"] + testing)
         #expect(Version.decide(arguments: arguments) == .run)
         #expect(SettingsProcessRoute.launchPane(in: arguments) == "About")
     }

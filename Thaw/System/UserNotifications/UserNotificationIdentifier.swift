@@ -6,5 +6,6 @@
 //  Licensed under the GNU GPLv3
 
 enum UserNotificationIdentifier: String {
+    case forecast = "Forecast"
     case hotkeyToggleFeedback = "HotkeyToggleFeedback"
 }

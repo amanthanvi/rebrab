@@ -39,10 +39,14 @@ extension MenuBarControlSession {
                 corrector?.callOff()
             }
         })
+        observePlacementEdits(controller: controller, appState: appState)
         // Manual arrangement stops it; leaving Manual starts it again.
         resilienceTasks.append(Task { @MainActor [weak appState, weak corrector] in
-            for await _ in Observations({ [weak appState] in appState?.settings.layout.menuBarArrangementMode }) {
+            var manual = false
+            for await mode in Observations({ [weak appState] in appState?.settings.layout.menuBarArrangementMode }) {
                 corrector?.updateRunning()
+                if manual, mode == .automatic { await appState?.itemManager.restoreTemporaryPlacement() }
+                manual = mode == .manual
             }
         })
         corrector.updateRunning()
@@ -64,6 +68,22 @@ extension MenuBarControlSession {
             NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)
                 .sink { [weak self] _ in MainActor.assumeIsolated { self?.stopResilience() } }
         )
+    }
+
+    private func observePlacementEdits(controller: RebrabSectionController, appState: AppState) {
+        // A menu may close while an edit holds the table. Restore once that edit has settled.
+        resilienceTasks.append(Task { @MainActor [weak appState, weak controller] in
+            var wasEditing = false
+            for await editing in Observations({ [weak appState] in
+                guard let appState else { return false }
+                return appState.isDraggingMenuBarItem || appState.itemManager.isApplyingProfileLayout || appState.itemManager.isResettingLayout
+            }) {
+                if wasEditing, !editing, controller?.mayHaveTemporaryPosition == true {
+                    await appState?.itemManager.restoreTemporaryPlacement()
+                }
+                wasEditing = editing
+            }
+        })
     }
 
     /// Stops the resilience work: on quit, Restore and Quit and the restore flag, and before a second start. A

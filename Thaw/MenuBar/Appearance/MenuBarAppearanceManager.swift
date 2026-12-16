@@ -38,11 +38,7 @@ final class MenuBarAppearanceManager {
     }
 
     /// Live editor preview replaces stored settings; nil when inactive.
-    var previewConfiguration: MenuBarAppearancePartialConfiguration? {
-        didSet {
-            reactToPreviewConfigurationChange()
-        }
-    }
+    var previewConfiguration: MenuBarAppearancePartialConfiguration?
 
     /// Overrides keyed by the Space's persistent key. An all-digit key is a raw
     /// Space ID from before the migration, still read until it is rewritten.
@@ -98,16 +94,12 @@ final class MenuBarAppearanceManager {
     @ObservationIgnored
     private var panelRequirementsTask: Task<Void, Never>?
 
-    /// One overlay panel per managed screen, or empty when nothing needs painting.
-    private(set) var overlayPanels = Set<MenuBarOverlayPanel>()
+    let iconShades = MenuBarIconShades()
+    @ObservationIgnored private let overlays = MenuBarOverlaySet()
+    var overlayPanels: Set<MenuBarOverlayPanel> { overlays.panels }
 
-    /// Compare display frames to avoid rebuilding for brightness, HDR, colorspace, or relaunch notifications.
-    /// Unnecessary rebuilds blink the overlay and strand NSGlassEffectView composite appearances.
-    private var lastConfiguredScreenLayout: [CGDirectDisplayID: CGRect] = [:]
-
-    private static func currentScreenLayout() -> [CGDirectDisplayID: CGRect] {
-        Dictionary(NSScreen.managedScreens.map { ($0.displayID, $0.frame) }) { first, _ in first }
-    }
+    private var displaySpaces: [CGDirectDisplayID: CGSSpaceID] = [:]
+    private var appearance = SystemAppearance.light
 
     /// Inset from the menu bar's edges for inset appearances.
     let menuBarInsetAmount: CGFloat = 3.5
@@ -119,7 +111,9 @@ final class MenuBarAppearanceManager {
         displaySettlements: some Publisher<EnvironmentChange, Never>
     ) {
         self.appState = appState
+        appearance = .current
         loadInitialState()
+        refreshDisplaySpaces()
         configureCancellables(displayInvalidations: displayInvalidations, displaySettlements: displaySettlements)
     }
 
@@ -137,7 +131,7 @@ final class MenuBarAppearanceManager {
                 spaceOverrides = try decoder.decode(
                     [String: MenuBarAppearanceConfigurationV2].self,
                     from: data
-                )
+                ).mapValues { $0.withAccentColor(Self.accentColor) }
             } catch {
                 diagLog.error("Error decoding per-Space appearance overrides: \(error)")
             }
@@ -181,17 +175,28 @@ final class MenuBarAppearanceManager {
         cancellables = [
             observeScreenParameters(invalidations: displayInvalidations, settlements: displaySettlements),
             observeAccentColor(),
+            NSApp.publisher(for: \.effectiveAppearance).receive(on: DispatchQueue.main).sink { [weak self] _ in
+                self?.iconShades.invalidate()
+                self?.appearance = .current
+            },
         ]
         if let appState {
             cancellables.insert(observeActiveSpace(appState.spaceChanges))
+            cancellables.insert(iconShades.observe(appState.permissions) { [weak self] screen in
+                guard let self else { return false }
+                return overlayConfiguration(on: screen).staticConfiguration.matchesIcons
+                    || effectiveConfiguration(on: screen).resolvedThawBarAppearance.fillConfiguration.matchesIcons
+            })
         }
 
         panelRequirementsTask?.cancel()
         panelRequirementsTask = Task { [weak self] in
-            let changes = Observations { [weak self] in self?.effectiveConfiguration }
-            for await configuration in changes._throttle(for: .milliseconds(100), latest: true) {
-                guard let self, let configuration else { return }
-                updateOverlayPanels(for: configuration)
+            let changes = Observations { [weak self] in
+                (self?.desiredDisplays, self?.effectiveConfiguration)
+            }
+            for await _ in changes._throttle(for: .milliseconds(100), latest: true) {
+                guard let self else { return }
+                updateOverlayPanels()
                 // Partner apps mirror the look; they fetch it again on this.
                 DistributedNotificationCenter.default().postNotificationName(
                     SharedAppearance.didChangeNotification,
@@ -217,22 +222,13 @@ final class MenuBarAppearanceManager {
         }
     }
 
-    private func rebuildOverlayPanelsIfScreensMoved() {
-        // Unchanged geometry needs no rebuild, avoiding overlay blinks and composite-appearance leaks.
-        if !overlayPanels.isEmpty,
-           Self.currentScreenLayout() == lastConfiguredScreenLayout
-        {
-            return
+    private func refreshDisplaySpaces() {
+        iconShades.invalidate()
+        var spaces = [CGDirectDisplayID: CGSSpaceID]()
+        for screen in NSScreen.managedScreens {
+            spaces[screen.displayID] = OverlaySpaceLookup.currentSpaceID(on: screen)
         }
-        closeOverlayPanels()
-        // The Space's own look, so a display change doesn't drop it.
-        configureOverlayPanels(with: effectiveConfiguration)
-    }
-
-    private func closeOverlayPanels() {
-        while let panel = overlayPanels.popFirst() {
-            panel.close()
-        }
+        if spaces != displaySpaces { displaySpaces = spaces }
     }
 
     /// Looks 100 ms after a burst, since an overlay left on the old geometry until the settle shows, and
@@ -253,7 +249,10 @@ final class MenuBarAppearanceManager {
         settlements: some Publisher<EnvironmentChange, Never>
     ) -> AnyCancellable {
         Self.overlayRebuildSignal(invalidations: invalidations, settlements: settlements)
-            .sink { [weak self] in self?.rebuildOverlayPanelsIfScreensMoved() }
+            .sink { [weak self] in
+                self?.refreshDisplaySpaces()
+                self?.updateOverlayPanels()
+            }
     }
 
     /// Update accent-following surfaces when the system accent changes.
@@ -263,7 +262,10 @@ final class MenuBarAppearanceManager {
             .receive(on: DispatchQueue.main)
             .sink { [weak self] _ in
                 guard let self else { return }
-                configuration = configuration.withAccentColor(Self.accentColor)
+                let accent = Self.accentColor
+                configuration = configuration.withAccentColor(accent)
+                let updated = spaceOverrides.mapValues { $0.withAccentColor(accent) }
+                if updated != spaceOverrides { spaceOverrides = updated }
             }
     }
 
@@ -271,67 +273,47 @@ final class MenuBarAppearanceManager {
     private func observeActiveSpace(_ changes: SpaceChanges) -> AnyCancellable {
         let task = changes.activeSpaceTask { [weak self] spaceID in
             self?.activeSpaceID = spaceID
+            self?.refreshDisplaySpaces()
         }
         return AnyCancellable { task.cancel() }
     }
 
-    private func updateOverlayPanels(for configuration: MenuBarAppearanceConfigurationV2) {
-        // Build panels lazily when effects first need them.
-        if overlayPanels.isEmpty {
-            configureOverlayPanels(with: configuration)
-        } else if !needsOverlayPanels(for: configuration) {
-            closeOverlayPanels()
-        }
+    private var displayLooks: MenuBarDisplayLooks {
+        let spaces = appState?.spaceDirectory.spaces ?? []
+        let keys = Dictionary(spaces.map { ($0.spaceID, $0.persistentKey) }) { first, _ in first }
+        return MenuBarDisplayLooks(spaces: displaySpaces, keys: keys)
     }
 
-    /// A preview can need overlays even when stored settings do not.
-    private func reactToPreviewConfigurationChange() {
-        if let preview = previewConfiguration {
-            let needsPanels = preview.hasShadow
-                || preview.hasBorder
-                || configuration.shapeKind != .noShape
-                || preview.tintKind != .noTint
-                || preview.backgroundKind != .none
-            if overlayPanels.isEmpty, needsPanels {
-                configureOverlayPanels(with: configuration, force: true)
-            }
-        } else if !needsOverlayPanels(for: configuration) {
-            closeOverlayPanels()
-        }
+    /// With separate Spaces a display can show a different desktop from the active one.
+    /// The settings process mirrors the active Space but doesn't enumerate displays.
+    func effectiveConfiguration(on screen: NSScreen?) -> MenuBarAppearanceConfigurationV2 {
+        guard let screen, appState != nil else { return effectiveConfiguration }
+        guard !spaceOverrides.isEmpty else { return configuration }
+        return displayLooks.look(on: screen.displayID, base: configuration, overrides: spaceOverrides)
     }
 
-    /// These effects are not system-painted; without them the menu bar needs no overlay.
-    private func needsOverlayPanels(for configuration: MenuBarAppearanceConfigurationV2) -> Bool {
-        let current = configuration.current
-        return current.hasShadow
-            || current.hasBorder
-            || configuration.shapeKind != .noShape
-            || current.tintKind != .noTint
-            || configuration.current.backgroundKind != .none
+    /// Observe the effective Light/Dark mode even when the underlying stored look did not change.
+    func overlayConfiguration(on screen: NSScreen) -> MenuBarAppearanceConfigurationV2 {
+        var look = effectiveConfiguration(on: screen)
+        let preview = previewConfiguration.flatMap {
+            displayLooks.previews(on: screen.displayID, active: activeSpaceID, overrides: spaceOverrides) ? $0 : nil
+        }
+        let selected = look.isDynamic ? (appearance == .light ? look.lightModeConfiguration : look.darkModeConfiguration) : look.staticConfiguration
+        look.staticConfiguration = look.menuBarFill(preview: preview ?? selected)
+        look.isDynamic = false
+        return look
     }
 
-    /// Always rebuilds; when no effects are needed, clear the layout signature so future notifications retry.
-    /// - Parameter force: Build even when stored settings need no panels, as for a live preview.
-    private func configureOverlayPanels(
-        with configuration: MenuBarAppearanceConfigurationV2,
-        force: Bool = false
-    ) {
-        // Close existing panels to prevent memory leaks and duplicate windows
-        closeOverlayPanels()
-
-        guard
-            let appState, force || needsOverlayPanels(for: configuration)
-        else {
-            lastConfiguredScreenLayout = [:]
-            return
-        }
-
-        overlayPanels = Set(NSScreen.managedScreens.map { screen in
-            let panel = MenuBarOverlayPanel(appState: appState, owningScreen: screen)
-            panel.needsShow = true
-            return panel
+    private var desiredDisplays: Set<CGDirectDisplayID> {
+        guard appState?.menuBarManager.isMenuBarHiddenBySystemUserDefaults == false else { return [] }
+        return Set(NSScreen.managedScreens.compactMap { screen in
+            overlayConfiguration(on: screen).staticConfiguration.needsOverlay ? screen.displayID : nil
         })
-        lastConfiguredScreenLayout = Self.currentScreenLayout()
+    }
+
+    private func updateOverlayPanels() {
+        guard let appState else { return }
+        overlays.reconcile(desiredDisplays, appState: appState)
     }
 }
 
@@ -344,7 +326,7 @@ extension MenuBarAppearanceManager {
         get { effectiveConfiguration }
         set {
             if activeSpaceHasOverride {
-                spaceOverrides = Self.overrides(spaceOverrides, setting: newValue, spaceID: activeSpaceID, key: activeSpaceKey)
+                spaceOverrides = Self.overrides(spaceOverrides, setting: newValue.withAccentColor(Self.accentColor), spaceID: activeSpaceID, key: activeSpaceKey)
             } else {
                 configuration = newValue
             }
@@ -373,8 +355,9 @@ extension MenuBarAppearanceManager {
         if shared != configuration {
             configuration = shared
         }
-        if savedOverrides != spaceOverrides {
-            spaceOverrides = savedOverrides
+        let overrides = savedOverrides.mapValues { $0.withAccentColor(Self.accentColor) }
+        if overrides != spaceOverrides {
+            spaceOverrides = overrides
         }
     }
 

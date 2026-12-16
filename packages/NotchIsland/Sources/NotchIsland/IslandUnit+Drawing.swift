@@ -18,7 +18,7 @@ extension IslandUnit {
             pointerInside: pointerInside,
             hasCompactActivity: hasCompact,
             hasBanner: hasBanner,
-            isPreviewing: machine.isPreviewing
+            isPreviewing: machine.isPreviewing && machine.canPreview
         )
         let state = facts.state
         let body = bodyFrame(for: state)
@@ -29,7 +29,7 @@ extension IslandUnit {
             }
         }
         // The neck follows the lanes, so a lane ending while the tray is open narrows it.
-        let neck = state == .expanded || state == .banner ? earsFrame : nil
+        let neck = state == .expanded || state == .banner || state == .preview ? earsFrame : nil
         guard state != appliedState || body != appliedBody || neck != appliedNeck else {
             reportFirstShowContent(for: state)
             return
@@ -45,8 +45,11 @@ extension IslandUnit {
             // A drag opens the tray on the page that takes its drop (NS-SHELF-002).
             // A module's own shortcut opens on its page (NS-SHELF-010).
             let preferred = requestedPage ?? (machine.isDragging ? controller.content.dropPage() : nil) ?? controller.content.defaultPage()
-            requestedPage = nil
             model.selectedPage = model.pages.contains { $0.id == preferred } ? preferred : model.pages.first?.id
+            bindPage(requested: requestedPage)
+            requestedPage = nil
+        } else if wasOpen, state != .expanded {
+            invalidatePage()
         }
         render(state, body: body)
         controller.unitDidChangeState(self)
@@ -193,8 +196,10 @@ extension IslandUnit {
         model.bodyFrame = screen.metrics.notch
         model.onBackgroundTap = { [weak self] in self?.handle(.clicked) }
         model.onPageChange = { [weak self] in
-            guard let self, model.state == .expanded else { return }
-            reportFirstShowContent(for: .expanded)
+            guard let self, appliedState == .expanded else { return }
+            bindPage(requested: nil)
+            if model.state == .expanded { reportFirstShowContent(for: .expanded) }
+            controller.onVisibleContentChange?()
         }
     }
 

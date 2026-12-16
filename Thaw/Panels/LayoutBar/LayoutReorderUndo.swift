@@ -30,6 +30,7 @@ enum LayoutReorderUndo {
         moved: [MenuBarItem]? = nil,
         section: MenuBarSection.Name,
         appState: AppState,
+        marker: LayoutNewItemsMarker? = nil,
         actionName: String? = nil
     ) {
         guard let order, let previous else { return }
@@ -43,6 +44,7 @@ enum LayoutReorderUndo {
                 section: section,
                 appState: appState,
                 undoManager: undoManager,
+                marker: marker,
                 actionName: name()
             )
         }
@@ -56,7 +58,8 @@ enum LayoutReorderUndo {
         dragStart: [MenuBarItem]?,
         members: [MenuBarItem]? = nil,
         section: MenuBarSection.Name,
-        appState: AppState
+        appState: AppState,
+        marker: LayoutNewItemsMarker? = nil
     ) {
         guard let first = reordered.first else { return }
         register(
@@ -66,6 +69,7 @@ enum LayoutReorderUndo {
             moved: members,
             section: section,
             appState: appState,
+            marker: marker,
             actionName: String(localized: "Move Group")
         )
     }

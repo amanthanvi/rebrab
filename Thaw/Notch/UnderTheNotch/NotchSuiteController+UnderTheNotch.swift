@@ -250,12 +250,6 @@ extension NotchSuiteController {
         underTheNotchIslandStateChanged(on: displayID, isTrayOpen: isTrayOpen)
     }
 
-    /// The end of every apply: the tour follows the switch, and the page's switch may close its tray.
-    func settingsApplied() {
-        tour.suiteEnabled(isRunning)
-        underTheNotchSettingChanged()
-    }
-
     /// The marker follows the Island, whatever the main display is now: a tray open on the page begins it before the view
     /// draws, and a tray leaving open with no unit's tray on the page ends it, even if the page's view hasn't gone yet.
     /// A tab switch inside an open tray reaches no callback here: the view's appearing and going cover it.

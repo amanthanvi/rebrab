@@ -17,6 +17,7 @@ extension ProfileApplication {
         var confirms = true
         var origin: ProfileApplyOrigin = .manual(.menu)
         var startup: StartupProfile.Snapshot?
+        var displayMatch: DisplayProfileResolution.Match?
         var onSettingsApplied: ((ProfileApplyRequest) -> Void)?
         var onReadableRetryCompletion: ((ProfileApplyResult) -> Void)?
         /// False for a retry whose first attempt was admitted and announced the switch already (N6).
@@ -39,6 +40,7 @@ extension ProfileApplication {
     /// Recheck the startup choice after any suspension, immediately before admission.
     func allowsAdmission(_ options: Options) -> Bool {
         if case .automatic = options.origin, !ProfilesFeature.isOnInDefaults { return false }
+        if let match = options.displayMatch, !manager.displayMatchIsCurrent(match) { return false }
         return options.isCurrent && options.startup?.isCurrent(on: manager) != false
     }
 

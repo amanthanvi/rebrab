@@ -25,6 +25,7 @@ struct PrivacySettingsPane: View {
 
             ThawSection("Questions about privacy?") {
                 PrivacyQuestionsDisclaimer()
+                    .modifier(UpdateBeforeReporting())
             }
 
             ThawSection("Permissions") {
@@ -66,8 +67,10 @@ struct PrivacySettingsPane: View {
             }
 
             ThawSection("Network access") {
-                Text("This build of \(Constants.displayName) makes no network calls of its own. The only ones it can make are listed here, each behind its own switch, and all are off until you turn them on.")
+                Text("Automatic network requests are off until you turn them on. Manual update checks and downloads contact GitHub when you request them.")
                     .foregroundStyle(ThawInk.supporting)
+                UpdateConsent()
+                    .settingsSearchAnchor("privacy.updateChecks")
                 NotchNetworkRows()
                 WidgetsNetworkRow(settings: appState.settings.widgets)
             }
@@ -122,9 +125,9 @@ struct PrivacySettingsPane: View {
 
     static func notificationsNote(_ authorization: NotificationAuthorization) -> LocalizedStringResource {
         switch authorization {
-        case .allowed: "\(Constants.displayName) can tell you when a shortcut changes a setting."
-        case .off: "Notifications are off. \(Constants.displayName) can't tell you about shortcut changes."
-        case .notAsked: "\(Constants.displayName) asks the first time it has something to tell you."
+        case .allowed: "Get macOS notifications for shortcut changes and any weather alerts you enable."
+        case .off: "Turn on notifications in System Settings to receive shortcut feedback or weather alerts."
+        case .notAsked: "Allow notifications here for weather alerts. A shortcut can also ask the first time it needs to notify you."
         }
     }
 }

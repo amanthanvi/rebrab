@@ -46,8 +46,10 @@ extension MenuBarSection {
 nonisolated struct RevealFit: Equatable, Sendable {
     /// The display's own setting: use the Rebrab Bar for the revealed section.
     var prefersRebrabBar = false
-    /// The Rebrab Bar opens on its own here: macOS's overflow is active on the display.
+    /// Automatic opening is on and macOS's overflow is active on this display.
     var automaticRebrabBar = false
+    /// No reliable inline target on an overflowing display, even with automatic opening off.
+    var requiresOverflowFallback = false
     /// The width of the items the reveal shows, and what room would free of it.
     var total: CGFloat = 0
     var freed: CGFloat = 0
@@ -65,8 +67,7 @@ extension MenuBarSection {
         return overflows(max(0, total - freed))
     }
 
-    /// The decision: the display's own Rebrab Bar setting stands; macOS's overflow opens the Rebrab Bar unless a cached fit
-    /// with room is known; otherwise the items, less what room frees, decide. A reveal that must be on the bar never opens it.
+    /// A known fit with room overrides automatic opening alone. A forced inline operation always stays inline.
     static nonisolated func presentsInRebrabBar(_ fit: RevealFit, name: Name, forcingInline: Bool) -> Bool {
         let overflows = overflowsWithRoom(name: name, forcingInline: forcingInline, total: fit.total, freed: fit.freed) {
             MenuBarCapacitySnapshot.revealOverflows(totalItemsWidth: $0, availableWidth: fit.available, answer: fit.answer)
@@ -74,7 +75,7 @@ extension MenuBarSection {
         let fitsWithRoom = name != .alwaysHidden && !forcingInline && fit.freed > 0
             && fit.available.map { max(0, fit.total - fit.freed) <= $0 } == true
         let usesThawBar = fit.prefersRebrabBar || (fit.automaticRebrabBar && !fitsWithRoom)
-        return presentsInRebrabBar(forcingInline: forcingInline, usesThawBar: usesThawBar, overflowsInline: !usesThawBar && overflows)
+        return presentsInRebrabBar(forcingInline: forcingInline, usesThawBar: usesThawBar, overflowsInline: fit.requiresOverflowFallback || overflows)
     }
 }
 
@@ -83,6 +84,17 @@ nonisolated struct RevealCapacity: Equatable, Sendable {
     var available: CGFloat?
     var answer: NativeOverflow.State?
     var nativeOverflow = false
+
+    /// An empty section can't expose folded items inline. Nor can another display's cache prove a fit here.
+    func fit(prefersBar: Bool, automatic: Bool, hasInlineItems: Bool) -> RevealFit {
+        RevealFit(
+            prefersRebrabBar: prefersBar,
+            automaticRebrabBar: !prefersBar && nativeOverflow && automatic,
+            requiresOverflowFallback: nativeOverflow && (available == nil || !hasInlineItems),
+            available: available,
+            answer: answer
+        )
+    }
 }
 
 #if DEBUG

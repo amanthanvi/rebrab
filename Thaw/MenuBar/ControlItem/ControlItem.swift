@@ -487,7 +487,7 @@ extension ControlItem {
     }
 
     private func needsOffBandRecovery(_ frame: CGRect) -> Bool {
-        OffBandRecoveryRule.needsRecovery(frame, isThawIcon: identifier == .visible, showsIcon: configuration.showThawIcon)
+        OffBandRecoveryRule.needsRecovery(frame, isThawIcon: identifier == .visible, showsIcon: displaysControlIcon)
     }
 
     /// How long a rung has to prove itself before the next one fires.
@@ -784,7 +784,7 @@ extension ControlItem {
             let generalSettings = appState.settings.general
             showThawIconObservationTask?.cancel()
             showThawIconObservationTask = Task { @MainActor [weak self] in
-                let changes = Observations { generalSettings.showThawIcon }
+                let changes = Observations { [weak self] in self?.displaysControlIcon ?? generalSettings.showThawIcon }
                 for await shouldShow in changes {
                     guard let self else { return }
                     setThawIconDisplayed(shouldShow)
@@ -908,9 +908,13 @@ extension ControlItem {
         }
     }
 
+    private var displaysControlIcon: Bool {
+        appState?.menuBarManager.zenControlIconOverride ?? configuration.showThawIcon
+    }
+
     /// Draws the Thaw icon.
     private func applyIconAppearance(to button: NSStatusBarButton, appState: AppState) {
-        guard configuration.showThawIcon else {
+        guard displaysControlIcon else {
             collapseStatusItem()
             return
         }
@@ -1085,7 +1089,7 @@ extension ControlItem {
         guard identifier == .visible else {
             return
         }
-        setThawIconDisplayed(configuration.showThawIcon == true)
+        setThawIconDisplayed(displaysControlIcon)
         reassertVisibleIconImage()
     }
 
@@ -1437,32 +1441,20 @@ extension ControlItem {
 // MARK: - Menu
 
 extension ControlItem {
-    /// Presents the control item's menu beneath the status item.
     private func showMenu() {
-        if let panel = appState?.controlItemPanel, panel.isEnabled {
-            panel.toggle(anchor: statusItem.button, fallbackPoint: MouseHelpers.locationAppKit)
-            return
-        }
-        guard let menu = menuController?.makeMenu() else {
-            return
-        }
+        guard let menu = menuUnlessPanel(at: MouseHelpers.locationAppKit) else { return }
         statusItem.showMenu(menu)
     }
 
-    /// Presents the control item's menu at a screen location.
-    ///
-    /// Used because MenuBarAgent does not forward the secondary-click gesture
-    /// through the remotely hosted status button, so the menu has to be raised
-    /// at the point the HID event reported.
+    /// MenuBarAgent does not forward secondary clicks to the status button. Use the HID point.
     func showContextMenu(at point: CGPoint) {
-        if let panel = appState?.controlItemPanel, panel.isEnabled {
-            panel.toggle(anchor: statusItem.button, fallbackPoint: point)
-            return
-        }
-        guard let menu = menuController?.makeMenu() else {
-            return
-        }
-        menu.popUp(positioning: nil, at: point, in: nil)
+        menuUnlessPanel(at: point)?.popUp(positioning: nil, at: point, in: nil)
+    }
+
+    private func menuUnlessPanel(at point: CGPoint?) -> NSMenu? {
+        guard let panel = appState?.controlItemPanel, panel.isEnabled else { return menuController?.makeMenu() }
+        panel.toggle(anchor: statusItem.button, fallbackPoint: point)
+        return nil
     }
 }
 

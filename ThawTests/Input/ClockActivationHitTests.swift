@@ -81,6 +81,53 @@ struct ClockActivationHitTests {
         )
     }
 
+    @MainActor
+    @Test("With the shortcut off, a physical Clock click opens the panel once and restores concealment")
+    func disabledShortcutKeepsClockClick() async throws {
+        let app = AppState()
+        let controller = RecordingSectionController()
+        controller.bridgesClockActivation = true
+        app.menuBarManager.sectionController = controller
+        let item = clock(bounds: CGRect(x: 1370, y: 6, width: 100, height: 24))
+        controller.itemSections[item.uniqueIdentifier] = .visible
+        app.itemManager.itemCache[.visible] = [item]
+        let taps = HIDActiveTaps(isTrusted: { true }, factory: { _, _ in
+            EventTap(label: "test-clock", types: [.leftMouseDown], location: .sessionEventTap, placement: .headInsertEventTap, option: .defaultTap, opensPort: false) { _, event in event }
+        })
+        let manager = HIDEventManager(configuration: AppSettings(), factory: { _, _ in NullEventMonitor() }, activeTaps: taps)
+        manager.appState = app
+        manager.startAll()
+        defer { manager.stopAll() }
+        manager.clockMenuBarBands = bands
+        manager.updateNotificationCenterHotkeys(SystemNotificationCenterHotkey.shortcuts(from: ["162": ["enabled": false]]))
+        #expect(manager.notificationCenterHotkeys.isEmpty)
+        var posted: [[CGEvent]] = []
+        var outcomes: [NotificationCenterActivation.Outcome] = []
+        taps.postNotificationCenterEvents = { posted.append($0) }
+        manager.notificationCenterActivation = NotificationCenterActivation(
+            activate: { [weak manager] in await manager?.performNotificationCenterActivation($0, pause: { _ in }) },
+            panelPresenting: { posted.count == 1 },
+            report: { outcomes.append($0) }
+        )
+        let point = CGPoint(x: 1420, y: 0)
+        for type in [CGEventType.leftMouseDown, .leftMouseUp] {
+            let event = try #require(CGEvent(mouseEventSource: nil, mouseType: type, mouseCursorPosition: point, mouseButton: .left))
+            event.flags = []
+            #expect(manager.handleClockActivationTap(event) == nil)
+        }
+        await manager.notificationCenterActivation.waitUntilIdle()
+        #expect(posted.count == 1)
+        let replay = try #require(posted.first)
+        #expect(replay.map(\.type) == [.leftMouseDown, .leftMouseUp])
+        for event in replay {
+            #expect(event.location == point && NotificationCenterEventReplay.isReplay(event))
+            #expect(manager.handleClockActivationTap(event) === event)
+        }
+        #expect(outcomes == [.panelOpened])
+        #expect(controller.clockBridgeBegins == 1 && controller.clockBridgeEnds == 1)
+        #expect(app.itemManager.notificationCenterLayoutHold.isSettling)
+    }
+
     @Test("Clicks below the menu bar never assemble the Clock inventory")
     func skipsOffBarInventory() {
         var reads = 0

@@ -163,6 +163,13 @@ private struct LayoutSingleItemEditor: View {
         ThawSection("Section and group") {
             LayoutSectionPicker(section: section, selection: selection, isLocked: lock != nil)
                 .help(lock ?? "")
+            if needsAppleRecovery {
+                Button("Move to Visible") {
+                    LayoutItemVisibility.moveSelection(to: .visible, selection: selection, appState: appState)
+                }
+                .disabled(lock != nil)
+                .annotation("This icon can’t open temporarily here. Moving it to Visible restores its system switch and keeps it on the menu bar. To hide it again, enable Apple items in Per-app.")
+            }
             LayoutItemGroupRow(item: item, section: section, presentationID: selection.presentationID)
         }
         ThawSection("Shortcut and behavior") {
@@ -185,6 +192,12 @@ private struct LayoutSingleItemEditor: View {
             .onChange(of: storedName) { old, new in
                 draftName = LayoutItemNameDraft.following(draft: draftName, oldStored: old, newStored: new, isEditing: isNameFocused)
             }
+    }
+
+    private var needsAppleRecovery: Bool {
+        guard section != .visible, !AppleMenuItems.mayTemporarilyOpen(item.canonicalIdentifier),
+              let controller = appState.menuBarManager.sectionController as? RebrabSectionController else { return false }
+        return controller.withdrawnAppleIdentifiers.contains(item.canonicalIdentifier)
     }
 
     private func commitName() {

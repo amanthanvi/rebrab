@@ -16,6 +16,10 @@ command line, so this script does the IDE's part:
                 String.LocalizationValue and LocalizedStringResource parameters, and the typed values behind them,
                 #366). Build this checkout into <dir> first (CI runs it after its build).
 
+  --packages    Add this after the build directory for sync and check-build to include the app's
+                Swift packages and the four separately bundled helper catalogs. Build with
+                SWIFT_EMIT_LOC_STRINGS=YES so SwiftPM emits the same typed keys as the app.
+
 The check can't see an interpolation's type, so `extract` writes each one as %arg; a catalog key matches if
 it has any format specifier there (%@, %lld, %lf, %.1f and so on). The sync uses the compiler's own keys,
 which carry the real specifiers.
@@ -114,16 +118,32 @@ def built_after(source, stringsdata):
     return os.path.getmtime(source) <= built
 
 
-def sync(derived_data):
-    """Runs `xcstringstool sync` on the catalog with this checkout's .stringsdata from derived_data."""
-    sources = swift_sources()
-    current = current_stringsdata(derived_data)
-    unbuilt = [path for path in sources if path not in current]
+def sources_under(directory):
+    return sorted(os.path.join(here, name) for here, _, names in os.walk(directory)
+                  for name in names if name.endswith(".swift"))
+
+
+def sync(derived_data, packages=False):
+    """Group sources by the bundle that performs the lookup. Check freshness before modifying any catalog."""
+    targets = build_targets(packages)
+    current = current_stringsdata(derived_data, targets)
+    by_catalog = {}
+    for name, directory, catalog, _ in targets:
+        if name == "ThawControls":
+            continue
+        by_catalog.setdefault(catalog, []).extend(sources_under(directory))
+    unbuilt = [path for sources in by_catalog.values() for path in sources if path not in current]
     if unbuilt:
         listed = "\n".join(os.path.relpath(path, ROOT) for path in unbuilt[:10])
         sys.exit(f"sync-string-catalog: {len(unbuilt)} source(s) have no up-to-date .stringsdata in "
                  f"{derived_data}; build this checkout there first:\n{listed}")
-    with open(CATALOG, encoding="utf-8") as file:
+    for catalog, sources in by_catalog.items():
+        sync_catalog(catalog, sources, current)
+    return 0
+
+
+def sync_catalog(catalog, sources, current):
+    with open(catalog, encoding="utf-8") as file:
         before = json.load(file)["strings"]
     with tempfile.TemporaryDirectory() as staging:
         # Only keys the catalog lacks go in, and nothing is marked stale, so the sync adds rows and leaves every
@@ -132,9 +152,9 @@ def sync(derived_data):
         # Thaw/, from a package or by a computed name, so "unseen" isn't "unused".)
         inputs = []
         for index, source in enumerate(sources):
-            data = current[source]
+            data = current[source].copy()
             tables = {table: [entry for entry in entries if entry["key"] not in before]
-                      for table, entries in data.get("tables", {}).items()}
+                      for table, entries in data.get("tables", {}).items() if table == TABLE}
             data["tables"] = {table: entries for table, entries in tables.items() if entries}
             if not data["tables"]:
                 continue
@@ -143,17 +163,17 @@ def sync(derived_data):
                 json.dump(data, file)
             inputs.append(staged)
         if inputs:
-            subprocess.run(["xcrun", "xcstringstool", "sync", CATALOG, "--skip-marking-strings-stale",
+            subprocess.run(["xcrun", "xcstringstool", "sync", catalog, "--skip-marking-strings-stale",
                             "--stringsdata", *inputs], check=True)
-    with open(CATALOG, encoding="utf-8") as file:
+    with open(catalog, encoding="utf-8") as file:
         after = json.load(file)["strings"]
     altered = [key for key in before if after.get(key) != before[key]]
     if altered:
         sys.exit(f"sync-string-catalog: {len(altered)} existing entries changed, which this sync must not do; "
-                 f"undo it with `git checkout {os.path.relpath(CATALOG, ROOT)}`. First: {altered[0]!r}")
+                 f"undo it with `git checkout {os.path.relpath(catalog, ROOT)}`. First: {altered[0]!r}")
     added = [key for key in after if key not in before]
     interpolated = sum("%" in key for key in added)
-    print(f"sync-string-catalog: {len(added)} key(s) added ({len(added) - interpolated} plain, {interpolated} "
+    print(f"sync-string-catalog: {os.path.relpath(catalog, ROOT)}: {len(added)} key(s) added ({len(added) - interpolated} plain, {interpolated} "
           f"interpolated) from {len(sources)} sources; existing entries unchanged.")
     return 0
 
@@ -167,7 +187,37 @@ BUILD_TARGETS = [
 ]
 
 
-def current_stringsdata(derived_data):
+# The in-process packages use the app's main bundle. The three modules and the extra helpers
+# run in their own processes, so Bundle.main resolves to a different Resources directory there.
+HELPER_CATALOGS = {
+    "ThawWidgets": "widgets", "ThawTriggers": "triggers",
+    "ThawAutomation": "automation", "ThawExtras": "extras",
+}
+APP_PACKAGES = (
+    "MenuBarControl", "MenuBarModel", "NotchAgents", "NotchAudio", "NotchCalendar", "NotchClipboard",
+    "NotchCore", "NotchIsland", "NotchNowPlaying", "NotchShelf", "NotchWeather", "ThawAX", "ThawCapture",
+    "ThawConcurrency", "ThawLayout", "ThawModuleKit",
+)
+NOT_IN_APP = {"rebrabctl-mechanism", "NotchModuleTestSupport", "ThawModuleTestSupport"}
+
+
+def build_targets(packages):
+    targets = BUILD_TARGETS.copy()
+    if packages:
+        for package in (*APP_PACKAGES, *HELPER_CATALOGS):
+            folder = os.path.join(ROOT, "packages", package, "Sources")
+            if not os.path.isdir(folder):
+                continue
+            helper = HELPER_CATALOGS.get(package)
+            catalog = os.path.join(ROOT, "targets", "Modules", helper, "Localizable.xcstrings") if helper else CATALOG
+            for target in sorted(os.listdir(folder)):
+                path = os.path.join(folder, target)
+                if target not in NOT_IN_APP and os.path.isdir(path) and sources_under(path):
+                    targets.append((target, path, catalog, None))
+    return targets
+
+
+def current_stringsdata(derived_data, targets=BUILD_TARGETS):
     """Merge fresh compiler entries for this checkout, including Debug-only and Release-only keys.
 
     A newer .stringsdata from a stale configuration must not hide an unchanged file whose .o
@@ -175,7 +225,7 @@ def current_stringsdata(derived_data):
     """
     current = {}
     seen = set()
-    roots = tuple(path + os.sep for _, path, _, _ in BUILD_TARGETS)
+    roots = tuple(path + os.sep for _, path, _, _ in targets)
     for directory, _, names in os.walk(os.path.join(derived_data, "Build", "Intermediates.noindex")):
         for name in sorted(names):
             if not name.endswith(".stringsdata"):
@@ -202,18 +252,22 @@ def current_stringsdata(derived_data):
     return current
 
 
-def check_build(derived_data):
-    current = current_stringsdata(derived_data)
+def check_build(derived_data, packages=False):
+    targets = build_targets(packages)
+    current = current_stringsdata(derived_data, targets)
     missing, notes, checked = [], [], 0
-    for name, directory, catalog_path, issue in BUILD_TARGETS:
+    catalog_cache = {}
+    for name, directory, catalog_path, issue in targets:
         if not os.path.exists(catalog_path):
+            if not issue:
+                sys.exit(f"check-string-catalog: missing catalog for {name}: {os.path.relpath(catalog_path, ROOT)}")
             notes.append(f"{name} skipped: it has no catalog yet ({issue}), so its strings can't be checked")
             continue
-        with open(catalog_path, encoding="utf-8") as file:
-            keys = set(json.load(file)["strings"])
-        sources = []
-        for here, _, names in os.walk(directory):
-            sources.extend(os.path.join(here, n) for n in names if n.endswith(".swift"))
+        if catalog_path not in catalog_cache:
+            with open(catalog_path, encoding="utf-8") as file:
+                catalog_cache[catalog_path] = set(json.load(file)["strings"])
+        keys = catalog_cache[catalog_path]
+        sources = sources_under(directory)
         unbuilt = [p for p in sorted(sources) if p not in current]
         if unbuilt:
             listed = "\n".join(os.path.relpath(p, ROOT) for p in unbuilt[:10])
@@ -250,10 +304,10 @@ def check_build(derived_data):
 def main(arguments):
     if arguments == ["check"]:
         return check()
-    if len(arguments) == 2 and arguments[0] == "sync":
-        return sync(os.path.abspath(arguments[1]))
-    if len(arguments) == 2 and arguments[0] == "check-build":
-        return check_build(os.path.abspath(arguments[1]))
+    if len(arguments) in (2, 3) and arguments[2:] in ([], ["--packages"]):
+        action = {"sync": sync, "check-build": check_build}.get(arguments[0])
+        if action is not None:
+            return action(os.path.abspath(arguments[1]), packages=len(arguments) == 3)
     sys.exit(__doc__)
 
 

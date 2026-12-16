@@ -65,8 +65,7 @@ struct EngineConfigurationTests {
         #expect(configuration.hideApplicationMenus == general.hideApplicationMenus)
         #expect(configuration.showMenuBarTooltips == visibility.showMenuBarTooltips)
         #expect(configuration.enableSecondaryContextMenu == general.enableSecondaryContextMenu)
-        // M2 S3 (#76): the old "Move items that don't fit into Hidden" is read as off, whatever is stored.
-        #expect(!configuration.enableMenuBarItemOverflow)
+        #expect(configuration.enableMenuBarItemOverflow == layout.enableMenuBarItemOverflow)
         #expect(configuration.alwaysUseAppIconForMenuBarItems == layout.alwaysUseAppIconForMenuBarItems)
         #expect(configuration.showAllSectionsOnUserDrag == layout.showAllSectionsOnUserDrag)
         #expect(configuration.swapOnThawIconClick == visibility.swapOnThawIconClick)

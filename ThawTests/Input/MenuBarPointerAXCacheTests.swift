@@ -68,6 +68,17 @@ struct MenuBarPointerAXCacheTests {
         #expect(cache.foreignWidget(at: CGPoint(x: Self.offScreen.x + 2, y: Self.offScreen.y)) == false)
     }
 
+    @Test("An unanswered hit and a hit on the bar are distinct even though neither is a widget")
+    func distinguishesMenuBarHits() async {
+        let cache = MenuBarPointerAXCache(readDrawnBar: { [] }, hitTest: { $0.x > 0 ? .bar : .unknown })
+        let bar = CGPoint(x: 50, y: 0)
+        #expect(await cache.isForeignWidget(at: bar) == false)
+        #expect(cache.pointerHit(at: bar) == .bar)
+        let absent = CGPoint(x: -50, y: 0)
+        #expect(await cache.isForeignWidget(at: absent) == false)
+        #expect(cache.pointerHit(at: absent) == .unknown)
+    }
+
     @Test("A point away from the last answer has none yet, until its own hit-test lands")
     func missStartsAHitTest() async {
         let cache = MenuBarPointerAXCache(readDrawnBar: { [] })
@@ -82,7 +93,7 @@ struct MenuBarPointerAXCacheTests {
         let tested = HitTestRecorder()
         let cache = MenuBarPointerAXCache(readDrawnBar: { [] }, hitTest: { @MainActor point in
             tested.points.append(point)
-            return false
+            return .bar
         })
         let first = CGPoint(x: Self.offScreen.x + 100, y: Self.offScreen.y)
         let second = CGPoint(x: Self.offScreen.x + 200, y: Self.offScreen.y)

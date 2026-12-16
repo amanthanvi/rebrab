@@ -10,8 +10,10 @@ import Foundation
 /// Layout's overflow settings (Layout › Overflow and previews).
 nonisolated extension Defaults.DefaultValue {
     static let enableMenuBarItemOverflow = false
+    static let makeRoomForOverflow = true
     static let enableExperimentalOverflowPrevention = false
     static let alwaysUseAppIconForMenuBarItems = false
+    static let showAppIconsInLayout = false
 }
 
 nonisolated extension Defaults {
@@ -19,8 +21,11 @@ nonisolated extension Defaults {
     static var layoutRegistrations: [Key: Any] {
         [
             .enableMenuBarItemOverflow: DefaultValue.enableMenuBarItemOverflow,
+            .automaticOverflow: DefaultValue.enableMenuBarItemOverflow,
+            .makeRoomForOverflow: DefaultValue.makeRoomForOverflow,
             .enableExperimentalOverflowPrevention: DefaultValue.enableExperimentalOverflowPrevention,
             .alwaysUseAppIconForMenuBarItems: DefaultValue.alwaysUseAppIconForMenuBarItems,
+            .showAppIconsInLayout: DefaultValue.showAppIconsInLayout,
         ]
     }
 }

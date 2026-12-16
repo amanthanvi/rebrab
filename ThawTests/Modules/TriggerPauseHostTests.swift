@@ -5,6 +5,7 @@
 //  Copyright (C) 2026 Rebrab contributors
 //  Licensed under the GNU GPLv3
 
+import CoreGraphics
 import Foundation
 import Testing
 @testable import Thaw
@@ -261,5 +262,83 @@ struct TriggerPauseHostTests {
         #expect(!host.accepts(host.wire.epoch))
         host.receive(pair.eligibility)
         #expect(state.sent.count == 2)
+    }
+
+    @Test("Running an automation consumes one current invitation and cannot cross Zen or an EOF")
+    func runAdmission() throws {
+        let state = Fixture()
+        let host = try state.connect()
+        defer { host.close() }
+        let choice = TriggerRunChoice(id: UUID(), title: "One", token: UUID())
+        let replacement = TriggerRunChoice(id: choice.id, title: choice.title, token: UUID())
+        let offered = try #require(host.wire.encodeControls(.choices([choice])))
+        host.receive(offered)
+        #expect(!host.run(choice))
+        try state.synchronize(host, desired: [])
+        host.receive(offered)
+        #expect(host.controls.choices == [choice])
+        #expect(!host.run(replacement))
+        #expect(host.run(choice))
+        let line = try #require(state.sent.last)
+        let command = try #require(host.wire.decodeCommand(from: line, after: 0))
+        #expect(command.command == .run(id: choice.id, token: choice.token))
+        #expect(!host.run(choice))
+        host.receive(try #require(host.wire.encodeControls(.choices([replacement]))))
+        #expect(!host.run(choice))
+        host.setZen(true)
+        #expect(host.controls.choices.isEmpty)
+        #expect(!host.run(replacement))
+        host.setZen(false)
+        try state.synchronize(host, desired: [])
+        host.receive(offered)
+        #expect(host.controls.choices.isEmpty)
+        host.receive(try #require(host.wire.encodeControls(.choices([replacement]))))
+        state.live = false
+        #expect(!host.run(replacement))
+        host.close()
+        #expect(host.controls.choices.isEmpty)
+    }
+
+    @Test("An icon reading rejects blank, invalid and legacy crops and keeps only a fixed digest")
+    func iconReference() throws {
+        let context = try #require(CGContext(
+            data: nil, width: 20, height: 16, bitsPerComponent: 8, bytesPerRow: 80,
+            space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        ))
+        let empty = try #require(context.makeImage())
+        #expect(TriggerIconReader.fingerprint(.init(cgImage: empty, scale: 1)) == nil)
+        let bounds = CGRect(x: 0, y: 0, width: 20, height: 16)
+        context.setFillColor(CGColor(gray: 0.25, alpha: 1))
+        context.fill(bounds)
+        let glyph = try #require(context.makeImage())
+        let first = try #require(TriggerIconReader.fingerprint(.init(cgImage: glyph, scale: 1)))
+        #expect(first.count == 32)
+        #expect(TriggerIconReader.fingerprint(.init(cgImage: glyph, scale: 1)) == first)
+        #expect(TriggerIconReader.fingerprint(.init(cgImage: glyph, scale: 1, isFromEarlierBuild: true)) == nil)
+        #expect(TriggerIconReader.fingerprint(.init(cgImage: glyph, scale: 2)) == nil)
+        context.setFillColor(CGColor(gray: 0.75, alpha: 1))
+        context.fill(bounds)
+        let changed = try #require(context.makeImage())
+        #expect(TriggerIconReader.fingerprint(.init(cgImage: changed, scale: 1)) != first)
+    }
+
+    @Test("A watch that is stopped while its read is running cannot publish the result")
+    func imageCancellation() async {
+        let (began, signal) = AsyncStream<Void>.makeStream()
+        let (finish, release) = AsyncStream<Void>.makeStream()
+        let (finished, didFinish) = AsyncStream<Void>.makeStream()
+        let controls = TriggerControlHost { ids in
+            signal.yield(())
+            for await _ in finish { break }
+            didFinish.yield(())
+            return ids.map { _ in Data(repeating: 1, count: 32) }
+        }
+        var commands: [TriggerControlCommand] = []
+        controls.update(.watch(token: UUID(), items: ["a"]), isCurrent: { true }, send: { commands.append($0) })
+        for await _ in began { break }
+        controls.clear()
+        release.yield(())
+        for await _ in finished { break }
+        #expect(commands.isEmpty)
     }
 }

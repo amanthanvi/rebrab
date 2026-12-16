@@ -38,14 +38,46 @@ final class NotchSearchScopes {
 
     /// Whether the provider is still answering the latest query.
     private(set) var isSearching = false
+    private(set) var actionFailed = false
+
+    private(set) var publicationID: UUID?
+
+    /// A replaced field must not write a pending edit into its successor.
+    private(set) var fieldRevision = 0
+
+    var requiresExplicitSearch: Bool { publicationID != nil }
+
+    var explicitProvider: (any NotchExplicitSearchProvider)? {
+        liveProvider as? any NotchExplicitSearchProvider
+    }
+
+    var clipboardProvider: (any NotchClipboardSearchProvider)? {
+        explicitProvider as? any NotchClipboardSearchProvider
+    }
+
+    /// Preflight runs while the panel is open. Once committed, the provider owns restoration.
+    private(set) var pasteTask: Task<Void, Never>?
+
+    @ObservationIgnored private var preflightID: UUID?
+
+    /// Even a change away and back retires the selection that initiated preflight.
+    func cancelPaste() {
+        preflightID = nil
+        pasteTask?.cancel()
+        pasteTask = nil
+    }
+
+    /// Observing this value also observes module removal and a protected owner's retirement.
+    var isAvailable: Bool { !isActive || liveProvider != nil }
 
     /// The provider entered. Weak, so an open panel doesn't keep a stopped module's provider alive.
     @ObservationIgnored
     private weak var provider: (any NotchSearchProvider)?
 
-    /// The query last handed to the provider, nil until the first, so entering always asks once.
-    @ObservationIgnored
+    /// Nil until a search is requested, explicitly for protected history.
     private var askedQuery: String?
+
+    var awaitsSubmission: Bool { requiresExplicitSearch && askedQuery == nil }
 
     /// The search in flight. Tests await it.
     @ObservationIgnored
@@ -80,6 +112,8 @@ final class NotchSearchScopes {
         }
         leave()
         self.provider = provider
+        fieldRevision &+= 1
+        publicationID = (provider as? any NotchExplicitSearchProvider)?.publicationID
         activeID = scopeID
         activeTitle = provider.scopeTitle
         return true
@@ -97,9 +131,13 @@ final class NotchSearchScopes {
     }
 
     private func reset() {
+        fieldRevision &+= 1
+        actionFailed = false
+        cancelPaste()
         searchTask?.cancel()
         searchTask = nil
         provider = nil
+        publicationID = nil
         activeID = nil
         activeTitle = nil
         results = []
@@ -109,7 +147,8 @@ final class NotchSearchScopes {
 
     /// The entered provider while its module still runs.
     private var liveProvider: (any NotchSearchProvider)? {
-        guard let provider, providers().contains(where: { $0 === provider }) else {
+        guard let provider, providers().contains(where: { $0 === provider }),
+              (provider as? any NotchExplicitSearchProvider)?.publicationID == publicationID else {
             return nil
         }
         return provider
@@ -117,11 +156,24 @@ final class NotchSearchScopes {
 
     // MARK: Searching
 
+    /// Drop the selection before the view observes an edit, even one that trims to the same text.
+    func discardDraftResults() {
+        guard requiresExplicitSearch, askedQuery != nil else { return }
+        actionFailed = false
+        cancelPaste()
+        searchTask?.cancel()
+        searchTask = nil
+        askedQuery = nil
+        results = []
+        isSearching = false
+        explicitProvider?.discardResults()
+    }
+
     /// Asks the provider about query when it differs from the last one asked, cancelling the older
     /// search. A search that a newer query, or leaving, overtook is dropped when it returns. False
     /// when no scope is entered, or when the scope's module stopped, which ends the scope.
     @discardableResult
-    func search(_ query: String) -> Bool {
+    func search(_ query: String, submitted: Bool = false) -> Bool {
         guard isActive else {
             return false
         }
@@ -129,7 +181,10 @@ final class NotchSearchScopes {
             leave()
             return false
         }
-        guard query != askedQuery else {
+        if requiresExplicitSearch {
+            guard submitted, !isSearching, pasteTask == nil else { return true }
+            discardDraftResults()
+        } else if query == askedQuery {
             return true
         }
         askedQuery = query
@@ -138,10 +193,15 @@ final class NotchSearchScopes {
         isSearching = true
         let scopeID = activeID
         searchTask = Task { [weak self] in
+            guard !Task.isCancelled, self?.liveProvider === provider else {
+                self?.retireIfUnavailable()
+                return
+            }
             let found = await provider.results(for: query)
             guard let self, !Task.isCancelled, activeID == scopeID, askedQuery == query, self.provider === provider else {
                 return
             }
+            guard !retireIfUnavailable() else { return }
             results = found
             isSearching = false
             onResultsChange?()
@@ -149,9 +209,17 @@ final class NotchSearchScopes {
         return true
     }
 
+    @discardableResult
+    private func retireIfUnavailable() -> Bool {
+        guard !isAvailable else { return false }
+        leave()
+        onResultsChange?()
+        return true
+    }
+
     /// The list's rows while a scope is entered: its results and nothing else.
     var rows: [MenuBarSearchResult] {
-        guard let activeID else {
+        guard let activeID, isAvailable else {
             return []
         }
         return results.map { MenuBarSearchResult(command: .notchResult($0, scope: activeID), section: nil) }
@@ -159,13 +227,64 @@ final class NotchSearchScopes {
 
     // MARK: Opening a result
 
+    /// A dedicated copy command keeps the provider's stamp alive through synchronous admission.
+    func performExplicitAction(scope: String, id: String, query: String) -> Bool {
+        guard activeID == scope, askedQuery == query, !actionFailed, !isSearching, pasteTask == nil, let provider = explicitProvider,
+              let result = results.first(where: { $0.id == id }) else { return false }
+        let activated = provider.activate(result)
+        actionFailed = !activated
+        return activated
+    }
+
+    func editClipboard(_ result: NotchSearchResult, change: NotchClipboardEdit) -> String? {
+        guard let provider = clipboardProvider, !actionFailed, !isSearching, pasteTask == nil, results.contains(result) else { return nil }
+        guard let update = provider.edit(result, change: change), clipboardProvider === provider else {
+            actionFailed = true
+            return nil
+        }
+        actionFailed = false
+        results = update.results
+        onResultsChange?()
+        return update.selection
+    }
+
+    func pasteClipboard(
+        id: String,
+        target: NotchPasteTarget,
+        selected: @escaping @MainActor () -> Bool,
+        dismiss: @escaping @MainActor () -> Bool
+    ) {
+        guard let provider = clipboardProvider, !actionFailed, pasteTask == nil, !isSearching, selected() else { return }
+        let operation = UUID()
+        preflightID = operation
+        pasteTask = Task { [weak self] in
+            guard let self else { return }
+            defer {
+                if preflightID == operation {
+                    preflightID = nil
+                    pasteTask = nil
+                }
+            }
+            guard !Task.isCancelled, preflightID == operation, clipboardProvider === provider,
+                  selected(), results.contains(where: { $0.id == id }) else { return }
+            let pasted = await provider.paste(id, into: target) { [weak self] in
+                guard let self, !Task.isCancelled, self.preflightID == operation, self.clipboardProvider === provider, selected() else { return false }
+                // close() normally cancels preflight. This is the one intentional handoff.
+                self.preflightID = nil
+                self.pasteTask = nil
+                return dismiss()
+            }
+            if !Task.isCancelled, !pasted, preflightID == operation, clipboardProvider === provider, selected() { actionFailed = true }
+        }
+    }
+
     /// Ends the scope to open one of its results, and returns what opens it, for the panel to run
     /// once it has closed: the provider opens the result, then drops what it cached, so it is told
     /// of the close once, here rather than by leave(). Nil when the row is stale; when the scope's
     /// module has stopped the scope ends too.
-    func takeActivation(scope: String, id: String, query: String) -> (@MainActor () -> Void)? {
+    func takeActivation(scope: String, id: String, query: String) -> (@MainActor (Bool) -> Void)? {
         // The field can have an edit SwiftUI has not delivered to search(_:) yet.
-        guard activeID == scope, askedQuery == query else {
+        guard !requiresExplicitSearch, activeID == scope, askedQuery == query else {
             return nil
         }
         guard let provider = liveProvider else {
@@ -176,8 +295,10 @@ final class NotchSearchScopes {
             return nil
         }
         reset()
-        return {
-            provider.activate(result)
+        return { [weak self] admitted in
+            if admitted, self?.providers().contains(where: { $0 === provider }) == true {
+                provider.activate(result)
+            }
             provider.scopeDidClose()
         }
     }

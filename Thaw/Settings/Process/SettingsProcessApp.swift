@@ -28,6 +28,7 @@ struct SettingsProcessApp: App {
 @MainActor
 private final class SettingsProcessDelegate: NSObject, NSApplicationDelegate {
     let appState = AppState()
+    private var terminating = false
     private lazy var session = SettingsProcessSession(
         navigationState: appState.navigationState,
         side: SettingsProcessSession.ProcessSide(
@@ -36,7 +37,7 @@ private final class SettingsProcessDelegate: NSObject, NSApplicationDelegate {
                 NSApp.activate()
                 appState.openWindow(.settings)
             },
-            terminate: { NSApp.terminate(nil) },
+            terminate: { ApplicationTermination.request() },
             showWindow: { [appState] target in
                 NSApp.activate()
                 appState.openSettingsProcessWindow(target)
@@ -64,7 +65,9 @@ private final class SettingsProcessDelegate: NSObject, NSApplicationDelegate {
         ProcessDisplayName.set(String(localized: "\(Constants.displayName) Settings"))
         NSApp.activate()
         // The app writes to standard input. When it closes, the app has gone, and so does this process.
-        session.start(input: .standardInput, output: .standardOutput, onClose: { exit(0) })
+        session.start(input: .standardInput, output: .standardOutput) { [weak self] in
+            if self?.terminating == false { ApplicationTermination.request() }
+        }
         appState.settings.privacy.approvalEdits.sessionDidStart()
         if let target = SettingsProcessRoute.launchPane(in: ProcessInfo.processInfo.arguments),
            SettingsProcessRoute.windowTargets.contains(target)
@@ -79,8 +82,15 @@ private final class SettingsProcessDelegate: NSObject, NSApplicationDelegate {
         true
     }
 
-    func applicationShouldTerminate(_: NSApplication) -> NSApplication.TerminateReply {
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        guard !terminating else { return .terminateLater }
+        terminating = true
         session.willTerminate(hasOpenWindow: NSApp.windows.contains { $0.isVisible && $0.canBecomeMain })
-        return .terminateNow
+        let reply = UpdateCenter.shared.terminationReply { sender.reply(toApplicationShouldTerminate: true) }
+        if reply == .terminateLater {
+            session.disconnectForTermination()
+            if session.isClosingItself { appState.dismissWindow(.settings) }
+        }
+        return reply
     }
 }

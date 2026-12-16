@@ -169,7 +169,7 @@ extension MenuBarItemManager {
         on controller: any MenuBarSectionControlling
     ) -> ConcealedOrderPlan {
         let cached = Self.concealedOrderPairing(itemCache.managedItems)
-        // Spacers never join a concealed order (#412: they stay in Visible).
+        // A withdrawn spacer has no physical key to write. Its recorded slot is restored on reveal.
         let cachedIdentifiers = concealedOrderIdentifiers(cached, spacerIDs: MenuBarSpacerIdentity.storedIDs())
         let desiredOrder = (explicitOrder ?? controller.sectionItemOrder[section] ?? [])
             .filter { controller.section(for: $0) == section && cachedIdentifiers.contains($0) }

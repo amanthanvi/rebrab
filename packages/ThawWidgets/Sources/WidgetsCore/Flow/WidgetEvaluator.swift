@@ -44,12 +44,14 @@ enum WidgetPart: Equatable, Sendable {
 struct MenuLine: Equatable, Sendable {
     var title: String
     var action: WidgetAction?
+    var entryID = ""
 }
 
 /// What a widget's item shows and offers now.
 struct WidgetPresentation: Equatable, Sendable {
     var parts: [WidgetPart] = []
     var menu: [MenuLine] = []
+    var primary: MenuLine?
 
     /// A widget with nothing to draw has no item in the menu bar. A menu alone isn't enough.
     var isVisible: Bool {
@@ -145,6 +147,10 @@ enum WidgetEvaluator {
             for node in widget.nodes where node.kind.category == .output && isShown(node) {
                 draw(node, variables: variables, into: &presentation)
             }
+            // Resolve against the actual menu so a gate or an empty template also removes the shortcut.
+            if widget.isEnabled, presentation.isVisible, let id = widget.primaryEntryID {
+                presentation.primary = presentation.menu.first { $0.entryID == id && !$0.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+            }
             // A node that was removed or turned into another kind forgets what it remembered.
             state = state.filter { widget.node($0.key)?.kind.typeName == $0.value.kind }
             return Result(presentation: presentation, state: state)
@@ -206,7 +212,9 @@ enum WidgetEvaluator {
             for entry in settings.entries {
                 let entryValue = entry.input.flatMap { $0.isEmpty ? nil : value(of: $0) } ?? fallback
                 let title = WidgetEvaluator.expand(entry.title, value: entryValue, variables: variables)
-                if !title.isEmpty { lines.append(MenuLine(title: WidgetText.capped(title, to: WidgetText.longLimit), action: entry.action)) }
+                if !title.isEmpty {
+                    lines.append(MenuLine(title: WidgetText.capped(title, to: WidgetText.longLimit), action: entry.action, entryID: entry.id))
+                }
             }
             return lines
         }
@@ -255,14 +263,19 @@ enum WidgetEvaluator {
             let readings = context.readings
             switch node.kind {
             case .cpu: return readings.cpu.map { .number($0, .fraction) } ?? .none
+            case .gpu: return readings.gpu.map { .number($0, .fraction) } ?? .none
             case .memory: return readings.memory.map { .number($0, .fraction) } ?? .none
             case let .network(settings): return settings.value(from: readings)
             case let .battery(settings): return settings.value(from: readings)
             case let .wifi(settings): return settings.value(from: readings)
             case let .audio(settings): return settings.value(from: readings)
-            case .itemImage, .random, .fileContents, .script, .urlRequest, .nowPlaying: return context.external[node.id] ?? .none
             case let .timer(settings): return timer(settings)
-            default: return .none
+            default:
+                let result = context.external[node.id] ?? .none
+                if case let .weather(settings) = node.kind, case let .weather(reading) = result {
+                    return reading.value(for: settings)
+                }
+                return result
             }
         }
 

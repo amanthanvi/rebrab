@@ -6,13 +6,15 @@
 //  Licensed under the GNU GPLv3
 
 import AppKit
+import Carbon.HIToolbox
 import NotchCoreUI
 import SwiftUI
 
-/// What a tile's label shows besides its file: hover, and Option held over it.
+/// A file's keyboard focus, hover and Option state.
 @MainActor
 @Observable
 final class ShelfTileState {
+    var isFocused = false
     var isHovered = false
     var isOptionHeld = false
 }
@@ -30,14 +32,17 @@ final class ShelfTileView: ShelfDropTargetView, NSDraggingSource {
 
     private(set) var item: ShelfItem
     let state = ShelfTileState()
+    var interaction = NotchTrayInteraction()
     private weak var model: ShelfModel?
+    private let page: ShelfDropState
     private let label: NSHostingView<ShelfTileLabel>
     private var mouseDown: NSEvent?
     private var isDragging = false
     private var scoped: URL?
     private var flagsMonitor: Any?
 
-    init(item: ShelfItem, model: ShelfModel, handler: ShelfDropHandler) {
+    init(item: ShelfItem, model: ShelfModel, handler: ShelfDropHandler, page: ShelfDropState = ShelfDropState()) {
+        self.page = page
         self.item = item
         self.model = model
         // Drawing a tile never changes the shelf: the file is looked at, not refreshed.
@@ -48,6 +53,7 @@ final class ShelfTileView: ShelfDropTargetView, NSDraggingSource {
         super.init(handler: handler, frame: CGRect(origin: .zero, size: Self.size))
         label.frame = bounds
         addSubview(label)
+        page.tiles.add(self)
         describe()
     }
 
@@ -64,6 +70,11 @@ final class ShelfTileView: ShelfDropTargetView, NSDraggingSource {
         setAccessibilityElement(true)
         setAccessibilityRole(.button)
         setAccessibilityLabel(item.name)
+        setAccessibilityCustomActions(ShelfFileAction.allCases.dropFirst().map { action in
+            NSAccessibilityCustomAction(name: action.title) { [weak self] in
+                self?.perform(action) == true
+            }
+        })
     }
 
     static func icon(for url: URL?) -> NSImage {
@@ -81,8 +92,69 @@ final class ShelfTileView: ShelfDropTargetView, NSDraggingSource {
     }
 
     override func accessibilityPerformPress() -> Bool {
-        model?.open(item)
+        perform(.open)
+    }
+
+    override func accessibilityPerformShowMenu() -> Bool {
+        guard window != nil, focusForPress() else { return false }
+        return fileMenu().popUp(positioning: nil, at: NSPoint(x: bounds.midX, y: bounds.minY), in: self)
+    }
+
+    // MARK: Keyboard
+
+    override var acceptsFirstResponder: Bool {
+        model?.currentItem(item.id) != nil
+    }
+
+    override func becomeFirstResponder() -> Bool {
+        guard acceptsFirstResponder, super.becomeFirstResponder() else { return false }
+        state.isFocused = true
         return true
+    }
+
+    override func resignFirstResponder() -> Bool {
+        guard super.resignFirstResponder() else { return false }
+        state.isFocused = false
+        return true
+    }
+
+    override func keyDown(with event: NSEvent) {
+        let modifiers = event.modifierFlags.intersection([.command, .control, .option, .shift])
+        let code = Int(event.keyCode)
+        guard !event.isARepeat || code == kVK_LeftArrow || code == kVK_RightArrow else { return }
+        switch (code, modifiers) {
+        case (kVK_LeftArrow, []): moveFocus(-1)
+        case (kVK_RightArrow, []): moveFocus(1)
+        case (kVK_Tab, []): window?.selectNextKeyView(nil)
+        case (kVK_Tab, .shift): window?.selectPreviousKeyView(nil)
+        case (kVK_Return, []), (kVK_ANSI_KeypadEnter, []): perform(.open)
+        case (kVK_Space, []): perform(.quickLook)
+        case (kVK_Delete, .command): perform(.remove)
+        case (kVK_Return, .control), (kVK_F10, .shift):
+            _ = accessibilityPerformShowMenu()
+        default: super.keyDown(with: event)
+        }
+    }
+
+    /// The Island owns the nonactivating panel. A deliberate press may ask it for focus,
+    /// but a stale page, a retraction or a drag must not take the keyboard.
+    private func focusForPress() -> Bool {
+        guard acceptsFirstResponder, interaction.claimKeyboard() else { return false }
+        window?.makeFirstResponder(self)
+        return true
+    }
+
+    private func moveFocus(_ direction: Int) {
+        let step = userInterfaceLayoutDirection == .rightToLeft ? -direction : direction
+        guard acceptsFirstResponder, let next = neighbor(step), interaction.claimKeyboard() else { return }
+        window?.makeFirstResponder(next)
+    }
+
+    func neighbor(_ step: Int) -> ShelfTileView? {
+        guard let items = model?.items, let index = items.firstIndex(where: { $0.id == item.id }),
+              items.indices.contains(index + step) else { return nil }
+        let id = items[index + step].id
+        return page.tiles.allObjects.first { $0.item.id == id && $0.window === window && $0.acceptsFirstResponder }
     }
 
     // MARK: Hover
@@ -126,6 +198,15 @@ final class ShelfTileView: ShelfDropTargetView, NSDraggingSource {
             removeFlagsMonitor()
             state.isHovered = false
             state.isOptionHeld = false
+            state.isFocused = false
+            mouseDown = nil
+        } else {
+            // Wait for the panel's opening pass to finish before consuming the one-shot request.
+            Task { @MainActor [weak self] in
+                guard let self, window != nil, acceptsFirstResponder, model?.items.first?.id == item.id,
+                      interaction.consumePageRequest() else { return }
+                window?.makeFirstResponder(self)
+            }
         }
     }
 
@@ -149,15 +230,15 @@ final class ShelfTileView: ShelfDropTargetView, NSDraggingSource {
 
     override func mouseUp(with event: NSEvent) {
         defer { mouseDown = nil }
-        guard !isDragging, mouseDown != nil else { return }
+        guard !isDragging, mouseDown != nil, bounds.contains(convert(event.locationInWindow, from: nil)) else { return }
         if Self.closeRect.contains(convert(event.locationInWindow, from: nil)) {
             // The close mark removes only with Option, so a stray click never empties the shelf.
             if event.modifierFlags.contains(.option) {
-                model?.remove(item.id)
+                perform(.remove)
             }
             return
         }
-        model?.open(item)
+        perform(.open)
     }
 
     private func beginDrag(with event: NSEvent) {
@@ -205,48 +286,33 @@ final class ShelfTileView: ShelfDropTargetView, NSDraggingSource {
     // MARK: Menu
 
     override func menu(for _: NSEvent) -> NSMenu? {
+        guard focusForPress() else { return nil }
+        return fileMenu()
+    }
+
+    private func fileMenu() -> NSMenu {
         let menu = NSMenu()
-        for (title, action) in [
-            (String(localized: "Open"), #selector(openItem)),
-            (String(localized: "Quick Look"), #selector(quickLookItem)),
-            (String(localized: "Share…"), #selector(shareItem)),
-            (String(localized: "Send with AirDrop"), #selector(airDropItem)),
-            (String(localized: "Show in Finder"), #selector(revealItem)),
-            (String(localized: "Remove from Shelf"), #selector(removeItem)),
-        ] {
-            let entry = NSMenuItem(title: title, action: action, keyEquivalent: "")
+        for action in ShelfFileAction.allCases {
+            let entry = NSMenuItem(title: action.title, action: #selector(choose(_:)), keyEquivalent: "")
             entry.target = self
+            entry.tag = action.rawValue
             menu.addItem(entry)
         }
         return menu
     }
 
-    @objc private func openItem() {
-        model?.open(item)
+    @objc private func choose(_ sender: NSMenuItem) {
+        guard let action = ShelfFileAction(rawValue: sender.tag) else { return }
+        perform(action)
     }
 
-    @objc private func quickLookItem() {
-        guard let url = model?.url(for: item) else { return }
-        ShelfSharing.quickLook(url, from: self)
-    }
-
-    @objc private func shareItem() {
-        guard let url = model?.url(for: item) else { return }
-        ShelfSharing.share([url], from: self)
-    }
-
-    @objc private func airDropItem() {
-        guard let url = model?.url(for: item) else { return }
-        ShelfSharing.airDrop([url])
-    }
-
-    @objc private func revealItem() {
-        guard let url = model?.url(for: item) else { return }
-        NSWorkspace.shared.activateFileViewerSelecting([url])
-    }
-
-    @objc private func removeItem() {
-        model?.remove(item.id)
+    @discardableResult
+    private func perform(_ action: ShelfFileAction) -> Bool {
+        guard focusForPress(), let model else { return false }
+        if action == .remove, let next = neighbor(1) ?? neighbor(-1) {
+            window?.makeFirstResponder(next)
+        }
+        return model.perform(action, on: item.id, from: self)
     }
 }
 
@@ -271,6 +337,11 @@ struct ShelfTileLabel: View {
         .padding(6)
         .frame(width: ShelfTileView.size.width, height: ShelfTileView.size.height)
         .background(state.isHovered ? Color.white.opacity(0.12) : .clear, in: RoundedRectangle(cornerRadius: 10))
+        .overlay {
+            if state.isFocused {
+                RoundedRectangle(cornerRadius: 10).strokeBorder(.white, lineWidth: 2)
+            }
+        }
         .overlay(alignment: .topTrailing) {
             // Faint on hover, so the target is there to find; full with Option, which removes.
             if state.isHovered {

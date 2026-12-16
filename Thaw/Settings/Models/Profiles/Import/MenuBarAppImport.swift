@@ -68,6 +68,7 @@ nonisolated struct MenuBarAppImport {
             bundle.entries[index].applyShortcut = nil
             bundle.entries[index].associatedDisplayUUID = nil
             bundle.entries[index].associatedDisplayName = nil
+            bundle.entries[index].associatedDisplaySet = nil
             bundle.entries[index].associatedSpaceKey = nil
             bundle.entries[index].associatedSpaceName = nil
         }
@@ -80,7 +81,7 @@ nonisolated struct MenuBarAppImport {
         let encoder = JSONEncoder()
         encoder.dateEncodingStrategy = .iso8601
         encoder.outputFormatting = [.sortedKeys]
-        return try encoder.encode(bundle)
+        return try ProfileImportPolicy.encoded(bundle, using: encoder)
     }
 }
 

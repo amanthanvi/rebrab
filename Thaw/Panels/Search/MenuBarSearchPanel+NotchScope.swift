@@ -13,12 +13,33 @@ import ThawUI
 extension MenuBarSearchPanel {
     /// Enters a notch module's scope: the field empties and the list shows only what it finds.
     func enterNotchScope(_ scopeID: String) {
-        guard model.notchScopes.enter(scopeID) else {
+        guard canRunCommands, model.notchScopes.enter(scopeID) else {
             return
         }
         // No menu bar item is listed in a scope, so nothing is left to rename.
         model.renameSession = nil
         showRowsAfterScopeChange()
+    }
+
+    /// An explicit submission can also request recent copies with an empty field.
+    func submitNotchSearch() {
+        guard appState?.navigationState.isSearchPresented == true, canRunCommands,
+              model.notchScopes.requiresExplicitSearch else { return }
+        if !model.notchScopes.search(model.trimmedQuery, submitted: true) {
+            model.searchText = ""
+        }
+        relistResults()
+    }
+
+    /// A row may have changed after the button appeared. A stale button never copies
+    /// the replacement row or the current selection under another query.
+    func performExplicitAction(for row: MenuBarSearchModel.ItemID) {
+        guard appState?.navigationState.isSearchPresented == true, canRunCommands, model.selection == row,
+              model.notchScopes.clipboardProvider == nil || activationEnvironment.isKeyWindow(self),
+              case let .notchResult(scope, id) = currentRow(for: row)?.command?.kind,
+              model.notchScopes.performExplicitAction(scope: scope, id: id, query: model.trimmedQuery)
+        else { return }
+        close()
     }
 
     /// Back to the menu bar search, with the field emptied, since what was typed was for the scope.
@@ -44,10 +65,11 @@ extension MenuBarSearchPanel {
         }
         // Not kept for next time, even with Remember last search on: it was typed for the scope.
         model.searchText = ""
+        let admission = activationState
         close()
         Task {
-            await waitUntilClosed(timeout: .milliseconds(200))
-            open()
+            await activationEnvironment.waitUntilClosed(self)
+            open(!isVisible && activationState.canFinishCommand(admittedIn: admission) && canRunCommands)
         }
     }
 

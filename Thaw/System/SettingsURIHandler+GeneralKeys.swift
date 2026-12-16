@@ -8,15 +8,22 @@
 extension SettingsURIHandler {
     /// The General page's keys, merged into keyTable.
     static let generalKeyTable: [String: SettingURIEntry] = [
+        "zenKeepsControls": SettingURIEntry(defaultsKey: .zenKeepsControls, kind: .boolean, isWritable: true),
         "showThawIcon": SettingURIEntry(defaultsKey: .showThawIcon, kind: .boolean, isWritable: true),
         "customThawIconIsTemplate": SettingURIEntry(defaultsKey: .customThawIconIsTemplate, kind: .boolean, isWritable: true),
         "simpleMode": SettingURIEntry(defaultsKey: .simpleMode, kind: .boolean, isWritable: true),
         "showSettingDescriptions": SettingURIEntry(defaultsKey: .showSettingDescriptions, kind: .boolean, isWritable: true),
         "showDockIconWithSettings": SettingURIEntry(defaultsKey: .showDockIconWithSettings, kind: .boolean, isWritable: true),
+        "showNotifications": SettingURIEntry(defaultsKey: .showNotifications, kind: .boolean, isWritable: true),
         "blackSettingsBackground": SettingURIEntry(defaultsKey: .blackSettingsBackground, kind: .boolean, isWritable: true),
         "lockThawBarPosition": SettingURIEntry(defaultsKey: .lockThawBarPosition, kind: .boolean, isWritable: true),
+        "enableMenuBarItemOverflow": SettingURIEntry(defaultsKey: .automaticOverflow, kind: .boolean, isWritable: true),
+        "makeRoomForOverflow": SettingURIEntry(defaultsKey: .makeRoomForOverflow, kind: .boolean, isWritable: true),
         "openHiddenItemsInMenuBar": SettingURIEntry(defaultsKey: .openHiddenItemsInMenuBar, kind: .boolean, isWritable: true),
         "showAppIconsInThawBar": SettingURIEntry(defaultsKey: .showAppIconsInThawBar, kind: .boolean, isWritable: true),
+        "guardMovingItemClicks": SettingURIEntry(defaultsKey: .guardMovingItemClicks, kind: .boolean, isWritable: true),
+        "useThawBarOnNativeOverflow": SettingURIEntry(defaultsKey: .useThawBarOnNativeOverflow, kind: .boolean, isWritable: true),
+        "showAppIconsInLayout": SettingURIEntry(defaultsKey: .showAppIconsInLayout, kind: .boolean, isWritable: true),
         "useThawBarOnlyOnNotchedDisplay": SettingURIEntry(defaultsKey: .useThawBarOnlyOnNotchedDisplay, kind: .boolean, isWritable: true),
         "thawBarLocationOnHotkey": SettingURIEntry(defaultsKey: .thawBarLocationOnHotkey, kind: .boolean, isWritable: true),
         "showOnClick": SettingURIEntry(defaultsKey: .showOnClick, kind: .boolean, isWritable: true),

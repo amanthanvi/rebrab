@@ -18,11 +18,14 @@ extension RebrabSectionController {
 
     func reservePendingReplay() {
         (hider as? MenuBarMechanism)?.reservePendingLeftoverReplay { [weak self] in
-            self?.currentPlan().hiddenApps ?? []
+            self?.currentPlan(ignoreClockBridge: true).hiddenApps ?? []
         }
     }
 
     func prepareReplayForApply() async {
+        // A changed layout supersedes an old pass and should retry. A stop
+        // cancels it. Only a request made after that stop may restart hiding.
+        guard applyTickets.stopGeneration == hider.hidingStopGeneration else { return }
         reservePendingReplay()
         // Replay can recover the tracked grant that currently makes Per-app unavailable.
         if let mechanism = hider as? MenuBarMechanism, mechanism.lapsedGrants.contains(.tracked), let replay = mechanism.leftoverReplay.task {
@@ -31,16 +34,18 @@ extension RebrabSectionController {
     }
 
     func finishUnavailableApply() {
+        (hider as? MenuBarMechanism)?.dropTemporaryZenAssertion()
         (hider as? MenuBarMechanism)?.resumeReplayAfterApply()
         recordApplied(HidingPlan())
     }
 
     /// The plan for the current record, reveal and presents.
-    func currentPlan() -> HidingPlan {
-        // The Clock bridge shows the whole bar so Notification Center can open, locked sections too: with a locked
-        // section kept concealed, Notification Center doesn't open (live, 2026-11-27). It's MB-SEC-056's accepted limit,
-        // and with a lock on it ends at a fixed time.
-        if isClockBridgeShowingBar() { return HidingPlan() }
+    func currentPlan(ignoreClockBridge: Bool = false) -> HidingPlan {
+        // The temporary lift can expose locked items covered by the assertion.
+        // Pending recovery must still respect every owner the ordinary plan hides.
+        if !ignoreClockBridge, !hider.isPerApp, isClockBridgeShowingBar() {
+            return appliedPlan.releasingForClock
+        }
         let locked = context?.lockedSections ?? []
         // The lock's protection is the plan's last step (#108): room (RebrabSectionController+RevealRoom) only adds hiding.
         return protectingLockedOwners(plan(revealed: unlockedReveal, room: revealRoom()), locked: locked)
@@ -85,14 +90,12 @@ extension RebrabSectionController {
     @discardableResult
     func setOverflowHiddenIdentifiers(_ identifiers: Set<String>) -> Bool {
         let keys = Set(identifiers.map(SectionLayoutRecord.key))
-        guard keys != overflowHidden else { return false }
-        overflowHidden = keys
-        return true
+        return installOverflow(AutomaticOverflow(selected: keys))
     }
 
     @discardableResult
     func setOverflowHiddenItems(_ items: [MenuBarItem]) -> Bool {
-        setOverflowHiddenIdentifiers(Set(items.map(\.uniqueIdentifier)))
+        setAutomaticOverflow(items, on: nil)
     }
 
     var overflowHiddenIdentifiers: Set<String> {
@@ -180,12 +183,21 @@ extension RebrabSectionController {
     func stranded(movingWith identifiers: [String], to section: MenuBarSectionName) -> [String] {
         let live = context?.liveItems ?? []
         let listed = MenuBarItemAXProvider.listedOnly(in: live)
-        return record.strandedKeys(
+        let stranded = record.strandedKeys(
             movingWith: identifiers,
             to: section,
             live: live.map(\.uniqueIdentifier),
             listedOverflowed: listed.listed.subtracting(listed.switchedOff),
             own: ownBundleIDs
         )
+        // One switch can move between hosts. Include its old aliases in the same
+        // authorization and commit, never an unrelated switch on a shared host.
+        let switches = Set(identifiers.compactMap(AppleMenuItems.identify))
+        let moving = Set(identifiers.map(SectionLayoutRecord.key))
+        var additional = Set(stranded.filter { AppleMenuItems.identify($0) == nil })
+        for (key, current) in record.assignment where current != section && !moving.contains(key) {
+            if let item = AppleMenuItems.identify(key), switches.contains(item) { additional.insert(key) }
+        }
+        return additional.sorted()
     }
 }

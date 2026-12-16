@@ -74,9 +74,14 @@ enum StartupProfile {
               let data = try? Data(contentsOf: manager.manifestURL),
               let saved = try? manager.decoder.decode([ProfileMetadata].self, from: data)
         else { return false }
+        let connected = manager.connectedDisplaySet()?.identifiers
         return [manager.profiles, saved].allSatisfy { list in
             selected(in: list)?.id == id && !list.contains { meta in
                 if let key = meta.associatedSpaceKey, place.spaceKey == nil || key == place.spaceKey { return true }
+                if let set = meta.associatedDisplaySet {
+                    guard let connected, let owner = place.displayUUID, connected.contains(owner) else { return true }
+                    if set.identifiers == connected { return true }
+                }
                 if let uuid = meta.associatedDisplayUUID, place.displayUUID == nil || uuid == place.displayUUID { return true }
                 return false
             }

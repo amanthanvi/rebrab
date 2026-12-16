@@ -36,6 +36,7 @@ final class AppState {
     /// Named snapshots of the user's settings on disk. Touches only files, so
     /// it neither needs nor supplies anything the menu bar stack depends on.
     let profileManager = ProfileManager()
+    @ObservationIgnored lazy var profileSync = ProfileSync(manager: profileManager, settings: settings)
 
     /// Whether profiles are on. Held here so the menus and the Profiles pane observe one switch.
     let profilesFeature = ProfilesFeature()
@@ -73,10 +74,7 @@ final class AppState {
     @ObservationIgnored lazy var spaceIndicator = SpaceIndicator(launcher: menuBarManager.systemExtraTakeover.launcher)
 
     /// Runs the settle a display change owes, and the image cleanup after a removal, once per settled generation.
-    @ObservationIgnored lazy var displayChangeCoordinator = DisplayChangeCoordinator(
-        environment: displayEnvironment,
-        effects: MenuBarDisplayChangeEffects(itemManager: itemManager, repairs: itemManager.repairs, imageCache: imageCache, displaySettings: settings.displaySettings, profiles: profileManager, presentationMonitor: presentationMonitor, menuBarManager: menuBarManager)
-    )
+    @ObservationIgnored lazy var displayChangeCoordinator = makeDisplayChangeCoordinator(watcher: activeDisplayWatcher)
 
     /// Paints tint, border, shadow and shape over the system menu bar.
     let appearanceManager = MenuBarAppearanceManager()
@@ -203,7 +201,7 @@ final class AppState {
     private var navigationStateObservationTask: Task<Void, Never>?
 
     /// Prevent repeated restart attempts.
-    private var isRestarting = false
+    private let relaunch = AppRelaunch()
 
     /// `defaultsStore` is where the item manager's records, the navigation state and the display settings persist;
     /// tests pass their own store, so they needn't hold the scratch gate for those keys (#217).
@@ -251,13 +249,14 @@ final class AppState {
         hidEventManager.performSetup(with: self, activeDisplayWatcher: activeDisplayWatcher)
         diagLog.debug("bootstrap: starting itemManager setup")
         await itemManager.performSetup(with: self)
+        await itemManager.restoreTemporaryPlacement()
         diagLog.debug("bootstrap: itemManager setup scheduled, invalidating menuBarHeightCache")
         NSScreen.invalidateMenuBarGeometryCache()
         diagLog.debug("bootstrap: starting imageCache setup")
         imageCache.activate(with: self)
         alertRevealWatcher.performSetup(with: self)
         presentationMonitor.performSetup(with: self)
-        spacerManager.performSetup()
+        spacerManager.performSetup(controller: menuBarManager.sectionController, itemManager: itemManager)
         screenCorners.performSetup(with: self, displaySettlements: displayEnvironment.settlements)
         itemHints.performSetup(with: self)
         groupFolders.performSetup(with: self)
@@ -265,6 +264,7 @@ final class AppState {
         userNotificationManager.performSetup()
         startModuleEventChannel()
         profileManager.performSetup(with: self)
+        profileSync.start()
         itemManager.repairs.onUserLayoutChange = { [weak self] in self?.profileLayoutKeeper.noteUserLayoutChange() }
         barSettlingObservers.observe(displayInvalidations: displayEnvironment.invalidations)
         profilesFeature.onChange = { [weak profileManager = self.profileManager] in profileManager?.profilesFeatureChanged() }
@@ -313,8 +313,8 @@ final class AppState {
         }
     }
 
-    func completeOnboarding(reviewingProfiles: Bool) {
-        settings.general.simpleMode = !reviewingProfiles && OnboardingMode.simpleMode(
+    func completeOnboarding(showsAllSettings: Bool) {
+        settings.general.simpleMode = !showsAllSettings && OnboardingMode.simpleMode(
             current: settings.general.simpleMode,
             hasSeenOnboarding: Defaults.bool(forKey: .hasSeenOnboarding)
         )
@@ -325,40 +325,8 @@ final class AppState {
         completeFirstLaunchSetup()
     }
 
-    /// exit(0) bypasses termination teardown; run it here to prevent macOS 27 ghost icons with dead menus after relaunch.
     func restartSelf() {
-        guard !isRestarting else { return }
-        isRestarting = true
-
-        // Save image cache to disk before restarting so new instance can load it
-        imageCache.saveToDiskAndWait()
-
-        let config = NSWorkspace.OpenConfiguration()
-        config.activates = false
-        config.addsToRecentItems = false
-        config.createsNewApplicationInstance = true
-        config.promptsUserIfNeeded = false
-        config.arguments = SingleInstanceRule.relaunchArguments(replacing: ProcessInfo.processInfo.processIdentifier)
-
-        Task { @MainActor in
-            do {
-                _ = try await NSWorkspace.shared.openApplication(at: Bundle.main.bundleURL, configuration: config)
-                await prepareForRestartExit()
-                diagLog.info("Restart: tore down control items, waiting for MenuBarAgent to reclaim")
-                try? await Task.sleep(for: .milliseconds(650))
-                exit(0)
-            } catch {
-                // Report asynchronous relaunch failures here so every triggering control gets visible feedback.
-                diagLog.error("Failed to relaunch app: \(error.localizedDescription)")
-                isRestarting = false
-                let alert = NSAlert()
-                alert.messageText = String(localized: "Couldn’t relaunch \(Constants.displayName)")
-                alert.informativeText = String(
-                    localized: "\(Constants.displayName) could not open a second copy of itself, so it stayed open and nothing changed. Quit and open it again to finish."
-                )
-                alert.runModal()
-            }
-        }
+        relaunch.restart(self)
     }
 
     // MARK: - Observers

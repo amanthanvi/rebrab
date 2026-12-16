@@ -129,6 +129,9 @@ struct PreferenceModelsTests {
         visibility.tooltipDelay = 1.1
         visibility.showMenuBarTooltips = !Defaults.DefaultValue.showMenuBarTooltips
         visibility.autoZenWhileSharingScreen = !Defaults.DefaultValue.autoZenWhileSharingScreen
+        visibility.zenKeepsControls = !Defaults.DefaultValue.zenKeepsControls
+        visibility.zenClearsPerApp = !Defaults.DefaultValue.zenClearsPerApp
+        visibility.zenHidesControlIcon = !Defaults.DefaultValue.zenHidesControlIcon
         visibility.enableMenuBarItemDescenders = !Defaults.DefaultValue.enableMenuBarItemDescenders
         visibility.enableSwapBar = !Defaults.DefaultValue.enableSwapBar
         visibility.swapOnThawIconClick = !Defaults.DefaultValue.swapOnThawIconClick
@@ -168,6 +171,9 @@ struct PreferenceModelsTests {
         #expect(reloadedVisibility.tooltipDelay == 1.1)
         #expect(reloadedVisibility.showMenuBarTooltips == visibility.showMenuBarTooltips)
         #expect(reloadedVisibility.autoZenWhileSharingScreen == visibility.autoZenWhileSharingScreen)
+        #expect(reloadedVisibility.zenKeepsControls == visibility.zenKeepsControls)
+        #expect(reloadedVisibility.zenClearsPerApp == visibility.zenClearsPerApp)
+        #expect(reloadedVisibility.zenHidesControlIcon == visibility.zenHidesControlIcon)
         #expect(reloadedVisibility.enableMenuBarItemDescenders == visibility.enableMenuBarItemDescenders)
         #expect(reloadedVisibility.enableSwapBar == visibility.enableSwapBar)
         #expect(reloadedVisibility.swapOnThawIconClick == visibility.swapOnThawIconClick)
@@ -200,6 +206,7 @@ struct PreferenceModelsTests {
             "showOnClick": \.showOnClick, "showOnHover": \.showOnHover, "showOnScroll": \.showOnScroll,
             "autoRehide": \.autoRehide, "showMenuBarTooltips": \.showMenuBarTooltips,
             "autoZenWhileSharingScreen": \.autoZenWhileSharingScreen,
+            "zenKeepsControls": \.zenKeepsControls,
             "enableMenuBarItemDescenders": \.enableMenuBarItemDescenders, "enableSwapBar": \.enableSwapBar,
             "swapOnThawIconClick": \.swapOnThawIconClick,
             "showAlwaysHiddenOnIconDoubleClick": \.showAlwaysHiddenOnIconDoubleClick,
@@ -259,6 +266,7 @@ struct PreferenceModelsTests {
         layout.enableTextInputTakeover = !Defaults.DefaultValue.enableTextInputTakeover
         layout.enableExperimentalOverflowPrevention = !Defaults.DefaultValue.enableExperimentalOverflowPrevention
         layout.alwaysUseAppIconForMenuBarItems = !Defaults.DefaultValue.alwaysUseAppIconForMenuBarItems
+        layout.showAppIconsInLayout = true
         layout.menuBarOrderFulfillmentTimeout = 9
         let privacy = PrivacySettings()
         privacy.fetchReleaseNotes = !Defaults.DefaultValue.fetchReleaseNotes
@@ -290,6 +298,7 @@ struct PreferenceModelsTests {
         #expect(reloadedLayout.enableTextInputTakeover == layout.enableTextInputTakeover)
         #expect(reloadedLayout.enableExperimentalOverflowPrevention == layout.enableExperimentalOverflowPrevention)
         #expect(reloadedLayout.alwaysUseAppIconForMenuBarItems == layout.alwaysUseAppIconForMenuBarItems)
+        #expect(reloadedLayout.showAppIconsInLayout)
         #expect(reloadedLayout.menuBarOrderFulfillmentTimeout == 9)
 
         let reloadedPrivacy = PrivacySettings()
@@ -348,6 +357,7 @@ struct PreferenceModelsTests {
             "showAllSectionsOnUserDrag": \.showAllSectionsOnUserDrag,
             "enableExperimentalOverflowPrevention": \.enableExperimentalOverflowPrevention,
             "alwaysUseAppIconForMenuBarItems": \.alwaysUseAppIconForMenuBarItems,
+            "showAppIconsInLayout": \.showAppIconsInLayout,
         ]
         for (key, path) in bools {
             let flipped = !layout[keyPath: path]

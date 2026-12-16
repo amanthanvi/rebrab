@@ -24,7 +24,7 @@ struct SectionNameLocalizationTests {
         let chinese = try Self.languageBundle("zh-Hans")
         #expect(MenuBarSectionName.visible.localizedName(in: chinese) == "显示")
         #expect(MenuBarSectionName.hidden.localizedName(in: chinese) == "隐藏")
-        #expect(MenuBarSectionName.alwaysHidden.localizedName(in: chinese) == "永久隐藏")
+        #expect(MenuBarSectionName.alwaysHidden.localizedName(in: chinese) == "始终隐藏")
     }
 
     @Test("A Layout tile's VoiceOver value names its section as the heading does", arguments: MenuBarSectionName.allCases)

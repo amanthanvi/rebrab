@@ -22,6 +22,7 @@ enum ProfileExportBuilder {
             profile: profile.withCurrentScripts(moduleDefaults: .scriptsModule).withExportableNotch(),
             associatedDisplayUUID: meta?.associatedDisplayUUID,
             associatedDisplayName: meta?.associatedDisplayName,
+            associatedDisplaySet: meta?.associatedDisplaySet,
             associatedSpaceKey: meta?.associatedSpaceKey,
             associatedSpaceName: meta?.associatedSpaceName,
             keepsLayoutChanges: meta?.keepsLayoutChangesSetting,
@@ -46,5 +47,20 @@ enum ProfileExportBuilder {
             entries.append(entry(for: profile, meta: meta, shortcuts: shortcuts))
         }
         return AllProfiles(bundle: ProfileExportBundle(entries: entries), unreadableNames: unreadable)
+    }
+}
+
+extension ProfileManager {
+    /// The page hands these same checked bytes to the local file writer or to the Settings process.
+    func exportContents(id: UUID?) throws -> (data: Data, unreadableNames: [String]) {
+        if let id {
+            let entry = try ProfileExportBuilder.entry(for: loadProfile(id: id), meta: profiles.first { $0.id == id })
+            return try (ProfileImportPolicy.encoded(ProfileExportBundle(entries: [entry]), using: encoder), [])
+        }
+        guard profiles.count <= ProfileImportPolicy.maxEntries else {
+            throw ProfileImportPolicy.ImportError.tooManyProfiles(profiles.count)
+        }
+        let all = ProfileExportBuilder.all(profiles, load: loadProfile(id:))
+        return try (ProfileImportPolicy.encoded(all.bundle, using: encoder), all.unreadableNames)
     }
 }

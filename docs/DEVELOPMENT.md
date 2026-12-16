@@ -130,28 +130,38 @@ sh scripts/lint.sh --strict
 
 ## Strings
 
-Every string the app shows needs a key in [`Thaw/Resources/Localizable.xcstrings`](../Thaw/Resources/Localizable.xcstrings). Xcode adds keys only when it builds in the IDE, so a command-line build leaves new strings out. Don't add rows by hand.
-
-Two checks, one quick and one exact:
-
-```sh
-sh scripts/check-string-catalog.sh
-python3 scripts/string-catalog.py check-build .build/xcode-derived
-```
-
-The first names each `String(localized:)`, `Text`, `Button` or other SwiftUI literal in `Thaw/` that has no key, with its file and line. It reads the sources without types, so it can't see a literal passed to one of our own `LocalizedStringKey`, `String.LocalizationValue` or `LocalizedStringResource` parameters, or to a stock API behind a conditional, and it can't tell `%@` from `%lld`. Use it as the quick pre-check while you edit.
-
-The second reads the compiler's own `.stringsdata` from a build's derived data folder, which knows the type of every literal and the real specifiers, and names (with file and line) each key the catalog lacks. It needs the build to be of this checkout and up to date, and says so when it isn't. Run it after any build of a change that adds or edits a string; a clean first check isn't proof. When both Debug and Release are current, it checks their combined keys. It covers `Thaw/` against `Thaw/Resources/Localizable.xcstrings` and `targets/ThawControls` against that extension's own catalog, which is edited by hand (`sync` and the first check read only `Thaw/`). Entries in a table with no catalog (the App Shortcuts phrases) are listed as a note, not checked. To add the missing keys, build this checkout, then sync from that build's derived data folder (the build's `-derivedDataPath`, or Xcode's `Thaw-…` folder in DerivedData) before another build replaces it. If other checkouts share the folder, do both in one build-lock hold.
+Start with `sh scripts/check-string-catalog.sh` for a quick check of common app
+literals. The compiler can also see strings passed to custom controls and resolve
+placeholder types. Build the current checkout with `SWIFT_EMIT_LOC_STRINGS=YES` on
+the Debug and Release commands. Keep the same derived data path for both. Use
+`--packages` so the check includes the Swift package sources used by the app.
 
 ```sh
-python3 scripts/string-catalog.py sync .build/xcode-derived
+derived="$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")/.build/xcode-derived"
+python3 scripts/string-catalog.py check-build "$derived" --packages
 ```
 
-The sync adds only keys the catalog lacks, as an IDE build would, and never marks a key stale or changes an existing entry. A key it doesn't see in `Thaw/` may still be used by a package or by a computed name. If any existing entry would change, it stops and says how to undo it. Writing the catalog sorts it, so the text diff can be larger than the rows added.
+If the compiler reports new keys, run the following command, then review the diff.
+It preserves existing entries and adds missing ones. It can sort the catalog. A key
+may be used by a package or computed dynamically, so keep existing translations
+when resolving a conflict with main.
 
-If the catalog conflicts with `main`, preserve any translations and hand-written edits first.
-For generated keys, start from the current main catalog, rebuild your branch and run the sync
-and both checks again.
+```sh
+python3 scripts/string-catalog.py sync "$derived" --packages
+```
+
+Translate new keys in German, Spanish, French, Japanese, Brazilian Portuguese and
+Simplified Chinese. Keep format arguments, plural variations, literal parameters
+and product names intact. Check the app, Controls and module catalogs, including
+permission prompts. Rebuild after editing translations and check the compiled
+bundles as well as the source. For a signed archive, pass its Rebrab.app instead.
+
+```sh
+python3 scripts/check-localizations.py
+python3 scripts/check-localizations.py "$derived/Build/Products/Debug/Rebrab Test.app"
+python3 scripts/tests/test-localizations.py
+bash scripts/tests/test-string-catalog.sh
+```
 
 ## Tests
 

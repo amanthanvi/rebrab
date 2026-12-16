@@ -6,8 +6,8 @@
 //  Licensed under the GNU GPLv3
 
 import Foundation
-import NotchCoreUI
 @testable import NotchAudio
+import NotchCoreUI
 import NotchModuleTestSupport
 import Testing
 
@@ -77,8 +77,12 @@ struct AudioOutputModuleTests {
 @MainActor
 @Suite("HUDModule")
 struct HUDModuleTests {
+    private var devices: DeviceSources {
+        DeviceSources(bluetooth: { FakeBluetooth() }, batteries: { FakeBatteries() }, power: { FakePower() })
+    }
+
     @Test func declaresItsIDAndPermissions() {
-        let module = HUDModule()
+        let module = HUDModule(devices: devices)
         #expect(module.id.rawValue == "huds")
         #expect(module.permissions == [.inputMonitoring], "Bluetooth only while a device switch is on")
         #expect(HUDModule.mayRequest == [.bluetooth], "The fixed bound: Bluetooth only, Input Monitoring is read, never asked for")
@@ -96,7 +100,7 @@ struct HUDModuleTests {
     func startLogsOnceAndStartsNothing() throws {
         let recorder = try ContextRecorder(module: "huds")
         defer { recorder.tearDown() }
-        let module = HUDModule()
+        let module = HUDModule(devices: devices)
 
         try module.start(context: recorder.context)
 
@@ -114,7 +118,7 @@ struct HUDModuleTests {
         let recorder = try ContextRecorder(module: "huds")
         defer { recorder.tearDown() }
         recorder.context.defaults.set(true, forKey: DeviceSettings.Key.devices)
-        let module = HUDModule()
+        let module = HUDModule(devices: devices)
         try module.start(context: recorder.context)
         defer { module.stop() }
         #expect(module.permissions == [.inputMonitoring, .bluetooth])
@@ -125,7 +129,7 @@ struct HUDModuleTests {
     @Test func stopAfterStartIsFine() throws {
         let recorder = try ContextRecorder(module: "huds")
         defer { recorder.tearDown() }
-        let module = HUDModule()
+        let module = HUDModule(devices: devices)
 
         try module.start(context: recorder.context)
         module.stop()
@@ -134,7 +138,7 @@ struct HUDModuleTests {
     }
 
     @Test func drawsOnlyItsOwnActivities() {
-        let module = HUDModule()
+        let module = HUDModule(devices: devices)
 
         #expect(module.compactView(for: ActivityID(module: "huds", key: "demo"), lane: .trailing) != nil)
         #expect(module.compactView(for: ActivityID(module: "huds", key: "hud"), lane: .trailing) == nil, "The HUD draws in the overlay lane")

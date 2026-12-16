@@ -27,7 +27,10 @@ public struct NowPlayingTrack: Equatable, Sendable {
     public var timestamp: Date?
     public var playbackRate: Double
     public var isPlaying: Bool
-    /// Names the artwork: it changes when the image does. Nil when there is none.
+    /// A player-supplied image that we cannot read must not trigger an online search.
+    var refusedArtwork = false
+    public var hasPlayerArtwork: Bool { artworkID != nil || refusedArtwork }
+    /// Names decoded player data, including images still awaiting a thumbnail.
     public var artworkID: String?
     /// The artwork's image bytes, only on the update that brought a new image: once decoded
     /// into a thumbnail they aren't kept. See `artworkID` for whether the image changed.

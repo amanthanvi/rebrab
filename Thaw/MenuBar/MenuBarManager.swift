@@ -164,11 +164,11 @@ final class MenuBarManager {
         sections.contains { !$0.isHidden }
     }
 
-    /// Native or Thaw overflow forces Thaw Bar without changing the display preference.
-    /// Ejected items cannot fit an inline reveal; see MenuBarSection.forcesThawBarForNotchOverflow.
-    func shouldUseThawBar(for displayID: CGDirectDisplayID, section: MenuBarSection.Name = .hidden) -> Bool {
+    /// Always Show bypasses reveal sizing, so it must stand down on an overflowing display.
+    /// For gestures and app menus, respect the choice and any panel already opened as a fallback.
+    func shouldUseThawBar(for displayID: CGDirectDisplayID, section: MenuBarSection.Name = .hidden, forAlwaysShow: Bool = false) -> Bool {
         return appState?.settings.displaySettings.useThawBar(for: displayID, section: section) == true
-            || sectionController.isNativeOverflowActive(on: displayID) == true
+            || usesBarForOverflow(on: displayID, section: section, forAlwaysShow: forAlwaysShow)
             || MenuBarSection.forcesThawBarForNotchOverflow(
                 overflowEnabled: configuration.enableMenuBarItemOverflow,
                 hasEjectedItems: !sectionController.overflowHiddenIdentifiers.isEmpty
@@ -195,6 +195,7 @@ final class MenuBarManager {
         // Rebrab's own section controller over MenuBarControl (ADR 0014, M1).
         let controller = MenuBarControlSession.shared.start(appState: appState, revealAttribution: revealAttribution)
         sectionController = controller
+        if automaticRevealsHeldForZen { applyZenVisibility() }
         nativeAppHidingExperiment.start(controller: controller, settings: appState.settings.layout)
         systemExtraTakeover.start(controller: controller, settings: appState.settings.layout) { [weak appState] identifier in
             guard let itemManager = appState?.itemManager,
@@ -222,6 +223,7 @@ final class MenuBarManager {
         observeFocusChangeRehide(into: &bag)
         wallpaperColorMonitor.observeSettingsWindowReference(into: &bag)
         observeUserSettings(into: &bag)
+        observeZenVisibility(into: &bag)
         wallpaperColorMonitor.observeSamplingTriggers(into: &bag)
         applicationMenuHider.observeSectionStates(of: sections, into: &bag)
         cancellables = bag
@@ -278,7 +280,7 @@ final class MenuBarManager {
 
         alwaysShowHiddenItemsController = AlwaysShowHiddenItemsController(
             alwaysShow: appState.settings.displaySettings.alwaysShowHiddenItems,
-            usesThawBar: { [weak self] in self?.shouldUseThawBar(for: $0) ?? true },
+            usesThawBar: { [weak self] in self?.shouldUseThawBar(for: $0, forAlwaysShow: true) ?? true },
             standsDownForZen: { [weak self] in self?.automaticRevealsHeldForZen == true },
             revealedSection: { [weak self] in self?.sectionController.revealedSection },
             reveal: { [weak self] in self?.presentAlwaysShowTarget($0) },
@@ -295,10 +297,11 @@ final class MenuBarManager {
         } refreshControls: { [weak self] in
             self?.updateControlItemStates()
         }
-        activeDisplayWatcher?.isNeeded = { [settings = appState.settings.displaySettings] in
-            settings.isAlwaysShowEnabledOnAnyDisplay
+        activeDisplayWatcher?.isNeeded = { [settings = appState.settings.displaySettings, weak suite = appState.notchSuite] in
+            settings.isAlwaysShowEnabledOnAnyDisplay || suite?.followsActiveDisplay == true
         }
-        activeDisplayWatcher?.onChange = { [weak self] in
+        activeDisplayWatcher?.onChange = { [weak self, weak suite = appState.notchSuite] in
+            suite?.activeDisplayChanged()
             self?.synchronizeAlwaysShowHiddenItems()
             self?.updateControlItemStates()
         }
@@ -314,163 +317,6 @@ final class MenuBarManager {
         }
         AnyCancellable { hotkeyTask.cancel() }
             .store(in: &bag)
-    }
-
-    // MARK: - Context Menu
-
-    /// Right-click menu for Thaw controls.
-    /// - Parameter point: Where to place the menu, in screen coordinates.
-    func showSecondaryContextMenu(at point: CGPoint) {
-        let menu = NSMenu(title: "\(Constants.displayName)")
-
-        // Reserve symbols for common actions, file locations, or devices; both editors qualify.
-        // ControlItemMenuController uses the same rule for left-click menus.
-        let editAppearanceItem = contextMenuItem(
-            title: String(localized: "Edit Appearance…"),
-            action: #selector(showAppearanceEditorPanel),
-            symbolName: "swatchpalette",
-            accessibilityDescription: "Edit Appearance"
-        )
-        menu.addItem(editAppearanceItem)
-
-        let editLayoutItem = contextMenuItem(
-            title: String(localized: "Edit Layout…"),
-            action: #selector(showLayoutEditorPanel),
-            symbolName: "rectangle.topthird.inset.filled",
-            accessibilityDescription: "Edit Layout"
-        )
-        menu.addItem(editLayoutItem)
-
-        if let profilesItem = makeProfilesMenuItem() {
-            menu.addItem(.separator())
-            menu.addItem(profilesItem)
-        }
-
-        menu.addItem(.separator())
-
-        // Standard lifecycle actions stay text-only, matching native menus.
-        // Leave Settings untargeted so the responder chain reaches the app delegate.
-        let settingsItem = contextMenuItem(
-            title: String(localized: "Settings…"),
-            action: #selector(AppDelegate.openSettingsWindow),
-            accessibilityDescription: "Settings",
-            keyEquivalent: ",",
-            targetsSelf: false
-        )
-        menu.addItem(settingsItem)
-
-        menu.addItem(.separator())
-
-        let quitItem = contextMenuItem(
-            title: String(localized: "Quit \(Constants.displayName)"),
-            action: #selector(quitFromSecondaryContextMenu),
-            accessibilityDescription: "Quit",
-            keyEquivalent: "q",
-            modifiers: .command
-        )
-        menu.addItem(MenuBarControlSession.shared.restoreMenuItem())
-        menu.addItem(quitItem)
-
-        // Option replaces Quit with Restart using the same key equivalent.
-        let restartItem = contextMenuItem(
-            title: String(localized: "Restart \(Constants.displayName)"),
-            action: #selector(restartFromSecondaryContextMenu),
-            accessibilityDescription: "Restart",
-            keyEquivalent: "q",
-            modifiers: [.command, .option]
-        )
-        restartItem.isAlternate = true
-        menu.addItem(restartItem)
-
-        menu.popUp(positioning: nil, at: point, in: nil)
-    }
-
-    /// Defaults to this manager; use targetsSelf: false for responder-chain actions.
-    /// Symbols are optional because most menu items should stay text-only.
-    private func contextMenuItem(
-        title: String,
-        action: Selector,
-        symbolName: String? = nil,
-        accessibilityDescription: String,
-        keyEquivalent: String = "",
-        modifiers: NSEvent.ModifierFlags? = nil,
-        targetsSelf: Bool = true
-    ) -> NSMenuItem {
-        let item = NSMenuItem(title: title, action: action, keyEquivalent: keyEquivalent)
-        if let modifiers {
-            item.keyEquivalentModifierMask = modifiers
-        }
-        if targetsSelf {
-            item.target = self
-        }
-        if let symbolName {
-            item.setSymbolImage(systemName: symbolName, accessibilityDescription: accessibilityDescription)
-        }
-        return item
-    }
-
-    /// Checks the active profile; returns nil when no profiles exist.
-    private func makeProfilesMenuItem() -> NSMenuItem? {
-        guard let appState, appState.profilesFeature.isOn, !appState.profileManager.profiles.isEmpty else {
-            return nil
-        }
-
-        // Profiles lists named destinations rather than one common action; keep parent and entries text-only.
-        let profilesItem = NSMenuItem(
-            title: String(localized: "Profiles"),
-            action: nil,
-            keyEquivalent: ""
-        )
-
-        let submenu = NSMenu()
-        for metadata in appState.profileManager.profiles {
-            let item = NSMenuItem(
-                title: metadata.name,
-                action: #selector(applyProfileFromMenu(_:)),
-                keyEquivalent: ""
-            )
-            item.target = self
-            item.representedObject = metadata.id
-            if metadata.id == appState.profileManager.activeProfileID {
-                item.state = .on
-            }
-            submenu.addItem(item)
-        }
-        profilesItem.submenu = submenu
-
-        return profilesItem
-    }
-
-    @objc private func quitFromSecondaryContextMenu() {
-        // popUp tracks in a nested run loop inside a MainActor task; defer termination to default mode after both unwind.
-        // This lets the termination wait loop drain applicationShouldTerminate's restore and timeout tasks.
-        ApplicationTermination.request()
-    }
-
-    @objc private func restartFromSecondaryContextMenu() {
-        RunLoop.main.perform(inModes: [.default]) { [weak self] in
-            MainActor.assumeIsolated {
-                self?.appState?.restartSelf()
-            }
-        }
-    }
-
-    @objc private func applyProfileFromMenu(_ menuItem: NSMenuItem) {
-        guard
-            let profileID = menuItem.representedObject as? UUID,
-            let appState,
-            appState.profileManager.layoutTask == nil,
-            profileID != appState.profileManager.activeProfileID
-        else { return }
-        Task { [weak self] in
-            do {
-                try appState.profileManager.switchToProfile(id: profileID, on: appState)
-            } catch {
-                // The menu is gone; report failure like the Profiles pane so the pick does not appear successful.
-                self?.diagLog.error("Failed to apply profile \(profileID): \(error)")
-                NSAlert(error: error).runModal()
-            }
-        }
     }
 
     // MARK: - Zen Mode
@@ -495,7 +341,7 @@ final class MenuBarManager {
 
     // MARK: - Editor Panels
 
-    @objc private func showLayoutEditorPanel() {
+    @objc func showLayoutEditorPanel() {
         guard let screen = MenuBarLayoutEditorPanel.defaultScreen else {
             return
         }
@@ -541,15 +387,6 @@ final class MenuBarManager {
         alwaysShowHiddenItemsController?.synchronize(closingSections: closingSections)
     }
 
-    /// Every section name is present; the optional supports caller chaining.
-    func section(withName name: MenuBarSection.Name) -> MenuBarSection? {
-        sections.first { $0.name == name }
-    }
-
-    func controlItem(withName name: MenuBarSection.Name) -> ControlItem? {
-        section(withName: name)?.controlItem
-    }
-
     /// Capture cleanup consults this timestamp so it cannot undo a newer user reveal.
     @ObservationIgnored
     private(set) var lastUserRevealDate: Date?
@@ -590,7 +427,7 @@ final class MenuBarManager {
 
     /// Reconcile incrementally at setup, cache changes, and profile apply to preserve in-use registrations.
     /// Retain saved bindings for quit apps; drop only identifiers neither present nor configured.
-    func rebuildItemHotkeys(with appState: AppState? = nil) {
+    func rebuildItemHotkeys(with appState: AppState? = nil, preserving: Set<String> = []) {
         guard let appState = appState ?? self.appState else { return }
 
         let store = HotkeyBindingStore.items
@@ -607,14 +444,14 @@ final class MenuBarManager {
 
         var newHotkeys = itemHotkeys
 
-        for (identifier, hotkey) in itemHotkeys where !wantedIdentifiers.contains(identifier) {
+        for (identifier, hotkey) in itemHotkeys where !wantedIdentifiers.contains(identifier) && !preserving.contains(identifier) {
             hotkey.disable()
             hotkeyItemMap[ObjectIdentifier(hotkey)] = nil
             itemHotkeyCancellables[identifier] = nil
             newHotkeys[identifier] = nil
         }
 
-        for identifier in wantedIdentifiers {
+        for identifier in wantedIdentifiers where !preserving.contains(identifier) {
             let savedCombo: KeyCombination? = saved[identifier].flatMap { data in
                 try? HotkeyBindingStore.combination(from: data)
             }

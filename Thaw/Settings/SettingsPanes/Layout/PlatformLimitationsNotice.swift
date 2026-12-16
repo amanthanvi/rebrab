@@ -48,11 +48,11 @@ struct PlatformLimitationsList: View {
 
             limitation("**Several items from one app:** some apps’ menu bar items cannot be hidden independently with the current macOS 27 mechanism. An item assigned to Hidden can remain visible when another item from the same app is assigned to Visible. To hide them, put all of that app’s items in the same section.")
 
-            limitation("**Apple’s own items:** with the Standard hiding method, macOS hides Focus, AirDrop, Now Playing, Fast User Switching, Live Activities and the camera indicator whenever any other item is hidden, and never hides Time Machine or the Input menu. Clock and Control Center can only be hidden together with Siri. Choose the Per-app hiding method to keep them on the menu bar, or turn on Replace Control Center items in the Apple’s Items tab to put \(Constants.displayName) icons in their place, which you can move and hide.")
+            limitation("**Apple’s own items** can disappear with Standard hiding, including Focus, AirDrop, Now Playing, Fast User Switching, Live Activities and the camera indicator. To keep the originals visible, use Per-app. To manage Time Machine, Siri or Weather in Standard, open Apple’s Items and allow it there.")
 
             limitation("**Moving Apple’s items:** macOS 27 draws them itself, so \(Constants.displayName) has to ask macOS to move them instead of moving them directly. Some refuse to move, and some return to Visible on their own.")
 
-            limitation("**The Per-app hiding method:** it can’t hide Clock, Control Center or Siri, and macOS may show the screen recording indicator.")
+            limitation("**The Per-app hiding method:** Clock and Control Center stay visible. To manage Siri, Spotlight, Time Machine, Weather, VPN and the Input menu, turn on “Manage Apple items in Per-app” in the Apple’s Items tab. macOS may show the screen recording indicator.")
         }
         .font(ThawType.body)
         .foregroundStyle(.primary)

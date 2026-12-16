@@ -156,7 +156,7 @@ extension MenuBarItemManager {
     /// only when something left, as `purgeItems` does. Returns whether anything was removed.
     @discardableResult
     func purgeNoProcessCopies(ofBundles bundles: Set<String>) -> Bool {
-        let cache = NoProcessCopyPurge.removing(bundles: bundles, from: itemCache)
+        let cache = NoProcessCopyPurge.removing(bundles: bundles, from: itemCache, keeping: withdrawnAppleItems)
         let removed = itemCache.managedItems.count - cache.managedItems.count
         guard removed > 0 else { return false }
         itemCache = cache

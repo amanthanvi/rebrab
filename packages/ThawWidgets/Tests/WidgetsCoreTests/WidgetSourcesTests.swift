@@ -530,6 +530,50 @@ struct WidgetNetworkTests {
         CountingProtocol.body = Data(body.utf8)
     }
 
+    @MainActor
+    @Test("Weather uses the existing switch and session, reuses a forecast for display edits and clears it when switched off")
+    func weather() async throws {
+        let original = WidgetNetwork.shared
+        defer { WidgetNetwork.replaceSharedSessionForTesting(original) }
+        WidgetNetwork.replaceSharedSessionForTesting(session())
+        reset(body: #"{"current":{"temperature_2m":20}}"#)
+        let start = Date()
+        let disabled = Counter()
+        let sources = ExternalSources(networkSwitch: { disabled.count == 0 })
+        defer { sources.stopAll() }
+        var settings = WeatherSettings(place: WeatherPlace(latitude: "15.123", longitude: "13.156"), symbol: false)
+        var widget = WidgetDefinition(title: "Forecast").addingNode(.weather(settings)).widget.addingNode(.text(TextSettings())).widget
+        #expect(sources.values(for: widget, now: start).isEmpty)
+        for _ in 0 ..< 150 where sources.earliestDue == nil {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        #expect(try #require(sources.earliestDue).timeIntervalSince(start) >= 1800)
+        #expect(CountingProtocol.lastRequest?.url?.absoluteString == settings.address)
+        #expect(CountingProtocol.lastRequest?.value(forHTTPHeaderField: "Accept") == "application/json")
+        settings.fahrenheit = true
+        widget.nodes[0].kind = .weather(settings)
+        let next = start.addingTimeInterval(1799)
+        let values = sources.values(for: widget, now: next)
+        let context = FlowContext(now: next, startedAt: start, readings: SourceReadings(), external: values)
+        #expect(WidgetEvaluator.evaluate(widget, context: context).presentation.parts == [.text("68°F")])
+        #expect(sources.startedReads == 1 && CountingProtocol.requests == 1)
+        _ = disabled.next()
+        #expect(sources.values(for: widget, now: next).isEmpty)
+        #expect(sources.earliestDue == nil)
+    }
+
+    @Test("Weather responses are bounded and discarded if access goes away during a request")
+    func weatherGate() async throws {
+        let settings = WeatherSettings(place: WeatherPlace(latitude: "0", longitude: "0"))
+        let address = try #require(settings.address)
+        reset(body: #"{"current":{"temperature_2m":20}}"#)
+        let checks = Counter()
+        #expect(await WidgetNetwork.fetch(address, switchOn: { checks.next() == 1 }, session: session(), format: .weather) == nil)
+        #expect(CountingProtocol.requests == 1)
+        reset(body: #"{"current":{"temperature_2m":20}}"# + String(repeating: " ", count: WidgetNetwork.sizeLimit))
+        #expect(await WidgetNetwork.fetch(address, switchOn: { true }, session: session(), format: .weather) == nil)
+    }
+
     @Test("With the switch off nothing is requested at all")
     func switchOff() async {
         reset()

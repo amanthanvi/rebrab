@@ -5,72 +5,96 @@
 //  Copyright (Thaw) © 2026 Toni Förster
 //  Licensed under the GNU GPLv3
 
+import MenuBarModel
 import SwiftUI
 import ThawUI
 
-/// Spacer rows use a collapsed disclosure rather than a separate card because tuning is infrequent.
 struct LayoutSpacersRows: View {
+    @Environment(AppState.self) private var appState
+    @Environment(\.revealLockPresentationID) private var presentationID
     let spacerManager: MenuBarSpacerManager
     let undoManager: UndoManager
 
     var body: some View {
         if let failure = spacerManager.lastPersistenceFailure {
             SettingsWarningPill(
-                title: "Spacers weren’t saved",
-                message: "\(failure) The spacers below are in the menu bar now, but they will not come back after a restart.",
+                title: "Check saved spacers",
+                message: "\(failure)",
                 systemImage: "exclamationmark.triangle.fill",
                 tint: .orange
             )
         }
 
         ForEach(spacerManager.spacers) { spacer in
-            LabeledContent {
-                HStack(spacing: ThawSpacing.inset) {
-                    ColorPicker(
-                        "Spacer color",
-                        selection: Binding(
-                            get: { spacer.color.map { Color(cgColor: $0.cgColor) } ?? .clear },
-                            set: { newColor in
-                                spacerManager.setColor(NSColor(newColor).cgColor, for: spacer.id)
-                            }
-                        ),
-                        supportsOpacity: true
-                    )
-                    .labelsHidden()
-                    .help("Fill the spacer with a color. Fully transparent renders as an empty gap.")
-                    ThawSlider(
-                        value: Binding(get: { Double(spacer.width) }, set: { spacerManager.setWidth(CGFloat($0), for: spacer.id, undoManager: undoManager) }),
-                        in: Double(MenuBarSpacer.minWidth) ... Double(MenuBarSpacer.maxWidth),
-                        step: 4
-                    ) {
-                        Text(verbatim: "\(Int(spacer.width)) pt")
-                            .monospacedDigit()
-                    }
-                    Button {
-                        spacerManager.removeSpacer(id: spacer.id, undoManager: undoManager)
-                    } label: {
-                        Image(systemName: "trash")
-                    }
-                    .buttonStyle(.plain)
-                    .help("Remove this spacer")
-                    .accessibilityLabel("Remove this spacer")
-                }
-            } label: {
-                Text("Spacer")
+            if !appState.menuBarManager.revealGate.isScreened(spacer.identifier, for: presentationID) {
+                LayoutSpacerEditor(spacer: spacer, spacerManager: spacerManager, undoManager: undoManager)
+                    .id(MenuBarSpacer.rowID(spacer.id))
             }
-            // A spacer tile's Edit Spacer… scrolls here (GRP-010).
-            .id(MenuBarSpacer.rowID(spacer.id))
-            LayoutSpacerContentRow(spacer: spacer, spacerManager: spacerManager, undoManager: undoManager)
         }
 
         Button("Add Spacer") {
-            spacerManager.addSpacer(undoManager: undoManager)
+            LayoutNewSpacer.addToVisible(appState: appState, presentationID: presentationID, undoManager: undoManager)
         }
         .buttonStyle(.settingsGlass)
+        .disabled(!spacerManager.canEdit)
         .annotation(
             "Inserts a spacer in Visible.",
-            more: "To reorder a spacer within Visible, hold ⌘ Command and drag it in the menu bar."
+            more: "Drag Add Spacer below the bars to place a gap in any section. Click a spacer to edit it."
         )
+    }
+}
+
+/// The popover and the row use the same live editor and the same undo steps.
+struct LayoutSpacerEditor: View {
+    let spacer: MenuBarSpacer
+    let spacerManager: MenuBarSpacerManager
+    let undoManager: UndoManager
+    var onRemove: () -> Void = {}
+
+    var body: some View {
+        LabeledContent {
+            HStack(spacing: ThawSpacing.inset) {
+                ColorPicker(
+                    "Spacer color",
+                    selection: Binding(
+                        get: { spacer.color.map { Color(cgColor: $0.cgColor) } ?? .clear },
+                        set: { newColor in
+                            spacerManager.setColor(NSColor(newColor).cgColor, for: spacer.id, undoManager: undoManager)
+                        }
+                    ),
+                    supportsOpacity: true
+                )
+                .labelsHidden()
+                .help("Fill the spacer with a color. Fully transparent renders as an empty gap.")
+                ThawSlider(
+                    value: Binding(get: { Double(spacer.width) }, set: { spacerManager.setWidth(CGFloat($0), for: spacer.id, undoManager: undoManager) }),
+                    in: Double(MenuBarSpacer.minWidth) ... Double(MenuBarSpacer.maxWidth),
+                    step: 4
+                ) {
+                    Text(verbatim: "\(Int(spacer.width)) pt")
+                        .monospacedDigit()
+                }
+                Button {
+                    spacerManager.removeSpacer(id: spacer.id, undoManager: undoManager)
+                    onRemove()
+                } label: {
+                    Image(systemName: "trash")
+                }
+                .buttonStyle(.plain)
+                .help("Remove this spacer")
+                .accessibilityLabel("Remove this spacer")
+            }
+        } label: {
+            VStack(alignment: .leading) {
+                Text("Spacer")
+                if let controller = spacerManager.controller {
+                    Text(controller.authoredSection(for: spacer.identifier).localized)
+                        .font(ThawType.caption)
+                        .foregroundStyle(.secondary)
+                }
+            }
+        }
+        LayoutSpacerContentRow(spacer: spacer, spacerManager: spacerManager, undoManager: undoManager)
     }
 }
 
@@ -79,6 +103,13 @@ struct LayoutSpacerContentRow: View {
     let spacer: MenuBarSpacer
     let spacerManager: MenuBarSpacerManager
     let undoManager: UndoManager
+    // Keep the space before a second word while typing. The stored label still trims its ends.
+    @State private var draft: MenuBarSpacerContent?
+
+    private var editing: MenuBarSpacerContent? {
+        guard let draft, draft.normalized == spacer.content else { return spacer.content }
+        return draft
+    }
 
     var body: some View {
         LabeledContent {
@@ -90,9 +121,9 @@ struct LayoutSpacerContentRow: View {
                 }
                 .labelsHidden()
                 .fixedSize()
-                switch spacer.content {
+                switch editing {
                 case let .text(text):
-                    TextField("Text or emoji", text: Binding(get: { text }, set: { set(.text($0)) }))
+                    TextField("Text or emoji", text: Binding(get: { text }, set: { set(.text(String($0.prefix(MenuBarSpacerContent.maximumTextLength)))) }))
                         .frame(maxWidth: 160)
                 case let .symbol(name):
                     TextField("Symbol name", text: Binding(get: { name }, set: { set(.symbol($0)) }))
@@ -112,6 +143,7 @@ struct LayoutSpacerContentRow: View {
     }
 
     private func set(_ content: MenuBarSpacerContent?) {
+        draft = content
         spacerManager.setContent(content, for: spacer.id, undoManager: undoManager)
     }
 }

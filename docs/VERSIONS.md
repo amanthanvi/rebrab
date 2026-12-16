@@ -1,6 +1,6 @@
 # Versions and updates
 
-Rebrab 1.1.0 requires **macOS 27.2 or later on Apple silicon**. Open **Apple menu → About This Mac**
+Rebrab 1.2.0 requires **macOS 27.2 or later on Apple silicon**. Open **Apple menu → About This Mac**
 to check your macOS version and chip.
 
 ## Find your version
@@ -9,10 +9,24 @@ Right-click Rebrab’s menu bar icon and choose **Settings… → About**. If yo
 page, click **All Settings** first. About shows the version and build number. Include both when
 [reporting an issue](../FREQUENT_ISSUES.md#before-you-file-a-bug).
 
-## Update manually
+## Check from Rebrab
 
-Rebrab 1.1.0 doesn’t check for updates automatically. **What’s New…** shows the notes
-bundled with your installed copy.
+1. Open **Settings → About → More → Check for Updates…**. **Stable** shows regular
+   releases. **Include previews** also considers prereleases, which can be less reliable.
+2. Read the notes. Choose **Download and Verify…** and a new filename. Rebrab checks
+   the download against GitHub’s SHA-256 digest, checks the signed disk and app against
+   the publisher’s Developer ID, and asks macOS to assess both.
+3. Choose **Show in Finder** after verification. Quit Rebrab, open the disk image and
+   drag **Rebrab** into **Applications**. Replace the old copy, eject the disk image and
+   reopen Rebrab. Check the version and build in **About**.
+
+**Check for updates automatically** is optional. With it on, Rebrab checks about once
+a day on power. Turn on **Check every two days on battery** to reduce checks while
+unplugged. You choose when to download and install. See [network access](NETWORK.md#software-updates).
+
+**What’s New…** always shows the notes bundled with your installed copy.
+
+## Update manually
 
 1. Compare your version with [the latest release](https://github.com/amanthanvi/rebrab/releases/latest).
    Read the release notes for any changes to system requirements or settings.

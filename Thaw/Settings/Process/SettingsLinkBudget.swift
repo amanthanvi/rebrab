@@ -71,7 +71,7 @@ nonisolated enum SettingsLinkBudget {
     static let statusNames = [
         "appearance.surroundings", "displays.activeProfile", "displays.spacingApply", "displays.spaces", "hotkeys.bindings",
         "items.cache", "items.colors", "items.hello", "items.pictures", "modules.state", "permissions.status",
-        "profiles.applyNotice", "profiles.list", "revealLock.relocked", "revealLock.revoked", "revealLock.state",
+        "profiles.applyNotice", "profiles.list", "profiles.syncStatus", "revealLock.relocked", "revealLock.revoked", "revealLock.state",
         "thawBar.replacedOriginals", "thawBar.switchedOffApps", "tools.answer", "tools.moves", "tools.status",
     ]
 
@@ -86,7 +86,8 @@ nonisolated enum SettingsLinkBudget {
     static let requestNames = [
         "displays.commit", "displays.presentation", "modules.retryStop", "onboarding.finish", "permissions.requestGrant",
         "privacy.approvalsSnapshot", "privacy.editApprovals", "profiles.dismissApplyNotice", "profiles.importHandoff",
-        "profiles.perform", "profiles.undo", "revealLock.confirm", "revealLock.set",
+        "profiles.perform", "profiles.sync", "profiles.undo", "revealLock.confirm", "revealLock.set", "tools.settingsBackup",
+        "tools.settingsTransfer",
     ]
 
     /// The bare events, and the way each goes.
@@ -105,6 +106,7 @@ nonisolated enum SettingsLinkBudget {
         "profiles.undo": 4 * 1024,
         "profiles.dismissApplyNotice": 4 * 1024,
         "profiles.importHandoff": 4 * 1024,
+        "tools.settingsTransfer": 4 * 1024,
         "revealLock.confirm": 4 * 1024,
     ]
 

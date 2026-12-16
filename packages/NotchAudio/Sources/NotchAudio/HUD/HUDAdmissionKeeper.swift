@@ -22,7 +22,7 @@ struct HUDSourceReads {
 
     /// The global preference `com.apple.sound.beep.feedback`, read alone; unknown counts as on, so
     /// volume keys pass.
-    static func readFeedback() -> Bool {
+    nonisolated static func readFeedback() -> Bool {
         let value = CFPreferencesCopyValue("com.apple.sound.beep.feedback" as CFString, kCFPreferencesAnyApplication, kCFPreferencesCurrentUser, kCFPreferencesAnyHost)
         return (value as? NSNumber)?.boolValue ?? true
     }
@@ -50,6 +50,8 @@ final class HUDAdmissionKeeper {
         var islandGeneration: Int?
     }
 
+    /// A replacement approved with sound feedback off can no longer handle volume keys.
+    var onFeedbackEnabled: () -> Void = { /* Nothing listens yet. */ }
     /// Called when a refresh finds a permission lost.
     var onPermissionLost: () -> Void = { /* Nothing listens yet. */ }
     /// Called after an invalidating input, as for the probe's target.
@@ -98,6 +100,8 @@ final class HUDAdmissionKeeper {
         }
         session.onChange = { [weak self] in self?.invalidate() }
         session.start()
+        // A lock or screen-saver transition could have been missed while the listener was off.
+        session.refreshFromSource(tick: true)
         // Space and screen signals come from the app, after the Island has marked its visibility
         // unknown; the keeper's own observer would recompute before that. Wake is its own.
         let token = NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in
@@ -196,7 +200,11 @@ final class HUDAdmissionKeeper {
             $0.permissionsGranted = permissions
             $0.volumeFeedbackOn = feedback
         }
-        if lost { onPermissionLost() }
+        if lost {
+            onPermissionLost()
+        } else if feedback, store.snapshot.guides[.volume] != nil {
+            onFeedbackEnabled()
+        }
     }
 
     /// The target a HUD on `display` would be placed under now, for a press whose display moved with

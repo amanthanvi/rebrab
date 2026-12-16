@@ -16,6 +16,8 @@ import Testing
 @Suite("Rebrab Bar item views", .serialized, .scratchDefaults)
 struct ThawBarItemViewsTests {
     private typealias World = LayoutEditorWorld
+    private let trusted: @Sendable () -> Bool = { true }
+    private let untrusted: @Sendable () -> Bool = { false }
 
     /// Counts what the click surface reports.
     @MainActor
@@ -38,17 +40,17 @@ struct ThawBarItemViewsTests {
             calls.menuRequests += 1
             return nil
         }
-        let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 40, height: 40), styleMask: .borderless, backing: .buffered, defer: true)
+        let window = NSWindow(contentRect: CGRect(x: -20000, y: -20000, width: 40, height: 40), styleMask: .borderless, backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         window.contentView = view
         view.frame = CGRect(x: 0, y: 0, width: 40, height: 40)
         return (view, window)
     }
 
-    private func mouse(_ type: NSEvent.EventType, in window: NSWindow, flags: NSEvent.ModifierFlags = []) throws -> NSEvent {
+    private func mouse(_ type: NSEvent.EventType, in window: NSWindow, flags: NSEvent.ModifierFlags = [], x: CGFloat = 20) throws -> NSEvent {
         try #require(NSEvent.mouseEvent(
             with: type,
-            location: NSPoint(x: 20, y: 20),
+            location: NSPoint(x: x, y: 20),
             modifierFlags: flags,
             timestamp: 0,
             windowNumber: window.windowNumber,
@@ -94,6 +96,72 @@ struct ThawBarItemViewsTests {
         let (view, window) = clickView(calls)
         try view.mouseUp(with: mouse(.leftMouseUp, in: window))
         try view.rightMouseUp(with: mouse(.rightMouseUp, in: window))
+        #expect(calls.left == 0)
+        #expect(calls.right == 0)
+    }
+
+    @Test("A replacement between down and up gets neither click, then clicks normally")
+    func movingClickGuard() throws {
+        let app = AppState()
+        let calls = Calls()
+        let (view, window) = clickView(calls)
+        view.appState = app
+        app.settings.thawBar.guardMovingItemClicks = true
+        try LiveAccessibilityTrust.$overrideForTesting.withValue(trusted) {
+            try view.mouseDown(with: mouse(.leftMouseDown, in: window))
+            view.item = World.item("Beta")
+            try view.mouseUp(with: mouse(.leftMouseUp, in: window))
+            try view.rightMouseDown(with: mouse(.rightMouseDown, in: window))
+            view.item = World.item("Gamma")
+            try view.rightMouseUp(with: mouse(.rightMouseUp, in: window))
+            #expect(calls.left == 0)
+            #expect(calls.right == 0)
+            try view.mouseDown(with: mouse(.leftMouseDown, in: window))
+            try view.mouseUp(with: mouse(.leftMouseUp, in: window))
+            #expect(calls.left == 1)
+        }
+    }
+
+    @Test("Modified presses, stand-down and lost trust bypass click protection")
+    func movingClickGuardBypasses() throws {
+        let app = AppState()
+        let calls = Calls()
+        let (view, window) = clickView(calls)
+        view.appState = app
+        try LiveAccessibilityTrust.$overrideForTesting.withValue(trusted) {
+            let down = try mouse(.leftMouseDown, in: window)
+            let up = try mouse(.leftMouseUp, in: window)
+            #expect(view.guardedTarget(for: down) == nil)
+            app.settings.thawBar.guardMovingItemClicks = true
+            #expect(view.guardedTarget(for: down) != nil)
+            for flag: NSEvent.ModifierFlags in [.command, .control, .shift, .option, .function] {
+                let modified = try mouse(.leftMouseDown, in: window, flags: flag)
+                #expect(view.guardedTarget(for: modified) == nil)
+            }
+            view.mouseDown(with: down)
+            view.item = World.item("Beta")
+            LiveAccessibilityTrust.$overrideForTesting.withValue(untrusted) { view.mouseUp(with: up) }
+            view.mouseDown(with: down)
+            view.item = World.item("Gamma")
+            app.hidEventManager.activeTaps.isStoodDown = true
+            view.mouseUp(with: up)
+            #expect(calls.left == 2)
+        }
+    }
+
+    @Test("A drag back to the same point or removal from the Bar cancels the press")
+    func cancelledPress() throws {
+        let calls = Calls()
+        let (view, window) = clickView(calls)
+        try view.mouseDown(with: mouse(.leftMouseDown, in: window))
+        try view.mouseDragged(with: mouse(.leftMouseDragged, in: window, x: 28))
+        try view.mouseUp(with: mouse(.leftMouseUp, in: window))
+        try view.rightMouseDown(with: mouse(.rightMouseDown, in: window))
+        try view.rightMouseDragged(with: mouse(.rightMouseDragged, in: window, x: 28))
+        try view.rightMouseUp(with: mouse(.rightMouseUp, in: window))
+        try view.mouseDown(with: mouse(.leftMouseDown, in: window))
+        window.contentView = nil
+        try view.mouseUp(with: mouse(.leftMouseUp, in: window))
         #expect(calls.left == 0)
         #expect(calls.right == 0)
     }

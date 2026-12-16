@@ -75,7 +75,7 @@ extension SettingsProcessHost {
     func confirmGeneration(_ sourceGeneration: Int, from message: SettingsLinkMessage) {
         unconfirmedGenerations.removeValue(forKey: sourceGeneration)
         switch message {
-        case let .pageChanged(pane), let .openInApp(pane, _):
+        case let .pageChanged(pane), let .openInApp(pane, _, _):
             resolveTarget(pane)
         default:
             break

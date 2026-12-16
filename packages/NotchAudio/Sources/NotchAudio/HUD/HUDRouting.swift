@@ -72,6 +72,15 @@ struct HUDPressMemory: Sendable {
         }
     }
 
+    /// Forget every taken press. Keep only its pass decision until release, so a duplicate
+    /// down after Secure Input shuts off cannot start replacement mid-press.
+    mutating func passAll(during event: HUDKeyEvent?) {
+        entries = entries.mapValues { _ in Entry(press: nil, answer: .pass) }
+        if let event, event.key != nil {
+            _ = route(event) { _ in nil }
+        }
+    }
+
     /// On any tap disable, tap removal, session switch or module stop. Returns the presses it forgot.
     @discardableResult
     mutating func clear() -> [HUDPressID] {
@@ -103,6 +112,10 @@ enum HUDTakeRule {
               snapshot.admission.admits(at: now),
               snapshot.liveness.isLive(at: now)
         else { return nil }
+        if let guide = snapshot.guides[key.part] {
+            guard step == .plain, let display = snapshot.admission.display,
+                  guide.allows(key, level: snapshot.lastKnown[key.part], display: display) else { return nil }
+        }
         switch key.part {
         case .volume:
             // ⇧ is believed to invert the feedback sound, so ⇧⌥ volume keys pass even with
@@ -112,6 +125,7 @@ enum HUDTakeRule {
             if key == .mute { return volume.canSetMute ? step : nil }
             // Up and down unmute, as the system's do.
             return volume.canSet && (!volume.isMuted || volume.canSetMute) ? step : nil
+        case .keyboard: return nil
         case .brightness:
             return snapshot.brightnessReady && snapshot.admission.displayIsBuiltIn ? step : nil
         }

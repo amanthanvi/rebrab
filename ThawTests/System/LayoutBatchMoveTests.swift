@@ -115,21 +115,14 @@ struct LayoutBatchMoveTests {
     }
 
     @Test(arguments: [MenuBarSectionName.hidden, .alwaysHidden])
-    func aSpacerRefusesTheWholeBatchWithTheSameMessage(section: MenuBarSectionName) throws {
-        var spacer = Self.entry("spacer", assignable: [.visible])
-        spacer.isSpacer = true
+    func aSpacerMovesWithTheWholeBatch(section: MenuBarSectionName) throws {
+        let spacer = Self.entry("spacer")
         let visible = [spacer, Self.entry("other")]
         let snapshot = LayoutBatchMoveSnapshot(sections: [.visible: visible, .hidden: [], .alwaysHidden: []])
         let command = try command("rebrab://move-item?item-id=other&item-id=spacer&section=\(section.rawValue)")
-
-        guard case let .failure(error) = command.plan(in: snapshot) else {
-            Issue.record("A spacer moved into a concealed section")
-            return
-        }
-        #expect(error == .spacerVisibleOnly)
-        #expect(error.code == "itemNotMovable")
-        #expect(error.details == MenuBarSpacerIdentity.visibleOnlyReason)
-        #expect(LayoutSelectionModel.refusal(for: .refused(error), section: section) { _ in nil }?.message == error.details)
+        let plan = try command.plan(in: snapshot).get()
+        #expect(plan.target == section)
+        #expect(plan.targetOrder == ["other", "spacer"])
 
         let visibleMove = LayoutBatchMove(itemIDs: ["spacer"], section: .visible, placement: .end)
         #expect(try visibleMove.plan(in: snapshot).get().targetOrder == ["other", "spacer"])
@@ -137,8 +130,7 @@ struct LayoutBatchMoveTests {
 
     @Test("A spacer does not override a disabled destination or an earlier unavailable item")
     func spacerRefusalKeepsBatchErrorPrecedence() {
-        var spacer = Self.entry("spacer", assignable: [.visible])
-        spacer.isSpacer = true
+        let spacer = Self.entry("spacer")
         let snapshot = LayoutBatchMoveSnapshot(sections: [.visible: [spacer], .hidden: []])
         let disabled = LayoutBatchMove(itemIDs: ["spacer"], section: .alwaysHidden, placement: .end)
         let missing = LayoutBatchMove(itemIDs: ["absent", "spacer"], section: .hidden, placement: .end)

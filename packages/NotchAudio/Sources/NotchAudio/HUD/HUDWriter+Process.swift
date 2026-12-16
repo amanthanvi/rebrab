@@ -13,7 +13,7 @@ extension HUDWriter {
 
     func process(_ request: HUDWriteRequest) {
         let press = request.press
-        guard !isAbandoned(press) else { return }
+        guard !isAbandoned(press), !inputInterrupted() else { return }
         let deadline = request.eventTime + HUDLiveness.window
         let control = lock.withLock { controls[press.key.part] }
         // A request older than the window when the writer reaches it applies nothing late. A first
@@ -29,6 +29,7 @@ extension HUDWriter {
             stop(request, level: request.lastKnown, target: target, effect: failureEffect(request, control, route, target))
             return
         }
+        guard !inputInterrupted() else { return }
         host.noteLevel(press.key.part, sampled.level)
         let presentation = HUDPresentation(
             request: request.id,
@@ -56,14 +57,26 @@ extension HUDWriter {
         lock.withLock { abandoned.contains(press) }
     }
 
-    /// Whether a Set may run now: the press not abandoned, the snapshot still admitting its exact
+    /// The presenter must reject a pending request even if Secure Input has already ended.
+    func inputInterrupted() -> Bool {
+        if lock.withLock({ interrupted }) { return true }
+        guard host.secureInput() else { return false }
+        host.onSecureInput()
+        return true
+    }
+
+    /// Whether a Set may run now: Secure Input off, the press not abandoned, the snapshot still admitting its exact
     /// target with its part on and not failed, and the clock inside its deadline. Decided under the
     /// writer's lock, so an abandonment after this can't stop a Set already claimed, and one before
     /// it always does (council r3 #2).
     func claim(_ request: HUDWriteRequest, target: HUDTarget, deadline: ContinuousClock.Instant) -> Bool {
-        lock.withLock {
-            !abandoned.contains(request.press) && host.mayCommit(target, request.press.key.part) && host.now() < deadline
+        let allowed: Bool? = lock.withLock {
+            guard !host.secureInput() else { return nil }
+            return !abandoned.contains(request.press) && host.mayCommit(target, request.press.key.part) && host.now() < deadline
         }
+        // Never call back into the tap under the writer's lock.
+        guard let allowed else { host.onSecureInput(); return false }
+        return allowed
     }
 
     /// What a failed read or write does to its part: nothing if the press was cancelled, suspended if
@@ -126,6 +139,7 @@ extension HUDWriter {
         let result = control.apply(press.key, step: request.step, from: current, to: route) {
             self.claim(request, target: target, deadline: deadline)
         }
+        guard !inputInterrupted() else { return }
         switch result {
         case let .applied(level):
             host.noteLevel(press.key.part, level)
@@ -179,6 +193,7 @@ extension HUDWriter {
     /// The press stops: it passes from here, its own HUD says "couldn't change" with `level` if one
     /// is known (an indeterminate bar if not), and the part leaves the snapshot as `effect` says.
     func stop(_ request: HUDWriteRequest, level: HUDLevel?, target: HUDTarget, effect: HUDPartEffect, silently: Bool = false) {
+        guard !inputInterrupted() else { return }
         abandon(passing: request.press)
         let part = request.press.key.part
         if effect != .none { host.partStopped(part, effect) }

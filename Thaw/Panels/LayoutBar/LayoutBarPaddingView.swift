@@ -77,7 +77,7 @@ final class LayoutBarPaddingView: NSView {
     }
 
     override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
-        guard !isStabilizing, takesDrag(from: sender.draggingSource), !refusesSpacerDrag(sender) else { return [] }
+        guard !isStabilizing, takesDrag(from: sender.draggingSource) else { return [] }
         if let handle = sender.draggingSource as? LayoutBarGroupHandleView {
             // The whole-group drop mutates order/assignment on drop rather than
             // reordering arranged views mid-drag, so there is nothing to
@@ -87,9 +87,7 @@ final class LayoutBarPaddingView: NSView {
         }
         // Freeze the destination's arrangedViews so that the cache refresh
         // triggered while the system move is in flight cannot overwrite the
-        // mid-drag visual state. updateNewItemsPlacement at the end of move()
-        // depends on that state to capture the badge's new neighbors; without
-        // this guard the dropped item bounces to the wrong side of the badge.
+        // preview before the drop captures the badge's new neighbours.
         container.acceptsViewUpdates = false
         return container.handleDragEntered(sender)
     }
@@ -262,14 +260,15 @@ final class LayoutBarPaddingView: NSView {
         }
 
         guard case let .item(item) = draggingSource.kind,
-              Self.acceptsLayoutDrag(of: item) && !refusesSpacerDrag(sender)
+              Self.acceptsLayoutDrag(of: item)
         else {
             return false
         }
 
         let controller = container.appState?.menuBarManager.sectionController
         let sourceSection = sourceContainer?.section ?? container.section
-        let orderedItems = orderedLayoutItemsForSectionOrder()
+        let orderedItems = LayoutReorderUndo.sectionOrder(for: container)
+        let marker = LayoutNewItemsMarker.capture(from: sourceContainer, to: container, moving: [item])
         let experimentalSystemItemHiding = container.appState?.settings.layout.enableExperimentalSystemItemHiding ?? false
         let physicalOrderExperimentalSystemItemHiding = experimentalSystemItemHiding &&
             Self.allowsAnchoredSystemItemReordering(appState: container.appState)
@@ -286,7 +285,7 @@ final class LayoutBarPaddingView: NSView {
             }
 
             let previous = LayoutReorderUndo.orderBeforeDrag(draggingSource.dragStartSectionOrder, matching: orderedItems)
-            let landed = LayoutDropCommit.recordAnchoredDrop(of: item, orderedAs: orderedItems, from: sourceSection, to: container.section, controller: controller, appState: container.appState, previous: previous)
+            let landed = LayoutDropCommit.recordBarDrop(of: item, orderedAs: orderedItems, from: sourceSection, to: container.section, controller: controller, appState: container.appState, previous: previous, marker: marker)
             if landed { noteDropIntoHiddenSection(from: sourceSection) }
             return landed
         }
@@ -325,7 +324,7 @@ final class LayoutBarPaddingView: NSView {
             // group refusal is surfaced through the feedback centre as before.
             let members = groupMembers ?? [item]
             let targetSection = container.section
-            let orderedForCommit = orderedItems
+            let crossMarker = groupMembers == nil ? marker : LayoutNewItemsMarker.removing(members, from: sourceContainer)
             Task { @MainActor [weak self] in
                 guard let self else { return }
                 await commitCrossSectionDrop(
@@ -334,8 +333,9 @@ final class LayoutBarPaddingView: NSView {
                     members: members,
                     from: sourceSection,
                     to: targetSection,
-                    orderedAs: orderedForCommit,
-                    controller: controller
+                    orderedAs: orderedItems,
+                    controller: controller,
+                    marker: crossMarker
                 )
             }
             noteDropIntoHiddenSection(from: sourceSection)
@@ -344,7 +344,7 @@ final class LayoutBarPaddingView: NSView {
 
         if let index = arrangedViews.firstIndex(of: draggingSource) {
             let previousOrder = LayoutReorderUndo.orderBeforeDrag(draggingSource.dragStartSectionOrder, matching: orderedItems)
-            if sectionIsPhysicallyLive(container.section, controller: controller) {
+            if !OverflowOrderPolicy.isConcealed(container.section, revealed: controller?.revealedSection) {
                 if container.section == .visible,
                    let appState = container.appState
                 {
@@ -383,6 +383,7 @@ final class LayoutBarPaddingView: NSView {
                             sourceContainer: sourceContainer,
                             sectionOrderToCommit: orderedItems,
                             previousOrder: previousOrder,
+                            marker: marker,
                             anchorFallbacks: anchorFallbackChain(
                                 for: destination,
                                 planningItems: liveItems,
@@ -437,6 +438,7 @@ final class LayoutBarPaddingView: NSView {
                         sourceContainer: sourceContainer,
                         sectionOrderToCommit: orderedItems,
                         previousOrder: previousOrder,
+                        marker: marker,
                         anchorFallbacks: anchorFallbackChain(
                             for: destination,
                             planningItems: orderedItems,
@@ -449,14 +451,7 @@ final class LayoutBarPaddingView: NSView {
 
             // Non-live sections record intent, not a completed move. Visible
             // intent needs an explicit apply; concealed sections wait for reveal.
-            LayoutDropCommit.recordIntent(of: item, orderedAs: orderedItems, from: sourceSection, to: container.section, controller: controller, appState: container.appState, undoManager: container.appState?.layoutUndo, previous: previousOrder)
-
-            if let appState = container.appState {
-                LayoutReorderUndo.register(orderedItems, previous: previousOrder, of: item, section: container.section, appState: appState)
-                appState.itemManager.scheduleSectionOrderApply(for: container.section)
-                Task { await appState.itemManager.cacheItemsRegardless(skipRecentMoveCheck: true) }
-            }
-            return true
+            return LayoutDropCommit.recordBarDrop(of: item, orderedAs: orderedItems, from: sourceSection, to: container.section, controller: controller, appState: container.appState, previous: previousOrder, marker: marker)
         }
 
         return false
@@ -525,6 +520,7 @@ final class LayoutBarPaddingView: NSView {
         sourceContainer: LayoutBarContainer? = nil,
         sectionOrderToCommit: [MenuBarItem]? = nil,
         previousOrder: [MenuBarItem]? = nil,
+        marker: LayoutNewItemsMarker?,
         anchorFallbacks: [MenuBarItemManager.MoveDestination] = []
     ) {
         guard let appState = container.appState else {
@@ -623,6 +619,7 @@ final class LayoutBarPaddingView: NSView {
                     ) else { throw MenuBarItemManager.EventError.cannotComplete }
                     OverflowOrderPolicy.commitPaneOrder(completedOrder, moved: [item], previous: previousOrder, section: container.section, controller: appState.menuBarManager.sectionController)
                 }
+                let inverse = marker?.apply(to: appState)
                 await stabilizePlacement(
                     of: item,
                     to: destination,
@@ -631,7 +628,7 @@ final class LayoutBarPaddingView: NSView {
                     anchorFallbacks: anchorFallbacks
                 )
                 // Only now: a refused or failed move leaves nothing to undo.
-                LayoutDeferredUndo.reorder(sectionOrderToCommit, previous: previousOrder, of: item, section: container.section, appState: appState)
+                LayoutDeferredUndo.reorder(sectionOrderToCommit, previous: previousOrder, of: item, section: container.section, appState: appState, marker: inverse)
             } catch {
                 Self.diagLog.error("Error moving menu bar item: \(error)")
                 // The system event-driven move sometimes throws cannotComplete
@@ -658,14 +655,6 @@ final class LayoutBarPaddingView: NSView {
                 await appState.itemManager.cacheItemsRegardless(skipRecentMoveCheck: true)
             }
             await MainActor.run {
-                if let appState = self.container.appState,
-                   self.container.arrangedViews.contains(where: \.isNewItemsBadge)
-                {
-                    appState.itemManager.updateNewItemsPlacement(
-                        section: self.container.section,
-                        arrangedViews: self.container.arrangedViews
-                    )
-                }
                 // Re-enable view updates on both the destination (frozen by
                 // draggingEntered) and the source (frozen by willBeginAt on
                 // the dragging session). Without resetting the source, its
@@ -687,24 +676,6 @@ final class LayoutBarPaddingView: NSView {
 
     private func setDimmed(_ visible: Bool) {
         LayoutBarMotion.fade(container, to: visible ? 0.6 : 1.0)
-    }
-
-    /// Whether items in the section currently have live AX elements to reorder.
-    private func sectionIsPhysicallyLive(
-        _ section: MenuBarSection.Name,
-        controller: (any MenuBarSectionControlling)?
-    ) -> Bool {
-        switch section {
-        case .visible:
-            return true
-        case .hidden:
-            guard let revealed = controller?.revealedSection else {
-                return false
-            }
-            return revealed == .hidden || revealed == .alwaysHidden
-        case .alwaysHidden:
-            return controller?.revealedSection == .alwaysHidden
-        }
     }
 
     /// Builds the ordered item list from the layout bar's current visual
@@ -760,7 +731,7 @@ final class LayoutBarPaddingView: NSView {
             return performGroupHandleReorder(handle, dropX: dropX)
         }
         defer { restoreAfterGroupDrop(handle) }
-        return !refusesSpacerDrag(sender) && performGroupHandleCrossSection(handle)
+        return performGroupHandleCrossSection(handle)
     }
 
     /// Re-enables view updates on both the drop and source containers after a
@@ -806,9 +777,7 @@ final class LayoutBarPaddingView: NSView {
         // Gather: remove every member, then insert the block so it begins at the
         // drop cursor. Members sitting before the cursor shift the insertion left.
         var reordered = orderedItems.filter { !memberIDSet.contains($0.uniqueIdentifier) }
-        let membersBefore = orderedItems.prefix(min(destination, orderedItems.count))
-            .filter { memberIDSet.contains($0.uniqueIdentifier) }
-            .count
+        let membersBefore = orderedItems.prefix(destination).count { memberIDSet.contains($0.uniqueIdentifier) }
         // The clamp is not a rendering detail to absorb quietly: firing at all
         // means the drag state disagrees with the section it dropped into, and
         // that disagreement is the defect worth logging.
@@ -827,13 +796,14 @@ final class LayoutBarPaddingView: NSView {
             return true
         }
 
-        if sectionIsPhysicallyLive(container.section, controller: controller) {
-            let firstIndex = insertionIndex
-            let afterBlockIndex = firstIndex + members.count
+        let marker = LayoutNewItemsMarker.removing(members, from: container)
+        if !OverflowOrderPolicy.isConcealed(container.section, revealed: controller.revealedSection) {
+            let afterBlockIndex = insertionIndex + members.count
             moveGroupSequentially(
                 members: members,
                 rightAnchor: afterBlockIndex < reordered.count ? reordered[afterBlockIndex] : nil,
-                leftAnchor: firstIndex > 0 ? reordered[firstIndex - 1] : nil,
+                leftAnchor: insertionIndex > 0 ? reordered[insertionIndex - 1] : nil,
+                marker: marker,
                 sectionOrderToCommit: reordered,
                 dragStartOrder: dragStartOrder,
                 sourceContainer: handle.sourceContainer
@@ -844,7 +814,7 @@ final class LayoutBarPaddingView: NSView {
 
         OverflowOrderPolicy.commitPaneOrder(reordered, moved: members, previous: dragStartOrder, section: container.section, controller: controller)
         appState.itemManager.scheduleSectionOrderApply(for: container.section)
-        LayoutReorderUndo.registerGroupReorder(reordered, dragStart: dragStartOrder, members: members, section: container.section, appState: appState)
+        LayoutReorderUndo.registerGroupReorder(reordered, dragStart: dragStartOrder, members: members, section: container.section, appState: appState, marker: marker?.apply(to: appState))
         Task { await appState.itemManager.cacheItemsRegardless(skipRecentMoveCheck: true) }
         restoreAfterGroupDrop(handle)
         return true
@@ -864,6 +834,7 @@ final class LayoutBarPaddingView: NSView {
         members: [MenuBarItem],
         rightAnchor: MenuBarItem?,
         leftAnchor: MenuBarItem?,
+        marker: LayoutNewItemsMarker?,
         sectionOrderToCommit: [MenuBarItem],
         dragStartOrder: [MenuBarItem]?,
         sourceContainer: LayoutBarContainer?
@@ -976,7 +947,7 @@ final class LayoutBarPaddingView: NSView {
                 // An explicitly requested group order still needs convergence.
                 appState.itemManager.scheduleSectionOrderApply(for: section)
             }
-            LayoutDeferredUndo.groupReorder(sectionOrderToCommit, dragStart: dragStartOrder, members: members, section: section, appState: appState)
+            LayoutDeferredUndo.groupReorder(sectionOrderToCommit, dragStart: dragStartOrder, members: members, section: section, appState: appState, marker: marker?.apply(to: appState))
             await appState.itemManager.cacheItemsRegardless(skipRecentMoveCheck: true)
             self.isStabilizing = false
             self.setDimmed(false)
@@ -1002,6 +973,7 @@ final class LayoutBarPaddingView: NSView {
         // seat may move items, so the commit waits for it and the drop is
         // accepted now.
         let targetSection = container.section
+        let marker = LayoutNewItemsMarker.removing(members, from: handle.sourceContainer)
         Task { @MainActor [weak self] in
             guard self != nil else { return }
             await appState.itemManager.seatItemsForSectionTransition(members, to: targetSection) {
@@ -1018,7 +990,7 @@ final class LayoutBarPaddingView: NSView {
                     )
                     return false
                 }
-                LayoutDeferredUndo.groupMove(of: members, from: handle.sourceSection, to: targetSection, appState: appState)
+                LayoutDeferredUndo.groupMove(of: members, from: handle.sourceSection, to: targetSection, appState: appState, marker: marker?.apply(to: appState))
                 return true
             }
 
@@ -1026,10 +998,6 @@ final class LayoutBarPaddingView: NSView {
         }
         noteDropIntoHiddenSection(from: handle.sourceSection)
         return true
-    }
-
-    private func orderedLayoutItemsForSectionOrder() -> [MenuBarItem] {
-        LayoutReorderUndo.sectionOrder(for: container)
     }
 
     /// Fallback move target for the visible Thaw control when the planner

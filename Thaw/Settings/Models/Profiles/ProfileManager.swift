@@ -69,6 +69,8 @@ final class ProfileManager {
     @ObservationIgnored var place: @MainActor () -> (spaceKey: String?, displayUUID: String?) = {
         (SpaceInfo.activeSpace().persistentKey, Bridging.getActiveMenuBarDisplayUUID())
     }
+
+    @ObservationIgnored var connectedDisplaySet: @MainActor () -> ProfileDisplaySet? = { .current() }
     /// A launch under a Focus repeats the filter's own perform, whose notification the notch and the triggers module
     /// hear too. Tests replace it.
     @ObservationIgnored var announceFocusAtLaunch: @MainActor () async -> Void = { _ = try? await ThawFocusFilter.current.perform() }
@@ -86,7 +88,7 @@ final class ProfileManager {
         let ownsApplyState = (profilesDirectory ?? Self.directoryOverride) == nil && !SettingsProcessApp.isRequested
         launchGate = ProfileLaunchGate(record: launchRecord ?? (ownsApplyState ? ProfileLaunchApply.Record() : nil))
         focusSessions = FocusSessionStore(record: focusSessionRecord ?? (ownsApplyState ? FocusSessionStore.Record() : nil))
-        let enc = JSONEncoder()
+        let enc = AppearanceArchive.encoder()
         enc.dateEncodingStrategy = .iso8601
         enc.outputFormatting = [.prettyPrinted, .sortedKeys]
         encoder = enc
@@ -148,22 +150,6 @@ final class ProfileManager {
 
         focusSessions.load()
         Task { [weak self] in await self?.applyStartupProfile() }
-    }
-
-    /// Without a Focus profile, the current Space's profile wins over the display's.
-    func applyProfileForSpaceOrDisplay(startupID: UUID? = nil) async {
-        let place = place()
-        reconcileDisplayEpisode(displayUUID: place.displayUUID)
-        lastActiveSpaceKey = place.spaceKey
-        let display = place.displayUUID.flatMap { uuid in profiles.first { $0.associatedDisplayUUID == uuid } }
-        switch AutomaticProfileChoice.choose(spaceKey: place.spaceKey, spaceHasProfile: { profile(forSpaceKey: $0) != nil }, displayUUID: display?.associatedDisplayUUID) {
-        case let .space(key): await applyProfileForSpace(key: key)
-        case let .display(uuid):
-            guard let display, display.id != activeProfileID, let appState else { return }
-            switchAutomatically(to: display, on: appState, trigger: uuid, source: .display, relaunchesApps: false)
-        case .none:
-            if let startupID { StartupProfile.apply(startupID, at: place, on: self) }
-        }
     }
 
     // MARK: - Private Helpers
@@ -311,10 +297,7 @@ final class ProfileManager {
 
     /// Exports a profile to a file, including display associations.
     func exportProfile(id: UUID, to url: URL) throws {
-        let entry = try ProfileExportBuilder.entry(for: loadProfile(id: id), meta: profiles.first { $0.id == id })
-        let bundle = ProfileExportBundle(entries: [entry])
-        let data = try encoder.encode(bundle)
-        try data.write(to: url, options: .atomic)
+        try exportContents(id: id).data.write(to: url, options: .atomic)
     }
 
     /// Overwrites an existing profile with the current app state,
@@ -382,7 +365,7 @@ final class ProfileManager {
         groups: MenuBarItemGroupSet?
     ) throws -> MenuBarLayoutSnapshot {
         try itemManager.requireReadableBar()
-        let computedItemOrder = itemManager.computeSectionOrder(from: itemManager.layoutListing())
+        let computedItemOrder = itemManager.computeSectionOrder(from: itemManager.layoutListing(allowsAlwaysHidden: true))
         let persistedSectionOrder = itemManager.defaultsStore.dictionary(
             forKey: SavedSectionOrderDefaults.key
         ) as? [String: [String]] ?? [:]
@@ -398,9 +381,8 @@ final class ProfileManager {
         }
         // macOS 27 membership lives in the section controller; mirror curated cache order for complete visible/hidden profile snapshots.
         let savedSectionOrder: [String: [String]] = itemOrder
-        let pinnedHiddenBundleIDs = itemManager.defaultsStore.array(
-            forKey: "MenuBarItemManager.pinnedHiddenBundleIDs"
-        ) as? [String] ?? []
+        let pinnedHiddenBundleIDs = itemManager.defaultsStore
+            .array(forKey: "MenuBarItemManager.pinnedHiddenBundleIDs") as? [String] ?? []
         let pinnedAlwaysHiddenBundleIDs = itemManager.defaultsStore.array(
             forKey: "MenuBarItemManager.pinnedAlwaysHiddenBundleIDs"
         ) as? [String] ?? []
@@ -427,7 +409,8 @@ final class ProfileManager {
             itemOrder: itemOrder,
             newItemsPlacement: itemManager.newItemsPlacement,
             itemHotkeys: itemHotkeys,
-            itemGroups: groups
+            itemGroups: groups,
+            spacers: try itemManager.appState?.spacerManager.capturedSpacers()
         )
     }
 
@@ -590,8 +573,8 @@ final class ProfileManager {
 
     /// Exports all profiles as one JSON file, with the names of any that couldn't be read.
     func exportAllProfiles() -> (json: String?, unreadableNames: [String]) {
-        let all = ProfileExportBuilder.all(profiles, load: loadProfile(id:))
-        return ((try? encoder.encode(all.bundle)).flatMap { String(data: $0, encoding: .utf8) }, all.unreadableNames)
+        guard let export = try? exportContents(id: nil) else { return (nil, []) }
+        return (String(data: export.data, encoding: .utf8), export.unreadableNames)
     }
 
     // MARK: - Space Association
@@ -650,7 +633,7 @@ final class ProfileManager {
     }
 
     /// Applies the profile associated with the given Space key, if any.
-    private func applyProfileForSpace(key: String) async {
+    func applyProfileForSpace(key: String) async {
         guard ProfilesFeature.isOnInDefaults else { return }
         guard let meta = profile(forSpaceKey: key), meta.id != activeProfileID, let appState else { return }
         switchAutomatically(to: meta, on: appState, trigger: key, source: .space)

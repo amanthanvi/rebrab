@@ -43,6 +43,8 @@ final class StandardAllowListHider {
     private var hiddenSystemItems: Set<AssessmentSystemItem> = []
     private var alwaysAllowed: Set<String> = []
     private var keepsAssertion = false
+    private(set) var isTemporaryZen = false
+    var temporaryZenAuthorized: (() -> Bool)?
     private var lastAllow: [String] = []
     private var lastSystemItems: [AssessmentSystemItem] = []
     private var observer: RunningApplicationsObserver?
@@ -86,6 +88,9 @@ final class StandardAllowListHider {
         assessment.isActive
     }
 
+    /// A retained assertion is insufficient during a MenuBarAgent restart.
+    var hasReliableAssertion: Bool { assessment.isActive && !isAssertionUncertain }
+
     /// The hidden apps while the assertion leaves their app out. One that launches now registers its item while
     /// concealed, and such an item gets no Accessibility extras menu bar, so it can't re-pair while the assertion
     /// leaves its app out (#231). Empty while no assertion is up, and while a MenuBarAgent restart leaves it unsure
@@ -124,8 +129,10 @@ final class StandardAllowListHider {
         hiddenSystemItems: Set<AssessmentSystemItem>,
         alwaysAllowed: Set<String>,
         keepingAssertion: Bool = false,
-        needingAssertion: Bool = false
+        needingAssertion: Bool = false,
+        temporaryZen: Bool = false
     ) async throws {
+        isTemporaryZen = temporaryZen
         self.hidden = hidden
         self.hiddenSystemItems = hiddenSystemItems
         self.alwaysAllowed = alwaysAllowed
@@ -196,7 +203,7 @@ final class StandardAllowListHider {
     }
 
     private func reapplyOnce() async throws {
-        guard isTrusted() else {
+        guard isTrusted(), !isTemporaryZen || temporaryZenAuthorized?() == true else {
             stop()
             return
         }
@@ -231,7 +238,8 @@ final class StandardAllowListHider {
         do {
             try await assessment.activate(allowedBundleIDs: next.apps, systemItems: next.systemItems)
             // Suppress stale completion publication if Accessibility was revoked or stopped across the await.
-            guard runGeneration == generation, isTrusted(), AccessibilityTrustGeneration.current == trustGeneration else {
+            guard runGeneration == generation, isTrusted(), AccessibilityTrustGeneration.current == trustGeneration,
+                  !isTemporaryZen || temporaryZenAuthorized?() == true else {
                 dropAssertion()
                 return
             }
@@ -272,6 +280,7 @@ final class StandardAllowListHider {
     /// Drops the assertion and forgets what it hid, so nothing queued before can raise it again.
     func stop() {
         generation += 1
+        isTemporaryZen = false
         observer?.stop()
         observer = nil
         hidden = []

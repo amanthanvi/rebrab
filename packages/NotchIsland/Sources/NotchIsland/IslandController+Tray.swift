@@ -17,6 +17,22 @@ extension IslandController {
     public func toggleTray(holdFor seconds: TimeInterval? = nil, page: ModuleID? = nil) {
         guard let unit = pointerUnit else { return }
         let open: TrayMachine.Event = seconds.map { TrayMachine.Event.requestOpenBriefly(seconds: $0) } ?? .requestOpen
+        if unit.machine.isOpen, let page {
+            // Never redirect a drop, a child sheet or an interaction in another panel.
+            guard !unit.machine.isDragging, !unit.hasVisibleChildWindow, !isOpeningBlocked(),
+                  unit.offeredPages.contains(where: { $0.id == page }) else { return }
+            if page != unit.model.selectedPage || !unit.wantsKeyboard {
+                unit.handle(open)
+                guard unit.machine.isOpen, units[unit.screen.displayID] === unit else { return }
+                unit.model.pages = unit.offeredPages
+                unit.wantsKeyboard = true
+                unit.model.selectedPage = page
+                unit.bindPage(requested: page)
+                unit.panel?.takeKeyboard(onPress: true)
+                if unit.isPointerInside { unit.handle(.pointerEntered) }
+                return
+            }
+        }
         // Opening on a page: the open that this starts draws it first (requestedPage).
         unit.requestedPage = unit.machine.isOpen ? nil : page
         unit.handle(unit.machine.isOpen ? .forceClose : open)
@@ -24,7 +40,32 @@ extension IslandController {
     }
 
     var pointerUnit: IslandUnit? {
-        units.values.first { $0.screen.screen.frame.contains(NSEvent.mouseLocation) } ?? units.values.first
+        let point = pointerLocation()
+        return units.values.first { $0.screen.screen.frame.contains(point) }
+            ?? units.values.min { $0.screen.displayID < $1.screen.displayID }
+    }
+
+    /// A module can retire while its tray is open, including when a profile changes.
+    /// Drop its view closure and keyboard request before it shuts down.
+    public func refreshPages() {
+        for unit in units.values {
+            let pages = unit.machine.isOpen ? unit.offeredPages : []
+            guard pages.map(\.id) != unit.model.pages.map(\.id) else { continue }
+            unit.model.pages = pages
+            if !pages.contains(where: { $0.id == unit.model.selectedPage }) {
+                unit.model.selectedPage = pages.first?.id
+            }
+        }
+    }
+
+    /// Keyboard interaction with this tray counts just as pointer entry does.
+    /// A shortcut timeout must never dismiss a search as the user types.
+    func noteKeyboardInput(in window: NSWindow?) {
+        guard let panel = window as? IslandPanel,
+              let unit = units.values.first(where: { $0.panel === panel }),
+              unit.isDeliberatelyOpen, unit.machine.deadline != nil,
+              !unit.machine.isDragging, !isOpeningBlocked() else { return }
+        unit.handle(.requestOpen)
     }
 
     /// The page an open tray shows on a display, or nil while it isn't open there.

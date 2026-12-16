@@ -22,7 +22,9 @@ struct ProfilesOffSwitchTests {
         let id = try #require(manager.profiles.first?.id)
         ProfilesFeature().isOn = profilesOn
 
-        manager.applyResolvedDisplayProfile(id: id)
+        manager.place = { ("space", "dock") }
+        manager.setAssociatedDisplay(uuid: "dock", forProfileID: id)
+        DisplayProfileSwitch(displayUUID: "laptop").settle(displayUUID: "dock", activeSpaceKey: "space", on: manager)
         // The profile becomes active once its apply fully applies (PRF-019).
         _ = await manager.layoutTask?.value
         return (manager.activeProfileID, id)
@@ -37,5 +39,28 @@ struct ProfilesOffSwitchTests {
     func displayChangeWhileOn() async throws {
         let result = try await settledDisplayChange(profilesOn: true)
         #expect(result.active == result.profile)
+    }
+
+    @Test("Disabling Profiles ends a pending display decision even if Profiles comes back before admission")
+    func disabledDuringSwitch() async throws {
+        let directory = try ProfileTestDirectory.make(seeding: ["Desk"])
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let manager = ProfileManager(profilesDirectory: directory)
+        let app = AppState()
+        manager.appState = app
+        let feature = ProfilesFeature()
+        feature.onChange = { manager.profilesFeatureChanged() }
+        feature.isOn = true
+        manager.place = { ("space", "dock") }
+        manager.setAssociatedDisplay(uuid: "dock", forProfileID: manager.profiles[0].id)
+        DisplayProfileSwitch(displayUUID: "laptop").settle(displayUUID: "dock", activeSpaceKey: "space", on: manager)
+        let task = try #require(manager.layoutTask)
+        feature.isOn = false
+        feature.isOn = true
+        let result = await task.value
+        #expect(result.layout == .superseded)
+        #expect(result.settings == .untouched)
+        #expect(manager.activeProfileID == nil)
+        #expect(!manager.applyCoordinator.episodes.hasCondition(from: .display))
     }
 }

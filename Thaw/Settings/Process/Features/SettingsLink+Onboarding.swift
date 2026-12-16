@@ -21,7 +21,7 @@ enum OnboardingLink {
         /// True when the user chose Reduced Mode from the permissions screen (wringer 04#1.5, RC6):
         /// the host records the choice synchronously without waiting on defaults/pipe debounce.
         var choseReducedMode = false
-        /// Only the welcome can ask to open the imported profiles for review.
+        /// Only the welcome can ask to open Layout or Profiles.
         var destination = OnboardingDestination.settings
     }
 
@@ -69,6 +69,10 @@ extension AppState {
     /// The host checks again after a request held for an approval dialog.
     var canReviewImportedProfiles: Bool {
         permissions.permissionsState != .missing && profilesFeature.isOn && !Self.runsReducedMode(permissions: permissions)
+    }
+
+    var canOrganizeAfterSetup: Bool {
+        permissions.permissionsState != .missing && !Self.runsReducedMode(permissions: permissions)
     }
 
     /// Finishes the welcome, through the app when called in the settings process.
@@ -151,10 +155,13 @@ extension AppState {
             // The settings window can still show the previous grant while the app has already lost it.
             guard permissions.permissionsState != .missing else { return OnboardingLink.Answer(closesWindow: false) }
             let reviewsProfiles = request.destination == .profiles && canReviewImportedProfiles
+            let organizes = request.destination == .organize && canOrganizeAfterSetup
             if reviewsProfiles {
                 SettingsSearchNavigation.selectSidebarPane(.profiles, navigationState: navigationState)
+            } else if organizes {
+                SettingsSearchNavigation.selectSidebarPane(.menuBarLayout, navigationState: navigationState)
             }
-            completeOnboarding(reviewingProfiles: reviewsProfiles)
+            completeOnboarding(showsAllSettings: reviewsProfiles || organizes)
             return OnboardingLink.Answer(closesWindow: true)
         }
         let admitsFinish = permissions.permissionsState != .missing || ReducedModeController.isChosen

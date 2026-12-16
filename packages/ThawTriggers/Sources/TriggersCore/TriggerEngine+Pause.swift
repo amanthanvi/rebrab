@@ -111,6 +111,7 @@ extension TriggerEngine {
 
     private func invalidateReadings(clearMirror: Bool) {
         guard let pause else { return }
+        retireRuns()
         pause.synchronized = false
         pause.hasSample = false
         pause.hasItemList = false
@@ -160,7 +161,7 @@ extension TriggerEngine {
                 conditionWasOverridden = false
             }
             retireProfileRequest(of: id)
-            if profile?.owner == id, !canAct || enabled || !hasRestoreAuthority || old.condition.evaluate(in: environment, isActive: true) == .unknown {
+            if profile?.owner == id, !canAct || enabled || !hasRestoreAuthority || old.condition.evaluate(in: currentReading, isActive: true) == .unknown {
                 profile = nil
                 isCurrentSessionConfirmed = false
             }

@@ -8,7 +8,8 @@ be cherry-picked.
 Rebrab is a native macOS menu bar manager written in Swift
 with AppKit and SwiftUI. It hides and shows menu bar items, finds them from the
 keyboard, switches layouts with profiles and changes how the menu bar looks.
-The notch modules described below are experimental and available only in Debug builds.
+The optional notch suite runs eight modules in the host. Its master switch and each
+module start off. On a screen without a notch, the Island can draw a floating capsule.
 
 ## Goals
 
@@ -241,12 +242,14 @@ backdrop requests return no image, never an in-process SkyLight fallback.
 | What’s New | Local | Reads the installed version’s notes from the bundled changelog. See [Network access](NETWORK.md) |
 | Accessibility and Screen Recording | System | Accessibility is required to move items; Screen Recording is optional and used for captures |
 | Menu Bar Layout Access | System | The one file where macOS 27 keeps the menu bar's order, picked by the user |
-| Translations | Local | Partial translations inherited from Thaw are bundled in string catalogs. |
-| GitHub Releases | Distribution | People install and update the app manually. |
+| [AppleScript](APPLESCRIPT.md) and [Shortcuts](SHORTCUTS.md) | Inbound | The host resolves current items, checks authorization and rechecks reveal locks before acting. |
+| Translations | Local | Release checks cover six translated languages in the app, Controls, modules and extras. |
+| GitHub Releases | Distribution | The app can check for new releases, verify a selected disk and hand it to Finder for manual installation. |
+| [Network requests](NETWORK.md) | Outbound | Widgets, Weather and optional album art use separate grants. The artwork client further restricts the player, endpoints and redirections. |
 
 ## Data and persistence
 
-- Settings use `UserDefaults`; profiles also use Rebrab's Application Support folder. Both stay on the Mac. `Defaults.Key` raw values and encoded profile fields are compatibility contracts, not names to change during cleanup.
+- Settings use `UserDefaults`. Profiles and backup snapshots use Application Support. [Settings transfer and folder sync](FILE_LOCATIONS.md) carry approved subsets. Preserve `Defaults.Key` raw values and encoded fields for compatibility.
 - The system position table and Control Center's app visibility preferences are separate from Rebrab's own settings. Access to one file does not grant access to the other.
 - Diagnostic logs are local files. Release builds follow the saved logging setting; Debug builds enable logging during bootstrap. Rebrab never uploads them.
 - Rebrab has no server of its own and no user accounts.
@@ -255,7 +258,7 @@ backdrop requests return no image, never an in-process SkyLight fallback.
 
 - Use Xcode to edit the project. `scripts/devrun.sh` builds, installs and launches Rebrab Dev from `/Applications`. It also stops an existing Rebrab Dev. Follow the live menu bar rules in [Development](DEVELOPMENT.md#build).
 - `.github/workflows/ci.yml` runs the license, vendored MediaRemote adapter pin, SwiftLint, build identity and string catalog checks, app unit tests and package tests.
-- [Release packaging](RELEASING.md) produces a Developer ID-signed, notarized disk image and source archives. The app includes no automatic updater.
+- [Release packaging](RELEASING.md) produces a Developer ID-signed, notarized disk image and source archives. Automatic checks are opt-in. Installation requires the user to replace the app.
 - The source of record is [amanthanvi/rebrab](https://github.com/amanthanvi/rebrab).
 
 ## Related documents

@@ -10,11 +10,12 @@ import Foundation
 extension ProfileManager {
     /// Returns whether the apply may restart apps for its spacing.
     func applySnapshot(_ profile: Profile, to appState: AppState, relaunchesApps: Bool, spacingRelaunchApproved: Bool) -> Bool {
+        guard profile.hasValidSettings else { return false }
         profile.generalSettings.apply(to: appState.settings)
         profile.advancedSettings.merged(onto: .capture(from: appState.settings), storesAlwaysHiddenSection: profile.storesAlwaysHiddenSection)
             .apply(to: appState.settings, applyingSectionSwitch: false)
 
-        ProfileHotkeyMerge.applyActions(profile.hotkeys, knownActions: profile.hotkeyActions, to: appState.settings.hotkeys)
+        ProfileHotkeyMerge.apply(profile, to: appState.settings.hotkeys, items: appState.menuBarManager)
 
         // Install the fallback template before per-display entries. Profiles
         // created on another machine may not contain this display's UUID.
@@ -34,8 +35,6 @@ extension ProfileManager {
             profile.menuBarLayout.customNames,
             forKey: .menuBarItemCustomNames
         )
-
-        ProfileHotkeyMerge.applyItems(profile.menuBarLayout.itemHotkeys ?? [:], to: appState.menuBarManager)
 
         return mayRelaunch
     }

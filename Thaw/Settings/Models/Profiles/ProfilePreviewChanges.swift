@@ -51,6 +51,7 @@ enum ProfilePreviewChanges {
             area("thawBarDisplays", String(localized: "Rebrab Bar on each display"), currentDisplays, profileDisplays),
             area("thawBarTemplate", String(localized: "Rebrab Bar for new displays"), display.globalConfiguration, profile.globalDisplayConfiguration),
             area("groups", String(localized: "Item groups"), appState.itemGroupManager.snapshot(), profile.menuBarLayout.itemGroups ?? .empty),
+            area("spacers", String(localized: "Spacers"), appState.spacerManager.spacers, profile.menuBarLayout.spacers ?? appState.spacerManager.spacers),
             area("names", String(localized: "Item names"), names, profile.menuBarLayout.customNames),
             area("itemShortcuts", String(localized: "Item shortcuts"), itemShortcuts, profile.menuBarLayout.itemHotkeys ?? [:]),
         ]

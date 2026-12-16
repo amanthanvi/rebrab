@@ -152,7 +152,7 @@ nonisolated enum SaneBarImporter {
         snapshot.pinnedAlwaysHiddenBundleIDs = []
         if hidesOthers {
             snapshot.newItemsPlacement = MenuBarItemManager.NewItemsPlacement(sectionKey: "hidden", anchorIdentifier: nil, relation: .sectionDefault)
-            report.imported(.layout, "hide all other items", note: "Items Rebrab already knows move to Hidden; new items land there")
+            report.imported(.layout, .literal("hide all other items"), note: "Items Rebrab already knows move to Hidden; new items land there")
         }
         return snapshot
     }
@@ -248,9 +248,9 @@ nonisolated enum SaneBarImporter {
         configuration.shapeKind = Bartender7Values.bool(fields["hasRoundedCorners"]) == true ? .full : .noShape
         // The compiler skips the catalog keys of bare literals in a conditional expression.
         let tint = glass ? LocalizedStringResource("Liquid Glass") : LocalizedStringResource("solid color")
-        report.imported(.styling, "menu bar tint, border and shadow", note: tint)
+        report.imported(.styling, .literal("menu bar tint, border and shadow"), note: tint)
         if configuration.shapeKind == .full {
-            report.imported(.styling, "menu bar shape", note: "Rebrab's closest shape; corner sizes stay as Rebrab has them")
+            report.imported(.styling, .literal("menu bar shape"), note: "Rebrab's closest shape; corner sizes stay as Rebrab has them")
         }
         return configuration
     }

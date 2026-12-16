@@ -138,7 +138,7 @@ struct PressDispatchRevocationTests {
     @MainActor
     private final class StubSectionHider: SectionHiding {
         var unavailableReason: String?
-        var isPerApp: Bool { false }
+        var isPerApp = false
         var perAppHidden: Set<String> { [] }
         var perAppUntracked: Set<String> { [] }
         var perAppChangedExternally: Set<String> { [] }
@@ -175,7 +175,8 @@ struct PressDispatchRevocationTests {
         var liveItems: [MenuBarItem] { [] }
         var savedSectionOrder: [String: [String]] { [:] }
         var tempShowInterval: TimeInterval { 15 }
-        func isMenuOpen(forItem _: String) async -> Bool { false }
+        var menuOpen: (String) -> Bool = { _ in false }
+        func isMenuOpen(forItem key: String) async -> Bool { menuOpen(key) }
         func hidingDidChange() {}
         func revealWillStart(alreadyRevealed _: Bool) {}
         func restoreOrder(revealing _: MenuBarSectionName) async {}
@@ -236,6 +237,95 @@ struct PressDispatchRevocationTests {
             title: title,
             isOnScreen: true
         )
+    }
+
+    @Test("A withdrawn switch cannot open a stale window while its handoff is deferred", arguments: [false, true])
+    func withdrawnApplePressRechecksSwitch(duringRead: Bool) async throws {
+        let original = makeItem(bundle: "com.apple.Spotlight", title: "Spotlight", pid: 82)
+        let (appState, _, controller, hider) = makeWorldWithHider(locking: [], item: original)
+        hider.isPerApp = true
+        await controller.applyNow()
+        let plan = controller.appliedPlan
+        let tile = RebrabSectionController.withoutProcess(original)
+        try #require(appState.itemManager.withdrawnAppleItems.contains(tile.canonicalIdentifier))
+        let token = controller.beginTemporaryItemReveal(tile.uniqueIdentifier)
+        defer { controller.endTemporaryItemReveal(tile.uniqueIdentifier, token: token) }
+        await controller.applyNow()
+        if !duringRead { controller.recordApplied(plan) }
+        var owned = MenuBarItemManager.OwnedPressRevealState(identifier: tile.uniqueIdentifier, revealToken: token)
+        let target = await ConcealedPress.$runningPIDs.withValue({ _ in [82] }) {
+            await ConcealedPress.$freshRead.withValue({ _ in
+                #expect(duringRead)
+                await MainActor.run { controller.recordApplied(plan) }
+                return [original]
+            }) {
+                await appState.itemManager.authorizedClickTarget(tile, controller: controller, authorization: .unconstrained(), owned: &owned)
+            }
+        }
+        #expect(target == nil)
+    }
+
+    @Test("A right-click on a withdrawn Apple item closes its reveal and grant when the menu closes", arguments: [
+        ("com.apple.Spotlight", "Spotlight"),
+        ("com.apple.systemuiserver", "com.apple.menuextra.TimeMachine"),
+        ("com.apple.systemuiserver", "Siri"),
+        ("com.apple.weather.menu", "Item-0"),
+    ])
+    func withdrawnAppleRightClickConcealsAfterMenu(bundle: String, title: String) async throws {
+        let original = makeItem(bundle: bundle, title: title, pid: 82)
+        let sibling = makeItem(bundle: "com.apple.systemuiserver", title: "com.apple.menuextra.vpn", pid: 82, x: 710)
+        let fresh = bundle == "com.apple.systemuiserver" ? [sibling, original] : [original]
+        let tile = RebrabSectionController.withoutProcess(original)
+        let key = tile.canonicalIdentifier
+        let (appState, gate, controller, hider) = makeWorldWithHider(item: original)
+        appState.settings.thawBar.openHiddenItemsInMenuBar = false
+        hider.isPerApp = bundle == "com.apple.Spotlight"
+        Defaults.set(hider.isPerApp, forKey: .enableNativeAppHiding)
+        Defaults.set(!hider.isPerApp, forKey: .enableStandardAppleItems)
+        await controller.applyNow()
+        try #require(appState.itemManager.withdrawnAppleItems.contains(key))
+
+        let context = try #require(controller.context as? LiveRevealContext)
+        var reads = 0
+        context.menuOpen = { identifier in
+            #expect(identifier == key)
+            reads += 1
+            return reads == 1
+        }
+        let calls = OSAllocatedUnfairLock(initialState: 0)
+        let quiet = MenuBarItemManager.SyntheticPointerHook(warp: { _ in }, hide: {}, show: {}, settle: {})
+        let result = await MenuBarItemManager.$syntheticPointerOverride.withValue(quiet) {
+            await MenuBarItemManager.$sessionEventPostOverride.withValue({ _ in Issue.record("Unexpected post") }) {
+                await MenuBarItemManager.$eventContinuationRunnerOverride.withValue({ _, _ in Issue.record("Unexpected click") }) {
+                    await ConcealedPress.$activeMenuBarDisplayID.withValue({ 77 }) {
+                        await ConcealedPress.$ownerMenuWindowIDs.withValue({ _ in [] }) {
+                            await ConcealedPress.$runningPIDs.withValue({ _ in [82] }) {
+                                await ConcealedPress.$freshRead.withValue({ _ in fresh }) {
+                                    await ConcealedPress.$showMenuOutcome.withValue({ target, pid, authorization in
+                                        #expect(target == original && pid == 82)
+                                        #expect(authorization.isStillAuthorized)
+                                        calls.withLock { $0 += 1 }
+                                        return .delivered(reactionObserved: true)
+                                    }) {
+                                        await appState.itemManager.clickConcealedItem(item: tile, with: .right, on: 77)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        #expect(result == .completed(reactionObserved: true))
+        #expect(calls.withLock { $0 } == 1)
+        #expect(gate.isOpenedItem(key))
+        let conceal = try #require(controller.activeTemporaryReveals[key]?.first?.concealTask)
+        await conceal.value
+        #expect(reads == 2)
+        #expect(!controller.presenting.contains(key))
+        #expect(!gate.isOpenedItem(key))
+        #expect(gate.needsItemGrant(key))
+        #expect(controller.currentPlan().appleItems.concealed.contains(key))
     }
 
     // MARK: Post-clickFrame gate (M4)

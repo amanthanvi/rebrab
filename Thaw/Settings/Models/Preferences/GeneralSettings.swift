@@ -117,6 +117,14 @@ final class GeneralSettings: SettingsURIHandling {
         }
     }
 
+    /// The app's local notifications. The system permission is separate.
+    var showNotifications = Defaults.DefaultValue.showNotifications {
+        didSet {
+            guard oldValue != showNotifications else { return }
+            Defaults.set(showNotifications, forKey: .showNotifications)
+        }
+    }
+
     /// Hide application menus when needed to fit menu bar items.
     var hideApplicationMenus = Defaults.DefaultValue.hideApplicationMenus {
         didSet {
@@ -173,6 +181,7 @@ final class GeneralSettings: SettingsURIHandling {
         settingsAppearance = SettingsAppearance.stored()
         Defaults.ifPresent(key: .simpleModeShowsPreview, assign: &simpleModeShowsPreview)
         Defaults.ifPresent(key: .showDockIconWithSettings, assign: &showDockIconWithSettings)
+        Defaults.ifPresent(key: .showNotifications, assign: &showNotifications)
         Defaults.ifPresent(key: .hideApplicationMenus, assign: &hideApplicationMenus)
         Defaults.ifPresent(key: .enableSecondaryContextMenu, assign: &enableSecondaryContextMenu)
         Defaults.ifPresent(key: .enableDesktopMenuHiding, assign: &enableDesktopMenuHiding)
@@ -196,6 +205,7 @@ final class GeneralSettings: SettingsURIHandling {
         "simpleMode": \.simpleMode,
         "showSettingDescriptions": \.showSettingDescriptions,
         "showDockIconWithSettings": \.showDockIconWithSettings,
+        "showNotifications": \.showNotifications,
         "hideApplicationMenus": \.hideApplicationMenus,
         "enableSecondaryContextMenu": \.enableSecondaryContextMenu,
         "enableDesktopMenuHiding": \.enableDesktopMenuHiding,

@@ -6,6 +6,7 @@
 //  Licensed under the GNU GPLv3
 
 import Foundation
+import NotchCoreUI
 import SwiftUI
 import Testing
 @testable import Thaw
@@ -17,7 +18,10 @@ struct SettingsSearchAnchorTests {
     /// Rows drawn inside ThawUI's About page, which Thaw can't mark.
     private static let unanchored = Set(["about.releases", "about.replayOnboarding"])
 
-    private static let scanned = ["Thaw/Settings/SettingsPanes", "Thaw/Panels/Appearance/Editor"]
+    private static let scanned = [
+        "Thaw/Settings/SettingsPanes", "Thaw/Panels/Appearance/Editor", "Thaw/Notch",
+        "Thaw/Settings/Sync", "Thaw/Settings/Backup",
+    ]
 
     private static func sourceText() throws -> String {
         let root = URL(filePath: #filePath)
@@ -44,14 +48,21 @@ struct SettingsSearchAnchorTests {
     /// anchors each action it shows, those with a title, as `hotkeys.<case name>` (HotkeysSettingsPane.hotkeyRecorder).
     private static let interpolated: [String: [String]] = [
         #"hotkeys.\(action)"#: HotkeyAction.allCases.filter { $0.title != nil }.map { "hotkeys.\($0)" },
+        #"notch.module.\(entry.id.rawValue)"#: NotchModuleRegistry.offered.map { "notch.module.\($0.id.rawValue)" },
+        #"notch.shortcut.\(item.key)"#: NotchSettingsShortcut.offered(for: NotchModuleRegistry.offered.map(\.id)).map { "notch.shortcut.\($0.key)" },
+        #"privacy.notchNetwork.\(module.entry.id.rawValue)"#: NotchModuleRegistry.offered
+            .filter { !$0.type.networkHosts.isEmpty }
+            .map { "privacy.notchNetwork.\($0.id.rawValue)" },
     ]
 
     /// Every anchor the pane sources set, an interpolated one as the ids it makes.
     private static func anchors(in text: String) -> [String] {
-        text.matches(of: /settingsSearchAnchor\("([^"]+)"\)/).flatMap { match in
+        let direct = text.matches(of: /settingsSearchAnchor\("([^"]+)"\)/).flatMap { match in
             let anchor = String(match.output.1)
             return interpolated[anchor] ?? [anchor]
         }
+        // The delay sliders and side pickers pass their IDs into a shared row builder.
+        return direct + text.matches(of: /anchor: "(notch\.[^"]+)"/).map { String($0.output.1) }
     }
 
     @Test("Every row entry has an anchor in the panes")
@@ -73,8 +84,82 @@ struct SettingsSearchAnchorTests {
         let hidden = (MaintenanceTools.layoutWritesAreAvailable ? [] : Self.layoutWriteAnchors)
             .union(PresentationController.supportsPerSpace ? [] : SearchIndex.perSpaceEntryIDs)
             .union(NotchModuleRegistry.offersPermissions ? [] : ["privacy.notchPermissions"])
+            .union(NotchModuleRegistry.current.underTheNotch ? [] : ["notch.showsUnderTheNotch"])
+            .union(NotchModuleRegistry.entry("shelf") == nil ? ["notch.filesHold"] : [])
+            .union(NotchModuleRegistry.entry("clipboard") == nil ? ["notch.clipboardHold"] : [])
         let stale = Self.anchors(in: text).filter { !ids.contains($0) && !hidden.contains($0) }
         #expect(stale.isEmpty, "Anchors without an entry: \(stale)")
+    }
+
+    @Test("Every shipped module and its network permission lead to the matching visible control", .scratchDefaults)
+    func notchModules() throws {
+        let model = SearchModel()
+        let navigation = AppNavigationState()
+        let anchored = Set(Self.anchors(in: try Self.sourceText()))
+        let entries = SearchIndex.notchEntries
+        #expect(Set(entries.map(\.id)).count == entries.count)
+        #expect(Set(entries.map(\.id)).isSubset(of: anchored))
+        for module in NotchModuleRegistry.offered {
+            let id = "notch.module.\(module.id.rawValue)"
+            model.searchText = String(localized: module.name)
+            #expect(model.openResult(id, in: navigation))
+            #expect(navigation.settingsNavigationIdentifier == .notch)
+            #expect(navigation.requestedSettingsSection == "Modules")
+            #expect(navigation.requestedSettingsRow == id)
+            #expect(model.searchText.isEmpty)
+            let network = "privacy.notchNetwork.\(module.id.rawValue)"
+            #expect((SearchIndex.entry(withID: network) != nil) == !module.type.networkHosts.isEmpty)
+        }
+    }
+
+    @Test("Notch shortcuts, timeout overrides and module options are searchable before activation", .scratchDefaults)
+    func notchSearches() {
+        let model = SearchModel()
+        let navigation = AppNavigationState()
+        for (query, id) in [
+            ("Open Notch Tray", "notch.shortcut.suite.openTray"),
+            ("Open Files", "notch.shortcut.shelf.openFiles"),
+            ("Open Clipboard History", "notch.shortcut.clipboard.openClipboard"),
+            ("Files shortcut timeout", "notch.filesHold"),
+            ("Clipboard shortcut timeout", "notch.clipboardHold"),
+            ("gradient", "notch.trayLeading"),
+            ("title only", "notch.trayTrailing"),
+            ("retention", "notch.module.clipboard"),
+            ("agent hooks", "notch.module.agents"),
+            ("Weather network", "privacy.notchNetwork.weather"),
+        ] {
+            model.searchText = query
+            #expect(model.openResult(id, in: navigation), "Search for \(query) should open \(id)")
+            #expect(navigation.requestedSettingsRow == id)
+            #expect(navigation.settingsNavigationIdentifier == (id.hasPrefix("privacy.") ? .privacy : .notch))
+        }
+        #expect(!SearchIndex.offers("privacy.notchNetwork.weather", notch: false, notchPermissions: true))
+    }
+
+    @Test("A build without a module omits its rows, shortcut and network switch")
+    func notchBuildInventory() {
+        let none = NotchModuleRegistry(modules: [], underTheNotch: false)
+        #expect(SearchIndex.notchEntries(in: none).isEmpty)
+        let justShelf = NotchModuleRegistry(modules: NotchModuleRegistry.all.filter { $0.id == "shelf" }, underTheNotch: false)
+        let ids = Set(SearchIndex.notchEntries(in: justShelf).map(\.id))
+        #expect(ids.contains("notch.filesHold"))
+        #expect(ids.contains("notch.shortcut.shelf.openFiles"))
+        #expect(!ids.contains("notch.clipboardHold"))
+        #expect(!ids.contains("notch.shortcut.clipboard.openClipboard"))
+        #expect(!ids.contains("notch.showsUnderTheNotch"))
+        #expect(!ids.contains("notch.module.weather"))
+        #expect(!ids.contains("privacy.notchNetwork.weather"))
+    }
+
+    @Test("Shortcut rows match the bindings the shipped modules declare", .scratchDefaults)
+    func notchShortcutBindings() {
+        let modules = NotchModuleRegistry.offered
+        let declared = modules.flatMap { entry in
+            // Constructing a module is inert. Never start it or invoke an action here.
+            entry.make().hotkeyActions.map { "\(entry.id.rawValue).\($0.id)" }
+        }
+        let keys = NotchSettingsShortcut.offered(for: modules.map(\.id)).map(\.key)
+        #expect(Set(keys) == Set([NotchSuiteController.openTrayActionKey] + declared))
     }
 
     @Test("A row hidden while layout writes are unavailable has no search entry")

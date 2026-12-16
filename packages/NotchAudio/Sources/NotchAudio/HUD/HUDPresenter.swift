@@ -111,13 +111,19 @@ struct HUDView: View {
         case .volume:
             if model.level?.isMuted == true || model.level?.value == 0 { return "speaker.slash.fill" }
             return level < 0.34 ? "speaker.wave.1.fill" : level < 0.67 ? "speaker.wave.2.fill" : "speaker.wave.3.fill"
+        case .keyboard:
+            return "keyboard"
         case .brightness:
             return level < 0.5 ? "sun.min.fill" : "sun.max.fill"
         }
     }
 
     private var label: String {
-        let kind = model.part == .volume ? String(localized: "Volume") : String(localized: "Brightness")
+        let kind = switch model.part {
+        case .volume: String(localized: "Volume")
+        case .brightness: String(localized: "Brightness")
+        case .keyboard: String(localized: "Keyboard backlight")
+        }
         if model.failed { return String(localized: "\(kind) couldn't change") }
         guard let level = model.level else { return kind }
         if level.isMuted { return String(localized: "\(kind) muted") }
@@ -139,6 +145,14 @@ struct HUDView: View {
             .progressViewStyle(.linear)
             .tint(.white)
             .frame(width: 120)
+            if let level = model.level {
+                if level.isMuted {
+                    Text("Muted")
+                } else {
+                    Text(level.value, format: .percent.precision(.fractionLength(0)))
+                        .monospacedDigit()
+                }
+            }
             if model.failed {
                 Image(systemName: "exclamationmark.triangle.fill")
                     .foregroundStyle(.yellow)
@@ -147,5 +161,6 @@ struct HUDView: View {
         .foregroundStyle(.white)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(label)
+        .accessibilityAddTraits(.isStaticText)
     }
 }

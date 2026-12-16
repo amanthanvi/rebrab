@@ -34,7 +34,19 @@ nonisolated extension SearchIndex {
             descriptionText: String(localized: "Fills the menu bar behind or around a custom shape."),
             pane: .menuBarAppearance,
             section: "Background",
-            keywords: ["background", "style", "solid", "gradient", "glass", "material", "blur", "thickness", "adaptive", "opacity", "shadow", "border"],
+            keywords: [
+                "background", "style", "solid", "gradient", "stops", "angle", "glass", "clear", "material", "blur", "thickness",
+                "light", "dark", "match menu bar icons", "system", "adaptive", "opacity", "shadow", "border",
+            ],
+            property: nil
+        ),
+        SearchEntry(
+            id: "appearance.barLook",
+            title: "Own look",
+            descriptionText: String(localized: "Choose a separate appearance for the \(Constants.displayName) Bar. Turn this off to match the menu bar."),
+            pane: .thawBar,
+            section: "Look",
+            keywords: ["bar", "glass", "material", "light", "dark", "match menu bar icons", "system", "color", "gradient", "tint", "fill"],
             property: nil
         ),
         SearchEntry(
@@ -43,7 +55,7 @@ nonisolated extension SearchIndex {
             descriptionText: nil,
             pane: .menuBarAppearance,
             section: "Shape",
-            keywords: ["shape", "full", "split", "notch", "corners", "round", "square", "margin", "inset"],
+            keywords: ["shape", "full", "split", "notch", "corners", "round", "bottom", "square", "margin", "inset"],
             property: nil
         ),
         SearchEntry(
@@ -61,7 +73,10 @@ nonisolated extension SearchIndex {
             descriptionText: String(localized: "Colors the area inside the shape."),
             pane: .menuBarAppearance,
             section: "Shape fill",
-            keywords: ["tint", "fill", "style", "solid", "gradient", "glass", "material", "blur", "thickness", "adaptive", "opacity", "shadow", "border"],
+            keywords: [
+                "tint", "fill", "style", "solid", "gradient", "stops", "angle", "glass", "clear", "material", "blur", "thickness",
+                "light", "dark", "match menu bar icons", "system", "adaptive", "opacity", "shadow", "border",
+            ],
             property: nil
         ),
         SearchEntry(
@@ -71,6 +86,15 @@ nonisolated extension SearchIndex {
             pane: .menuBarAppearance,
             section: "Shape",
             keywords: ["pills", "separate", "split", "spacer", "group", "cluster"],
+            property: nil
+        ),
+        SearchEntry(
+            id: "appearance.separatesGroups",
+            title: "Separate pills for groups",
+            descriptionText: String(localized: "Outlines each group of adjacent icons, including icons from the same app."),
+            pane: .menuBarAppearance,
+            section: "Shape",
+            keywords: ["pills", "separate", "split", "group", "cluster"],
             property: nil
         ),
         SearchEntry(

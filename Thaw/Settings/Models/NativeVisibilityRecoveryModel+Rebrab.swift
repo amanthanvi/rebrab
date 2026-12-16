@@ -17,9 +17,14 @@ extension NativeVisibilityRecoveryModel {
     /// own record (Per-app hiding's journal) says it switched off, with when (MB-SEC-024). Only Rebrab's valid
     /// hides count (MenuBarAllowState.rebrabHides).
     nonisolated static func inventory(tracked: TrackedApplications, journal: Journal) -> Inventory {
-        let hides = MenuBarAllowState.rebrabHides(in: journal)
+        var hides = MenuBarAllowState.rebrabHides(in: journal)
         let reading = MenuBarAllowState.reading(of: tracked, switchedOffByRebrab: Set(hides.keys))
-        let off = Set(reading.allowed.filter { !$0.value }.keys)
+        var off = Set(reading.allowed.filter { !$0.value }.keys)
+        for (item, entry) in journal.appleHides {
+            let identifier = AppleMenuItems.recoveryID(item)
+            hides[identifier] = entry.at
+            off.insert(identifier)
+        }
         return Inventory(disabled: off.sorted(), recorded: hides.filter { off.contains($0.key) })
     }
 
@@ -80,7 +85,7 @@ extension NativeVisibilityRecoveryModel {
             requestAccess: {
                 // An unreadable record throws here, before anything is asked.
                 let journal = try control.journal.load()
-                let hasHides = !MenuBarAllowState.rebrabHides(in: journal).isEmpty
+                let hasHides = !journal.appleHides.isEmpty || !MenuBarAllowState.rebrabHides(in: journal).isEmpty
                 return access(hasGrant: mechanism.grantState(.tracked).isUsableForWrites, hasHides: hasHides) {
                     mechanism.requestGrant(.tracked)
                 }
@@ -98,10 +103,14 @@ extension NativeVisibilityRecoveryModel {
                 let report = await mechanism.restorePerAppHides(only: selected)
                 MenuBarAllowState.invalidate()
                 guard report.failures.isEmpty else { throw RestoreFailed(details: report.failures) }
-                return result(selected: selected, outcome: report.tracked)
+                let apple = report.restoredAppleItems.map(AppleMenuItems.recoveryID)
+                var restored = result(selected: selected.subtracting(apple), outcome: report.tracked)
+                restored.turnedOn = (restored.turnedOn + apple).sorted()
+                return restored
             },
             displayName: { bundleID in
-                NativeVisibilityRecoveryLaunch.displayName(
+                if let item = AppleMenuItems.recoverySwitch(bundleID) { return AppleMenuItems.name(item) }
+                return NativeVisibilityRecoveryLaunch.displayName(
                     forBundleID: bundleID,
                     applicationURL: NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID)
                 )

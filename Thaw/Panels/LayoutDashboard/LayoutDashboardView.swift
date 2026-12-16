@@ -102,7 +102,7 @@ struct LayoutDashboardView: View {
         }
         .navigationTitle("Layout")
         .navigationSubtitle(LayoutDashboardText.title(profileName: model.profileName))
-        .toolbar { LayoutDashboardToolbar(model: model) }
+        .toolbar { LayoutDashboardToolbar(model: model, isOrganizing: appState.layoutFeedback.isOrganizing) }
         .environment(appState)
     }
 }
@@ -110,6 +110,7 @@ struct LayoutDashboardView: View {
 /// The window toolbar: what it edits and a WIP badge, then capture and undo.
 private struct LayoutDashboardToolbar: ToolbarContent {
     let model: LayoutDashboardModel
+    let isOrganizing: Bool
 
     var body: some ToolbarContent {
         ToolbarItem(placement: .navigation) {
@@ -132,7 +133,7 @@ private struct LayoutDashboardToolbar: ToolbarContent {
         ToolbarItem(placement: .primaryAction) {
             Button("Organize", systemImage: "wand.and.rays") { model.organize?() }
                 .help("Put every item back where Layout has it. Only the items out of place move, and Undo takes it back.")
-                .disabled(!model.pin.isEditable || model.organize == nil || model.isOrganizing)
+                .disabled(!model.pin.isEditable || model.organize == nil || isOrganizing)
         }
         ToolbarItemGroup(placement: .primaryAction) {
             Button("Undo", systemImage: "arrow.uturn.backward") { model.undo.undo() }

@@ -18,7 +18,7 @@ struct ProfileApplication {
 
     private enum Admission {
         case settingsOnly
-        case arrangement(LayoutBackups.BackupLease, Arrangement)
+        case arrangement(LayoutBackups.BackupLease, Recovery)
         case refused(ProfileApplyResult.Refusal)
     }
 
@@ -36,6 +36,7 @@ struct ProfileApplication {
             /// Runs just before the backup, to hold an apply there.
             var beforeBackup: (() async -> Void)?
             var verify: (() async -> ProfileApplyResult.LayoutVerdict)?
+            var readPositions: () -> [String: Double] = { [:] }
 
             static let seed = LayoutBackups.backup(
                 itemSectionMap: [:],
@@ -111,7 +112,7 @@ extension ProfileApplication {
             coordinator.retryAfterNextReadableSettle(key, result: result) { [weak manager, weak appState] in
                 guard let manager, let appState, ProfilesFeature.isOnInDefaults,
                       options.startup?.isCurrent(on: manager) != false,
-                      Self.conditionHolds(key.source, startingPlace: startingPlace, now: manager.place())
+                      options.displayMatch.map({ manager.displayMatchIsCurrent($0) }) ?? Self.conditionHolds(key.source, startingPlace: startingPlace, now: manager.place())
                 else { return false }
                 var retry = options
                 // A first attempt refused in the lane was admitted and announced the switch, so Scripts' hooks don't run again.
@@ -134,13 +135,16 @@ extension ProfileApplication {
     ) async -> ProfileApplyResult {
         guard !Task.isCancelled else { return request.result(layout: .superseded) }
         let admission = await prepare(profile)
+        defer {
+            if case let .arrangement(_, recovery) = admission { recovery.cancel() }
+        }
         let lease: LayoutBackups.BackupLease?
         switch admission {
         case let .refused(reason):
             return await refused(reason, profile: profile, request: request)
-        case let .arrangement(before, arrangement):
+        case let .arrangement(before, recovery):
             if let refusal = readinessRefusal(unreadable: .barUnreadableBeforeBackup)
-                ?? (arrangement.stillMatches(Arrangement(manager: manager, appState: appState)) ? nil : .layoutRefused)
+                ?? (recovery.before.stillMatches(Arrangement(manager: manager, appState: appState)) ? nil : .layoutRefused)
             {
                 await LayoutBackups.BackupWriter.shared.release(before)
                 return await refused(refusal, profile: profile, request: request)
@@ -197,7 +201,7 @@ extension ProfileApplication {
         _ profile: Profile,
         request: ProfileApplyRequest,
         event: ProfileSwitch,
-        layout: (verdict: ProfileApplyResult.LayoutVerdict, correctedSpacers: Bool),
+        layout: Completion,
         settings: ProfileApplyResult.Settings,
         lease: LayoutBackups.BackupLease?,
         confirms: Bool,
@@ -209,6 +213,7 @@ extension ProfileApplication {
         }
         var result = request.result(settings: settings, layout: layout.verdict, backupURL: lease?.url)
         result.retryPending = isWaitingRetry(result)
+        result.recovery = layout.recovery
         if result.fullyApplied { manager.activeProfileID = profile.id }
         let tag = admission.tag(coordinator.episodes.triggerTag(for: result.origin), for: ProfileSwitchAnnouncer.triggerConnectionID)
         ProfileSwitchConfirmation.complete(
@@ -219,13 +224,17 @@ extension ProfileApplication {
     }
 
     private func prepare(_ profile: Profile) async -> Admission {
+        // A file already on disk may predate import validation. Refuse before hooks, settings or layout.
+        guard profile.hasValidSettings else { return .refused(.invalidSettings) }
         let current = Arrangement(manager: manager, appState: appState)
         guard ProfileArrangementRequest.needsAdmission(profile, current: current.fields) else { return .settingsOnly }
         if let refusal = preflight() { return .refused(refusal) }
-        let backup = await backupBeforeApply()
+        let recovery = Recovery(before: current, appState: appState)
+        let backup = await backupBeforeApply(recovery: recovery)
         if let url = backup.recoverableURL, let lease = backup.lease, LayoutBackups.canonical(url) == lease.url {
-            return .arrangement(lease, current)
+            return .arrangement(lease, recovery)
         }
+        recovery.cancel()
         if let lease = backup.lease { await LayoutBackups.BackupWriter.shared.release(lease) }
         // A lost grant while capturing is terminal and still gets the required backup notice.
         if case .barUnreadable = backup { return .refused(.barUnreadableBeforeBackup) }
@@ -239,13 +248,13 @@ extension ProfileApplication {
         return ProfileLayoutPreflight.refusal(in: appState)
     }
 
-    private func readinessRefusal(unreadable: ProfileApplyResult.Refusal) -> ProfileApplyResult.Refusal? {
+    func readinessRefusal(unreadable: ProfileApplyResult.Refusal) -> ProfileApplyResult.Refusal? {
         if let refusal = preflight() { return refusal }
         return Self.barIsUnreadable(inLane: unreadable == .barUnreadableInLane, readability: appState.itemManager.barReadability)
             ? unreadable : nil
     }
 
-    private func backupBeforeApply() async -> LayoutBackups.CaptureAndSaveOutcome {
+    private func backupBeforeApply(recovery: Recovery) async -> LayoutBackups.CaptureAndSaveOutcome {
         var folder: URL?
         var places: LayoutBackups.Places = { LayoutBackups.barPlaces(of: $0) }
         #if DEBUG
@@ -259,34 +268,44 @@ extension ProfileApplication {
                     requests.seed = seed
                     let caller = LayoutBackups.asked
                     let outcome = await LayoutBackups.$asked.withValue(requests) {
-                        await LayoutBackups.makeBeforeWaiting(.beforeProfileApply, appState: appState, in: folder, acquireLease: true, places: places)
+                        await LayoutBackups.makeBeforeWaiting(.beforeProfileApply, appState: appState, in: folder, acquireLease: true, onCapture: recovery.capture, places: places)
                     }
                     caller?.reasons += requests.reasons
                     return outcome
                 }
             }
         #endif
-        return await LayoutBackups.makeBeforeWaiting(.beforeProfileApply, appState: appState, in: folder, acquireLease: true, places: places)
+        return await LayoutBackups.makeBeforeWaiting(.beforeProfileApply, appState: appState, in: folder, acquireLease: true, onCapture: recovery.capture, places: places)
+    }
+
+    private struct Completion {
+        let verdict: ProfileApplyResult.LayoutVerdict
+        var correctedSpacers = false
+        var recovery: ProfileApplyResult.Recovery = .none
     }
 
     private func finishLayout(
         _ profile: Profile, admission: Admission, relaunch: Bool, request: ProfileApplyRequest
-    ) async -> (verdict: ProfileApplyResult.LayoutVerdict, correctedSpacers: Bool) {
+    ) async -> Completion {
         let waveEnded = await ProfileManager.runSpacingWave(
             on: appState.itemManager,
             apply: ProfileManager.spacingApply(appState: appState, relaunchApps: relaunch),
             onError: { manager.diagLog.error("spacingRelaunch: applyOffset failed: \(DiagnosticLogger.errorCode($0))") }
         )
-        guard waveEnded, !Task.isCancelled, coordinator.ownsEffects(request) else { return (.interrupted, false) }
-        guard case let .arrangement(_, before) = admission else { return (.notRequested, false) }
+        guard waveEnded, !Task.isCancelled, coordinator.ownsEffects(request) else { return Completion(verdict: .interrupted) }
+        guard case let .arrangement(_, recovery) = admission else { return Completion(verdict: .notRequested) }
+        let before = recovery.before
         let verifier = ProfileLayoutLiveVerification(appState: appState, profile: profile, expectedPlace: before.place)
         let report = LayoutApplyReport(recheckAdmission: {
             guard coordinator.ownsEffects(request), manager.place() == before.place else { return .layoutRefused }
             if let refusal = readinessRefusal(unreadable: .barUnreadableInLane) { return refusal }
+            guard before.spacers == appState.spacerManager.spacers else { return .layoutRefused }
+            recovery.checkBeforeCommit(in: self)
             appState.menuBarManager.stopSwap()
             ProfileArrangementRequest.applyPreferences(profile, to: appState)
             return nil
         })
+        report.didCommit = { recovery.recordCommit(in: self) }
         report.setVerification { [weak report] in
             guard let report else { return .unverified(limits: []) }
             #if DEBUG
@@ -295,9 +314,14 @@ extension ProfileApplication {
             return await verifier.verdict(report: report)
         }
         let ran = await report.apply(profile.menuBarLayout, using: appState.itemManager)
-        if Task.isCancelled || report.superseded || manager.place() != before.place { return (.interrupted, false) }
-        guard ran else { return (.refused(report.profileAdmissionRefusal ?? .layoutRefused), false) }
-        return (report.profileVerdict ?? .unverified(limits: []), !report.spacersKeptVisible.isEmpty)
+        if Task.isCancelled || report.superseded || manager.place() != before.place { return Completion(verdict: .interrupted) }
+        guard ran else { return Completion(verdict: .refused(report.profileAdmissionRefusal ?? .layoutRefused)) }
+        let verdict = report.profileVerdict ?? .unverified(limits: [])
+        var completion = Completion(verdict: verdict, correctedSpacers: !report.spacersKeptVisible.isEmpty)
+        if case .failed = verdict {
+            completion.recovery = await recover(profile, request: request, recovery: recovery, report: report)
+        }
+        return completion
     }
 
     private func switchEvent(_ profile: Profile, previousID: UUID?, triggerEpoch: UUID?) -> ProfileSwitch {
@@ -328,48 +352,6 @@ extension ProfileApplication {
            coordinator.notice?.attemptID == result.attemptID, !Task.isCancelled
         {
             RebrabHUD.show(symbol: "exclamationmark.triangle", text: "\(message)")
-        }
-    }
-}
-
-private extension ProfileApplication {
-    struct Arrangement {
-        let place: (spaceKey: String?, displayUUID: String?)
-        let sections: [String: MenuBarSectionName]
-        let order: [MenuBarSectionName: [String]]
-        let pins: Set<String>
-        let alwaysHiddenPins: Set<String>
-        let groups: MenuBarItemGroupSet
-        let alwaysHiddenEnabled: Bool
-        let newItemsPlacement: MenuBarItemManager.NewItemsPlacement
-
-        init(manager: ProfileManager, appState: AppState) {
-            place = manager.place()
-            let controller = appState.menuBarManager.sectionController
-            sections = controller.sectionAssignment
-            order = controller.sectionItemOrder
-            pins = appState.itemManager.pinnedHiddenBundleIDs
-            alwaysHiddenPins = appState.itemManager.pinnedAlwaysHiddenBundleIDs
-            groups = appState.itemGroupManager.groupSet
-            alwaysHiddenEnabled = appState.settings.layout.enableAlwaysHiddenSection
-            newItemsPlacement = appState.itemManager.newItemsPlacement
-        }
-
-        func stillMatches(_ other: Arrangement) -> Bool {
-            place == other.place && sections == other.sections && order == other.order
-                && pins == other.pins && alwaysHiddenPins == other.alwaysHiddenPins
-                && groups == other.groups && alwaysHiddenEnabled == other.alwaysHiddenEnabled
-                && newItemsPlacement == other.newItemsPlacement
-        }
-
-        var fields: ProfileArrangementRequest.Current {
-            .init(
-                pinnedHidden: pins,
-                pinnedAlwaysHidden: alwaysHiddenPins,
-                groups: groups,
-                alwaysHiddenEnabled: alwaysHiddenEnabled,
-                newItemsPlacement: newItemsPlacement
-            )
         }
     }
 }

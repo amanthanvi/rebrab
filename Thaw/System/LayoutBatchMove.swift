@@ -18,7 +18,6 @@ nonisolated enum LayoutBatchMoveError: Error, Equatable, Sendable {
     case sectionDisabled(MenuBarSectionName)
     case unknownItem(String)
     case controlItem(String)
-    case spacerVisibleOnly
     case groupedItem(String)
     case notMovable(String, MenuBarSectionName)
     case unknownAnchor(String)
@@ -35,7 +34,7 @@ nonisolated enum LayoutBatchMoveError: Error, Equatable, Sendable {
             LauncherURIResponse.invalidRequest
         case .sectionDisabled: "sectionDisabled"
         case .unknownItem: "itemUnavailable"
-        case .controlItem, .groupedItem, .notMovable, .spacerVisibleOnly: "itemNotMovable"
+        case .controlItem, .groupedItem, .notMovable: "itemNotMovable"
         case .unknownAnchor: "anchorUnavailable"
         case .moveRefused: "moveRefused"
         case .layoutUnreadable: "layoutUnreadable"
@@ -53,7 +52,6 @@ nonisolated enum LayoutBatchMoveError: Error, Equatable, Sendable {
         case let .sectionDisabled(section): "The \(section.rawValue) section is turned off"
         case let .unknownItem(id): "No item in Layout has the identifier \(id)"
         case let .controlItem(id): "Item \(id) is one of Rebrab's own control items"
-        case .spacerVisibleOnly: MenuBarSpacerIdentity.visibleOnlyReason
         case let .groupedItem(id): "Item \(id) belongs to a group; list every member to move the group as a whole"
         case let .notMovable(id, section): "Item \(id) cannot move to \(section.rawValue)"
         case let .unknownAnchor(id): "No item in the target section has the identifier \(id)"
@@ -74,7 +72,6 @@ nonisolated struct LayoutBatchMoveSnapshot: Equatable, Sendable {
         let assignableSections: Set<MenuBarSectionName>
         /// Whether the item can change place inside Visible.
         let reordersInVisible: Bool
-        var isSpacer = false
     }
 
     /// Each enabled section's items, left to right as the Layout pane shows them.
@@ -219,9 +216,6 @@ nonisolated struct LayoutBatchMove: Equatable, Sendable {
     ) -> LayoutBatchMoveError? {
         if entry.isControlItem {
             return .controlItem(entry.id)
-        }
-        if section != .visible, entry.isSpacer {
-            return .spacerVisibleOnly
         }
         if let groupID = entry.groupID, !Set(itemIDs).isSuperset(of: snapshot.members(ofGroup: groupID)) {
             return .groupedItem(entry.id)

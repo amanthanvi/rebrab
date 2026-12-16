@@ -111,7 +111,7 @@ final class MenuBarOverlayPanel: NSPanel {
     /// Non-main screens need one read because only the main bar reflows on app switches. Only a shape that follows the items reads it.
     func trackApplicationMenuFrame() {
         menuFrameSettleTask?.cancel()
-        guard appState?.appearanceManager.effectiveConfiguration.shapeKind.followsItems == true else { return }
+        guard appState?.appearanceManager.effectiveConfiguration(on: owningScreen).shapeKind.followsItems == true else { return }
         let screen = owningScreen
         menuFrameSettleTask = Task { @MainActor [weak self] in
             _ = await ApplicationMenuFrameSettle.run(
@@ -254,8 +254,8 @@ final class MenuBarOverlayPanel: NSPanel {
 
     /// Observe effective appearance for window-level changes; wrap the task in the panel's cancellable set.
     private func observeConfigurationForWindowLevel(appearanceManager: MenuBarAppearanceManager) -> AnyCancellable {
-        let task = Task { @MainActor [weak self, appearanceManager] in
-            let changes = Observations { appearanceManager.effectiveConfiguration }
+        let task = Task { @MainActor [weak self, appearanceManager, owningScreen] in
+            let changes = Observations { appearanceManager.overlayConfiguration(on: owningScreen) }
             for await _ in changes {
                 guard let self else { return }
                 updateWindowLevel()
@@ -279,8 +279,8 @@ final class MenuBarOverlayPanel: NSPanel {
     /// Skip frame reads during teardown (pipelines can still fire) or system hiding, when geometry is not on screen.
     private func refreshApplicationMenuFrame() {
         guard
-            let menuBarManager = appState?.menuBarManager,
-            !menuBarManager.isMenuBarHiddenBySystem
+            let appState, !appState.menuBarManager.isMenuBarHiddenBySystem,
+            appState.appearanceManager.effectiveConfiguration(on: owningScreen).shapeKind.followsItems
         else {
             return
         }
@@ -390,10 +390,7 @@ final class MenuBarOverlayPanel: NSPanel {
     /// so the menu bar's own blur blends the content and items stay crisp.
     private func updateWindowLevel() {
         guard let appState else { return }
-        let config = appState.appearanceManager.effectiveConfiguration
-        let hasAppearance = config.current.tintKind != .noTint
-            || config.shapeKind != .noShape
-            || config.current.backgroundKind != .none
+        let hasAppearance = appState.appearanceManager.overlayConfiguration(on: owningScreen).staticConfiguration.needsOverlay
         let newLevel = Self.overlayLevel(
             hasAppearance: hasAppearance,
             isFullscreenSpace: OverlaySpaceLookup.isFullscreenSpace(on: owningScreen)
@@ -437,16 +434,13 @@ private final class MenuBarOverlayPanelContentView: NSView {
     @Published private var fullConfiguration: MenuBarAppearanceConfigurationV2 =
         .defaultConfiguration
 
-    @Published private var previewConfiguration:
-        MenuBarAppearancePartialConfiguration?
-
     @Published private var averageColorInfo: MenuBarAverageColorInfo?
 
     /// The dominant colors of the wallpaper behind this panel's screen, for
     /// the adaptive gradient tint. nil until the first palette capture lands.
     @Published private var wallpaperPalette: WallpaperPalette?
 
-    /// The shade macOS drew the icons in, read only while a glass finish follows it.
+    /// The last known icon shade for this display, shared with the Bar.
     @Published private var iconShade: MenuBarIconShade?
     private var iconShadeTask: Task<Void, Never>?
     private var iconShadeSchedule = IconShadeReadSchedule()
@@ -487,12 +481,7 @@ private final class MenuBarOverlayPanelContentView: NSView {
         content.translatesAutoresizingMaskIntoConstraints = false
         content.wantsLayer = true
         view.contentView = content
-        NSLayoutConstraint.activate([
-            content.topAnchor.constraint(equalTo: view.topAnchor),
-            content.leadingAnchor.constraint(equalTo: view.leadingAnchor),
-            content.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-            content.bottomAnchor.constraint(equalTo: view.bottomAnchor),
-        ])
+        content.pinEdges(to: view)
         return view
     }()
 
@@ -589,15 +578,8 @@ private final class MenuBarOverlayPanelContentView: NSView {
         window as? MenuBarOverlayPanel
     }
 
-    /// The colors to draw with: the live preview while one is up, and the
-    /// stored configuration for the current appearance otherwise.
     private var configuration: MenuBarAppearancePartialConfiguration {
-        if let appState = overlayPanel?.appState,
-           let preview = appState.appearanceManager.previewConfiguration
-        {
-            return preview
-        }
-        return fullConfiguration.current
+        fullConfiguration.staticConfiguration
     }
 
     override func viewDidMoveToWindow() {
@@ -615,31 +597,18 @@ private final class MenuBarOverlayPanelContentView: NSView {
 
         if let overlayPanel {
             if let appState = overlayPanel.appState {
-                // Observe effective and preview configuration together; effectiveConfiguration also covers Space overrides.
-                let task = Task { @MainActor [weak self, appearanceManager = appState.appearanceManager, edgeWatcher = appState.menuBarManager.leadingEdgeWatcher] in
-                    let changes = Observations {
-                        (appearanceManager.effectiveConfiguration, appearanceManager.previewConfiguration)
-                    }
-                    for await (full, preview) in changes {
+                let task = Task { @MainActor [weak self, manager = appState.appearanceManager, screen = overlayPanel.owningScreen] in
+                    let changes = Observations { manager.overlayConfiguration(on: screen) }.removeDuplicates()
+                    for await full in changes {
                         guard let self else { return }
-                        if fullConfiguration != full {
-                            let followedItems = fullConfiguration.shapeKind.followsItems
-                            fullConfiguration = full
-                            // Start, or stop, reading the items when the shape starts or stops needing them.
-                            if full.shapeKind.followsItems != followedItems {
-                                edgeFollow.update(edgeWatcher, wanted: full.shapeKind.followsItems)
-                                overlayPanel.trackApplicationMenuFrame()
-                                scheduleAXItemBoundsRefresh(.immediate)
-                            }
-                        }
-                        if previewConfiguration != preview {
-                            previewConfiguration = preview
-                        }
-                        readIconShadeIfFollowed()
+                        applyConfiguration(full)
                     }
                 }
-                AnyCancellable { task.cancel() }
-                    .store(in: &subscriptions)
+                AnyCancellable { task.cancel() }.store(in: &subscriptions)
+
+                appState.appearanceManager.iconShades.follow(overlayPanel.owningScreen.displayID) { [weak self] shade in
+                    self?.iconShade = shade
+                }.store(in: &subscriptions)
 
                 let colorsTask = Task { @MainActor [weak self, menuBarManager = appState.menuBarManager] in
                     let changes = Observations { menuBarManager.averageColors }
@@ -689,8 +658,8 @@ private final class MenuBarOverlayPanelContentView: NSView {
                 }
 
                 // Refresh macOS 27 physical AX geometry after cache changes.
-                let cacheTask = Task { @MainActor [weak self, itemManager = appState.itemManager] in
-                    let changes = Observations { itemManager.itemCache }.removeDuplicates()
+                let cacheTask = Task { @MainActor [weak self, itemManager = appState.itemManager, groups = appState.itemGroupManager] in
+                    let changes = Observations { (itemManager.itemCache, groups.groupSet) }
                     for await _ in changes {
                         guard let self else { return }
                         // Freeze so a transient AX read during the
@@ -726,7 +695,7 @@ private final class MenuBarOverlayPanelContentView: NSView {
         }
 
         // These send before the values are stored, so the surfaces read them a turn later; Reduce Transparency redraws too.
-        $fullConfiguration.replace(with: ()).merge(with: $previewConfiguration.replace(with: ()))
+        $fullConfiguration.replace(with: ())
             .merge(with: $averageColorInfo.removeDuplicates().replace(with: ()))
             .merge(with: $wallpaperPalette.removeDuplicates().replace(with: ()))
             .merge(with: $iconShade.replace(with: ())).merge(with: MenuBarMaterialSurface.displayOptionsChanges).afterStored()
@@ -741,6 +710,19 @@ private final class MenuBarOverlayPanelContentView: NSView {
 
         // Populate before the first draw.
         scheduleAXItemBoundsRefresh(.immediate)
+    }
+
+    private func applyConfiguration(_ full: MenuBarAppearanceConfigurationV2) {
+        let previous = fullConfiguration
+        fullConfiguration = full
+        if previous.shapeKind.followsItems != full.shapeKind.followsItems {
+            edgeFollow.update(overlayPanel?.appState?.menuBarManager.leadingEdgeWatcher, wanted: full.shapeKind.followsItems)
+            overlayPanel?.trackApplicationMenuFrame()
+            scheduleAXItemBoundsRefresh(.immediate)
+        } else if previous.separatesGroups != full.separatesGroups || previous.separatesPills != full.separatesPills {
+            scheduleAXItemBoundsRefresh(.immediate)
+        }
+        readIconShadeIfFollowed()
     }
 
     /// Trim or extend cached bounds to the live leading edge; full AX walks take seconds and restart on changes.
@@ -803,7 +785,9 @@ private final class MenuBarOverlayPanelContentView: NSView {
             from: snapshot,
             on: displayBounds,
             displayBounds: NSScreen.allDisplayBoundsCG,
-            context: context
+            context: context,
+            groups: fullConfiguration.separatesGroups ? overlayPanel?.appState?.itemGroupManager.groupSet : nil,
+            separateAtSpacers: fullConfiguration.separatesPills
         )
     }
 
@@ -914,10 +898,9 @@ private final class MenuBarOverlayPanelContentView: NSView {
         )
     }
 
-    /// The trailing pill cut at each spacer, in the view's coordinates, when asked for a pill for
-    /// each run of icons; empty when one pill stands, and while the bounds are frozen, as the frozen bounds are stale.
+    /// Keep drawing the previous cuts while the matching pill bounds are frozen.
     private func separatedTrailingPieces(of trailing: CGRect, on screen: NSScreen) -> [CGRect] {
-        guard fullConfiguration.separatesPills, !splitPillGeometryFrozen, !cachedDividerFrames.isEmpty else { return [] }
+        guard fullConfiguration.separatesPills || fullConfiguration.separatesGroups, !cachedDividerFrames.isEmpty else { return [] }
         let originX = CGDisplayBounds(screen.displayID).minX
         return MenuBarSplitPillGeometry.clusterBounds(
             of: trailing,
@@ -1028,22 +1011,9 @@ private final class MenuBarOverlayPanelContentView: NSView {
             panel.contentView = container
 
             backgroundMaterialView.pinEdges(to: container, bottomInset: 5)
-            NSLayoutConstraint.activate([
-                glassView.topAnchor.constraint(equalTo: container.topAnchor),
-                glassView.leadingAnchor.constraint(equalTo: container.leadingAnchor),
-                glassView.trailingAnchor.constraint(equalTo: container.trailingAnchor),
-                glassView.bottomAnchor.constraint(equalTo: container.bottomAnchor, constant: -5),
-
-                backgroundLiquidGlassView.topAnchor.constraint(equalTo: container.topAnchor),
-                backgroundLiquidGlassView.leadingAnchor.constraint(equalTo: container.leadingAnchor),
-                backgroundLiquidGlassView.trailingAnchor.constraint(equalTo: container.trailingAnchor),
-                backgroundLiquidGlassView.bottomAnchor.constraint(equalTo: container.bottomAnchor, constant: -5),
-
-                realContent.topAnchor.constraint(equalTo: container.topAnchor),
-                realContent.leadingAnchor.constraint(equalTo: container.leadingAnchor),
-                realContent.trailingAnchor.constraint(equalTo: container.trailingAnchor),
-                realContent.bottomAnchor.constraint(equalTo: container.bottomAnchor),
-            ])
+            glassView.pinEdges(to: container, bottomInset: 5)
+            backgroundLiquidGlassView.pinEdges(to: container, bottomInset: 5)
+            realContent.pinEdges(to: container)
             updateBackgroundGlassSurface(glassView)
         } else if isBackgroundGlassActive {
             isBackgroundGlassActive = false
@@ -1055,10 +1025,16 @@ private final class MenuBarOverlayPanelContentView: NSView {
         }
     }
 
+    private func surfaceAppearance(_ mode: MenuBarSurfaceMode) -> NSAppearance? {
+        MenuBarSurfaceMode.appearance(mode.scheme(iconShade: iconShade, sample: averageColorInfo?.color))
+    }
+
     private func updateBackgroundGlassSurface(_ glassView: NSGlassEffectView) {
+        let surface = surfaceAppearance(configuration.effectiveBackgroundMode)
         if configuration.backgroundKind == .material {
             glassView.isHidden = true
             backgroundLiquidGlassView.isHidden = true
+            backgroundMaterialView.appearance = surface
             MenuBarMaterialSurface.apply(configuration.backgroundMaterialThickness, to: backgroundMaterialView)
             backgroundMaterialView.isHidden = false
             return
@@ -1071,6 +1047,7 @@ private final class MenuBarOverlayPanelContentView: NSView {
                 origin: .zero,
                 size: CGSize(width: bounds.width, height: max(0, bounds.height - 5))
             )
+            backgroundLiquidGlassView.appearance = surface
             backgroundLiquidGlassView.update(
                 path: CGPath(rect: glassBounds, transform: nil),
                 tint: .init(isColored: configuration.backgroundGlassIsColored, color: configuration.backgroundColor, opacity: configuration.backgroundOpacity),
@@ -1081,55 +1058,43 @@ private final class MenuBarOverlayPanelContentView: NSView {
             backgroundLiquidGlassView.isHidden = false
         } else {
             backgroundLiquidGlassView.isHidden = true
-            configureGlassView(
-                glassView,
-                style: style,
-                isColored: configuration.backgroundGlassIsColored,
-                tintColor: configuration.backgroundColor,
-                opacity: configuration.backgroundOpacity
-            )
+            configureGlassView(glassView, style: style, appearance: surface)
             glassView.isHidden = false
         }
     }
 
-    private func configureGlassView(
-        _ glassView: NSGlassEffectView,
-        style: MenuBarGlassFinish,
-        isColored: Bool,
-        tintColor: CGColor,
-        opacity: Double
-    ) {
+    /// Tinted glass uses the shape-aware container. Plain glass never carries a separate tint.
+    private func configureGlassView(_ glassView: NSGlassEffectView, style: MenuBarGlassFinish, appearance: NSAppearance?) {
         glassView.style = style.nsGlassStyle
-        glassView.tintColor = if style.usesTint, isColored {
-            NSColor(cgColor: tintColor)?.withAlphaComponent(opacity)
-        } else {
-            nil
-        }
-        let hasFinish = MenuBarPrivateGlass.apply(style.privateVariant, to: glassView) && style.followsIconShade
-        // macOS draws the icons over this glass, so a finish takes their shade: read from
-        // the icons when known, else estimated from the bar's colour.
-        let barLuminance = averageColorInfo.flatMap { ForegroundContrast.relativeLuminance(of: $0.color) }
-        let appearanceName = (iconShade ?? barLuminance.map(MenuBarIconShade.estimated))?.matchingGlassAppearance
-        glassView.appearance = hasFinish ? appearanceName.flatMap(NSAppearance.init(named:)) : nil
+        glassView.tintColor = nil
+        MenuBarPrivateGlass.apply(style.privateVariant, to: glassView)
+        glassView.appearance = appearance
     }
 
     /// Reads the icons' shade when a finish follows it and it's unknown, or
     /// again when the bar changed. IconShadeReadSchedule decides when.
     private func readIconShadeIfFollowed() {
-        let followed = configuration.tintGlassStyle.followsIconShade || configuration.backgroundGlassStyle.followsIconShade
-        guard followed, let panel = overlayPanel,
+        guard configuration.readsIconShade else {
+            iconShadeTask?.cancel()
+            iconShadeTask = nil
+            iconShadeSchedule.reset()
+            return
+        }
+        guard let panel = overlayPanel,
               iconShadeSchedule.shouldStart(bar: averageColorInfo, hasShade: iconShade != nil)
         else {
             return
         }
         let displayID = panel.owningScreen.displayID
+        guard let publish = panel.appState?.appearanceManager.iconShades.start(on: displayID) else {
+            iconShadeSchedule.reset()
+            return
+        }
         iconShadeTask = Task { [weak self] in
             let shade = await MenuBarIconShade.read(displayID: displayID)
             guard let self, !Task.isCancelled else { return }
             iconShadeTask = nil
-            if let shade, shade != iconShade {
-                iconShade = shade
-            }
+            if let shade { publish(shade) }
             if iconShadeSchedule.finish(found: shade != nil) {
                 readIconShadeIfFollowed()
             }
@@ -1152,17 +1117,14 @@ private final class MenuBarOverlayPanelContentView: NSView {
         }
 
         let style = configuration.tintGlassFinish
+        let surface = surfaceAppearance(configuration.effectiveTintMode)
         if style.usesShapeAwareSurface {
             if tintLiquidGlassView.superview == nil {
                 addSubview(tintLiquidGlassView, positioned: .above, relativeTo: nil)
-                NSLayoutConstraint.activate([
-                    tintLiquidGlassView.topAnchor.constraint(equalTo: topAnchor),
-                    tintLiquidGlassView.leadingAnchor.constraint(equalTo: leadingAnchor),
-                    tintLiquidGlassView.trailingAnchor.constraint(equalTo: trailingAnchor),
-                    tintLiquidGlassView.bottomAnchor.constraint(equalTo: bottomAnchor),
-                ])
+                tintLiquidGlassView.pinEdges(to: self)
             }
 
+            tintLiquidGlassView.appearance = surface
             tintLiquidGlassView.update(
                 path: shapeCGPath,
                 tint: .init(isColored: configuration.tintGlassIsColored, color: configuration.tintColor, opacity: configuration.tintOpacity),
@@ -1179,25 +1141,14 @@ private final class MenuBarOverlayPanelContentView: NSView {
         tintLiquidGlassView.isHidden = true
         if tintGlassView.superview == nil {
             addSubview(tintGlassView, positioned: .above, relativeTo: nil)
-            NSLayoutConstraint.activate([
-                tintGlassView.topAnchor.constraint(equalTo: topAnchor),
-                tintGlassView.leadingAnchor.constraint(equalTo: leadingAnchor),
-                tintGlassView.trailingAnchor.constraint(equalTo: trailingAnchor),
-                tintGlassView.bottomAnchor.constraint(equalTo: bottomAnchor),
-            ])
+            tintGlassView.pinEdges(to: self)
             tintGlassView.layer?.mask = tintGlassMaskLayer
             tintGlassView.contentView?.layer?.mask = tintGlassContentMaskLayer
             tintGlassView.contentView?.layer?.addSublayer(tintGlassBorderLayer)
         }
         tintGlassMaskLayer.path = shapeCGPath
         tintGlassContentMaskLayer.path = shapeCGPath
-        configureGlassView(
-            tintGlassView,
-            style: style,
-            isColored: configuration.tintGlassIsColored,
-            tintColor: configuration.tintColor,
-            opacity: configuration.tintOpacity
-        )
+        configureGlassView(tintGlassView, style: style, appearance: surface)
 
         if configuration.hasBorder {
             tintGlassBorderLayer.path = shapeCGPath
@@ -1352,7 +1303,7 @@ extension MenuBarOverlayPanelContentView {
             }
         case .gradient:
             configuration.tintGradient
-                .withAlpha(configuration.tintOpacity)
+                .applyingOpacity(configuration.tintOpacity)
                 .draw(in: rect, using: .displayP3)
         case .adaptive:
             if let colorInfo = averageColorInfo,
@@ -1386,6 +1337,7 @@ extension MenuBarOverlayPanelContentView {
             addSubview(tintMaterialView, positioned: .above, relativeTo: nil)
             tintMaterialView.pinEdges(to: self)
         }
+        tintMaterialView.appearance = surfaceAppearance(configuration.effectiveTintMode)
         tintMaterialView.update(
             path: shapeCGPath,
             thickness: configuration.tintMaterialThickness,
@@ -1412,7 +1364,7 @@ extension MenuBarOverlayPanelContentView {
             }
         case .gradient:
             configuration.backgroundGradient
-                .withAlpha(configuration.backgroundOpacity)
+                .applyingOpacity(configuration.backgroundOpacity)
                 .draw(in: rect, using: .displayP3)
         case .glass, .material:
             break

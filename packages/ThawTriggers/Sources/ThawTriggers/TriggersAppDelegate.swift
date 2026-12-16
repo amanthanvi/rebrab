@@ -222,12 +222,16 @@ extension TriggersAppDelegate {
                 self?.isHostQuitting = false
             }
         )
+        manager.sendControls = { [weak bridge] in bridge?.sendControls($0, $1) }
         bridge.onPause = { [weak self] event in
             switch event {
             case let .state(wire, zen):
                 self?.forgetItemRequest()
                 self?.manager?.receivePause(wire, zen: zen)
                 self?.quit.finish()
+            case let .command(wire, command, issued):
+                guard self?.hasLiveEpoch == true, self?.quit.isPending == false else { return }
+                self?.manager?.receiveControl(command, on: wire, issued: issued)
             case let .acknowledgment(line, after):
                 self?.manager?.receiveAck(line, after: after)
             }

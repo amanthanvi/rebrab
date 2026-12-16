@@ -41,6 +41,7 @@ struct RevealLockSurfaceScanTests {
         #"\.itemCache\b"#,
         #"\.managedItems\b"#,
         #"\bmanagedItem\(with"#,
+        #"\.itemForLayoutUndo\(with"#,
         #"\.(managedItemTags|itemsNotShownOnBarTags)\b"#,
         #"\bpublishedListing\("#,
         #"\bDisplayedItemInventory\.cache\("#,
@@ -80,9 +81,9 @@ struct RevealLockSurfaceScanTests {
         // Moves read the full inventory: a lock refuses them at the commit (RevealGate.allowsMove), not by hiding items.
         "Thaw/Panels/LayoutBar/LayoutBarPaddingView.swift": (7, "drop and move sources, the spacer and Visible geometry"),
         "Thaw/Panels/LayoutBar/LayoutBarPaddingView+CrossSectionDrop.swift": (2, "a cross-section drop's source"),
-        "Thaw/Panels/LayoutBar/LayoutBarPaddingView+SpacerDrop.swift": (1, "a spacer drop's members"),
         "Thaw/Panels/LayoutEditor/LayoutDropCommit+Live.swift": (1, "a drop commit's source"),
         "Thaw/Panels/LayoutDashboard/LayoutGroupNavigation.swift": (1, "a list group drop's section items"),
+        "Thaw/Items/Spacers/MenuBarSpacerPlacement.swift": (1, "resolve an undo tag before the move checks its grant"),
         "Thaw/Panels/LayoutBar/LayoutSectionMoveUndo.swift": (3, "an undone or redone move's items, by tag"),
         "Thaw/Panels/LayoutBar/LayoutSelectionActions.swift": (2, "alert-reveal IDs; a refusal's name, screened for the host"),
         "Thaw/Panels/Search/MenuBarSearchItemActions.swift": (2, "a move's landing and a menu's order, names screened"),
@@ -97,7 +98,6 @@ struct RevealLockSurfaceScanTests {
         "Thaw/Settings/SettingsPanes/CaptureInspectorSection.swift": (1, "a count"),
         "Thaw/Settings/SettingsPanes/Layout/HidingMethodSection.swift": (1, "a count of apps"),
         "Thaw/Settings/SettingsPanes/Tools/MacOSChecklistSection.swift": (1, "bundle IDs for a checklist"),
-        "Thaw/Settings/SettingsPanes/Layout/LayoutBarsLoading.swift": (1, "a log's count"),
         "Thaw/Panels/ArrivalPrompt/ArrivalPrompt.swift": (1, "a new item's own placement question (MB-SEC-042)"),
         // The settings process's trusted mirror: the app's inventory as it is, which every view there screens.
         "Thaw/Settings/Process/Features/SettingsLink+Items.swift": (3, "the items relay"),
@@ -108,7 +108,6 @@ struct RevealLockSurfaceScanTests {
         "Thaw/Panels/ThawBar/ThawBar.swift": (2, "the control item's frame; a hiding experiment's refresh, which names nothing"),
         "Thaw/Panels/ThawBar/ThawBarItems.swift": (2, "published IDs, which only keep the listing to what was published"),
         "Thaw/Panels/ThawBar/ThawBarItems+Listing.swift": (3, "geometry's tags; a folder's members and the listing, which items screens for the host"),
-        "Thaw/Panels/ThawBar/ThawBarKeyboardFocus+View.swift": (1, "whether an item opens at its frame"),
         "Thaw/Panels/ThawBar/ThawBarContentView.swift": (1, "a log's count"),
         // The capture pipeline: Capture Hidden Items' prewarm reads the screened inventory, and its batches are screened
         // again before the screenshot and before they publish (`MenuBarItemImageCache+CaptureRevealLock`).
@@ -262,6 +261,7 @@ struct RevealLockSurfaceScanTests {
         #expect(try Self.violations(in: "a.itemCache.managedItems") == 2, "each read counts")
 
         #expect(try Self.violations(in: "let i = itemManager.managedItem(withTag: tag)?.displayName") == 1)
+        #expect(try Self.violations(in: "let i = itemManager.itemForLayoutUndo(withTag: tag)") == 1)
         #expect(try Self.violations(in: "let i = itemManager.managedItem(withWindowID: id)") == 1)
         #expect(try Self.violations(in: ".onChange(of: itemManager.managedItemTags) {}") == 1)
         #expect(try Self.violations(in: "let n = itemManager.itemsNotShownOnBarTags") == 1)

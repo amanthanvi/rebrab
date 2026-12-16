@@ -12,7 +12,7 @@ import Testing
 @testable import Thaw
 
 /// A reveal's presentation through MenuBarSection.show (#132 round 1, item 1): every reveal of Hidden, the icon's
-/// included, counts what room would free; macOS's overflow opens the Rebrab Bar unless a cached fit with room is known;
+/// included, counts what room would free. By default macOS's overflow opens the Bar unless a fit with room is known.
 /// Always Hidden and a reveal forced inline ignore room.
 @MainActor
 @Suite("MenuBarSection.show with room", .serialized, .scratchDefaults)
@@ -67,13 +67,14 @@ struct MenuBarSectionShowTests {
         on screen: NSScreen,
         available: CGFloat?,
         nativeOverflow: Bool = false,
-        forcingInline: Bool = false
+        forcingInline: Bool = false,
+        origin: RevealOrigin = .request
     ) -> [MenuBarSection.Name] {
         let presented = Presented()
         let capacity = RevealCapacity(available: available, answer: .inactive, nativeOverflow: nativeOverflow)
         MenuBarSection.$capacityForTesting.withValue(capacity) {
             MenuBarSection.$rebrabBarForTesting.withValue({ presented.names.append($0) }) {
-                section.show(forcingInline: forcingInline, on: screen, origin: .request)
+                section.show(forcingInline: forcingInline, on: screen, origin: origin)
             }
         }
         return presented.names
@@ -100,7 +101,7 @@ struct MenuBarSectionShowTests {
         #expect(offController.revealedSection == nil)
     }
 
-    @Test("macOS's overflow opens the Rebrab Bar unless the reveal fits with room in the cached width")
+    @Test("By default macOS's overflow opens the Rebrab Bar unless the reveal fits with room in the cached width")
     func nativeOverflow() throws {
         let (fits, fitsController, _, screen) = try make(.hidden)
         #expect(show(fits, on: screen, available: 40, nativeOverflow: true).isEmpty)
@@ -111,6 +112,91 @@ struct MenuBarSectionShowTests {
         #expect(show(unknown, on: unknownScreen, available: nil, nativeOverflow: true) == [.hidden], "no cached width: no known fit")
         let (off, _, _, offScreen) = try make(.hidden, setting: .off)
         #expect(show(off, on: offScreen, available: 400, nativeOverflow: true) == [.hidden], "no room: as before")
+    }
+
+    @Test("With automatic opening off, a reveal that fits stays inline even when macOS shows overflow")
+    func nativeOverflowOptOut() throws {
+        for name in [MenuBarSection.Name.hidden, .visible, .alwaysHidden] {
+            let (section, controller, _, screen) = try make(name, setting: .off)
+            let app = try #require(section.appState)
+            app.settings.thawBar.useThawBarOnNativeOverflow = false
+            app.itemManager.itemCache[.alwaysHidden] = [RevealRoomWiringTests.item("com.a", "A", x: 20)]
+            #expect(show(section, on: screen, available: 102, nativeOverflow: true).isEmpty)
+            #expect(controller.revealedSection == (name == .alwaysHidden ? .alwaysHidden : .hidden))
+        }
+    }
+
+    @Test("Turning off automatic opening never removes the fallback for a short or unmeasured bar")
+    func nativeOverflowFallback() throws {
+        let (section, controller, _, screen) = try make(.hidden, setting: .off)
+        let app = try #require(section.appState)
+        app.settings.thawBar.useThawBarOnNativeOverflow = false
+        #expect(show(section, on: screen, available: 77, nativeOverflow: true) == [.hidden])
+        #expect(show(section, on: screen, available: nil, nativeOverflow: true) == [.hidden])
+        #expect(show(section, on: screen, available: 77) == [.hidden])
+        #expect(controller.revealedSection == nil)
+    }
+
+    @Test("A display's explicit Bar choice and Rebrab's own overflow still open the Bar")
+    func nativeOverflowIndependentChoices() throws {
+        let (section, controller, _, screen) = try make(.visible, setting: .off)
+        let app = try #require(section.appState)
+        app.settings.thawBar.useThawBarOnNativeOverflow = false
+        app.settings.displaySettings.globalConfiguration = .defaultConfiguration.withUseThawBar(true)
+        #expect(show(section, on: screen, available: 400, nativeOverflow: true) == [.visible])
+        app.settings.displaySettings.globalConfiguration = .defaultConfiguration.withUseThawBar(false)
+        app.settings.layout.enableMenuBarItemOverflow = true
+        controller.setOverflowHiddenIdentifiers(["com.v1:V1"])
+        #expect(show(section, on: screen, available: 400, nativeOverflow: true) == [.visible])
+        #expect(controller.revealedSection == nil)
+    }
+
+    @Test("A different display's measurements or an empty Hidden section cannot strand folded items")
+    func nativeOverflowWithoutInlineItems() throws {
+        let (section, controller, _, screen) = try make(.hidden, setting: .off)
+        let app = try #require(section.appState)
+        app.settings.thawBar.useThawBarOnNativeOverflow = false
+        var other = MenuBarItemCache(displayID: screen.displayID &+ 1)
+        other[.hidden] = app.itemManager.itemCache[.hidden]
+        app.itemManager.itemCache = other
+        #expect(show(section, on: screen, available: 400, nativeOverflow: true) == [.hidden])
+        app.itemManager.itemCache = MenuBarItemCache(displayID: screen.displayID)
+        #expect(show(section, on: screen, available: 400, nativeOverflow: true) == [.hidden])
+        app.itemManager.itemCache[.hidden] = [RevealRoomWiringTests.item("com.h", "H", x: 20, width: 0)]
+        #expect(show(section, on: screen, available: 400, nativeOverflow: true) == [.hidden])
+        #expect(controller.revealedSection == nil)
+    }
+
+    @Test("Menus and gestures respect the overflow switch while Always Show still requires a clear display")
+    func nativeOverflowPolicy() {
+        let app = AppState()
+        let manager = app.menuBarManager
+        manager.appState = app
+        let controller = RecordingSectionController()
+        controller.overflowDisplays = [42]
+        manager.sectionController = controller
+        #expect(manager.shouldUseThawBar(for: 42))
+        #expect(!manager.shouldUseThawBar(for: 43))
+        app.settings.thawBar.useThawBarOnNativeOverflow = false
+        #expect(!manager.shouldUseThawBar(for: 42))
+        #expect(manager.shouldUseThawBar(for: 42, forAlwaysShow: true))
+        #expect(!manager.shouldUseThawBar(for: 43, forAlwaysShow: true))
+    }
+
+    @Test("Turning off automatic opening grants a gesture no access to locked Hidden, even with room")
+    func nativeOverflowLock() throws {
+        let (section, controller, _, screen) = try make(.hidden, setting: .off)
+        let app = try #require(section.appState)
+        app.settings.thawBar.useThawBarOnNativeOverflow = false
+        let script = RevealLockScript()
+        let gate = RevealLockFixture.gate(script, RevealLockClock(), try #require(suites.make()))
+        app.menuBarManager.revealGate = gate
+        gate.attach(app.menuBarManager)
+        #expect(show(section, on: screen, available: 400, nativeOverflow: true, origin: .gesture).isEmpty)
+        #expect(show(section, on: screen, available: 10, nativeOverflow: true, origin: .gesture).isEmpty)
+        #expect(controller.revealedSection == nil)
+        #expect(gate.isLocked(.hidden))
+        #expect(script.asked == 0)
     }
 
     @Test("Always Hidden ignores room, and a reveal forced inline never opens the Rebrab Bar")

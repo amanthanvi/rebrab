@@ -14,6 +14,7 @@ extension RebrabSectionController {
     // MARK: Reveal and rehide
 
     func show(_ section: MenuBarSectionName, reconcileBoundary _: Bool, synchronizeOrder: Bool) {
+        guard !isEndingSession else { return }
         // The Rebrab icon belongs to Visible; showing Visible reveals what Hidden holds.
         let target: MenuBarSectionName = section == .visible ? .hidden : section
         // A reveal already in force: the pending cause and display aren't this one's (#132 round 2, item 13).
@@ -53,6 +54,7 @@ extension RebrabSectionController {
         let key = SectionLayoutRecord.key(identifier)
         nextPresentationToken &+= 1
         let token = nextPresentationToken
+        guard !isEndingSession else { return token }
         activeTemporaryReveals[key, default: []].append(ActiveTemporaryReveal(token: token, grantID: grantID))
         let inserted = presenting.insert(key).inserted
         // Re-plan whenever key enters presenting OR a newly granted reveal joins an existing
@@ -136,6 +138,7 @@ extension RebrabSectionController {
             }
         } else {
             activeTemporaryReveals[key] = entries
+            if !removed.overflowRoom.isEmpty { scheduleRoomReplan() }
             if let grantID = removed.grantID {
                 context?.presentationEnded(key, grantID: grantID)
             }
@@ -160,12 +163,19 @@ extension RebrabSectionController {
     /// While Standard hiding holds an assertion, macOS keeps Notification
     /// Center from opening on a Clock click; the bridge lifts the assertion.
     var shouldBridgeClockActivation: Bool {
-        !hider.isPerApp && isRestrictionApplied
+        !isEndingSession && !zenRequested && !hider.isPerApp && isHidingAvailable && hider.requiresClockBridge(for: appliedPlan)
+    }
+
+    /// A scheduled apply alone does not mean macOS has released the bar. A mode change,
+    /// Zen, stand-down or the lock deadline also invalidates delayed events.
+    var isReadyForClockReplay: Bool {
+        !isEndingSession && !hider.isPerApp && isHidingAvailable && isClockBridgeShowingBar()
+            && appliedPlan.isClockRelease && !hider.requiresClockBridge(for: appliedPlan)
     }
 
     func beginClockActivationBridge(scope: ClockActivationBridgeScope) -> Bool {
         // The Clock is always allowed, so a Clock-only lift changes nothing.
-        guard scope == .global, shouldBridgeClockActivation, !bridgingClock else { return false }
+        guard !isEndingSession, scope == .global, shouldBridgeClockActivation, !bridgingClock else { return false }
         bridgingClock = true
         // Every lease records when it was taken, and the plan is made again at the cap: with a lock configured then, or
         // turned on meanwhile, the bar shows for a fixed time from here, and a click or key can't extend it.
@@ -188,14 +198,14 @@ extension RebrabSectionController {
         scheduleApply()
     }
 
-    /// How long the Clock bridge may show a locked section's items: Notification Center opened well within it live.
+    /// Bound on the requested lift with a lock. macOS may take longer to redraw the bar.
     static let lockedClockBridgeLimit: Duration = .milliseconds(1200)
 
     /// Whether the Clock bridge shows the whole bar at now (the bridge's clock by default): for the lease, or, with a lock
     /// configured, until its fixed end.
     func isClockBridgeShowingBar(at now: ContinuousClock.Instant? = nil) -> Bool {
         let now = now ?? clockBridgeTime.now()
-        guard bridgingClock else { return false }
+        guard bridgingClock, !zenRequested else { return false }
         guard context?.isAnyRevealLockOn == true, let acquired = clockBridgeAcquired else { return true }
         return now < acquired + Self.lockedClockBridgeLimit
     }
@@ -208,6 +218,7 @@ struct ActiveTemporaryReveal {
     let token: UInt64
     let grantID: UInt64?
     var concealTask: Task<Void, Never>?
+    var overflowRoom: [MenuBarItem] = []
 }
 
 /// The Clock bridge's time (#276): when a lease is taken and the plan read, and the wait until its fixed end. The continuous

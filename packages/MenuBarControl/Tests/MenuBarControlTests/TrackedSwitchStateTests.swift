@@ -202,7 +202,7 @@ import Testing
 
     // MARK: Journal format
 
-    @Test func aSavedJournalIsInThisBuildsFormat() throws {
+    @Test func aSavedTrackedOnlyJournalRemainsReadableByVersionFive() throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent("mbc-switch-states-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: directory) }
         let store = JournalStore(url: directory.appendingPathComponent("journal.json"), lock: testLock)
@@ -210,7 +210,7 @@ import Testing
         older.version = 4
         older.recordTrackedWrite(bundleID: a, previous: true, written: false)
         try store.save(older)
-        #expect(try store.load().version == Journal.currentVersion && Journal.currentVersion == 5)
+        #expect(try store.load().version == 5)
     }
 }
 

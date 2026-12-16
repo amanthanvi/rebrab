@@ -27,6 +27,9 @@ final class NotchSuiteController {
 
     /// The modules running now.
     var running: [ModuleID: any NotchModule] = [:]
+    @ObservationIgnored var moduleAccess: [ModuleID: NotchModuleAccess] = [:]
+    let artworkBudget = ArtworkBudget()
+    var artworkLookup: ArtworkLookup?
     /// Modules turned off because their start threw this session.
     var failedModules: Set<ModuleID> = []
     /// Whether the Island is up.
@@ -80,7 +83,7 @@ final class NotchSuiteController {
     private(set) var isHoldingShows = false
     /// The HUDs' admission watchers (S10), told whenever an input changes.
     @ObservationIgnored var hudInputHandlers: [UUID: @MainActor (HUDInputKind) -> Void] = [:]
-    @ObservationIgnored var hotkeys: [String: Hotkey] = [:]
+    var hotkeys: [String: Hotkey] = [:]
     @ObservationIgnored var hotkeyActionMap: [ObjectIdentifier: String] = [:]
     /// The running modules the shortcuts were last built for.
     @ObservationIgnored var hotkeyModules: Set<ModuleID> = []
@@ -146,6 +149,7 @@ final class NotchSuiteController {
             requestPermission = { await NotchPermissionAccess.request($0, screenRecording: screenRecording) }
         }
         settings.onChange = { [weak self] in self?.apply() }
+        settings.observeReset()
         wireTour()
         apply()
     }
@@ -153,6 +157,8 @@ final class NotchSuiteController {
     /// Brings the running state in line with the settings.
     func apply() {
         guard isSetUp, registry.isAvailable else { return }
+        // Look at the open page before module or screen refresh replaces a removed selection.
+        underTheNotchSettingChanged()
         if settings.isEnabled, !safeMode.isShellKeptOff {
             startSuite()
             island?.traySettings = settings.traySettings
@@ -160,12 +166,13 @@ final class NotchSuiteController {
             // The display choice or the capsule switch may have changed.
             island?.refreshScreens()
             syncModules()
+            island?.refreshPages()
             rearbitrate()
         } else {
             stopSuite()
         }
         reservationMayHaveChanged()
-        settingsApplied()
+        tour.suiteEnabled(isRunning)
     }
 
     /// Runs the module lifecycle without an Island or app state, for tests: reads the markers,
@@ -194,6 +201,7 @@ final class NotchSuiteController {
                 )
             }
         )
+        island.onVisibleContentChange = { [weak self] in self?.artworkLookup?.update() }
         island.onExcludedRectsChange = { [weak self] rects in self?.revealExclusionRects = rects }
         island.onStateChange = { [weak self] displayID, state in
             Self.diagLog.debug("notch: display \(displayID) is \(state.rawValue)")
@@ -321,6 +329,7 @@ extension NotchSuiteController {
     /// Sends the arbiter's answer to the Island, or nothing while shows are held.
     func showArbitration() {
         island?.update(arbitration: isHoldingShows ? .empty : store.arbitration)
+        artworkLookup?.update()
         updateFollowsItems()
     }
 
@@ -345,15 +354,15 @@ extension NotchSuiteController {
 
     /// Opens the tray on the pointer's screen, or closes it there, for the shortcut and menu.
     func toggleTray() {
-        island?.toggleTray(holdFor: settings.hotkeyHold > 0 ? settings.hotkeyHold : nil)
+        island?.toggleTray(holdFor: settings.shortcutHold())
     }
 
     /// A module's own shortcut (NS-SHELF-010): opens the tray on that module's page, or closes it,
-    /// through the tray shortcut's own path and hold. Nothing while the module isn't running or
+    /// with the hold for that page. Nothing while the module isn't running or
     /// offers no page.
     func toggleTray(onPageOf id: ModuleID) {
         guard let module = running[id], module.trayPage != nil else { return }
-        island?.toggleTray(holdFor: settings.hotkeyHold > 0 ? settings.hotkeyHold : nil, page: id)
+        island?.toggleTray(holdFor: settings.shortcutHold(for: id), page: id)
     }
 }
 
@@ -367,6 +376,8 @@ extension NotchSuiteController {
         defer { PosixAdapterLauncher.stopAllSynchronously() }
         // A launch that never read last launch's markers (one stopped at onboarding) leaves them for the next.
         guard isSetUp else { return }
+        settings.endResetObservation()
+        settings.onChange = nil
         stopSuite()
         safeMode.clearAll()
     }

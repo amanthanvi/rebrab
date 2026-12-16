@@ -57,7 +57,7 @@ private struct MenuBarSearchContentView: View {
     /// Collapsed to the field alone: Compact with nothing typed. A rename
     /// keeps its row on screen.
     private var isCollapsed: Bool {
-        presentation.isCollapsed(query: model.searchText) && model.renameSession == nil
+        model.notchScope == nil && presentation.isCollapsed(query: model.searchText) && model.renameSession == nil
     }
 
     var body: some View {
@@ -95,6 +95,10 @@ private struct MenuBarSearchContentView: View {
             }
             if panel.updateResults(from: previous, to: current) { focusQueryField() }
         }
+        .onChange(of: model.notchScopes.fieldRevision) { _, _ in
+            guard appState.navigationState.isSearchPresented else { return }
+            focusQueryField()
+        }
         .onChange(of: model.notchScopes.isSearching) { _, searching in
             if !searching, model.notchScope != nil { panel.announceResults() }
         }
@@ -112,10 +116,17 @@ private struct MenuBarSearchContentView: View {
     // MARK: Search field
 
     private func queryField(inlineClear: Bool) -> some View {
-        @Bindable var model = model
+        let revision = model.notchScopes.fieldRevision
+        let text = Binding(
+            get: { model.notchScopes.fieldRevision == revision && model.notchScopes.isAvailable ? model.searchText : "" },
+            set: { value in
+                guard model.notchScopes.fieldRevision == revision, model.notchScopes.isAvailable else { return }
+                model.searchText = value
+            }
+        )
         return SearchQueryField(
-            prompt: model.notchScopes.prompt ?? String(localized: "Search menu bar items…", defaultValue: "Search menu bar items, apps, actions, and profiles…"),
-            text: $model.searchText,
+            prompt: model.notchScopes.prompt ?? String(localized: "Search items, profiles, automations, actions, and apps…"),
+            text: text,
             focusToken: focusToken,
             isLoading: panel.isSearching
         ) {
@@ -140,6 +151,7 @@ private struct MenuBarSearchContentView: View {
                     .frame(width: 1, height: 1)
             }
         }
+        .id(revision)
     }
 
     private func clearQuery() {
@@ -165,8 +177,9 @@ private struct MenuBarSearchContentView: View {
     /// list stays mounted: swapping it out cost the search field the keyboard.
     private func contentArea(cover: MenuBarSearchPanel.ListCover?) -> some View {
         MenuBarSearchList(panel: panel)
-            .opacity(cover == nil ? 1 : 0)
-            .accessibilityHidden(cover != nil)
+            .opacity(cover == nil && model.notchScopes.isAvailable ? 1 : 0)
+            .allowsHitTesting(cover == nil && model.notchScopes.isAvailable)
+            .accessibilityHidden(cover != nil || !model.notchScopes.isAvailable)
             .overlay {
                 if let cover { emptyState(for: cover) }
             }
@@ -187,6 +200,30 @@ private struct MenuBarSearchContentView: View {
                 systemImage: "menubar.rectangle",
                 title: "Reading your menu bar…",
                 isLoading: true
+            )
+        case .unreachable:
+            return ThawEmptyState(
+                systemImage: "display.2",
+                title: "The menu bar is on your main display",
+                caption: "Open Search on the main display or leave full screen to reach your menu bar items."
+            )
+        case .awaitingSearch:
+            return ThawEmptyState(
+                systemImage: "doc.on.clipboard",
+                title: "Search Clipboard History",
+                caption: "Press Return to search or leave the field empty for recent copies. Try app:Mail, kind:text, kind:rich, kind:image or kind:file. Image text is searchable after recognition. Searching clears results in other clipboard views."
+            )
+        case .emptyScope:
+            return ThawEmptyState(
+                systemImage: "magnifyingglass",
+                title: "No results here yet",
+                caption: "Press Escape to return to menu bar items."
+            )
+        case .emptyItems:
+            return ThawEmptyState(
+                systemImage: "menubar.rectangle",
+                title: "No menu bar items to show",
+                caption: "Type at least two characters to search apps, profiles and actions."
             )
         case .noMatches:
             if model.notchScope != nil {

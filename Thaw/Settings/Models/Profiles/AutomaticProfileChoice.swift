@@ -11,6 +11,7 @@
 nonisolated enum AutomaticProfileChoice: Codable, Equatable {
     case space(key: String)
     case display(uuid: String)
+    case displaySet(identifiers: Set<String>)
     case none
 
     static func choose(spaceKey: String?, spaceHasProfile: (String) -> Bool, displayUUID: String?) -> Self {

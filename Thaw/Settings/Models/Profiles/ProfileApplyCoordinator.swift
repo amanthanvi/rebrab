@@ -222,6 +222,11 @@ final class ProfileApplyCoordinator {
         admitted?.request == request
     }
 
+    /// An automatic recovery yields even to a newer pick of the same profile, including one still in preflight.
+    func mayRecover(_ request: ProfileApplyRequest) -> Bool {
+        !Task.isCancelled && ownsEffects(request) && admitted?.sequence == nextSequence
+    }
+
     func ownsPreflight(_ request: ProfileApplyRequest) -> Bool {
         checking?.request == request
     }
