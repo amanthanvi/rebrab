@@ -803,7 +803,7 @@ struct OrganizeNowTests {
             var wifi = false
 
             nonisolated static func pid(_ name: String) -> Int32 {
-                ["a": 251, "c": 252, "w": 253, "n": 254, "o": 255, "u": 256, "h1": 257, "h2": 258, "h3": 259, "ho": 260, "x": 261][name] ?? 250
+                999_000 + (["a": 251, "c": 252, "w": 253, "n": 254, "o": 255, "u": 256, "h1": 257, "h2": 258, "h3": 259, "ho": 260, "x": 261][name] ?? 250)
             }
 
             func snapshot() throws -> MenuBarSnapshot {

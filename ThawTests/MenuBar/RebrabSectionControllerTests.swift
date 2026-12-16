@@ -135,7 +135,7 @@ private func item(_ bundle: String, _ title: String, x: CGFloat = 100, width: CG
         tag: MenuBarItemTag(namespace: .string(bundle), title: title, instanceIndex: 0),
         windowID: CGWindowID(x) + 1,
         ownerPID: 100,
-        sourcePID: 200,
+        sourcePID: 999_200,
         bounds: CGRect(x: x, y: 0, width: width, height: 24),
         title: title,
         isOnScreen: true
@@ -818,7 +818,7 @@ struct MechanismPositionStoreTests {
         #expect(!store.move(item: c, to: .rightOfItem(a), liveItems: [], experimentalSystemItemHiding: false))
         let twin = MenuBarItem(
             tag: MenuBarItemTag(namespace: .string("com.example.c"), title: "C", instanceIndex: 1),
-            windowID: 99, ownerPID: 100, sourcePID: 200, bounds: CGRect(x: 400, y: 0, width: 24, height: 24),
+            windowID: 99, ownerPID: 100, sourcePID: 999_200, bounds: CGRect(x: 400, y: 0, width: 24, height: 24),
             title: "C", isOnScreen: true
         )
         let moved = holding { store.move(item: c, to: .rightOfItem(a), liveItems: [a, c, twin], experimentalSystemItemHiding: false) }
@@ -1502,7 +1502,7 @@ struct StructuralRelayOverflowTests {
     private func barItem(_ title: String, x: CGFloat) -> MenuBarItem {
         MenuBarItem(
             tag: MenuBarItemTag(namespace: .string("com.example.\(title)"), title: title, instanceIndex: 0),
-            windowID: 1, ownerPID: 100, sourcePID: 200, bounds: CGRect(x: x, y: 0, width: 32, height: 24),
+            windowID: 1, ownerPID: 100, sourcePID: 999_200, bounds: CGRect(x: x, y: 0, width: 32, height: 24),
             title: title, isOnScreen: true
         )
     }
@@ -1549,17 +1549,17 @@ struct CommittedOrderTests {
 @Suite(.serialized)
 struct OverflowOrderPolicyTests {
     /// A bar with macOS's overflow chevron at x 1056–1074, C collapsed left of it, and A and B drawn on the
-    /// bar. D and E (pid 300) aren't drawn: concealed, their bounds are retained snapshots'.
+    /// bar. D and E (PID 999_300) aren't drawn: concealed, their bounds are retained snapshots'.
     private struct OverflowBar: BarReading {
         func snapshot() throws -> MenuBarSnapshot {
             MenuBarSnapshot(agentPID: 1, barFrame: nil, items: [
-                DrawnItem(kind: .statusItem, frame: CGRect(x: 1030, y: 0, width: 24, height: 24), ownerPID: 200),
+                DrawnItem(kind: .statusItem, frame: CGRect(x: 1030, y: 0, width: 24, height: 24), ownerPID: 999_200),
                 DrawnItem(
                     kind: .overflowIndicator, frame: CGRect(x: 1056, y: 0, width: 18, height: 24), ownerPID: 1,
                     identifier: ItemResolver.overflowIndicatorIdentifier
                 ),
-                DrawnItem(kind: .statusItem, frame: CGRect(x: 1250, y: 0, width: 24, height: 24), ownerPID: 200),
-                DrawnItem(kind: .statusItem, frame: CGRect(x: 1300, y: 0, width: 24, height: 24), ownerPID: 200),
+                DrawnItem(kind: .statusItem, frame: CGRect(x: 1250, y: 0, width: 24, height: 24), ownerPID: 999_200),
+                DrawnItem(kind: .statusItem, frame: CGRect(x: 1300, y: 0, width: 24, height: 24), ownerPID: 999_200),
             ])
         }
 
@@ -1589,7 +1589,7 @@ struct OverflowOrderPolicyTests {
     private static func concealed(_ title: String, x: CGFloat) -> MenuBarItem {
         MenuBarItem(
             tag: MenuBarItemTag(namespace: .string("com.example.\(title.lowercased())"), title: title, instanceIndex: 0),
-            windowID: CGWindowID(x), ownerPID: 300, sourcePID: 300, bounds: CGRect(x: x, y: 0, width: 24, height: 24),
+            windowID: CGWindowID(x), ownerPID: 999_300, sourcePID: 999_300, bounds: CGRect(x: x, y: 0, width: 24, height: 24),
             title: title, isOnScreen: true
         )
     }
@@ -1636,20 +1636,20 @@ struct OverflowOrderPolicyTests {
         let elsewhere = item("com.example.c", "C", x: 2500)
         #expect(MechanismPositionStore.isOverflowed(elsewhere, key: key, on: Bar(overflowKeys: [key], edge: chevronEnd)))
         // An item of its process is in the overflow without a key: it may be this one, so it counts (fails closed).
-        #expect(MechanismPositionStore.isOverflowed(elsewhere, key: key, on: Bar(visibleKeys: [key], keylessOverflowPIDs: [200], edge: chevronEnd)))
+        #expect(MechanismPositionStore.isOverflowed(elsewhere, key: key, on: Bar(visibleKeys: [key], keylessOverflowPIDs: [999_200], edge: chevronEnd)))
         // Its key is on the bar: bounds from a display to the left (left of this bar's chevron) don't overflow it.
         let leftDisplay = MenuBarItem(
-            tag: elsewhere.tag, windowID: 9, ownerPID: 100, sourcePID: 200,
+            tag: elsewhere.tag, windowID: 9, ownerPID: 100, sourcePID: 999_200,
             bounds: CGRect(x: -900, y: 0, width: 24, height: 24), title: "C", isOnScreen: true
         )
-        let drawnThere = DrawnItem(kind: .statusItem, frame: CGRect(x: -910, y: 0, width: 24, height: 24), ownerPID: 200)
+        let drawnThere = DrawnItem(kind: .statusItem, frame: CGRect(x: -910, y: 0, width: 24, height: 24), ownerPID: 999_200)
         #expect(!MechanismPositionStore.isOverflowed(leftDisplay, key: key, on: Bar(visibleKeys: [key], edge: chevronEnd, drawn: [drawnThere])))
         // Concealed: its key isn't on the bar and no item of its process is drawn there, so stale bounds left of
         // the chevron don't make it overflowed.
         let stale = item("com.example.c", "C", x: 1000)
         #expect(!MechanismPositionStore.isOverflowed(stale, key: key, on: Bar(edge: chevronEnd)))
         // Drawn by its source process at its place, with no certain key: overflowed.
-        let frame = DrawnItem(kind: .statusItem, frame: CGRect(x: 990, y: 0, width: 24, height: 24), ownerPID: 200)
+        let frame = DrawnItem(kind: .statusItem, frame: CGRect(x: 990, y: 0, width: 24, height: 24), ownerPID: 999_200)
         #expect(MechanismPositionStore.isOverflowed(stale, key: nil, on: Bar(edge: chevronEnd, drawn: [frame])))
         // A frame of its owner (Control Center, on macOS 26 and later, for every item) is not its own.
         let ownerFrame = DrawnItem(kind: .statusItem, frame: CGRect(x: 990, y: 0, width: 24, height: 24), ownerPID: 100)
@@ -1691,7 +1691,7 @@ struct OverflowOrderPolicyTests {
         func snapshot() throws -> MenuBarSnapshot {
             MenuBarSnapshot(agentPID: 1, barFrame: nil, items: [0, 1].map { index in
                 DrawnItem(
-                    kind: .statusItem, frame: CGRect(x: 1000 + CGFloat(index) * 26, y: 0, width: 24, height: 24), ownerPID: 200,
+                    kind: .statusItem, frame: CGRect(x: 1000 + CGFloat(index) * 26, y: 0, width: 24, height: 24), ownerPID: 999_200,
                     bundleID: "com.example.f", bundlePath: "/Applications/F.app", executableName: "F", childIndex: index
                 )
             } + [
@@ -2011,7 +2011,7 @@ struct GateSafetyStoreTests {
     private func control(_ name: String, x: CGFloat) -> MenuBarItem {
         MenuBarItem(
             tag: MenuBarItemTag(namespace: .string(ThawMenuBarIdentity.bundleIdentifier), title: name, instanceIndex: 0),
-            windowID: CGWindowID(x) + 1, ownerPID: 100, sourcePID: 200, bounds: CGRect(x: x, y: 0, width: 24, height: 24),
+            windowID: CGWindowID(x) + 1, ownerPID: 100, sourcePID: 999_200, bounds: CGRect(x: x, y: 0, width: 24, height: 24),
             title: name, isOnScreen: true
         )
     }

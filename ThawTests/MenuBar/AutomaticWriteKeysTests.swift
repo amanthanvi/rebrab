@@ -175,7 +175,7 @@ struct AutomaticWriteKeysTests {
     /// right; G isn't drawn.
     struct Bar: BarReading {
         nonisolated static func pid(_ name: String) -> Int32 {
-            ["a": 231, "b": 232][name] ?? 230
+            ["a": 999_231, "b": 999_232][name] ?? 999_230
         }
 
         func snapshot() throws -> MenuBarSnapshot {

@@ -126,7 +126,7 @@ extension UnnamedItemOrderTests {
         defer { try? FileManager.default.removeItem(at: directory) }
         let walk = walkAfterTheSwap()
         // Its retained snapshot's frame, where it was last drawn; the walk doesn't list a concealed item.
-        let concealed = app("c", "C", x: 1100, pid: 315)
+        let concealed = app("c", "C", x: 1100, pid: Self.cPID)
         let written = onTheWalk(walk.walked, moved: [concealed]) {
             store.applyOrder(desiredOrder: [walk.w, concealed].map(\.uniqueIdentifier), liveItems: walk.live + [concealed], experimentalSystemItemHiding: false)
         }
@@ -210,7 +210,7 @@ extension UnnamedItemOrderTests {
         let (store, preferences, directory) = make(table)
         defer { try? FileManager.default.removeItem(at: directory) }
         let walk = walkAfterTheSwap()
-        let concealed = app("c", "Item-0", x: 1100, pid: 315)
+        let concealed = app("c", "Item-0", x: 1100, pid: Self.cPID)
         let written = onTheWalk(walk.walked, moved: [concealed]) {
             store.applyOrder(desiredOrder: [walk.w, concealed].map(\.uniqueIdentifier), liveItems: walk.live + [concealed], experimentalSystemItemHiding: false)
         }

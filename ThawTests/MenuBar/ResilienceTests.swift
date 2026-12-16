@@ -1049,7 +1049,7 @@ struct SessionDriftTests {
     }
 
     nonisolated static func pid(_ name: String) -> Int32 {
-        ["a": 311, "b": 312, "c": 313, "d": 314][name] ?? 320
+        ["a": 999_311, "b": 999_312, "c": 999_313, "d": 999_314][name] ?? 999_320
     }
 
     private func app(_ name: String, x: Double) -> MenuBarItem {

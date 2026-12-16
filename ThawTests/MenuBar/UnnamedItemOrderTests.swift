@@ -22,9 +22,10 @@ import Testing
 struct UnnamedItemOrderTests {
     static let item0 = "status:com.example.b::Item-0"
     static let item1 = "status:com.example.b::Item-1"
-    nonisolated static let bPID: Int32 = 318
-    nonisolated static let wPID: Int32 = 313
-    nonisolated static let oPID: Int32 = 314
+    nonisolated static let bPID: Int32 = 999_318
+    nonisolated static let wPID: Int32 = 999_313
+    nonisolated static let oPID: Int32 = 999_314
+    nonisolated static let cPID: Int32 = 999_315
 
     /// The Clock (200 pt) at the trailing edge, B1 and B0 left of it, then W: each drawn at the distance its
     /// key says (B1 200, B0 224, W 248) unless values say otherwise.

@@ -225,8 +225,9 @@ struct HiddenBarGateTests {
         }
     }
 
+    /// A real PID would let the position store substitute a running app for the fixture.
     nonisolated static func pid(_ name: String) -> Int32 {
-        name == "u1" ? 311 : 312
+        name == "u1" ? 999_311 : 999_312
     }
 
     private func app(_ name: String, _ title: String, x: Double) -> MenuBarItem {

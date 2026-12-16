@@ -37,13 +37,13 @@ final class StandInTableIdentityTests {
     private static let cKey = ItemKey("status:com.example.c::C")
 
     /// An app's one item as the walk records it: `Item-0`, on the window ID the walk derives from that title.
-    private func standIn(_ namespace: MenuBarItemTag.Namespace = .string("com.example.c"), pid: pid_t = 22, x: CGFloat = 960) -> MenuBarItem {
+    private func standIn(_ namespace: MenuBarItemTag.Namespace = .string("com.example.c"), pid: pid_t = 999_022, x: CGFloat = 960) -> MenuBarItem {
         named(namespace, title: "Item-0", pid: pid, x: x)
     }
 
     /// An item titled title on the window ID the walk derives from that title (windowTitle, when another).
     private func named(
-        _ namespace: MenuBarItemTag.Namespace = .string("com.example.c"), title: String, pid: pid_t = 22, x: CGFloat = 960, windowTitle: String? = nil
+        _ namespace: MenuBarItemTag.Namespace = .string("com.example.c"), title: String, pid: pid_t = 999_022, x: CGFloat = 960, windowTitle: String? = nil
     ) -> MenuBarItem {
         let windowID = MenuBarItemAXProvider.syntheticWindowID(namespace: namespace, title: windowTitle ?? title, instanceIndex: 0)
         return MenuBarItem(
@@ -61,7 +61,7 @@ final class StandInTableIdentityTests {
     /// The Clock drawn, the chevron, and C's one entry folded left of it; extra entries are appended.
     private func bar(_ extra: [DrawnItem] = [], c: DrawnItem? = nil) -> MenuBarSnapshot {
         MenuBarSnapshot(agentPID: 1, barFrame: CGRect(x: 0, y: 0, width: 1728, height: 33), items: [
-            c ?? entry(pid: 22, x: 960, index: 0),
+            c ?? entry(pid: 999_022, x: 960, index: 0),
             DrawnItem(kind: .overflowIndicator, frame: Self.chevron, ownerPID: 1, identifier: ItemResolver.overflowIndicatorIdentifier, childIndex: 1),
             DrawnItem(kind: .systemItem, frame: CGRect(x: 1557, y: 0, width: 151, height: 33), ownerPID: 1, identifier: "com.apple.menuextra.clock", childIndex: 2),
         ] + extra)
@@ -117,8 +117,8 @@ final class StandInTableIdentityTests {
 
     @Test("A /Applications app and an outside app sharing an executable name, both drawn: the outside app's key never keys the other", .timeLimit(.minutes(1)))
     func aSharedExecutableNameIsNotKeyed() {
-        let a = entry(pid: 22, x: 960, index: 0, path: "/Applications/A.app", executable: "Tool")
-        let b = entry(pid: 25, x: 1300, bundle: "com.example.b", index: 3, path: "/Users/someone/B.app", executable: "Tool")
+        let a = entry(pid: 999_022, x: 960, index: 0, path: "/Applications/A.app", executable: "Tool")
+        let b = entry(pid: 999_025, x: 1300, bundle: "com.example.b", index: 3, path: "/Users/someone/B.app", executable: "Tool")
         #expect(key(standIn(), bar([b], c: a), table(["status:Tool::B": 151])) == nil)
     }
 
@@ -127,28 +127,28 @@ final class StandInTableIdentityTests {
         // B, outside /Applications and located by its executable name, quit and left `status:Tool::B`. A, in /Applications,
         // shares the name; nothing drawn maps to `Tool` but A, so the identity check finds no conflict and A is keyed by it.
         // The key only lists A (hiding is by A's own app); nothing is written with it.
-        let a = entry(pid: 22, x: 960, index: 0, path: "/Applications/A.app", executable: "Tool")
+        let a = entry(pid: 999_022, x: 960, index: 0, path: "/Applications/A.app", executable: "Tool")
         #expect(key(standIn(), bar(c: a), table(["status:Tool::B": 2001.5])) == ItemKey("status:Tool::B"))
     }
 
     @Test("The read's entry for the stand-in's pid is another app's (a reused pid): not keyed", .timeLimit(.minutes(1)))
     func anotherAppsEntryIsNotKeyed() {
-        let d = entry(pid: 22, x: 960, bundle: "com.example.d", index: 0)
+        let d = entry(pid: 999_022, x: 960, bundle: "com.example.d", index: 0)
         #expect(key(standIn(), bar(c: d), table(["status:com.example.d::D": 2001.5])) == nil)
     }
 
     @Test("A second item of the app, in the listing or only drawn in the read: not keyed", .timeLimit(.minutes(1)))
     func aSecondItemIsNotKeyed() {
         let table = table(["status:com.example.c::C": 2001.5])
-        #expect(key(standIn(), among: [standIn(), named(title: "Other", pid: 23, x: 1300)], bar(), table) == nil, "another item of the app is listed")
-        #expect(key(standIn(), bar([entry(pid: 22, x: 1300, index: 3)]), table) == nil, "the read draws a second entry for its process")
+        #expect(key(standIn(), among: [standIn(), named(title: "Other", pid: 999_023, x: 1300)], bar(), table) == nil, "another item of the app is listed")
+        #expect(key(standIn(), bar([entry(pid: 999_022, x: 1300, index: 3)]), table) == nil, "the read draws a second entry for its process")
     }
 
     @Test("Only another app's folded stand-in: not a drawn one, a named item, another window, Rebrab's, MenuBarAgent's, OneDrive's, or a key named Item-N", .timeLimit(.minutes(1)))
     func onlyAFoldedStandInIsKeyed() {
         let table = table(["status:com.example.c::C": 0])
         let drawnBar = MenuBarSnapshot(agentPID: 1, barFrame: CGRect(x: 0, y: 0, width: 1728, height: 33), items: [
-            entry(pid: 22, x: 1300, index: 0),
+            entry(pid: 999_022, x: 1300, index: 0),
             DrawnItem(kind: .overflowIndicator, frame: Self.chevron, ownerPID: 1, identifier: ItemResolver.overflowIndicatorIdentifier, childIndex: 1),
         ])
         #expect(key(standIn(x: 1300), drawnBar, table) == nil, "drawn on the bar")
@@ -157,7 +157,7 @@ final class StandInTableIdentityTests {
         #expect(key(standIn(), bar(), self.table(["status:com.example.c::Item-3": 2001.5])) == nil, "a positional key names nothing")
         for namespace in [MenuBarItemTag.Namespace.thaw, .menuBarAgent, .string("com.microsoft.OneDrive")] {
             let bundle = namespace.bundleIdentifier ?? ""
-            #expect(key(standIn(namespace), bar(c: entry(pid: 22, x: 960, bundle: bundle, index: 0)), self.table(["status:\(bundle)::X": 2001.5])) == nil, "\(bundle)")
+            #expect(key(standIn(namespace), bar(c: entry(pid: 999_022, x: 960, bundle: bundle, index: 0)), self.table(["status:\(bundle)::X": 2001.5])) == nil, "\(bundle)")
         }
     }
 
@@ -184,7 +184,7 @@ final class StandInTableIdentityTests {
         #expect(doubted.map(\.match) == [.processOnly], "listed, as when it had no key")
         // Another process at C's location, also folded: a shared location (the resolver's own doubt).
         let one = table(["status:com.example.c::C": 2001.5])
-        let shared = bar([entry(pid: 24, x: 940, index: 3)])
+        let shared = bar([entry(pid: 999_024, x: 940, index: 3)])
         #expect(NativeOverflowSignals.foldedListing([saved], snapshot: shared, table: one) { _ in Self.cKey }.map(\.match) == [.processOnly])
         #expect(key(standIn(), shared, one) == nil, "listingKey keys nothing at a shared location")
         // Clean: by its key.
@@ -195,7 +195,7 @@ final class StandInTableIdentityTests {
     @Test("A key whose overflow entry is another process's: listed by the item's own process, never by that key", .timeLimit(.minutes(1)))
     func anotherProcesssEntryFallsBackToTheProcess() {
         let table = table(["status:com.example.c::C": 2001.5, "status:com.example.e::E": 2101.5])
-        let e = entry(pid: 24, x: 940, bundle: "com.example.e", index: 3)
+        let e = entry(pid: 999_024, x: 940, bundle: "com.example.e", index: 3)
         let listed = NativeOverflowSignals.foldedListing([named(title: "C")], snapshot: bar([e]), table: table) { _ in ItemKey("status:com.example.e::E") }
         #expect(listed.map(\.match) == [.processOnly])
     }
@@ -203,9 +203,9 @@ final class StandInTableIdentityTests {
     @Test("A shared key, or a key on another process's drawn entry, still lists nothing", .timeLimit(.minutes(1)))
     func aSharedOrDrawnKeyListsNothing() {
         let table = table(["status:com.example.c::C": 151])
-        let c = named(title: "C"), d = named(.string("com.example.d"), title: "D", pid: 23, x: 940)
+        let c = named(title: "C"), d = named(.string("com.example.d"), title: "D", pid: 999_023, x: 940)
         #expect(NativeOverflowSignals.foldedListing([c, d], snapshot: bar(), table: table) { _ in Self.cKey }.isEmpty, "two items claiming one key")
-        let drawnElsewhere = bar([entry(pid: 24, x: 1300, index: 3)])
+        let drawnElsewhere = bar([entry(pid: 999_024, x: 1300, index: 3)])
         #expect(NativeOverflowSignals.foldedListing([c], snapshot: drawnElsewhere, table: table) { _ in Self.cKey }.isEmpty)
         #expect(NativeOverflowSignals.foldedListing([c], snapshot: drawnElsewhere, table: table) { _ in nil }.map(\.match) == [.processOnly])
     }
@@ -259,7 +259,7 @@ final class StandInTableIdentityTests {
         appState.nativeOverflowPresence.setFoldedForTesting([c.canonicalIdentifier], on: main, match: .key(Self.cKey))
         let moved = Moved()
         for (label, freshBar, freshTable) in [
-            ("a sibling's entry appeared", bar([entry(pid: 22, x: 1300, index: 3)]), table),
+            ("a sibling's entry appeared", bar([entry(pid: 999_022, x: 1300, index: 3)]), table),
             ("a second key was added", bar(), self.table(["status:com.example.c::C": 2001.5, "status:com.example.c::C2": 2033.5])),
         ] {
             await NativeOverflowSignals.$freshInputs.withValue({ (store, freshBar, freshTable) }) {

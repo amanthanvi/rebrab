@@ -42,6 +42,7 @@ jobs:
         run: |
           python3 scripts/check-bundled-notices.py
           python3 scripts/tests/test-bundled-notices.py
+          python3 scripts/tests/test-xcode-annotations.py
           python3 -B -m unittest discover -s scripts/release -p "test_*.py"
 
       - name: Check the vendored MediaRemote adapter against its pin
@@ -136,6 +137,7 @@ jobs:
           exit 1
 
       - name: Build with signing disabled
+        id: build
         timeout-minutes: 80
         env:
           # The Debug test host skips menu bar setup. The Release job only builds.
@@ -143,7 +145,7 @@ jobs:
         run: |
           options=()
           if [[ "$XCODE_ACTION" == test ]]; then
-            options+=(-parallel-testing-enabled NO)
+            options+=(-parallel-testing-enabled NO -resultBundlePath "$RUNNER_TEMP/Hosted.xcresult")
           fi
           xcodebuild "$XCODE_ACTION" -quiet -hideShellScriptEnvironment \
             -project Thaw.xcodeproj -scheme Thaw -configuration "$CONFIGURATION" \
@@ -152,6 +154,14 @@ jobs:
             -onlyUsePackageVersionsFromResolvedFile -skipPackageUpdates \
             -derivedDataPath "$RUNNER_TEMP/DerivedData" \
             "${options[@]}" CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY=''
+
+      - name: Report failed test locations
+        if: failure() && steps.build.outcome == 'failure' && matrix.configuration == 'Debug'
+        run: |
+          result="$RUNNER_TEMP/Hosted.xcresult"
+          if [[ -f "$result/Info.plist" ]]; then
+            xcrun xcresulttool get test-results tests --path "$result" | python3 scripts/report-test-locations.py
+          fi
 
       - name: Check the string catalog against the build
         run: python3 scripts/string-catalog.py check-build "$RUNNER_TEMP/DerivedData"

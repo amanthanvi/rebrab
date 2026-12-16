@@ -160,10 +160,10 @@ extension UnnamedItemOrderTests {
         let (store, preferences, directory) = make(table)
         defer { try? FileManager.default.removeItem(at: directory) }
         let walk = walkAfterTheSwap()
-        let concealed = app("c", "C", x: 1100, pid: 315)
+        let concealed = app("c", "C", x: 1100, pid: Self.cPID)
         let twin = MenuBarItem(
             tag: MenuBarItemTag(namespace: .string("com.example.c"), title: "C", instanceIndex: 1),
-            windowID: 99_003, ownerPID: 100, sourcePID: 315,
+            windowID: 99_003, ownerPID: 100, sourcePID: Self.cPID,
             bounds: CGRect(x: 1080, y: 0, width: 24, height: 24), title: "C", isOnScreen: true
         )
         let written = onTheWalk(walk.walked, moved: [concealed]) {
@@ -182,7 +182,7 @@ extension UnnamedItemOrderTests {
         let (w, b0, b1, clock) = items()
         let staleTwin = MenuBarItem(
             tag: MenuBarItemTag(namespace: .string("com.example.w"), title: "W", instanceIndex: 1),
-            windowID: 99_004, ownerPID: 100, sourcePID: 999,
+            windowID: 99_004, ownerPID: 100, sourcePID: 999_999,
             bounds: CGRect(x: 1200, y: 0, width: 24, height: 24), title: "W", isOnScreen: true
         )
         let table = try #require(store.readTable())

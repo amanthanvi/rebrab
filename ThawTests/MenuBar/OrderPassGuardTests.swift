@@ -944,9 +944,9 @@ struct OrderPassGuardTests {
         }
     }
 
-    /// Each stand-in app's process: low numbers no app runs under.
+    /// Keep these sources outside the range macOS gives to running apps.
     nonisolated static func pid(_ name: String) -> Int32 {
-        ["u1": 211, "u2": 212, "w": 213, "n": 214, "p": 215, "c": 216, "d": 217, "b": 218, "h": 219, "v": 221, "g": 222][name] ?? 220
+        999_000 + (["u1": 211, "u2": 212, "w": 213, "n": 214, "p": 215, "c": 216, "d": 217, "b": 218, "h": 219, "v": 221, "g": 222][name] ?? 220)
     }
 
     /// An item of app com.example.<name>, owned by Control Center (pid 100) as on macOS 26 and later.

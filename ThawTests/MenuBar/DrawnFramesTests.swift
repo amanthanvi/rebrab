@@ -123,7 +123,7 @@ struct DrawnFramesTests {
     }
 
     nonisolated static func pid(_ name: String) -> Int32 {
-        name == "a" ? 211 : 212
+        name == "a" ? 999_211 : 999_212
     }
 
     func item(_ name: String, x: Double) -> MenuBarItem {

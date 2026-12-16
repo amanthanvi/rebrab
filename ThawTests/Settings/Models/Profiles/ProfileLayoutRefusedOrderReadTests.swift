@@ -62,7 +62,7 @@ struct ProfileLayoutRefusedOrderReadTests {
     // MARK: Support
 
     /// Each stand-in app's process: numbers no app runs under.
-    nonisolated private static let pids: [String: Int32] = ["u1": 231, "u2": 232]
+    nonisolated private static let pids: [String: Int32] = ["u1": 999_231, "u2": 999_232]
 
     private static func item(_ name: String, _ title: String, x: Double) -> MenuBarItem {
         MenuBarItem(
