@@ -21,9 +21,9 @@ Please also report issues on the default branch. Development features and older 
 have no separate maintenance branch. For a bug confined to an upstream project, contact
 that project's maintainers through their security policy.
 
-Rebrab is distributed directly. Download updates from [Rebrab Releases](https://github.com/amanthanvi/rebrab-macos/releases).
-Version 1.0 uses manual updates. [Verify the disk image](docs/VERIFYING_RELEASES.md) before
-installing it. Do not bypass Gatekeeper or remove a quarantine attribute to open it.
+Updates are manual. Download the latest version from [Rebrab Releases](https://github.com/amanthanvi/rebrab-macos/releases/latest).
+[Verify the disk image](docs/VERIFYING_RELEASES.md) before installing it. Leave Gatekeeper
+and quarantine protections in place.
 
 ## Before granting access
 

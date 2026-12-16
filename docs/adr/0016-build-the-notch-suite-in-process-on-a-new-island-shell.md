@@ -5,7 +5,7 @@ revised: 2026-12-15
 
 # Keep the notch shell in the app and isolate each experimental module
 
-The notch surface is a development feature. **Rebrab 1.0.0 offers no notch modules.**
+The notch surface is a development feature. **Rebrab 1.0 and 1.1 offer no notch modules.**
 Saved settings can survive a switch between development and release builds. A stored
 request to enable a feature does not make it available in the current build.
 

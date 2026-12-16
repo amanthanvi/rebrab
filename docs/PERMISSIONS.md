@@ -227,6 +227,10 @@ before it can run automatically. Saving a path or importing a profile doesn’t 
 
 Automatic runs require a regular file no larger than 32 MiB.
 
+Zen Mode pauses trigger conditions, including scripts used to check them. It also asks
+Scripts to cancel work started by triggers. A program may already have made changes.
+Other scripts can still run. See [Zen Mode and screen sharing](../FREQUENT_ISSUES.md#zen-mode-and-screen-sharing).
+
 ### Module launch and communication
 
 Rebrab launches optional modules (`Scripts`, `Triggers`, and `Widgets`) only from inside its own app bundle (`Contents/Library/Modules/`), rejecting symlinks or bundles outside that folder. Before launching a module, Rebrab re-reads its manifest from disk and strictly validates its anchored signing team against Rebrab's own team; after LaunchServices returns a process, Rebrab validates the running process's live signature, kernel executable path, bundle identifier, and team before tracking it. Because LaunchServices opens a bundle by path after the last disk check, an installation whose bundle path is writable by the same user retains a narrow execution window before post-launch refusal and cleanup.
@@ -235,7 +239,17 @@ Rebrab launches optional modules (`Scripts`, `Triggers`, and `Widgets`) only fro
 - **Pending LaunchServices launch:** While a module's LaunchServices launch request has not yet called back, Rebrab keeps that module's slot reserved so two copies can never be started at once. Callers stop waiting after 15 seconds and Settings shows **Still starting…**. If macOS LaunchServices never completes that request, that module stays blocked until Rebrab relaunches.
 - **Reopening a running module's window:** Rebrab reopens a running module's window with a bounded, non-interactive `kAEReopenApplication` (`'rapp'`) Apple Event addressed by PID rather than spawning a second copy, and checks that the kernel `(pid, startTime)` matches the tracked instance both immediately before and immediately after sending. Because macOS's public Apple Event target API (`typeKernelProcessID`) addresses a live PID rather than an audit token or start time, delivery cannot prove incarnation identity inside the narrow window between those two kernel checks; if the post-send check fails, Rebrab logs the mismatch, refreshes the row, and does not activate or spawn a replacement.
 
-Rebrab pushes profile switches, active-profile snapshots, and host-quitting notices to enabled bundled modules over a per-host local Unix socket (`~/Library/Application Support/<bundle identifier>/Run/e-<pid>.sock`, mode `0600` in a verified `0700` folder). Both sides authenticate each connection via the kernel audit token (`LOCAL_PEERTOKEN`) and anchored team verification without raising any TCC prompt. If binding or verifying the socket folder fails, Rebrab fails closed and delivers no push events to modules. This event channel is separate from how macOS attributes a module's own privacy prompts (see [Bluetooth](#bluetooth) above).
+Rebrab sends profile changes, the current selection and quit notices to enabled modules
+over a local Unix socket (`~/Library/Application Support/<bundle identifier>/Run/e-<pid>.sock`,
+mode `0600` in a verified `0700` folder). Both sides check the kernel audit token
+(`LOCAL_PEERTOKEN`) and signing team without asking for a new privacy grant. If Rebrab
+cannot verify the folder or bind the socket, it sends no events. macOS attributes each
+module’s own privacy prompts separately from this check. See [Bluetooth](#bluetooth).
+
+Triggers also uses this connection to follow Zen Mode and confirm which items it can
+keep visible. It stops checking conditions when the connection closes. When it reconnects,
+it waits for Rebrab and takes fresh readings. A new connection cannot restore a profile
+on behalf of an earlier one. See [how Zen Mode pauses Triggers](URI_SCHEMES.md#how-zen-mode-pauses-triggers).
 
 ## Apps that control Rebrab
 

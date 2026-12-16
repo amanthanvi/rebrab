@@ -14,7 +14,7 @@ Rebrab server is involved.
 | Person to app | Setup checks Accessibility before completing. Screen Recording and the two menu bar file grants are separate. Grant only what you need. |
 | App to macOS | The mechanism serializes writes, journals originals and checks the outcome. **Restore Original Layout and Quit…** retains the record when it cannot confirm a restore. Failure to read the bar can require turning off macOS auto-hide temporarily. |
 | Other apps to Rebrab | URL handling checks the route, caller and requested action. Settings changes require approval. Reading or pressing other apps’ items needs separate Menu Bar Access. See [URL schemes](URI_SCHEMES.md) for the few ungated actions and the exact rules. |
-| Rebrab to bundled modules | Profile and quit events use a local authenticated channel. A module receiving a profile change still needs approval to run a configured script. A file path in saved or imported settings is insufficient. |
+| Rebrab to bundled modules | Profile changes, Zen state and quit events use a local authenticated channel. A module receiving a profile change still needs approval to run a configured script. A file path in saved or imported settings is insufficient. |
 | Rebrab to the network | The release reads bundled release notes. A widget can fetch an HTTPS page if you turn on web requests. Links open in other apps. Programs you run have their own access. |
 | Rebrab to disk | Profiles, layout backups and recovery records live under your account. Optional file logs, item dumps and pictures can identify apps and reveal content. Exports stay local until you share them. |
 | Project to installer | Check Developer ID, notarization and the disk image checksum. The release includes matching source and dependency pins. No update service installs code in the background. |
@@ -37,8 +37,10 @@ also trusted code. See [Automatic scripts](PERMISSIONS.md#automatic-scripts).
 
 **Screen visibility.** macOS can briefly show hidden items during system transitions. One app’s
 items can reappear together. Quitting, restoring a backup or changing profiles can reveal items.
-Zen Mode does not stop profile switches or scripts. For confidential work, close sensitive apps
-or share just the intended window. [Frequent issues](../FREQUENT_ISSUES.md) covers platform limits.
+[Zen Mode pauses Triggers](URI_SCHEMES.md#how-zen-mode-pauses-triggers). A switch that has
+already started can finish. Manual actions, Focus changes and approved external requests
+can still switch profiles and run scripts. For confidential work, close sensitive apps or
+share just the intended window. See [screen sharing limits](../FREQUENT_ISSUES.md#zen-mode-and-screen-sharing).
 
 **Local diagnostics.** The logger marks message bodies private in the unified log. macOS logging
 configuration can affect what is retained. Detailed file logging still includes message text,
