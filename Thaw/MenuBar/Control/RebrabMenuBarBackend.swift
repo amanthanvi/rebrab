@@ -6,6 +6,7 @@
 //  Licensed under the GNU GPLv3
 
 import CoreGraphics
+import MenuBarControlCore
 import MenuBarModel
 
 // MARK: - Section policy
@@ -26,10 +27,16 @@ nonisolated struct RebrabMenuBarBackend: MenuBarBackend {
         guard let hider else { return cache }
         var result = MenuBarItemCache(displayID: cache.displayID)
         var present = Set<String>()
-        var appleItems = Set(cache.managedItems.compactMap { AppleMenuItems.identify($0.canonicalIdentifier) })
+        var appleItems = Set<AppleMenuSwitch>()
+        let assignment = hider.sectionAssignment
         for item in cache.managedItems {
-            present.insert(item.canonicalIdentifier)
-            var section = AppleMenuItems.section(for: item.canonicalIdentifier, in: hider.sectionAssignment) ?? hider.section(for: item)
+            let key = item.canonicalIdentifier
+            present.insert(key)
+            let systemSection = AppleMenuItems.identify(key).flatMap { extra in
+                appleItems.insert(extra)
+                return AppleMenuItems.section(for: extra, identifier: key, in: assignment)
+            }
+            var section = systemSection ?? hider.section(for: item)
             if section == .alwaysHidden, !allowsAlwaysHidden {
                 section = .hidden
             }
@@ -41,14 +48,15 @@ nonisolated struct RebrabMenuBarBackend: MenuBarBackend {
         // relaunch's copy (#231), a reused PID's (#263), and a host's item whose process isn't its host's, which stays
         // while the host runs (#283).
         // `layoutListing` doesn't, so its readers (`publishedListing`) keep to what publication published (#277, #282).
-        for (identifier, assigned) in hider.sectionAssignment where assigned != .visible {
+        for (identifier, assigned) in assignment where assigned != .visible {
             guard !present.contains(MenuBarItemTag.canonicalPersistentIdentifier(identifier)),
                   let snapshot = hider.snapshot(for: identifier)
             else { continue }
             // The same system switch can be republished by another host after a restart.
-            if let item = AppleMenuItems.identify(snapshot.canonicalIdentifier), !appleItems.insert(item).inserted { continue }
-            present.insert(snapshot.canonicalIdentifier)
-            let effective = AppleMenuItems.section(for: identifier, in: hider.sectionAssignment) ?? assigned
+            let key = snapshot.canonicalIdentifier
+            if let item = AppleMenuItems.identify(key), !appleItems.insert(item).inserted { continue }
+            present.insert(key)
+            let effective = AppleMenuItems.section(for: identifier, in: assignment) ?? assigned
             let section: MenuBarSectionName = effective == .alwaysHidden && !allowsAlwaysHidden ? .hidden : effective
             result[section].append(snapshot)
         }

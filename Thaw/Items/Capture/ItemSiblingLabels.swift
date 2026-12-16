@@ -36,7 +36,11 @@ nonisolated enum ItemSiblingLabels {
 
     /// The item's label, if it has one now.
     static func label(for item: MenuBarItem) -> String? {
-        table.withLock { $0[item.uniqueIdentifier] }
+        label(forIdentifier: item.uniqueIdentifier)
+    }
+
+    static func label(forIdentifier identifier: String) -> String? {
+        table.withLock { $0[identifier] }
     }
 
     /// Replaces the labels with those of items, reading the pairing from the last bar read if there is one.

@@ -129,9 +129,8 @@ enum LayoutItemList {
     }
 
     private static func row(_ item: MenuBarItem, in section: MenuBarSectionName, customNames: [String: String], appState: AppState?) -> LayoutItemListRow {
-        let name = GroupFolders.shownName(of: item, appState: appState) ?? MenuBarItemDisplayName.displayName(for: item, customNames: customNames)
-        let owner = MenuBarItemDisplayName.ownerName(for: item)
-        return LayoutItemListRow(id: item.uniqueIdentifier, item: item, name: name, owner: owner == name ? nil : owner, section: section)
+        let label = MenuBarItemDisplayName.row(for: item, customNames: customNames, folderName: GroupFolders.shownName(of: item, appState: appState))
+        return LayoutItemListRow(id: label.id, item: item, name: label.name, owner: label.owner == label.name ? nil : label.owner, section: section)
     }
 
     /// The row after or before current among rows, held to the ends; the first row when nothing is current.

@@ -61,6 +61,9 @@ public struct MenuBarItemCache: Codable, Hashable, MenuBarSectionBucketed, Senda
     public subscript(section: MenuBarSectionName) -> [MenuBarItem] {
         get { storage[section, default: []] }
         set { storage[section] = newValue }
+        // Appending a whole inventory one item at a time otherwise copies
+        // the growing array through the getter on every append.
+        _modify { yield &storage[section, default: []] }
     }
 }
 

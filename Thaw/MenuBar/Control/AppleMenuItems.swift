@@ -66,6 +66,10 @@ nonisolated enum AppleMenuItems {
 
     static func section(for identifier: String, in assignment: [String: MenuBarSectionName]) -> MenuBarSectionName? {
         guard let item = identify(identifier) else { return nil }
+        return section(for: item, identifier: identifier, in: assignment)
+    }
+
+    static func section(for item: AppleMenuSwitch, identifier: String, in assignment: [String: MenuBarSectionName]) -> MenuBarSectionName? {
         if assignment[identifier] == .visible { return .visible }
         let aliases = sections(of: item, in: assignment)
         if aliases.contains(.alwaysHidden) { return .alwaysHidden }

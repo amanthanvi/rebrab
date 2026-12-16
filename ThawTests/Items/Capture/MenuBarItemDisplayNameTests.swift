@@ -85,10 +85,32 @@ struct MenuBarItemDisplayNameTests {
     func cacheCap() {
         MenuBarItemDisplayName.clear()
         defer { MenuBarItemDisplayName.clear() }
-        for index in 0 ..< 300 {
+        for index in 0 ..< 600 {
             let item = makeItem("Item \(index)")
             #expect(MenuBarItemDisplayName.displayName(for: item) == item.displayName)
         }
+    }
+
+    @Test("A repeated row rechecks the process and reads custom names from this inventory")
+    func rowFollowsProcess() throws {
+        MenuBarItemDisplayName.clear()
+        defer { MenuBarItemDisplayName.clear() }
+        let pid = ProcessInfo.processInfo.processIdentifier
+        var current = makeItem("Status", pid: pid)
+        let gone = makeItem("Status", pid: 999_995)
+        let owner = try #require(NSRunningApplication(processIdentifier: pid)?.localizedName)
+        let id = current.uniqueIdentifier
+        let first = MenuBarItemDisplayName.row(for: current, customNames: [id: "Original"])
+        #expect(first.id == id && first.name == "Original" && first.owner == owner)
+        #expect(MenuBarItemDisplayName.row(for: gone, customNames: [:]).owner == nil)
+        let renamed = MenuBarItemDisplayName.row(for: current, customNames: [id: "Rename"])
+        #expect(renamed.name == "Rename" && renamed.owner == owner)
+        let automatic = current.displayNameWithoutLabel
+        current.customName = "Next inventory"
+        #expect(MenuBarItemDisplayName.row(for: current, customNames: [:]).name == automatic)
+        #expect(MenuBarItemDisplayName.displayName(for: current) == "Next inventory")
+        current.customName = nil
+        #expect(MenuBarItemDisplayName.displayName(for: current) == automatic)
     }
 
     @Test("Ordinary items are actionable and control items, folders and clones are not")

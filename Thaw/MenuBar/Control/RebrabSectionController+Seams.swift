@@ -69,16 +69,14 @@ extension RebrabSectionController {
     // MARK: Ordering
 
     func ordered(_ items: [MenuBarItem], in section: MenuBarSectionName) -> [MenuBarItem] {
+        guard items.count > 1 else { return items }
         let members = record.members(of: section)
+        guard !members.isEmpty else { return items }
         let rank = Dictionary(members.enumerated().map { ($1, $0) }, uniquingKeysWith: { first, _ in first })
-        return items.enumerated().sorted { lhs, rhs in
-            switch (rank[lhs.element.canonicalIdentifier], rank[rhs.element.canonicalIdentifier]) {
-            case let (left?, right?): left < right
-            case (.some, .none): true
-            case (.none, .some): false
-            case (.none, .none): lhs.offset < rhs.offset
-            }
-        }.map(\.element)
+        // Resolve each identity once. The stable sort keeps duplicate identities
+        // together and leaves unassigned items in their observed order at the end.
+        let ranks = items.map { rank[$0.canonicalIdentifier] ?? Int.max }
+        return items.indices.sorted { ranks[$0] < ranks[$1] }.map { items[$0] }
     }
 
     func displayOrdered(_ items: [MenuBarItem], in _: MenuBarSectionName) -> [MenuBarItem] {

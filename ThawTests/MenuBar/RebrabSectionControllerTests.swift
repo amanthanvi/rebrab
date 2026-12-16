@@ -725,6 +725,20 @@ struct RebrabSectionControllerTests {
         #expect(ordered.map(\.uniqueIdentifier) == ["com.b:B", "com.a:A"])
     }
 
+    @Test("Saved ranks keep equal live identities and unassigned windows in scan order")
+    func stableRankTies() throws {
+        let (controller, _, _, _) = try make(saved: ["visible": ["com.b:B", "com.sindresorhus.Dato:Item"]])
+        let scan = [
+            item("com.z", "Unassigned", x: 9),
+            item("com.sindresorhus.Dato", "Morning", x: 8),
+            item("com.a", "Unassigned", x: 7),
+            item("com.b", "B", x: 6),
+            item("com.sindresorhus.Dato", "Evening", x: 5),
+        ]
+        #expect(controller.ordered(scan, in: .visible).map(\.windowID) == [7, 9, 6, 10, 8])
+        #expect(controller.ordered(scan, in: .hidden).map(\.windowID) == scan.map(\.windowID))
+    }
+
     @Test("A group cannot move to a concealed section while hiding is unavailable, and says so")
     func groupRefusedWhileUnavailable() throws {
         let hider = RecordingHider()

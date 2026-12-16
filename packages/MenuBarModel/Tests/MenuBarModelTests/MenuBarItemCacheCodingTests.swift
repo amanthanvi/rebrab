@@ -48,4 +48,26 @@ struct MenuBarItemCacheCodingTests {
         #expect(decoded.isEmpty)
         #expect(decoded.displayID == nil)
     }
+
+    @Test("Bucket reads leave keys absent and in-place writes preserve earlier snapshots")
+    func valueSemantics() throws {
+        let empty = MenuBarItemCache(displayID: 42)
+        var current = empty
+        #expect(current[.hidden].isEmpty)
+        #expect(current == empty)
+        let first = item("First", windowID: 1, sourcePID: nil)
+        let last = item("Last", windowID: 2, sourcePID: 9)
+        current[.hidden].append(first)
+        let snapshot = current
+        current[.hidden].append(last)
+        current[.visible].append(last)
+        #expect(snapshot[.hidden] == [first])
+        #expect(snapshot[.visible].isEmpty)
+        #expect(empty.isEmpty)
+        var expected = empty
+        expected[.hidden] = [first, last]
+        expected[.visible] = [last]
+        #expect(Set([expected, current]).count == 1)
+        #expect(try JSONDecoder().decode(MenuBarItemCache.self, from: JSONEncoder().encode(current)) == expected)
+    }
 }

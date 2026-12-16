@@ -46,11 +46,18 @@ struct DynamicMetricTitleTests {
         // A bundle no other test touches: the learned set is process-wide.
         let bundleID = "test.learned.RetitlingApp"
         defer { MenuBarItemTag.restoreLearnedVolatileTitleOwners([]) }
+        let tag = MenuBarItemTag(namespace: .string(bundleID), title: "3 unread")
+        #expect(tag.canonicalTitle == "3 unread")
         #expect(!MenuBarItemTag.hasVolatileTitles(bundleID))
         #expect(MenuBarItemTag.learnVolatileTitleOwner(bundleID))
         #expect(!MenuBarItemTag.learnVolatileTitleOwner(bundleID))
         #expect(MenuBarItemTag.hasVolatileTitles(bundleID))
+        #expect(tag.canonicalTitle == "Item")
         #expect(MenuBarItemTag.canonicalPersistentIdentifier("\(bundleID):3 unread:0") == "\(bundleID):Item:0")
+        MenuBarItemTag.restoreLearnedVolatileTitleOwners([])
+        #expect(tag.canonicalTitle == "3 unread")
+        MenuBarItemTag.restoreLearnedVolatileTitleOwners([bundleID])
+        #expect(tag.canonicalTitle == "Item")
     }
 
     @Test("An owner another rule already covers is not learned")
@@ -263,9 +270,11 @@ struct DynamicMetricTitleTests {
 
         #expect(tag("CPU 42%").tagIdentifier == tag("CPU 43%").tagIdentifier)
     }
+}
 
-    // MARK: Countdown-prefix titles
+// MARK: Countdown-prefix titles
 
+extension DynamicMetricTitleTests {
     @Test("Outlook is matched, its helper bundles included")
     func matchesOutlook() {
         #expect(MenuBarItemTag.hasCountdownPrefixTitles("com.microsoft.Outlook"))

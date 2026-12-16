@@ -338,7 +338,7 @@ extension ClipboardHistory {
             do {
                 let text = try await Task.detached(priority: .background) {
                     guard case let .image(bytes) = try store.item(id, now: now, permit: permit) else { throw ClipboardFailure.stale }
-                    return try ClipboardImage.recognize(bytes)
+                    return try ClipboardImage.recognize(bytes, permit: permit)
                 }.value
                 guard let self, permit.current, !Task.isCancelled else { return }
                 try store.edit(id, .recognize(text), now: context.now, settings: settings, permit: permit)

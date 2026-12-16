@@ -27,7 +27,12 @@ extension MenuBarItem {
         if let custom = customName, !custom.trimmingCharacters(in: .whitespaces).isEmpty {
             return custom
         }
+        return automaticName(siblingLabel: siblingLabel)
+    }
 
+    /// A batch reader already has the custom names for this inventory. Reading
+    /// defaults again here could store a concurrent rename as a permanent name.
+    nonisolated func automaticName(siblingLabel: Bool) -> String {
         // Thaw's own spacers carry their autosave name as the title; show a
         // human name in the layout editor, search, and menus instead.
         if MenuBarSpacerManager.isSpacerTag(tag) {

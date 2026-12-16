@@ -12,12 +12,9 @@ public enum ThawMenuBarIdentity {
     public static let bundleIdentifier = Bundle.main.bundleIdentifier ?? "com.amanthanvi.rebrab"
     public static let displayName = Bundle.main.displayName
 
-    public static var ownedBundleIdentifiers: Set<String> {
-        [bundleIdentifier]
-    }
+    public static let ownedBundleIdentifiers: Set<String> = [bundleIdentifier]
 
     public static func owns(bundleIdentifier: String?) -> Bool {
-        guard let bundleIdentifier else { return false }
-        return ownedBundleIdentifiers.contains(bundleIdentifier)
+        bundleIdentifier == Self.bundleIdentifier
     }
 }

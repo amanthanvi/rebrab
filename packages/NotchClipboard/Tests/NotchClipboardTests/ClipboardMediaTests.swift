@@ -6,6 +6,7 @@
 //  Licensed under the GNU GPLv3
 
 import AppKit
+import CoreText
 import CryptoKit
 import Foundation
 import ImageIO
@@ -87,6 +88,62 @@ struct ClipboardMediaTests {
         #expect(row.matches("kind:image recognized"))
         #expect(row.id != initial.id)
         #expect(try store.item(row.id, now: .now, permit: permit) == clip)
+    }
+
+    @Test func recognizesRenderedWordsOnDevice() throws {
+        let context = try #require(CGContext(
+            data: nil, width: 960, height: 192, bitsPerComponent: 8, bytesPerRow: 0,
+            space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        ))
+        context.setFillColor(CGColor(gray: 1, alpha: 1))
+        context.fill(CGRect(x: 0, y: 0, width: 960, height: 192))
+        let words = NSAttributedString(string: "Summer Garden", attributes: [
+            .font: CTFontCreateWithName("Helvetica" as CFString, 86, nil),
+        ])
+        context.textPosition = CGPoint(x: 72, y: 64)
+        CTLineDraw(CTLineCreateWithAttributedString(words), context)
+        let image = try #require(context.makeImage())
+        let png = NSMutableData()
+        let output = try #require(CGImageDestinationCreateWithData(png, UTType.png.identifier as CFString, 1, nil))
+        CGImageDestinationAddImage(output, image, nil)
+        try #require(CGImageDestinationFinalize(output))
+        let encoded = try #require(ClipboardImage.encode(png as Data))
+        let gate = ClipboardGate { true }
+        let permit = gate.issue()
+        #expect(try ClipboardImage.recognize(encoded, permit: permit).localizedCaseInsensitiveContains("garden"))
+        #expect(try ClipboardImage.read(image, software: true).localizedCaseInsensitiveContains("garden"))
+        gate.invalidate()
+        #expect(throws: ClipboardFailure.revoked) { try ClipboardImage.recognize(encoded, permit: permit) }
+        #expect(throws: ClipboardFailure.invalid) { try ClipboardImage.recognize(Data()) }
+    }
+
+    @Test func localRetryRespectsRevocationAndFiltersBothResults() throws {
+        var attempts = [Bool]()
+        let words = try ClipboardImage.recognize { software in
+            attempts.append(software)
+            guard software else { throw ClipboardFailure.unavailable }
+            return "Summer Garden"
+        }
+        #expect(words == "Summer Garden")
+        #expect(attempts == [false, true])
+        for fallback in [false, true] {
+            let text = try ClipboardImage.recognize { software in
+                guard software == fallback else { throw ClipboardFailure.unavailable }
+                return "password=excluded"
+            }
+            #expect(text.isEmpty)
+        }
+        attempts.removeAll()
+        #expect(throws: ClipboardFailure.revoked) {
+            try ClipboardImage.recognize { software in
+                attempts.append(software)
+                throw ClipboardFailure.revoked
+            }
+        }
+        #expect(attempts == [false])
+        #expect(throws: ClipboardFailure.unavailable) {
+            try ClipboardImage.recognize { _ in throw ClipboardFailure.unavailable }
+        }
     }
 
     @Test func refusalsAndBounds() throws {

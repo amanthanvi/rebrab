@@ -23,9 +23,9 @@ import Observation
 /// allocates faster than the autorelease pool drains, so memory grows without
 /// bound (the same problem as OverflowFallbackIcon.cachedAppIcon(forPID:)).
 ///
-/// The cache is keyed by MenuBarItem.uniqueIdentifier
-/// ("namespace:canonicalTitle[:instanceIndex]"), which is stable across
-/// window-ID changes and relaunches and distinct per item. A size cap guards
+/// The key includes both the stable item identifier and its current processes.
+/// Recreated windows can reuse a name, but a new process or a retained item
+/// with no source process cannot inherit an old owner's name. A size cap guards
 /// against title churn (a clock showing seconds mints a new identifier every
 /// tick); when it is hit the cache is cleared and refilled lazily.
 ///
@@ -33,14 +33,23 @@ import Observation
 /// is resolved on every call. See displayName(for:) for why.
 @MainActor
 enum MenuBarItemDisplayName {
-    /// Names resolved without a custom name in play, the spacer name or the
-    /// auto-detected one, keyed by MenuBarItem.uniqueIdentifier.
-    private static var cache: [String: String] = [:]
+    private struct Key: Hashable {
+        let identifier: String
+        let source: pid_t?
+        let owner: pid_t
 
-    /// Upper bound on entry count, so a rapidly changing status item title
-    /// cannot grow the cache without limit or pin a long tail of stale
-    /// entries.
-    private static let maxCacheSize = 256
+        init(_ item: MenuBarItem) {
+            identifier = item.uniqueIdentifier
+            source = item.sourcePID
+            owner = item.ownerPID
+        }
+    }
+
+    private static var cache: [Key: String] = [:]
+
+    /// Leave room for two large inventories across a display switch. If the
+    /// entire list won't fit, each redraw flushes the next row's entry.
+    private static let maxCacheSize = 512
 
     /// The item's display name: the name the user gave it if there is one,
     /// otherwise a name resolved once per MenuBarItem.uniqueIdentifier
@@ -53,13 +62,26 @@ enum MenuBarItemDisplayName {
     static func displayName(for item: MenuBarItem) -> String {
         // A user rename changes the name without moving the key, so the
         // custom name is read back on each call instead of cached.
-        displayName(for: item, customName: item.customName)
+        displayName(for: item, key: Key(item), customName: item.customName)
     }
 
     /// The same, with the custom names read once by a caller naming many items:
     /// each read copies the whole dictionary out of user defaults.
     static func displayName(for item: MenuBarItem, customNames: [String: String]) -> String {
-        displayName(for: item, customName: customNames[item.uniqueIdentifier])
+        let key = Key(item)
+        return displayName(for: item, key: key, customName: customNames[key.identifier])
+    }
+
+    /// Layout and Search need all three values together. Compute the identity
+    /// once, then recheck live names and privacy-sensitive labels on every read.
+    static func row(
+        for item: MenuBarItem,
+        customNames: [String: String],
+        folderName: String? = nil
+    ) -> (id: String, name: String, owner: String?) {
+        let key = Key(item)
+        let name = folderName ?? displayName(for: item, key: key, customName: customNames[key.identifier])
+        return (key.identifier, name, ownerName(for: key))
     }
 
     /// The user's names for items, by MenuBarItem.uniqueIdentifier. A view that reads
@@ -68,7 +90,7 @@ enum MenuBarItemDisplayName {
         Defaults.dictionary(forKey: .menuBarItemCustomNames) as? [String: String] ?? [:]
     }
 
-    private static func displayName(for item: MenuBarItem, customName: String?) -> String {
+    private static func displayName(for item: MenuBarItem, key: Key, customName: String?) -> String {
         if let custom = customName, !custom.trimmingCharacters(in: .whitespaces).isEmpty {
             return custom
         }
@@ -76,16 +98,15 @@ enum MenuBarItemDisplayName {
         // Labels aren't the stable half, so they are read fresh and never cached. A folder's is rewritten after a rename,
         // a relock or a move behind a lock (02#2). A sibling label's drawn-order number can change, and sibling labels
         // arrive after the first publish (ItemSiblingLabels).
-        if let label = item.widgetTitle ?? GroupFolders.label(for: item.tag) ?? ItemSiblingLabels.label(for: item) {
+        if let label = item.widgetTitle ?? GroupFolders.label(for: item.tag) ?? ItemSiblingLabels.label(forIdentifier: key.identifier) {
             return label
         }
-        let key = item.uniqueIdentifier
         if let cached = cache[key] {
             return cached
         }
         // No custom name is set, so this resolves to the spacer or the
         // auto-detected name: the expensive half, and the stable one.
-        let resolved = item.displayNameWithoutLabel
+        let resolved = item.automaticName(siblingLabel: false)
         if cache.count >= maxCacheSize {
             cache.removeAll()
         }
@@ -98,7 +119,7 @@ enum MenuBarItemDisplayName {
     /// lookup rather than an allocation, and caching the miss would pin an
     /// item to "no owner" for the rest of the session if its app launched
     /// late.
-    private static var ownerCache: [String: String] = [:]
+    private static var ownerCache: [Key: String] = [:]
 
     /// The name of the app the item really belongs to, or nil when its
     /// creating process cannot be resolved.
@@ -106,11 +127,14 @@ enum MenuBarItemDisplayName {
     /// sourcePID is preferred because on macOS 26+ every hosted extra reports
     /// Control Center as its owner, which would name every row identically.
     static func ownerName(for item: MenuBarItem) -> String? {
-        let key = item.uniqueIdentifier
+        ownerName(for: Key(item))
+    }
+
+    private static func ownerName(for key: Key) -> String? {
         if let cached = ownerCache[key] {
             return cached
         }
-        let pid = item.sourcePID ?? item.ownerPID
+        let pid = key.source ?? key.owner
         guard let resolved = NSRunningApplication(processIdentifier: pid)?.localizedName, !resolved.isEmpty
         else {
             return nil

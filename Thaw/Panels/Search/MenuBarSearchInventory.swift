@@ -26,11 +26,12 @@ final class MenuBarSearchInventory {
         // The panel already screened this listing. The shared inventory also drops control
         // items and the second copy of an item caught between two sections during a move.
         for (item, section) in DisplayedItemInventory.listedItems(in: cache, unlocked: { $0 }) {
+            let label = MenuBarItemDisplayName.row(for: item, customNames: customNames)
             sections[section, default: []].append(PaletteCandidate(
                 item: item,
-                displayName: MenuBarItemDisplayName.displayName(for: item, customNames: customNames),
-                ownerName: MenuBarItemDisplayName.ownerName(for: item) ?? "",
-                identityKey: item.uniqueIdentifier,
+                displayName: label.name,
+                ownerName: label.owner ?? "",
+                identityKey: label.id,
                 section: section
             ))
         }
