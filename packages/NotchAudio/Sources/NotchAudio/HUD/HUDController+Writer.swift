@@ -26,7 +26,7 @@ extension HUDController {
         }
     }
 
-    func writerHost(_ coreRef: HUDCoreRef) -> HUDWriterHost {
+    func writerHost(_ coreRef: HUDCoreRef, bridge: HUDMainBridge) -> HUDWriterHost {
         let now = now
         let store = store
         let live = onMainWhileLive()
@@ -34,13 +34,13 @@ extension HUDController {
             now: now,
             activeDisplay: host.activeDisplay,
             retarget: { [weak self] display, deadline in
-                if case let .answered(target) = HUDMainBridge.ask(until: deadline, now: now, { self?.keeper.admission(on: display) }) {
+                if case let .answered(target) = bridge.ask(until: deadline, now: now, { self?.keeper.admission(on: display) }) {
                     return target
                 }
                 return nil
             },
             retargeted: { press, target in coreRef.core?.retarget(press, to: target) },
-            present: presentOnMain(),
+            present: presentOnMain(bridge),
             show: { presentation in live { $0.presenter.show(presentation) } },
             showFailure: { presentation in live { $0.presenter.presentFailure(presentation) } },
             passRest: { press in coreRef.core?.passRestFromWriter(press) },
@@ -59,7 +59,7 @@ extension HUDController {
 
     /// The presenter, asked on the main actor until the deadline. Liveness counts the request as
     /// unanswered from asking until the presenter has answered it.
-    private func presentOnMain() -> @Sendable (HUDPresentation, ContinuousClock.Instant) -> HUDPresentOutcome {
+    private func presentOnMain(_ bridge: HUDMainBridge) -> @Sendable (HUDPresentation, ContinuousClock.Instant) -> HUDPresentOutcome {
         let now = now
         let store = store
         return { [weak self] presentation, deadline in
@@ -69,7 +69,7 @@ extension HUDController {
                 store.update { if $0.liveness.presenterPending?.request == request { $0.liveness.presenterPending = nil } }
             }
             store.update { $0.liveness.presenterPending = (request, now()) }
-            let answer = HUDMainBridge.ask(until: deadline, now: now) {
+            let answer = bridge.ask(until: deadline, now: now) {
                 defer { clear() }
                 return self?.presenter.present(presentation) ?? .unplaced
             }

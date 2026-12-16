@@ -27,6 +27,7 @@ public struct HUDVerification: Sendable, Equatable {
 /// What the controller makes, so tests can stand in for the system.
 @MainActor
 struct HUDControllerParts {
+    var mainBridge = HUDMainBridge()
     var loadBrightness: () -> DisplayBrightness? = DisplayBrightness.load
     var secureInput: @Sendable () -> Bool = { IsSecureEventInputEnabled() }
     var makeTap: (HUDTapCore, @escaping @Sendable () -> ContinuousClock.Instant, @escaping @Sendable (MediaKeyTap.Disable) -> Void) -> any HUDTapping = {
@@ -126,7 +127,7 @@ final class HUDController {
         isRunning = true
         lifetime += 1
         let coreRef = HUDCoreRef()
-        let writer = HUDWriter(queue: volumeSystem.queue, host: writerHost(coreRef), controls: [.volume: HUDVolumeControl(system: volumeSystem)])
+        let writer = HUDWriter(queue: volumeSystem.queue, host: writerHost(coreRef, bridge: parts.mainBridge), controls: [.volume: HUDVolumeControl(system: volumeSystem)])
         self.writer = writer
         let probeRef = probeRef
         let core = HUDTapCore(store: store, writer: writer, secureInput: parts.secureInput) { [weak self] keyType, phase in

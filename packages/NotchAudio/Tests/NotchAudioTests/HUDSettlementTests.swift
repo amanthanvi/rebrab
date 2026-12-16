@@ -29,8 +29,6 @@ final class ScriptedOutput: AudioOutputSystem, @unchecked Sendable {
     /// What the held `volumeState` returns for its level, once released.
     var heldLevel: Float?? = .none
     let entered = DispatchSemaphore(value: 0), release = DispatchSemaphore(value: 0)
-    /// Whether a held call is waiting now, for a test on the main actor to poll.
-    var waiting = false
     var volumeStateCalls = 0
     /// Holds this `volumeState` call (1-based), as `holdVolumeState` holds the next.
     var holdVolumeStateAt: Int?
@@ -43,14 +41,11 @@ final class ScriptedOutput: AudioOutputSystem, @unchecked Sendable {
     private func hold(_ flag: ReferenceWritableKeyPath<ScriptedOutput, Bool>, or call: Int? = nil) {
         let holds = lock.withLock {
             defer { self[keyPath: flag] = false }
-            let holds = self[keyPath: flag] || (call != nil && call == holdVolumeStateAt)
-            if holds { waiting = true }
-            return holds
+            return self[keyPath: flag] || (call != nil && call == holdVolumeStateAt)
         }
         guard holds else { return }
         entered.signal()
         release.wait()
-        lock.withLock { waiting = false }
     }
 
     func state() -> AudioOutputState {

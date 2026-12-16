@@ -11,6 +11,7 @@ import Foundation
 @testable import NotchAudio
 import NotchCoreUI
 import NotchModuleTestSupport
+import Synchronization
 import Testing
 
 /// A tap that only records what the controller asked of it.
@@ -49,13 +50,15 @@ struct HUDControllerTests {
         verification: HUDVerification = HUDVerification(volume: true, brightness: false),
         made: Made = Made(),
         appNotifications: NotificationCenter = NotificationCenter(),
-        systemNotifications: NotificationCenter = NotificationCenter()
+        systemNotifications: NotificationCenter = NotificationCenter(),
+        now: @escaping @Sendable () -> ContinuousClock.Instant = { .now }
     ) -> HUDController {
         var parts = HUDControllerParts()
         parts.appNotifications = appNotifications
         parts.systemNotifications = systemNotifications
         parts.loadBrightness = { nil }
         parts.secureInput = { false }
+        parts.feedbackOn = { false }
         parts.session = HUDSessionState { true }
         parts.makeTap = { _, _, _ in
             let tap = FakeTap()
@@ -68,7 +71,8 @@ struct HUDControllerTests {
             settings: HUDSettings(defaults: recorder.context.defaults),
             verification: verification,
             volumeSystem: FakeOutputSystem(),
-            parts: parts
+            parts: parts,
+            now: now
         )
     }
 
@@ -407,25 +411,73 @@ extension HUDControllerTests {
         let recorder = try ContextRecorder(module: "huds", permissionStatus: granted)
         defer { recorder.tearDown() }
         let made = Made()
-        let controller = controller(recorder, made: made)
+        let now = ContinuousClock.now
+        let controller = controller(recorder, made: made, now: { now })
         controller.start()
         defer { controller.stop() }
+        FakeOutputSystem.drain(controller.volumeSystem)
         controller.keeper.setTimer(running: true)
         controller.keeper.refresh()
-        let host = controller.writerHost(HUDCoreRef())
-        let presentation = HUDPresentation(request: 1, part: .volume, level: HUDLevel(value: 0.5), surface: "notch-1", generation: controller.keeper.generation)
+        #expect(HUDTakeRule.step(for: .soundUp, flags: 0, snapshot: controller.store.snapshot, secureInput: false, now: now) == .plain)
         let asked = DispatchSemaphore(value: 0)
-        DispatchQueue.global().async {
+        let expire = DispatchSemaphore(value: 0)
+        let bridge = HUDMainBridge { _, _ in
             asked.signal()
-            _ = host.present(presentation, .now + .milliseconds(200))
+            _ = expire.wait(timeout: .now() + .seconds(10))
         }
-        asked.wait()
-        Thread.sleep(forTimeInterval: 0.02)
-        // The main actor hasn't run the body: the request is unanswered.
-        let pending = controller.store.snapshot.liveness.presenterPending
-        #expect(pending?.request == 1)
+        let host = controller.writerHost(HUDCoreRef(), bridge: bridge)
+        let presentation = HUDPresentation(request: 1, part: .volume, level: HUDLevel(value: 0.5), surface: "notch-1", generation: controller.keeper.generation)
+        let result = Mutex<HUDPresentOutcome?>(nil)
+        let done = DispatchSemaphore(value: 0)
+        DispatchQueue.global().async {
+            let answer = host.present(presentation, now + HUDLiveness.window)
+            result.withLock { $0 = answer }
+            done.signal()
+        }
+        // The bridge signals only once the request is pending and its body is queued on main.
+        try #require(asked.wait(timeout: .now() + .seconds(10)) == .success)
         let snapshot = controller.store.snapshot
-        #expect(HUDTakeRule.step(for: .soundUp, flags: 0, snapshot: snapshot, secureInput: false, now: .now) == nil)
+        #expect(snapshot.liveness.presenterPending?.request == 1)
+        #expect(HUDTakeRule.step(for: .soundUp, flags: 0, snapshot: snapshot, secureInput: false, now: now) == nil)
+        expire.signal()
+        try #require(done.wait(timeout: .now() + .seconds(10)) == .success)
+        #expect(result.withLock { $0 } == .noAnswer)
+        #expect(controller.store.snapshot.liveness.presenterPending == nil)
+    }
+
+    @Test("The production bridge abandons an unanswered request and skips its body when main resumes")
+    func unansweredRequestExpires() async {
+        let pending = DispatchQueue(label: "test.hud-pending", target: .main)
+        let called = Mutex(false)
+        pending.suspend()
+        // If the bridge ever waits indefinitely, let the queued body unblock it and fail the test.
+        let watchdog = Task.detached {
+            do { try await Task.sleep(for: .seconds(5)) } catch { return false }
+            pending.resume()
+            return true
+        }
+        let (answer, elapsed) = await withCheckedContinuation { continuation in
+            DispatchQueue.global().async {
+                let start = ContinuousClock.now
+                let reply = HUDMainBridge().ask(until: start + HUDLiveness.window, now: { start }, onMain: pending) {
+                    called.withLock { $0 = true }
+                }
+                watchdog.cancel()
+                continuation.resume(returning: (reply, start.duration(to: .now)))
+            }
+        }
+        guard !(await watchdog.value) else {
+            Issue.record("The bridge did not enforce its deadline")
+            return
+        }
+        pending.resume()
+        await withCheckedContinuation { continuation in pending.async { continuation.resume() } }
+        #expect(elapsed >= HUDLiveness.window)
+        #expect(!called.withLock { $0 })
+        guard case .noAnswer = answer else {
+            Issue.record("A HUD request that never started must expire without an answer")
+            return
+        }
     }
 }
 

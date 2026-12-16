@@ -20,8 +20,15 @@ enum HUDBridgeAnswer<Answer: Sendable>: Sendable {
 /// Asks the main actor something from the writer's queue and waits, but never past a deadline
 /// (S10 plan §3). The lock is held only to change state, never while the body runs, so the
 /// writer's timeout never waits on the main actor. A body that hasn't started by then never runs.
-enum HUDMainBridge {
-    static func ask<Answer: Sendable>(
+struct HUDMainBridge: Sendable {
+    /// A test with a manual clock can wait for an acknowledgement without spending its simulated budget.
+    var waitForAnswer: @Sendable (DispatchSemaphore, Duration) -> Void = { done, remaining in
+        let (seconds, attoseconds) = remaining.components
+        let nanos = Double(seconds) * 1e9 + Double(attoseconds) / 1e9
+        _ = done.wait(timeout: .now() + .nanoseconds(Int(nanos)))
+    }
+
+    func ask<Answer: Sendable>(
         until deadline: ContinuousClock.Instant,
         now: @Sendable () -> ContinuousClock.Instant,
         onMain: DispatchQueue = .main,
@@ -35,11 +42,7 @@ enum HUDMainBridge {
             }
         }
         let remaining = deadline - now()
-        if remaining > .zero {
-            let (seconds, attoseconds) = remaining.components
-            let nanos = Double(seconds) * 1e9 + Double(attoseconds) / 1e9
-            _ = exchange.done.wait(timeout: .now() + .nanoseconds(Int(nanos)))
-        }
+        if remaining > .zero { waitForAnswer(exchange.done, remaining) }
         return exchange.settle()
     }
 }

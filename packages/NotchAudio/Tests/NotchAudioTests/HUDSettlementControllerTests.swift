@@ -60,14 +60,20 @@ private final class Rig {
     let brightness = ScriptedBrightness()
     let settings: HUDSettings
     let controller: HUDController
+    let advance: (Duration) -> Void
 
-    init(
-        volume: Bool = true, brightness on: Bool = false, tapMade: Bool = true,
-        now: @escaping @Sendable () -> ContinuousClock.Instant = { .now }
-    ) throws {
+    init(volume: Bool = true, brightness on: Bool = false, tapMade: Bool = true) throws {
+        let clock = Mutex(ContinuousClock.now)
+        advance = { duration in clock.withLock { $0 += duration } }
         recorder = try ContextRecorder(module: "huds", permissionStatus: { $0 == .accessibility || $0 == .inputMonitoring ? .granted : .notAsked })
         settings = HUDSettings(defaults: recorder.context.defaults)
         var parts = HUDControllerParts()
+        // Only advance() spends the press's 250 ms. The wall clock guards against a deadlock.
+        parts.mainBridge.waitForAnswer = { done, _ in
+            if done.wait(timeout: .now() + .seconds(10)) == .timedOut {
+                Issue.record("The main actor never answered the HUD request")
+            }
+        }
         parts.appNotifications = NotificationCenter()
         parts.systemNotifications = NotificationCenter()
         parts.loadBrightness = { [brightness] in brightness.interface }
@@ -79,7 +85,8 @@ private final class Rig {
         parts.makeTap = { _, _, _ in ReadyTap(made: tapMade) }
         controller = HUDController(
             context: recorder.context, host: fake.host, settings: settings,
-            verification: HUDVerification(volume: volume, brightness: on), volumeSystem: output, parts: parts, now: now
+            verification: HUDVerification(volume: volume, brightness: on), volumeSystem: output, parts: parts,
+            now: { clock.withLock { $0 } }
         )
     }
 
@@ -111,10 +118,22 @@ private final class Rig {
         recorder.tearDown()
     }
 
-    /// Lets the main actor run (the presenter answers there) until `condition` holds, for at most 1 s.
-    func until(_ condition: () -> Bool) async throws {
-        for _ in 0 ..< 200 where !condition() {
-            try await Task.sleep(for: .milliseconds(5))
+    /// Let the presenter run on main while the writer reaches the scripted read or write.
+    func withHeldCall<T>(_ body: () -> T) async throws -> T {
+        defer { output.release.signal() }
+        let entered = await withCheckedContinuation { continuation in
+            DispatchQueue.global().async { [output] in
+                continuation.resume(returning: output.entered.wait(timeout: .now() + .seconds(10)) == .success)
+            }
+        }
+        try #require(entered, "The writer must reach the held call")
+        return body()
+    }
+
+    /// The writer queues its presenter updates before it leaves the output queue.
+    func drainWriter() async {
+        await withCheckedContinuation { continuation in
+            output.queue.async { DispatchQueue.main.async { continuation.resume() } }
         }
     }
 
@@ -128,8 +147,7 @@ private final class Rig {
 struct HUDSettlementControllerTests {
     @Test("A failed Set blocks a queued press, but a stalled writer passes the keys to macOS", arguments: [false, true])
     func secondDownAfterAFailedSet(stalled: Bool) async throws {
-        let clock = Mutex(ContinuousClock.now)
-        let rig = try Rig(now: { clock.withLock { $0 } })
+        let rig = try Rig()
         defer { rig.tearDown() }
         rig.start()
         rig.output.configure {
@@ -137,23 +155,39 @@ struct HUDSettlementControllerTests {
             $0.holdSetVolume = true
         }
         let core = try #require(rig.controller.core)
-        do {
-            defer { rig.output.release.signal() }
-            try #require(core.handle(HUDKeyEvent(keyType: 0, phase: .down, time: rig.controller.now())))
-            try await rig.until { rig.output.lock.withLock { rig.output.waiting } }
-            try #require(rig.output.lock.withLock { rig.output.waiting }, "The first Set is in flight")
-            // Time spent scheduling the test must not decide whether the tap abandons the press.
-            clock.withLock { $0 += stalled ? HUDLiveness.window : .milliseconds(20) }
+        try #require(core.handle(HUDKeyEvent(keyType: 0, phase: .down, time: rig.controller.now())))
+        try await rig.withHeldCall {
+            let live = rig.controller.store.snapshot.liveness
+            #expect(live.presenterPending == nil)
+            #expect(live.writerOldestPending == rig.controller.now())
+            // Advance only the writer's age. A run-loop stamp would also simulate a busy main actor.
+            rig.controller.store.update { $0.liveness.mainBusySince = nil }
+            rig.advance(stalled ? HUDLiveness.window : .milliseconds(20))
             let now = rig.controller.now()
             #expect(core.handle(HUDKeyEvent(keyType: 0, phase: .up, time: now)) == !stalled)
             #expect(core.handle(HUDKeyEvent(keyType: 1, phase: .down, time: now)) == !stalled)
         }
-        // Let the presenter answer on the main actor while the writer drains both events.
-        await withCheckedContinuation { continuation in
-            rig.output.queue.async { continuation.resume() }
-        }
+        await rig.drainWriter()
+        #expect(rig.controller.store.snapshot.liveness.writerOldestPending == nil)
         #expect(rig.volumeSets.count == 1, "Only the first press reached a Set")
         #expect(rig.controller.store.snapshot.failed.contains(.volume) == !stalled)
+    }
+
+    @Test("The writer gets the new display's admission before committing there", arguments: [false, true])
+    func retargetOnMain(quiet: Bool) async throws {
+        let rig = try Rig()
+        defer { rig.tearDown() }
+        rig.start()
+        let host = try #require(rig.controller.writer?.host)
+        let deadline = rig.controller.now() + HUDLiveness.window
+        rig.fake.island = .admitted(surface: "notch-2", generation: 4)
+        rig.fake.quiet = quiet
+        let target = await withCheckedContinuation { continuation in
+            rig.output.queue.async { continuation.resume(returning: host.retarget(2, deadline)) }
+        }
+        let admission = rig.controller.store.snapshot.admission
+        #expect(admission.display == (quiet ? 1 : 2))
+        #expect(target == (quiet ? nil : HUDTarget(display: 2, surface: "notch-2", generation: admission.generation)))
     }
 
     @Test("A read that fails after Quiet the notch came on shows no \"couldn't change\"")
@@ -166,13 +200,9 @@ struct HUDSettlementControllerTests {
             $0.heldLevel = .some(nil)
         }
         let core = try #require(rig.controller.core)
-        #expect(core.handle(HUDKeyEvent(keyType: 0, phase: .down, time: .now)))
-        try await rig.until { rig.output.lock.withLock { rig.output.waiting } }
-        rig.fake.quiet = true
-        rig.output.release.signal()
-        try await Task.sleep(for: .milliseconds(100))
-        FakeOutputSystem.drain(rig.output)
-        try await Task.sleep(for: .milliseconds(20))
+        try #require(core.handle(HUDKeyEvent(keyType: 0, phase: .down, time: rig.controller.now())))
+        try await rig.withHeldCall { rig.fake.quiet = true }
+        await rig.drainWriter()
         #expect(!rig.controller.presenter.model.failed)
         #expect(rig.recorder.published.isEmpty, "Nothing published where it can't be seen")
     }
@@ -180,18 +210,18 @@ struct HUDSettlementControllerTests {
     @Test("A stop while a down's final read is held: no Set, and no \"couldn't change\" after it")
     func stopWithADownInFlight() async throws {
         let rig = try Rig()
-        defer { rig.recorder.tearDown() }
+        defer { rig.tearDown() }
         rig.start()
         let calls = rig.output.lock.withLock { rig.output.volumeStateCalls }
         rig.output.configure { $0.holdVolumeStateAt = calls + 2 }
         let core = try #require(rig.controller.core)
-        #expect(core.handle(HUDKeyEvent(keyType: 0, phase: .down, time: .now)))
-        try await rig.until { rig.output.lock.withLock { rig.output.waiting } }
-        let published = rig.recorder.published.count
-        rig.controller.stop()
-        rig.output.release.signal()
-        FakeOutputSystem.drain(rig.output)
-        try await Task.sleep(for: .milliseconds(50))
+        try #require(core.handle(HUDKeyEvent(keyType: 0, phase: .down, time: rig.controller.now())))
+        let published = try await rig.withHeldCall {
+            let count = rig.recorder.published.count
+            rig.controller.stop()
+            return count
+        }
+        await rig.drainWriter()
         #expect(rig.volumeSets.isEmpty)
         #expect(rig.recorder.published.count == published, "Nothing published after the stop")
         #expect(!rig.controller.presenter.model.failed)
@@ -209,11 +239,11 @@ struct HUDSettlementControllerTests {
         rig.output.queue.async { parked.wait() }
         // The output's real device-change callback queues first, then the brightness down.
         rig.output.send(.devices)
-        #expect(core.handle(HUDKeyEvent(keyType: 2, phase: .down, time: .now)))
+        #expect(core.handle(HUDKeyEvent(keyType: 2, phase: .down, time: rig.controller.now())))
         parked.signal()
-        try await rig.until { rig.brightness.lock.withLock { rig.brightness.sets.count } > probeSets }
+        await rig.drainWriter()
         #expect(rig.brightness.lock.withLock { rig.brightness.sets.count } == probeSets + 1, "One brightness Set")
-        #expect(core.handle(HUDKeyEvent(keyType: 2, phase: .up, time: .now)), "The hold is still live")
+        #expect(core.handle(HUDKeyEvent(keyType: 2, phase: .up, time: rig.controller.now())), "The hold is still live")
     }
 
     @Test("A brightness read that fails from idle shows the real presenter's \"couldn't change\" with the level the probe read")
@@ -225,8 +255,8 @@ struct HUDSettlementControllerTests {
         #expect(rig.controller.store.snapshot.lastKnown[.brightness] == HUDLevel(value: 0.4), "The probe's read is kept")
         rig.brightness.lock.withLock { rig.brightness.getFails = true }
         let core = try #require(rig.controller.core)
-        #expect(core.handle(HUDKeyEvent(keyType: 2, phase: .down, time: .now)))
-        try await rig.until { rig.controller.presenter.model.failed }
+        #expect(core.handle(HUDKeyEvent(keyType: 2, phase: .down, time: rig.controller.now())))
+        await rig.drainWriter()
         #expect(rig.controller.presenter.model.failed)
         #expect(rig.controller.presenter.model.part == .brightness)
         #expect(rig.controller.presenter.model.level == HUDLevel(value: 0.4))
@@ -240,12 +270,12 @@ struct HUDSettlementControllerTests {
         rig.start()
         let controller = rig.controller
         DispatchQueue.main.async { MainActor.assumeIsolated { controller.syncParts() } }
-        let host = controller.writerHost(HUDCoreRef())
+        let host = try #require(controller.writer?.host)
         DispatchQueue.global().sync { host.partStopped(.volume, .fail) }
-        try await Task.sleep(for: .milliseconds(30))
+        await rig.drainWriter()
         #expect(controller.store.snapshot.failed.contains(.volume))
         let core = try #require(controller.core)
-        #expect(!core.handle(HUDKeyEvent(keyType: 0, phase: .down, time: .now)))
+        #expect(!core.handle(HUDKeyEvent(keyType: 0, phase: .down, time: controller.now())))
     }
 
     @Test("A tap the system refuses goes, with the refresh timer; the main actor never waited for it")
@@ -254,7 +284,7 @@ struct HUDSettlementControllerTests {
         defer { rig.tearDown() }
         rig.controller.start()
         #expect(rig.controller.tap != nil, "There from the start")
-        try await rig.until { rig.controller.tap == nil }
+        await rig.drainWriter()
         #expect(rig.controller.tap == nil)
         #expect(!rig.controller.keeper.isTimerRunning)
     }
