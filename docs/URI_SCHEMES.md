@@ -727,9 +727,13 @@ A Bartender import can add up to 50 triggers, **all switched off**. The preview 
 unsupported rules and explains why Rebrab skipped them. Review the drafts in **Triggers**
 before enabling them. A draft waits if the module is off or can’t save its rules.
 
-- Older rules can show items while one app is running. Bartender 7 rules can combine
-  up to 50 conditions using **all** or **any**. Each checks whether an app is running
-  or the battery level is above or below a threshold from 1% to 99%.
+- Older rules can show items while one app is running, the Mac is on battery power
+  or Wi-Fi is on but disconnected. The power rule ignores any saved slider position.
+  Disconnection needs no network name or location grant. Rules filtered to a specific
+  network are skipped.
+- Bartender 7’s newer rules can combine up to 50 conditions using **all** or **any**.
+  Each checks whether an app is running or the battery level is above or below
+  a threshold from 1% to 99%.
 - A rule can show up to 50 identified items or switch to one preset in the same import.
   Rebrab keeps the choice to restore the previous profile or keep the new one. A preset
   must match uniquely, and Rebrab must confirm the new profile IDs before queuing a

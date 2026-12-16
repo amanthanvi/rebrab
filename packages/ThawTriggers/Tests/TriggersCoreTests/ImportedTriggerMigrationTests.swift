@@ -48,6 +48,45 @@ struct ImportedTriggerMigrationTests {
         }
     }
 
+    @Test("Power source and disconnected Wi-Fi drafts stay off and need no network name")
+    func powerAndDisconnection() throws {
+        var power = Draft(conditions: [.onBatteryPower], action: items)
+        var wifi = Draft(conditions: [.wifiDisconnected], action: items)
+        power.isEnabled = true
+        wifi.isEnabled = true
+        let rules = try read([power, wifi])
+        try #require(rules.count == 2)
+        #expect(rules.allSatisfy { !$0.isEnabled && $0.condition.requiredPermissions.isEmpty })
+        let unplugged = rules[0].condition
+        let disconnected = rules[1].condition
+        var environment = TriggerEnvironment()
+        #expect(unplugged.evaluate(in: environment) == .unknown)
+        #expect(disconnected.evaluate(in: environment) == .unknown)
+        environment.battery = .present(level: 99, source: .battery, isCharging: false)
+        environment.wifi = .notConnected
+        #expect(unplugged.evaluate(in: environment) == .yes)
+        #expect(disconnected.evaluate(in: environment) == .yes)
+        environment.battery = .present(level: 12, source: .adapter, isCharging: false)
+        environment.wifi = .connected(ssid: nil)
+        #expect(unplugged.evaluate(in: environment) == .no)
+        #expect(disconnected.evaluate(in: environment) == .no)
+        environment.wifi = .off
+        #expect(disconnected.evaluate(in: environment) == .no)
+    }
+
+    @Test("Equal power and Wi-Fi drafts coalesce across imports without hiding other conditions")
+    func powerAndWiFiDuplicates() throws {
+        let drafts: [Draft] = [.onBatteryPower, .wifiDisconnected, low].map { Draft(conditions: [$0], action: items) }
+        let existing = try read(drafts)
+        try #require(existing.count == 3)
+        let repeated = drafts.map { Draft(conditions: $0.conditions, action: $0.action) }
+        #expect(try read(repeated, existing: existing).isEmpty)
+        var different = existing
+        different[0].condition = .power(.init(kind: .onPower))
+        different[1].condition = .wifi(.init(kind: .connectedTo, networks: ["Example"]))
+        #expect(try read(repeated, existing: different).count == 2)
+    }
+
     @Test("Only identical rule semantics or an identical ID suppress another import")
     func duplicates() throws {
         let id = UUID()
@@ -110,6 +149,10 @@ struct ImportedTriggerMigrationTests {
             ("action", ["switchProfile": ["profileID": UUID().uuidString, "name": "Work"]]),
             ("action", ["script": [:]]),
             ("conditions", [["batteryLevel": ["comparison": "below", "percent": 20] as [String: Any], "extra": [:]]]),
+            ("conditions", [["wifiDisconnected": ["network": "Example"]]]),
+            ("conditions", [["onBatteryPower": ["percent": 20]]]),
+            ("conditions", [["onBatteryPower": [:], "wifiDisconnected": [:]]]),
+            ("conditions", [["batteryLevel": ["comparison": "below", "percent": 20, "negated": true] as [String: Any]]]),
             ("action", ["showItems": ["targets": [["id": "com.example.h:B", "name": "Second"]]], "extra": [:]]),
         ] {
             var rule = raw

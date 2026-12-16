@@ -45,6 +45,8 @@ public enum ImportedTriggerDrafts {
                 .appRunning(.init(bundleID: bundleID, name: name.trimmingCharacters(in: .whitespacesAndNewlines)))
             case let .batteryLevel(comparison, percent):
                 .batteryLevel(.init(threshold: comparison == .below ? .below : .above, percent: percent))
+            case .onBatteryPower: .power(.init(kind: .onBattery))
+            case .wifiDisconnected: .wifi(.init(kind: .notConnected))
             }
         }
         let condition: Condition = parts.count == 1 ? parts[0] : (rule.combination == .all ? .all(parts) : .any(parts))
@@ -83,6 +85,8 @@ public enum ImportedTriggerDrafts {
             switch part {
             case let .appRunning(app): tests.insert(.app(app.bundleID))
             case let .batteryLevel(level): tests.insert(.battery(level.threshold == .below ? .below : .above, level.percent))
+            case let .power(power) where power.kind == .onBattery: tests.insert(.onBatteryPower)
+            case let .wifi(wifi) where wifi.kind == .notConnected: tests.insert(.wifiDisconnected)
             default: return nil
             }
         }

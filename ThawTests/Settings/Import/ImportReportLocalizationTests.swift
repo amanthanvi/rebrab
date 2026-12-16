@@ -26,6 +26,8 @@ struct ImportReportLocalizationTests {
             #expect(present, "Missing reason for \(reason): \(detail.key)")
         }
         #expect(strings[Bartender7ImportReason.triggerReview.key] != nil)
+        #expect(strings[Bartender7ImportReason.powerReview.key] != nil)
+        #expect(strings[Bartender7ImportReason.wifiReview.key] != nil)
 
         let saneBar = try SaneBarImporter.makeImport(exportFile: ImportFixtures.saneBarExport())
         let tint = try #require(saneBar.report.outcome(for: "menu bar tint, border and shadow")?.detail)

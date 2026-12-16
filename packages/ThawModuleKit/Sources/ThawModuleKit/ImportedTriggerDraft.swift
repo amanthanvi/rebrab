@@ -23,12 +23,15 @@ public struct ImportedTriggerDraft: Codable, Equatable, Sendable {
     public enum Condition: Codable, Equatable, Sendable {
         case appRunning(bundleID: String, name: String)
         case batteryLevel(comparison: Comparison, percent: Int)
+        case onBatteryPower
+        case wifiDisconnected
 
         var isValid: Bool {
             switch self {
             case let .appRunning(bundleID, name):
                 ImportedTriggerDraftLimits.isBundleID(bundleID) && ImportedTriggerDraftLimits.isName(name)
             case let .batteryLevel(_, percent): (1 ... 99).contains(percent)
+            case .onBatteryPower, .wifiDisconnected: true
             }
         }
     }
@@ -82,14 +85,28 @@ public struct ImportedTriggerDraft: Codable, Equatable, Sendable {
         init?(intValue: Int) { return nil }
     }
 
-    /// Synthesized enum decoders ignore unknown siblings. A draft containing two
-    /// alternatives must never silently become just the one this build recognizes.
+    /// Reject unknown siblings and fields before synthesized enum decoding drops
+    /// them. In particular, a condition with a network filter must not become a
+    /// general Wi-Fi disconnection rule.
     private struct SingleCase<Value: Decodable>: Decodable {
         let value: Value
         init(from decoder: any Decoder) throws {
             let tags = try decoder.container(keyedBy: CaseKey.self)
-            guard tags.allKeys.count == 1 else {
+            guard tags.allKeys.count == 1, let tag = tags.allKeys.first else {
                 throw DecodingError.dataCorrupted(.init(codingPath: decoder.codingPath, debugDescription: "Expected one trigger choice"))
+            }
+            let expected: Set<String>
+            switch tag.stringValue {
+            case "appRunning": expected = ["bundleID", "name"]
+            case "batteryLevel": expected = ["comparison", "percent"]
+            case "onBatteryPower", "wifiDisconnected": expected = []
+            case "showItems": expected = ["targets"]
+            case "switchProfile": expected = ["profileID", "name", "restorePrevious"]
+            default: throw DecodingError.dataCorruptedError(forKey: tag, in: tags, debugDescription: "Unknown trigger choice")
+            }
+            let fields = try tags.nestedContainer(keyedBy: CaseKey.self, forKey: tag)
+            guard Set(fields.allKeys.map(\.stringValue)) == expected else {
+                throw DecodingError.dataCorruptedError(forKey: tag, in: tags, debugDescription: "Unexpected trigger fields")
             }
             value = try Value(from: decoder)
         }
@@ -111,6 +128,8 @@ public struct ImportedTriggerDraft: Codable, Equatable, Sendable {
     public enum Test: Hashable, Sendable {
         case app(String)
         case battery(Comparison, Int)
+        case onBatteryPower
+        case wifiDisconnected
     }
 
     public enum Effect: Hashable, Sendable {
@@ -136,6 +155,8 @@ public struct ImportedTriggerDraft: Codable, Equatable, Sendable {
             switch condition {
             case let .appRunning(bundleID, _): .app(bundleID)
             case let .batteryLevel(comparison, percent): .battery(comparison, percent)
+            case .onBatteryPower: .onBatteryPower
+            case .wifiDisconnected: .wifiDisconnected
             }
         }
         let effect: Effect = switch action {

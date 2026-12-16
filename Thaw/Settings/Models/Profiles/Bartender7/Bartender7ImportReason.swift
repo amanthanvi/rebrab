@@ -85,7 +85,9 @@ nonisolated enum Bartender7ImportReason: CaseIterable {
     case authentication
     case scripts
 
-    static let triggerReview: LocalizedStringResource = "Added switched off, for you to review in Rebrab's Triggers before turning it on. While the Triggers module is off or can't read its triggers, it waits, and appears once it can"
+    static let triggerReview: LocalizedStringResource = "Imports as a disabled draft. Review it in Triggers before turning it on."
+    static let powerReview: LocalizedStringResource = "Imports as a disabled draft. This rule matches when your Mac runs on battery power, at any charge level."
+    static let wifiReview: LocalizedStringResource = "Imports as a disabled draft. This rule matches when Wi-Fi is on but disconnected from all networks."
 
     var localized: LocalizedStringResource {
         switch self {

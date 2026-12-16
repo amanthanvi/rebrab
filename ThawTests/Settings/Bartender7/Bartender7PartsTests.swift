@@ -77,18 +77,21 @@ struct Bartender7PartsTests {
         let result = try Bartender7Fixtures.makeImport(domain: domain)
         let sound = "com.apple.MenuBarAgent:com.apple.menuextra.sound"
 
-        try #require(result.triggers.count == 3)
+        try #require(result.triggers.count == 5)
         #expect(result.triggers.allSatisfy { !$0.isEnabled })
         #expect(result.triggers[0].action == .showItems(targets: [.init(id: sound, name: "Sound")]))
-        #expect(result.triggers[1].combination == .any)
-        #expect(result.triggers[1].conditions == [
+        #expect(result.triggers[1].conditions == [.onBatteryPower])
+        #expect(result.triggers[2].conditions == [.wifiDisconnected])
+        #expect(result.triggers[3].combination == .any)
+        #expect(result.triggers[3].conditions == [
             .appRunning(bundleID: "com.apple.Music", name: "Music"),
             .appRunning(bundleID: "com.apple.TV", name: "TV"),
         ])
-        #expect(result.triggers[2].conditions == [.batteryLevel(comparison: .below, percent: 20)])
+        #expect(result.triggers[4].conditions == [.batteryLevel(comparison: .below, percent: 20)])
 
         let report = result.report
-        #expect(report.outcome(for: "Battery on half charge (Battery)") == .notImported(reason: Bartender7ImportReason.triggerKind))
+        #expect(report.outcome(for: "Battery on half charge") == .imported(note: Bartender7ImportReason.powerReview))
+        #expect(report.outcome(for: "Wi-Fi gone") == .imported(note: Bartender7ImportReason.wifiReview))
         #expect(report.outcome(for: "Work preset at nine") == .notImported(reason: Bartender7ImportReason.triggerProfile))
         #expect(report.outcome(for: "Low battery") == .imported(note: Bartender7ImportReason.triggerReview))
         #expect(report.outcome(for: "Switch at work") == .notImported(reason: Bartender7ImportReason.triggerProfile))

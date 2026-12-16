@@ -10,7 +10,7 @@ import ThawModuleKit
 
 typealias Bartender7TriggerDraft = ImportedTriggerDraft
 
-/// Reads older app-running rules and version 1 of the macOS 27 trigger document.
+/// Reads older app, power and Wi-Fi rules and version 1 of the macOS 27 trigger document.
 /// Each accepted rule becomes one disabled draft. An unsupported condition or item rejects the whole rule.
 nonisolated struct Bartender7TriggerReader {
     private(set) var drafts: [Bartender7TriggerDraft] = []
@@ -71,9 +71,14 @@ nonisolated struct Bartender7TriggerReader {
             return
         }
         let types = (Bartender7Values.array(trigger["type"]) as? [String]) ?? []
+        if types == ["Script"] {
+            report.notImported(.triggers, name, reason: .scripts)
+            return
+        }
         let specific = Bartender7Values.dictionary(trigger["triggerSpecificDict"]) ?? [:]
-        guard types == ["App"], specific.count <= ImportedTriggerDraftLimits.maximumConditions,
-              Self.legacyWatchesRunning(specific), let bundleID = legacyAppBundleID(specific)
+        guard types.count == 1, let type = types.first,
+              specific.count <= ImportedTriggerDraftLimits.maximumConditions,
+              let condition = legacyCondition(type, specific: specific)
         else {
             let labels = types.prefix(4).compactMap { Self.name($0) }
             report.notImported(.triggers, "\(name) (\(labels.joined(separator: ", ")))", reason: .triggerKind)
@@ -85,7 +90,30 @@ nonisolated struct Bartender7TriggerReader {
             return
         }
         let targets = items.keys.sorted().compactMap { target(key: $0, name: Bartender7Values.string(items[$0])) }
-        addItems(name: name, combination: .all, conditions: [.appRunning(bundleID: bundleID, name: appName(bundleID))], targets: targets, count: items.count)
+        addItems(name: name, combination: .all, conditions: [condition], targets: targets, count: items.count)
+    }
+
+    private func legacyCondition(_ type: String, specific: [String: Any]) -> ImportedTriggerDraft.Condition? {
+        switch type {
+        case "App":
+            guard Self.legacyWatchesRunning(specific), let bundleID = legacyAppBundleID(specific) else { return nil }
+            return .appRunning(bundleID: bundleID, name: appName(bundleID))
+        case "Battery":
+            // The older editor keeps its slider value even when the selected
+            // condition is the Mac's power source, independent of charge.
+            guard specific["Battery-When"] as? String == "OnBatteryPower",
+                  specific.keys.allSatisfy({ $0 == "Battery-When" || $0 == "Battery-percentage" })
+            else { return nil }
+            if let saved = specific["Battery-percentage"] {
+                guard let percent = Self.integer(saved), (0 ... 100).contains(percent) else { return nil }
+            }
+            return .onBatteryPower
+        case "WiFi":
+            guard specific.count == 1, specific["ShowOn"] as? String == "AllDisconnected" else { return nil }
+            return .wifiDisconnected
+        default:
+            return nil
+        }
     }
 
     /// A trigger that doesn't say when it fires could be watching for anything.
@@ -259,6 +287,11 @@ nonisolated struct Bartender7TriggerReader {
             return
         }
         drafts.append(draft)
-        report.imported(.triggers, name, note: Bartender7ImportReason.triggerReview)
+        let note: LocalizedStringResource = switch draft.conditions {
+        case [.onBatteryPower]: Bartender7ImportReason.powerReview
+        case [.wifiDisconnected]: Bartender7ImportReason.wifiReview
+        default: Bartender7ImportReason.triggerReview
+        }
+        report.imported(.triggers, name, note: note)
     }
 }

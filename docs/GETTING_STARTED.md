@@ -60,9 +60,11 @@ A Bartender 7 preset with one display assignment can take that display from an e
 profile when imported here. The preview flags conflicts for the Bar at the pointer shortcut
 and for shortcuts that switch profiles.
 
-Rebrab adds supported Bartender triggers **switched off**. Review each rule in **Triggers**
-before enabling it. If the module is off, turn it on in **Settings → Modules** to see the
-drafts. [Import limits](URI_SCHEMES.md#trigger-drafts-from-an-import) explain which rules carry over.
+Rebrab adds supported Bartender triggers **switched off**. Open **Triggers** to review
+them. If the module is off, turn it on in **Settings → Modules** to see the drafts.
+An older battery power rule applies at any charge level. A disconnected Wi-Fi rule
+applies only while Wi-Fi is on.
+[Import limits](URI_SCHEMES.md#trigger-drafts-from-an-import) explain which rules carry over.
 
 ## If something looks wrong
 

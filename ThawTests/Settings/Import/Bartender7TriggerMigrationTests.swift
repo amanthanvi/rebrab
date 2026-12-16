@@ -16,6 +16,51 @@ struct Bartender7TriggerMigrationTests {
     private let app = ["appRunning": ["bundleIdentifier": "com.example.editor"]]
     private let items = ["showItems": ["stableKeys": ["module:Battery"]]]
 
+    private func legacy(_ type: String, _ settings: [String: Any]) -> Bartender7TriggerReader {
+        let trigger: [String: Any] = [
+            "name": "Power rule", "type": [type], "isActive": true,
+            "triggerSpecificDict": settings, "menuBarItemsToActivate": ["com.apple.controlcenter-Battery": "Battery"],
+        ]
+        var reader = Bartender7TriggerReader(knownBundleIDs: [], appName: { $0 })
+        reader.read(domain: ["TriggerSettings": ["example": trigger]])
+        return reader
+    }
+
+    @Test("Stored percentages do not change a power-source draft")
+    func powerSource() throws {
+        for level in [nil, 0, 50, 100] as [Int?] {
+            var settings: [String: Any] = ["Battery-When": "OnBatteryPower"]
+            settings["Battery-percentage"] = level
+            let result = legacy("Battery", settings)
+            let draft = try #require(result.drafts.first)
+            #expect(!draft.isEnabled && draft.conditions == [.onBatteryPower])
+            #expect(draft.action == .showItems(targets: [.init(id: "com.apple.MenuBarAgent:com.apple.menuextra.battery", name: "Battery")]))
+        }
+    }
+
+    @Test("Only the exact all-disconnected rule imports, without any network filter")
+    func wifiDisconnection() throws {
+        let reader = legacy("WiFi", ["ShowOn": "AllDisconnected"])
+        let draft = try #require(reader.drafts.first)
+        #expect(!draft.isEnabled && draft.conditions == [.wifiDisconnected])
+        #expect(legacy("WiFi", ["ShowOn": "AllDisconnected", "network": "Example"]).drafts.isEmpty)
+        #expect(legacy("WiFi", ["ShowOn": "AllConnected"]).drafts.isEmpty)
+        #expect(legacy("WiFi", [:]).drafts.isEmpty)
+    }
+
+    @Test("A malformed or unsupported power setting or script never produces a draft")
+    func unsupportedLegacy() {
+        for value: Any in [false, "20", -1, 101, 50.5, Double.nan] {
+            #expect(legacy("Battery", ["Battery-When": "OnBatteryPower", "Battery-percentage": value]).drafts.isEmpty)
+        }
+        #expect(legacy("Battery", ["Battery-When": "OnBatteryPower", "extra": true]).drafts.isEmpty)
+        #expect(legacy("Battery", ["Battery-When": "Charging"]).drafts.isEmpty)
+        #expect(legacy("Battery", ["Battery-percentage": 30]).drafts.isEmpty)
+        let script = legacy("Script", ["body": "example"])
+        #expect(script.drafts.isEmpty)
+        #expect(script.report.outcome(for: "Power rule") == .notImported(reason: .scripts))
+    }
+
     private func battery(_ percent: Any, comparison: Any = "below") -> [String: Any] {
         ["batteryLevel": ["percentage": percent, "comparison": comparison]]
     }
