@@ -4,25 +4,47 @@
 #   sh scripts/test-packages.sh
 #   sh scripts/test-packages.sh ThawLayout ThawCapture
 #
-# The app's xcodebuild test run does not run a package's own tests, so CI runs
-# this next to it. A package without a Tests folder (Fuzzing) is skipped. Every
-# package runs even when an earlier one fails, so one run lists all the
-# failures; the exit status is non-zero if any package failed.
+# CI splits the same set between its two macOS jobs. The job name selects
+# packages only. SwiftPM runs the tests in its usual Debug configuration.
+# A failed package does not prevent the remaining packages from running.
 set -u
 
-ROOT=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd -P)
-cd "$ROOT"
+ROOT=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd -P) || exit 1
+cd "$ROOT" || exit 1
 
-if [ "$#" -gt 0 ]; then
-    packages="$*"
-else
-    packages=$(for dir in packages/*/; do
-        [ -d "${dir}Tests" ] && basename "$dir"
-    done)
+job=
+if [ "${1:-}" = --ci-job ]; then
+    if [ "$#" -ne 2 ] || { [ "$2" != Debug ] && [ "$2" != Release ]; }; then
+        echo "Usage: sh scripts/test-packages.sh --ci-job Debug|Release" >&2
+        exit 2
+    fi
+    job=$2
+    shift 2
+fi
+
+if [ "$#" -eq 0 ]; then
+    for dir in packages/*/Tests; do
+        [ -d "$dir" ] || continue
+        parent=${dir%/Tests}
+        name=${parent##*/}
+        # Only the Debug build supplies the adapter. Widgets balances the
+        # shorter Release build against the longer hosted tests in Debug.
+        case "$name" in
+            NotchNowPlaying|ThawWidgets) assigned=Debug ;;
+            *) assigned=Release ;;
+        esac
+        if [ -z "$job" ] || [ "$job" = "$assigned" ]; then
+            set -- "$@" "$name"
+        fi
+    done
+    if [ "$#" -eq 0 ]; then
+        echo "No packages with tests found for this run." >&2
+        exit 1
+    fi
 fi
 
 failed=""
-for name in $packages; do
+for name in "$@"; do
     if [ ! -d "packages/$name/Tests" ]; then
         echo "error: packages/$name has no Tests folder" >&2
         failed="$failed $name"

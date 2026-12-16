@@ -259,6 +259,10 @@ swift test --package-path packages/ThawConcurrency
 
 To run every package's tests, use `sh scripts/test-packages.sh`. Name packages to run only those: `sh scripts/test-packages.sh ThawLayout ThawCapture`.
 
+CI shares the work between its two macOS jobs. Use `sh scripts/test-packages.sh --ci-job Debug`
+for NotchNowPlaying and ThawWidgets, or `--ci-job Release` for the remaining packages.
+Both jobs run SwiftPM tests in Debug. New packages with a Tests directory join the Release job automatically.
+
 Some `NotchNowPlaying` tests need a built `MediaRemoteAdapter.framework`. Point `REBRAB_ADAPTER_FRAMEWORK` at that framework to run them. They read Now Playing state without starting playback:
 
 - Four need any built framework, signed or not, such as the one CI's build step makes (`Build/Products/Debug/MediaRemoteAdapter.framework` in derived data). They check the stream command's arguments, that the adapter exits when stdin closes, that a module planted on `PERL5LIB` doesn't load, and that no child is left after sleep or stop.

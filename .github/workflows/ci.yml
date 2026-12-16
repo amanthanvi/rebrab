@@ -43,6 +43,7 @@ jobs:
           python3 scripts/check-bundled-notices.py
           python3 scripts/tests/test-bundled-notices.py
           python3 scripts/tests/test-xcode-annotations.py
+          sh scripts/tests/test-package-selection.sh
           python3 -B -m unittest discover -s scripts/release -p "test_*.py"
 
       - name: Check the vendored MediaRemote adapter against its pin
@@ -169,12 +170,13 @@ jobs:
       - name: Check bundled license and notices
         run: python3 scripts/check-bundled-notices.py "$RUNNER_TEMP/DerivedData/Build/Products/$CONFIGURATION/Rebrab Test.app"
 
-      # The adapter tests in NotchNowPlaying use the framework from the Debug build.
       - name: Run package tests
-        if: matrix.configuration == 'Debug'
-        env:
-          REBRAB_ADAPTER_FRAMEWORK: ${{ runner.temp }}/DerivedData/Build/Products/Debug/MediaRemoteAdapter.framework
-        run: sh scripts/test-packages.sh
+        run: |
+          if [[ "$CONFIGURATION" == Debug ]]; then
+            export REBRAB_ADAPTER_FRAMEWORK="$RUNNER_TEMP/DerivedData/Build/Products/Debug/MediaRemoteAdapter.framework"
+            test -d "$REBRAB_ADAPTER_FRAMEWORK"
+          fi
+          sh scripts/test-packages.sh --ci-job "$CONFIGURATION"
 
       - name: Confirm SwiftPM lockfiles stayed unchanged
         run: |
