@@ -16,7 +16,7 @@ let package = Package(
     ],
     dependencies: [
         .package(path: "../NotchCore"),
-        .package(url: "https://github.com/thaw-app/ThawUI", exact: "1.5.3"),
+        .package(url: "https://github.com/thaw-app/ThawUI", exact: "2.2.1"),
     ],
     targets: [
         .target(name: "AgentHookProtocol", swiftSettings: [.swiftLanguageMode(.v6)]),
