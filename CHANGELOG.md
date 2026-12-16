@@ -5,7 +5,7 @@ for releases before the fork.
 
 ## [1.1.0]
 
-**macOS 27.2 or later · Apple silicon · Build 3**
+**macOS 27.2 or later · Apple silicon · Build 4**
 
 You can now open the Rebrab Bar at your pointer, choose a startup profile and review more of your Bartender setup before applying it.
 
@@ -18,7 +18,7 @@ You can now open the Rebrab Bar at your pointer, choose a startup profile and re
 ### Moving from another app
 
 - **Review profiles after setup.** Choose Review Profiles to see imported layouts. First-run import leaves automatic associations and profile shortcuts unassigned. Set them in Profiles once you’ve checked the layout.
-- **Import more Bartender 7 rules.** App and battery conditions can show items or switch profiles. Combined conditions stay together. Imported triggers start off. Rebrab skips scripts and reports rules it cannot match.
+- **Import more Bartender rules.** App and battery level conditions can show items or switch profiles. Combined conditions stay together. Older rules can also show items while your Mac runs on battery or Wi-Fi is on but disconnected. Every draft starts off. Rebrab skips scripts and reports rules it cannot match.
 - **Keep your shortcuts.** Rebrab recognizes Bartender 7’s pointer shortcut and reports conflicts with existing bindings. If you imported rules before, check for older separate rules before enabling a combined one.
 
 ### Fixes and limits

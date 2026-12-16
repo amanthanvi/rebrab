@@ -49,7 +49,7 @@ quarantine attributes or override macOS security settings.
 ## Match the source
 
 **Settings → About** shows the version, build and abbreviated commit. For 1.1.0,
-expect build **3**. Match the commit prefix against the release tag and the full
+expect build **4**. Match the commit prefix against the release tag and the full
 commit in the source archive’s `SOURCE-MANIFEST.json`. The commands below read
 the installed app’s metadata without launching it.
 
