@@ -262,27 +262,61 @@ struct FolderTransactionRevealLockTests {
 
     @Test("A Folder on whose one answer lets the Ungroup of the folder it ends land first is refused as changed groups")
     func ungroupLandingFirstUnderOneAnswerRefusesFolderOnAsChangedGroups() async throws {
+        try await sharedAnswer(ungroupFirst: true)
+    }
+
+    @Test("A Folder on checked before the Ungroup sharing its answer is refused while the Ungroup is pending")
+    func folderCheckedFirstUnderOneAnswerRefusesOverlap() async throws {
+        try await sharedAnswer(ungroupFirst: false)
+    }
+
+    /// Swift does not promise an order for the two tasks waiting on the same dialog.
+    /// Hold just the second move until the first has reached its observable outcome.
+    private func sharedAnswer(ungroupFirst: Bool) async throws {
         let world = try World()
         let (folder, group) = try twoGroups(world)
         try world.lock([.hidden], answering: [])
         world.script.holdsDialog = true
+        let (blocked, release) = AsyncStream<Void>.makeStream()
+        defer {
+            release.finish()
+            world.script.abort()
+        }
+        let pause: @MainActor @Sendable () async -> Void = {
+            for await _ in blocked { /* Finishing the stream releases this move. */ }
+        }
         var declined = 0
-        world.folders.setFolder(true, for: .user(group), members: [], declined: { declined += 1 })
-        await world.settle { world.script.asked == 1 }
-        // While its answer is up, the other folder's Ungroup asks too: one dialog answers both.
-        UngroupUndo.ungroup(.user(folder), name: "Duo", manager: world.groups, undoManager: world.undoManager)
+        MoveCapabilityScope.$afterPromptForTesting.withValue(ungroupFirst ? pause : nil) {
+            _ = world.folders.setFolder(true, for: .user(group), members: [], declined: { declined += 1 })
+        }
+        let held = await world.script.waitForHeldPrompt(1)
+        try #require(held)
+        MoveCapabilityScope.$afterPromptForTesting.withValue(ungroupFirst ? nil : pause) {
+            UngroupUndo.ungroup(.user(folder), name: "Duo", manager: world.groups, undoManager: world.undoManager)
+        }
+        let joined = await world.appState.menuBarManager.revealGate.waitForPromptWaitersForTesting(1)
+        try #require(joined)
         world.script.release(.granted)
-        await world.settle { declined == 1 }
-        await world.settle()
+        let firstFinished = try await eventually {
+            ungroupFirst ? world.groups.groupSet.group(id: folder) == nil : declined == 1
+        }
+        try #require(firstFinished)
+        #expect(declined == (ungroupFirst ? 0 : 1))
+        #expect(world.isFolder(folder) == !ungroupFirst)
+        release.finish()
+        let finished = try await eventually { declined == 1 && world.groups.groupSet.group(id: folder) == nil }
+        try #require(finished)
         #expect(declined == 1)
+        #expect(!world.isFolder(folder))
         #expect(!world.isFolder(group))
         #expect(world.groups.groupSet.group(id: group)?.memberIdentifiers == [Self.appleTwo, Self.zulu].map(\.uniqueIdentifier))
         #expect(world.section(Self.zulu) == .visible && world.section(Self.appleTwo) == .visible)
         #expect(world.script.asked == 1)
-        // The Ungroup's grant ran first, so the groups had changed by the Folder on's check: that refusal says so. The
-        // overlap guard, which posts nothing, decides only when the Folder on's check runs while the Ungroup still waits
-        // (FolderRejoinNoteTests, FolderOnUndoReinstateTests).
-        #expect(world.appState.layoutFeedback.refusal?.title == GroupFolders.groupsChangedRefusal.title)
+        if ungroupFirst {
+            #expect(world.appState.layoutFeedback.refusal?.title == GroupFolders.groupsChangedRefusal.title)
+        } else {
+            #expect(world.appState.layoutFeedback.refusal == nil)
+        }
     }
 
     @Test("A swap begun while Folder on's answer is up refuses it with nothing written")

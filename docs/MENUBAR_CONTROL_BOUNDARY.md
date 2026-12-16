@@ -1865,7 +1865,11 @@ is made. It's a privacy screen, not a security boundary: quitting Rebrab shows e
   folders, a plan that differs (the folders it ends, what it moves, a restore's destination, the section it moves to), a
   key the answer doesn't cover or the commit would skip, and hiding that can't take the items each refuse it before
   its first write. No folder restore inside it asks again: one its answer doesn't cover is refused
-  (`GroupFolders.inTransaction`). A refusal under the answer says "groups changed", coverage lost included. A move
+  (`GroupFolders.inTransaction`). A changed group or lost coverage posts the “groups changed” refusal.
+  When Ungroup and Folder on share a prompt, either can resume first. A still-pending Ungroup blocks Folder on
+  without a notice. A completed Ungroup changes the group snapshot and triggers the notice. In both orders only
+  Ungroup writes. `FolderTransactionRevealLockTests` holds one task after the shared answer and before the
+  gate rechecks it (`MoveCapabilityScope.afterPromptForTesting`, Debug only) to exercise both orders. A move
   refused even so takes back the group edit, the flag and the notes, but not another folder's dissolve: that folder
   stays ended, its members where the restore put them, its group plain. The commit works out its stranded keys again
   after the restore has rewritten the record, so one the lock keeps can still be skipped there: a commit that moved

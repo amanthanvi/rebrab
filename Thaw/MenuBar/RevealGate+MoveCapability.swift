@@ -13,6 +13,11 @@ import MenuBarModel
 nonisolated enum MoveCapabilityScope {
     @TaskLocal static var activeID: UUID?
 
+    #if DEBUG
+    /// Tests can hold one of two moves sharing a prompt before the gate rechecks its answer.
+    @TaskLocal static var afterPromptForTesting: (@MainActor @Sendable () async -> Void)?
+    #endif
+
     /// The capabilities of the moves running now, by id, each bound to the gate that gave it (its `gateID`). One is here
     /// only while its move runs, so a task that outlives the move holds an id that no longer resolves.
     @MainActor static var live: [UUID: RevealGate.MoveCapability] = [:]
@@ -253,6 +258,9 @@ extension RevealGate {
             sources[key] = sections.reduce(into: Set<MenuBarSectionName>()) { $0.formUnion(lockedSources(of: key, movingTo: $1)) }
         }
         let result = await authorizeResult(.reveal)
+        #if DEBUG
+        if let pause = MoveCapabilityScope.afterPromptForTesting { await pause() }
+        #endif
         guard result.outcome == .granted, securityGeneration == generation, settings.epoch == epoch, zenStarts == zen else { return nil }
         return MoveCapability(
             id: UUID(),
