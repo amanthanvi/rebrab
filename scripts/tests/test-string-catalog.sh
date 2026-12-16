@@ -134,6 +134,26 @@ stringsdata ThawControls "$TEMP_DIR/targets/ThawControls/W.swift" Localizable 2 
 stringsdata Thaw "/elsewhere/Thaw/B.swift" Localizable 1 "Not ours"
 expect_build 0
 
+# A build started through a directory alias can use that spelling even when
+# Python sees the physical checkout. macOS has this alias for /var and /tmp.
+ln -s "$TEMP_DIR" "$TEMP_DIR/checkout-alias"
+stringsdata Thaw "$TEMP_DIR/checkout-alias/Thaw/A.swift" Localizable 6 "Plain" "%lld items in %@" "Done" "Typed title"
+expect_build 0
+grep -q 'all 5 keys' "$TEMP_DIR/output"
+
+# The other direction matters when the build ran from the physical path.
+stringsdata Thaw "$TEMP_DIR/Thaw/A.swift" Localizable 6 "Plain" "%lld items in %@" "Done" "Typed title"
+python3 "$TEMP_DIR/checkout-alias/scripts/string-catalog.py" check-build "$DERIVED" > "$TEMP_DIR/output" 2>&1
+grep -q 'all 5 keys' "$TEMP_DIR/output"
+
+# A different physical checkout with the same relative filenames is still foreign.
+mkdir -p "$TEMP_DIR/other/Thaw"
+cp "$TEMP_DIR/Thaw/A.swift" "$TEMP_DIR/other/Thaw/A.swift"
+stringsdata Thaw "$TEMP_DIR/other/Thaw/A.swift" Localizable 6 "Plain"
+expect_build 1
+grep -q '1 Thaw source(s) have no up-to-date .stringsdata' "$TEMP_DIR/output"
+stringsdata Thaw "$TEMP_DIR/Thaw/A.swift" Localizable 6 "Plain" "%lld items in %@" "Done" "Typed title"
+
 # A source edited after its build has no up-to-date .stringsdata, which stops the check instead of passing.
 sleep 1
 touch "$TEMP_DIR/Thaw/A.swift"

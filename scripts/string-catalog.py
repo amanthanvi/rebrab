@@ -28,7 +28,9 @@ import subprocess
 import sys
 import tempfile
 
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+# Xcode can record /var or /tmp while Python sees the same checkout under
+# /private. Compare physical paths on both sides, keeping checkout boundaries.
+ROOT = os.path.realpath(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 SOURCES = os.path.join(ROOT, "Thaw")
 CATALOG = os.path.join(SOURCES, "Resources", "Localizable.xcstrings")
 TABLE = "Localizable"
@@ -183,11 +185,14 @@ def current_stringsdata(derived_data):
                 with open(path, encoding="utf-8") as file:
                     data = json.load(file)
                 source = data["source"]
-            except (OSError, ValueError, KeyError):
+                if not isinstance(source, str) or not os.path.isabs(source):
+                    continue
+                source = os.path.realpath(source)
+            except (OSError, ValueError, TypeError, KeyError):
                 continue
             if not source.startswith(roots) or not os.path.isfile(source) or not built_after(source, path):
                 continue
-            merged = current.setdefault(source, {**data, "tables": {}})
+            merged = current.setdefault(source, {**data, "source": source, "tables": {}})
             for table, entries in data.get("tables", {}).items():
                 for entry in entries:
                     identity = (source, table, entry["key"], entry.get("location", {}).get("startingLine"))
