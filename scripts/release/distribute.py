@@ -19,7 +19,7 @@ from audit import (ARCHIVE_METADATA, AX_FRAMEWORK, AX_MODULES, DISK_ID, ROOT, TE
                    source_revision, verify_app, verify_disk)
 
 VERSION = "1.1.0"
-BUILD = "4"
+BUILD = "5"
 
 
 def signing_identity():

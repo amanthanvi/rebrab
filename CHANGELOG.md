@@ -5,7 +5,7 @@ for releases before the fork.
 
 ## [1.1.0]
 
-**macOS 27.2 or later · Apple silicon · Build 4**
+**macOS 27.2 or later · Apple silicon · Build 5**
 
 You can now open the Rebrab Bar at your pointer, choose a startup profile and review more of your Bartender setup before applying it.
 
