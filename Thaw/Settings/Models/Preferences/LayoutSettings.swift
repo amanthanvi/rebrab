@@ -168,6 +168,13 @@ final class LayoutSettings: SettingsURIHandling {
         HidingMethod(nativeAppHidingEnabled: enableNativeAppHiding).hidesAppleItems
     }
 
+    var requireOptionForSpacerEdit = Defaults.DefaultValue.requireOptionForSpacerEdit {
+        didSet {
+            guard oldValue != requireOptionForSpacerEdit else { return }
+            Defaults.set(requireOptionForSpacerEdit, forKey: .requireOptionForSpacerEdit)
+        }
+    }
+
     /// Displays a small app icon beside a captured item in Layout.
     var showAppIconsInLayout = Defaults.DefaultValue.showAppIconsInLayout {
         didSet {
@@ -271,6 +278,7 @@ final class LayoutSettings: SettingsURIHandling {
         Defaults.ifPresent(key: .enableExperimentalOverflowPrevention, assign: &enableExperimentalOverflowPrevention)
         Defaults.ifPresent(key: .alwaysUseAppIconForMenuBarItems, assign: &alwaysUseAppIconForMenuBarItems)
         Defaults.ifPresent(key: .showAppIconsInLayout, assign: &showAppIconsInLayout)
+        Defaults.ifPresent(key: .requireOptionForSpacerEdit, assign: &requireOptionForSpacerEdit)
         Defaults.ifPresent(key: .enableModuleStandIns, assign: &enableModuleStandIns)
         skippedModuleStandIns = Defaults.stringArray(forKey: .skippedModuleStandIns).map(Set.init) ?? skippedModuleStandIns
         Defaults.ifPresent(key: .enableTimeMachineTakeover, assign: &enableTimeMachineTakeover)
@@ -302,6 +310,7 @@ final class LayoutSettings: SettingsURIHandling {
         "enableExperimentalOverflowPrevention": \.enableExperimentalOverflowPrevention,
         "alwaysUseAppIconForMenuBarItems": \.alwaysUseAppIconForMenuBarItems,
         "showAppIconsInLayout": \.showAppIconsInLayout,
+        "requireOptionForSpacerEdit": \.requireOptionForSpacerEdit,
     ]
 
     /// The rebrab:// keys of this page's Double settings.

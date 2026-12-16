@@ -24,6 +24,7 @@ extension SettingsURIHandler {
         "guardMovingItemClicks": SettingURIEntry(defaultsKey: .guardMovingItemClicks, kind: .boolean, isWritable: true),
         "useThawBarOnNativeOverflow": SettingURIEntry(defaultsKey: .useThawBarOnNativeOverflow, kind: .boolean, isWritable: true),
         "showAppIconsInLayout": SettingURIEntry(defaultsKey: .showAppIconsInLayout, kind: .boolean, isWritable: true),
+        "requireOptionForSpacerEdit": SettingURIEntry(defaultsKey: .requireOptionForSpacerEdit, kind: .boolean, isWritable: true),
         "useThawBarOnlyOnNotchedDisplay": SettingURIEntry(defaultsKey: .useThawBarOnlyOnNotchedDisplay, kind: .boolean, isWritable: true),
         "thawBarLocationOnHotkey": SettingURIEntry(defaultsKey: .thawBarLocationOnHotkey, kind: .boolean, isWritable: true),
         "showOnClick": SettingURIEntry(defaultsKey: .showOnClick, kind: .boolean, isWritable: true),

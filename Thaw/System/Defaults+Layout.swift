@@ -14,6 +14,7 @@ nonisolated extension Defaults.DefaultValue {
     static let enableExperimentalOverflowPrevention = false
     static let alwaysUseAppIconForMenuBarItems = false
     static let showAppIconsInLayout = false
+    static let requireOptionForSpacerEdit = false
 }
 
 nonisolated extension Defaults {
@@ -26,6 +27,7 @@ nonisolated extension Defaults {
             .enableExperimentalOverflowPrevention: DefaultValue.enableExperimentalOverflowPrevention,
             .alwaysUseAppIconForMenuBarItems: DefaultValue.alwaysUseAppIconForMenuBarItems,
             .showAppIconsInLayout: DefaultValue.showAppIconsInLayout,
+            .requireOptionForSpacerEdit: DefaultValue.requireOptionForSpacerEdit,
         ]
     }
 }

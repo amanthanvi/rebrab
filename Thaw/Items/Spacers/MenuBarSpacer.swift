@@ -95,3 +95,30 @@ nonisolated extension MenuBarSpacer {
         )
     }
 }
+
+extension MenuBarSpacerManager {
+    /// The spacer's width on the bar: its own, or wider when its content needs it, never past the maximum.
+    static func displayWidth(of spacer: MenuBarSpacer) -> CGFloat {
+        min(max(spacer.width, spacer.content?.minimumWidth ?? 0), MenuBarSpacer.maxWidth)
+    }
+
+    /// macOS 27 requires a real image even for transparent gaps; contentless buttons are not composited. Content on
+    /// no fill is a template, so the bar tints it as it does every other item; on a fill it takes black or white,
+    /// whichever reads. Text with an emoji is no template, so the emoji keeps its colours; its other glyphs draw in the
+    /// label colour, which resolves for the bar's appearance as the image is drawn.
+    static func spacerImage(for spacer: MenuBarSpacer) -> NSImage {
+        let fill = spacer.color.flatMap { NSColor(cgColor: $0.cgColor) }.flatMap { $0.alphaComponent > 0.01 ? $0 : nil }
+        let content = spacer.content
+        let keepsColors = content?.keepsColors ?? false
+        let image = NSImage(size: NSSize(width: displayWidth(of: spacer), height: 18), flipped: false) { rect in
+            if let fill {
+                fill.setFill()
+                NSBezierPath(roundedRect: rect.insetBy(dx: 1, dy: 2), xRadius: 4, yRadius: 4).fill()
+            }
+            content?.draw(in: rect, color: fill?.contrastingInk ?? (keepsColors ? .labelColor : .black))
+            return true
+        }
+        image.isTemplate = fill == nil && content != nil && !keepsColors
+        return image
+    }
+}

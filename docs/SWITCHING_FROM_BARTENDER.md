@@ -35,7 +35,7 @@ privacy approvals need your attention in Rebrab.
 | Shown, Hidden and Always Hidden | Drag icons between **Visible**, **Hidden** and **Always Hidden** in Layout. Use the New Items marker to choose where newcomers go. |
 | Bartender Bar | **Rebrab Bar** sets placement, appearance and when the row opens. Assign **Show or hide Rebrab Bar at the pointer** to open it at your cursor. |
 | Quick Search | Assign **Search menu bar items**. Press Return to click, ⇧Return to show without clicking or ⌘Return to right-click. Search can also open apps, apply profiles and run eligible automations. |
-| Groups and spacers | Use **Layout** to group related icons or insert and move a spacer. Undo a move with ⌘Z. |
+| Groups and spacers | Use **Layout** to group icons or drag in a spacer. Click the spacer in the menu bar to [edit it](GETTING_STARTED.md#add-a-spacer). Rebrab can import the Option-click preference. |
 | Presets | **Profiles** saves a layout. **Use current displays** links it to that exact combination of monitors. A Focus or Space can take priority. |
 | Show an icon when it changes | In **Triggers**, choose a change from the last image or compare with a saved image. This needs Screen Recording. |
 | Display, power and network rules | **Triggers** can check screen width, charging, battery and Wi-Fi. A disconnected Wi-Fi rule needs the radio on. An unreadable network name does not count as an unfamiliar network. |

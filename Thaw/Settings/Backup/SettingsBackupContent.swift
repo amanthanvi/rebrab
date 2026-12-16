@@ -49,7 +49,7 @@ nonisolated struct SettingsBackupContent: Codable {
     /// These controls were added while version 1 was in use. An omitted switch leaves its current choice alone.
     private static let laterChoices: Set<Defaults.Key> = [
         .showNotifications, .showAppIconsInLayout, .automaticOverflow, .makeRoomForOverflow, .zenKeepsControls, .guardMovingItemClicks,
-        .useThawBarOnNativeOverflow,
+        .useThawBarOnNativeOverflow, .requireOptionForSpacerEdit,
     ]
 
     @MainActor
@@ -65,6 +65,7 @@ nonisolated struct SettingsBackupContent: Codable {
         .enableDesktopMenuHiding: \.general.enableDesktopMenuHiding,
         .enableSecondaryContextMenu: \.general.enableSecondaryContextMenu,
         .showAppIconsInLayout: \.layout.showAppIconsInLayout,
+        .requireOptionForSpacerEdit: \.layout.requireOptionForSpacerEdit,
         .enableAlwaysHiddenSection: \.layout.enableAlwaysHiddenSection,
         .showAllSectionsOnUserDrag: \.layout.showAllSectionsOnUserDrag,
         .customSectionDividerIsTemplate: \.layout.customSectionDividerIsTemplate,

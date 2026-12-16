@@ -168,6 +168,7 @@ extension ProfileLayoutDiff {
         "thawBarLocation": "Rebrab Bar location",
         "showThawIcon": "Show the Rebrab icon",
         "showAppIconsInLayout": String(localized: "Show app icons beside live previews in Layout"),
+        "requireOptionForSpacerEdit": String(localized: "Require Option-click to edit menu bar spacers"),
         "thawIcon": "Rebrab icon",
         "iconRefreshInterval": "Icon refresh interval",
         "sectionDividerStyle": "Section divider style",
@@ -189,7 +190,7 @@ extension ProfileLayoutDiff {
         for key in Set(currentFields.keys).union(profileFields.keys).subtracting(["enableMenuBarItemOverflow"]).sorted() {
             let before = currentFields[key]
             let after = profileFields[key]
-            if after == nil, key == "showAppIconsInLayout" || key == "useThawBarOnNativeOverflow" { continue }
+            if after == nil, ["showAppIconsInLayout", "useThawBarOnNativeOverflow", "requireOptionForSpacerEdit"].contains(key) { continue }
             guard !areEqual(before, after) else { continue }
             changes.append(SettingChange(key: key, label: label(for: key)))
         }

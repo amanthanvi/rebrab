@@ -202,6 +202,7 @@ private extension SettingsBackupContent {
         general.useThawBarOnlyOnNotchedDisplay = choice(.useThawBarOnlyOnNotchedDisplay, general.useThawBarOnlyOnNotchedDisplay)
         general.useThawBarOnNativeOverflow = switches[Defaults.Key.useThawBarOnNativeOverflow.rawValue]
         general.showAppIconsInLayout = switches[Defaults.Key.showAppIconsInLayout.rawValue]
+        general.requireOptionForSpacerEdit = switches[Defaults.Key.requireOptionForSpacerEdit.rawValue]
         general.thawBarLocation = barLocation
         general.thawBarLocationOnHotkey = choice(.thawBarLocationOnHotkey, general.thawBarLocationOnHotkey)
         profile.generalSettings = general

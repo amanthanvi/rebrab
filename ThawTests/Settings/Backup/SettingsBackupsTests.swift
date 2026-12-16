@@ -20,6 +20,7 @@ struct SettingsBackupsTests {
             settings.thawBar.showAppIconsInThawBar = true
             settings.thawBar.guardMovingItemClicks = true
             settings.thawBar.useThawBarOnNativeOverflow = false
+            settings.layout.requireOptionForSpacerEdit = true
             settings.thawBar.temporaryItemPlacement = .left
             settings.general.settingsAppearance = .dark
             settings.displaySettings.wideDisplayRule.minimumWidth = 2048
@@ -41,6 +42,7 @@ struct SettingsBackupsTests {
             settings.thawBar.showAppIconsInThawBar = false
             settings.thawBar.guardMovingItemClicks = false
             settings.thawBar.useThawBarOnNativeOverflow = true
+            settings.layout.requireOptionForSpacerEdit = false
             settings.thawBar.temporaryItemPlacement = .original
             settings.general.settingsAppearance = .light
             settings.displaySettings.wideDisplayRule.minimumWidth = 3072
@@ -51,6 +53,7 @@ struct SettingsBackupsTests {
             #expect(settings.thawBar.showAppIconsInThawBar)
             #expect(settings.thawBar.guardMovingItemClicks)
             #expect(!settings.thawBar.useThawBarOnNativeOverflow)
+            #expect(settings.layout.requireOptionForSpacerEdit)
             #expect(settings.thawBar.temporaryItemPlacement == .left)
             #expect(settings.general.settingsAppearance == .dark)
             #expect(settings.displaySettings.wideDisplayRule.minimumWidth == 2048)

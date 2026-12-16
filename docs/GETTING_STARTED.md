@@ -48,6 +48,13 @@ Per-app hiding.
 To undo the change, drag the icon back to **Visible** in Layout. You can also set a
 [shortcut](SHORTCUTS.md) to show and hide items from the keyboard.
 
+## Add a spacer
+
+In **Layout**, drag **Add Spacer** into a section. Click the spacer in the menu bar
+to adjust its width, color or label. Right-click for **Edit Spacer…** or **Remove Spacer**.
+If you often click empty space, turn on **Require Option-click to edit menu bar spacers**
+under **Layout → Spacers**. You can still edit a hidden spacer from Layout.
+
 ## Make room on a small display
 
 **Rebrab Bar → All Displays → Use the Rebrab Bar when macOS shows overflow** is on

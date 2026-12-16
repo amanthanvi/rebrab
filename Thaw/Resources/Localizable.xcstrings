@@ -208647,6 +208647,46 @@
         }
       }
     },
+    "Require Option-click to edit menu bar spacers" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Abstandhalter in der Menüleiste nur mit Wahltaste und Klick bearbeiten"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Exigir Opción y clic para editar los espaciadores de la barra de menús"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Exiger un clic avec la touche Option pour modifier les espaceurs de la barre des menus"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "メニューバーのスペーサーの編集にはOptionキーを押しながらのクリックを必須にする"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Exigir Option + clique para editar os espaçadores da barra de menus"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "须按住 Option 键点按才能编辑菜单栏间隔项"
+          }
+        }
+      }
+    },
     "Required" : {
       "localizations" : {
         "de" : {
@@ -219041,6 +219081,46 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Right-click Rebrab's icon to get a panel of controls instead of a menu of text. Shows the sections, zen mode, the active profile and the Swap bar."
+          }
+        }
+      }
+    },
+    "Right-click a spacer to edit or remove it." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Klicke mit der rechten Maustaste auf einen Abstandhalter, um ihn zu bearbeiten oder zu entfernen."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Haz clic con el botón derecho en un espaciador para editarlo o eliminarlo."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Faites un clic droit sur un espaceur pour le modifier ou le supprimer."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "スペーサーを右クリックすると、編集または削除できます。"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Clique com o botão direito em um espaçador para editá-lo ou removê-lo."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "右键点按间隔项即可编辑或移除。"
           }
         }
       }

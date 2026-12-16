@@ -1770,21 +1770,6 @@
   }
  },
  {
-  "text": "}",
-  "violation": {
-   "location": {
-    "character": 1,
-    "file": "Thaw/Settings/Models/Profiles/Profile.swift",
-    "line": 446
-   },
-   "reason": "File should contain 400 lines or less: currently contains 446",
-   "ruleDescription": "Files should not span too many lines.",
-   "ruleIdentifier": "file_length",
-   "ruleName": "File Length",
-   "severity": "warning"
-  }
- },
- {
   "text": "final class ProfileManager {",
   "violation": {
    "location": {

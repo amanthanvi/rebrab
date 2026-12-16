@@ -35,7 +35,7 @@ enum LayoutBarItemMenu {
 
         // A spacer's own edits come first: they're what its tile is for (GRP-010).
         if case let .item(item) = subject, let spacer = appState.spacerManager.spacerID(for: item) {
-            addSpacerEntries(to: menu, spacer: spacer, appState: appState)
+            addSpacerEntries(to: menu, spacer: spacer, appState: appState, presentationID: presentationID)
         }
 
         // Keep item actions first across surfaces for consistent discovery.

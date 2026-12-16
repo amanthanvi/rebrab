@@ -267,6 +267,7 @@ struct PreferenceModelsTests {
         layout.enableExperimentalOverflowPrevention = !Defaults.DefaultValue.enableExperimentalOverflowPrevention
         layout.alwaysUseAppIconForMenuBarItems = !Defaults.DefaultValue.alwaysUseAppIconForMenuBarItems
         layout.showAppIconsInLayout = true
+        layout.requireOptionForSpacerEdit = true
         layout.menuBarOrderFulfillmentTimeout = 9
         let privacy = PrivacySettings()
         privacy.fetchReleaseNotes = !Defaults.DefaultValue.fetchReleaseNotes
@@ -299,6 +300,7 @@ struct PreferenceModelsTests {
         #expect(reloadedLayout.enableExperimentalOverflowPrevention == layout.enableExperimentalOverflowPrevention)
         #expect(reloadedLayout.alwaysUseAppIconForMenuBarItems == layout.alwaysUseAppIconForMenuBarItems)
         #expect(reloadedLayout.showAppIconsInLayout)
+        #expect(reloadedLayout.requireOptionForSpacerEdit)
         #expect(reloadedLayout.menuBarOrderFulfillmentTimeout == 9)
 
         let reloadedPrivacy = PrivacySettings()
@@ -358,6 +360,7 @@ struct PreferenceModelsTests {
             "enableExperimentalOverflowPrevention": \.enableExperimentalOverflowPrevention,
             "alwaysUseAppIconForMenuBarItems": \.alwaysUseAppIconForMenuBarItems,
             "showAppIconsInLayout": \.showAppIconsInLayout,
+            "requireOptionForSpacerEdit": \.requireOptionForSpacerEdit,
         ]
         for (key, path) in bools {
             let flipped = !layout[keyPath: path]

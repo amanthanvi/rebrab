@@ -54,7 +54,7 @@ nonisolated struct SearchEntry: Identifiable, Sendable {
 
     var disclosure: AppNavigationState.SettingsDisclosure? {
         switch id {
-        case "layout.spacers":
+        case "layout.spacers", "layout.requireOptionForSpacerEdit":
             .layoutSpacers
         // Layout's Options tab.
         case "advanced.menuBarArrangementMode", "advanced.enableAlwaysHiddenSection", "advanced.sectionDividerStyle", "layout.showAllSectionsOnUserDrag",

@@ -16,6 +16,11 @@ struct LayoutSpacersRows: View {
     let undoManager: UndoManager
 
     var body: some View {
+        @Bindable var layout = appState.settings.layout
+        Toggle("Require Option-click to edit menu bar spacers", isOn: $layout.requireOptionForSpacerEdit)
+            .settingsSearchAnchor("layout.requireOptionForSpacerEdit")
+            .annotation("Right-click a spacer to edit or remove it.")
+
         if let failure = spacerManager.lastPersistenceFailure {
             SettingsWarningPill(
                 title: "Check saved spacers",
@@ -50,6 +55,7 @@ struct LayoutSpacerEditor: View {
     let spacerManager: MenuBarSpacerManager
     let undoManager: UndoManager
     var onRemove: () -> Void = {}
+    var canChange: () -> Bool = { true }
 
     var body: some View {
         LabeledContent {
@@ -59,6 +65,7 @@ struct LayoutSpacerEditor: View {
                     selection: Binding(
                         get: { spacer.color.map { Color(cgColor: $0.cgColor) } ?? .clear },
                         set: { newColor in
+                            guard canChange() else { return }
                             spacerManager.setColor(NSColor(newColor).cgColor, for: spacer.id, undoManager: undoManager)
                         }
                     ),
@@ -66,15 +73,24 @@ struct LayoutSpacerEditor: View {
                 )
                 .labelsHidden()
                 .help("Fill the spacer with a color. Fully transparent renders as an empty gap.")
-                ThawSlider(
-                    value: Binding(get: { Double(spacer.width) }, set: { spacerManager.setWidth(CGFloat($0), for: spacer.id, undoManager: undoManager) }),
+                Slider(
+                    value: Binding(get: { Double(spacer.width) }, set: {
+                        guard canChange() else { return }
+                        spacerManager.setWidth(CGFloat($0), for: spacer.id, undoManager: undoManager)
+                    }),
                     in: Double(MenuBarSpacer.minWidth) ... Double(MenuBarSpacer.maxWidth),
                     step: 4
                 ) {
-                    Text(verbatim: "\(Int(spacer.width)) pt")
-                        .monospacedDigit()
+                    Text("Width")
                 }
+                .labelsHidden()
+                .accessibilityValue(Text(verbatim: "\(Int(spacer.width)) pt"))
+                Text(verbatim: "\(Int(spacer.width)) pt")
+                    .monospacedDigit()
+                    .frame(width: 46, alignment: .trailing)
+                    .accessibilityHidden(true)
                 Button {
+                    guard canChange() else { return }
                     spacerManager.removeSpacer(id: spacer.id, undoManager: undoManager)
                     onRemove()
                 } label: {
@@ -94,7 +110,7 @@ struct LayoutSpacerEditor: View {
                 }
             }
         }
-        LayoutSpacerContentRow(spacer: spacer, spacerManager: spacerManager, undoManager: undoManager)
+        LayoutSpacerContentRow(spacer: spacer, spacerManager: spacerManager, undoManager: undoManager, canChange: canChange)
     }
 }
 
@@ -103,6 +119,7 @@ struct LayoutSpacerContentRow: View {
     let spacer: MenuBarSpacer
     let spacerManager: MenuBarSpacerManager
     let undoManager: UndoManager
+    var canChange: () -> Bool = { true }
     // Keep the space before a second word while typing. The stored label still trims its ends.
     @State private var draft: MenuBarSpacerContent?
 
@@ -128,10 +145,6 @@ struct LayoutSpacerContentRow: View {
                 case let .symbol(name):
                     TextField("Symbol name", text: Binding(get: { name }, set: { set(.symbol($0)) }))
                         .frame(maxWidth: 160)
-                    if !name.isEmpty, MenuBarSpacerContent.symbolImage(named: name) == nil {
-                        Text("No SF Symbol by that name")
-                            .foregroundStyle(.secondary)
-                    }
                 case .divider, nil:
                     EmptyView()
                 }
@@ -140,9 +153,18 @@ struct LayoutSpacerContentRow: View {
             Text("Shows")
         }
         .help("A line, text or an emoji, or an SF Symbol on the spacer. It widens to fit what it shows.")
+
+        if case let .symbol(name) = editing, !name.isEmpty, MenuBarSpacerContent.symbolImage(named: name) == nil {
+            Text("No SF Symbol by that name")
+                .font(ThawType.caption)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .trailing)
+        }
     }
 
     private func set(_ content: MenuBarSpacerContent?) {
+        guard canChange() else { return }
         draft = content
         spacerManager.setContent(content, for: spacer.id, undoManager: undoManager)
     }

@@ -109,6 +109,7 @@ extension Defaults {
         case enableExperimentalOverflowPrevention = "EnableExperimentalOverflowPrevention"
         case alwaysUseAppIconForMenuBarItems = "AlwaysUseAppIconForMenuBarItems"
         case showAppIconsInLayout = "ShowAppIconsInLayout"
+        case requireOptionForSpacerEdit = "RequireOptionForSpacerEdit"
         case menuBarOrderFulfillmentTimeout = "MenuBarOrderFulfillmentTimeout"
         /// Routes menu bar item captures through the MenuBarCaptureService
         /// XPC helper instead of in-process ScreenCaptureKit, containing

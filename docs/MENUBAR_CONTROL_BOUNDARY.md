@@ -77,6 +77,14 @@ slot to move. `MenuBarItemManager+LayoutProjection` supplies a tile to Layout an
 published inventory, leaving the physical inventory alone. A reveal restores order
 under the current arrangement policy. Rebrab’s own process is never a hide target.
 
+A press on the live status button opens `SpacerStatusEditor` with the same controls
+and undo manager as Layout. Requiring Option-click leaves right-click and
+accessibility activation available. A Command-drag never opens the editor.
+The edit belongs to that button and descriptor until the section closes, the item
+is screened, the profile replaces the descriptors or another edit takes over.
+Menu actions and delayed bindings check again before writing. A Layout menu checks
+its own presentation’s grant. The status button cannot borrow a window’s grant.
+
 `SpacerAssignmentResolver` validates aliases and descriptors in the apply lane.
 Profiles and layout backups carry both descriptors and placement. Older snapshots
 without descriptors preserve local spacers. An explicit empty collection removes

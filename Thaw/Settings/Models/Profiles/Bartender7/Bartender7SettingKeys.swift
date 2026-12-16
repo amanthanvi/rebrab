@@ -62,7 +62,6 @@ nonisolated enum Bartender7SettingKeys {
         "BartenderHideMovingItemsNotification": (.other, .noEquivalent),
         "ReduceUpdateCheckFrequencyWhenOnBattery": (.other, .noEquivalent),
         "enablePermissionsTrick": (.other, .noEquivalent),
-        "Gaps-RequireAltOrRightClickToShowGapPopup": (.spacers, .noEquivalent),
     ]
 
     static func isInternal(_ key: String) -> Bool {

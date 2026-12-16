@@ -242,6 +242,7 @@ chosen location. **Export** leaves item dumps out of the diagnostics archive.
 | `enableControlItemPanel`                  | Bool | Right-click the Rebrab icon for a panel of controls instead of a text menu |
 | `showNotifications` | Bool | Allow Rebrab notifications where macOS also permits them. On by default |
 | `showAppIconsInLayout` | Bool | Add app icons beside live item previews in Layout. Off by default |
+| `requireOptionForSpacerEdit` | Bool | Require Option-click to edit a spacer in the menu bar. Right-click still opens its menu. Off by default |
 | `guardMovingItemClicks` | Bool | Check unmodified pointer clicks on moving Rebrab Bar items and defer certain moves near the pointer. Off by default. Other apps still handle their own clicks |
 | `enableMenuBarItemOverflow` | Bool | With Standard hiding and one display, automatically move eligible single-item apps aside when space runs out. Off by default. Saved layout order stays intact |
 | `makeRoomForOverflow` | Bool | With Standard hiding, temporarily hide other app items to open an overflow item. On by default |

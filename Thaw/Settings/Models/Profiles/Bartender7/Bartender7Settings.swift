@@ -31,6 +31,7 @@ nonisolated struct Bartender7Settings {
         ("ShowAllItemsWhenDragging", .behavior, { settings, value in settings.setBool(value) { $0.advanced.showAllSectionsOnUserDrag = $1 } }),
         ("showMenuBarIcon", .behavior, { settings, value in settings.setBool(value) { $0.general.showThawIcon = $1 } }),
         ("GoldenGateShowsAppIconBadges", .layout, { settings, value in settings.setBool(value) { $0.general.showAppIconsInLayout = $1 } }),
+        ("Gaps-RequireAltOrRightClickToShowGapPopup", .spacers, { settings, value in settings.setBool(value) { $0.general.requireOptionForSpacerEdit = $1 } }),
         ("GoldenGateHideBartenderMenuBarItem", .behavior, { settings, value in settings.setBool(value) { $0.general.showThawIcon = !$1 } }),
         ("GoldenGateEmptyMenuBarTrigger", .behavior, { settings, value in settings.setRevealTrigger(value) }),
         ("GoldenGateEmptyMenuBarAutoHideDelay", .behavior, { settings, value in settings.setRehideDelay(value) }),

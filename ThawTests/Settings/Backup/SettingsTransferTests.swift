@@ -29,6 +29,7 @@ struct SettingsTransferTests {
             try manager.replaceProfile(profile)
             app.settings.visibility.zenKeepsControls = true
             app.settings.thawBar.useThawBarOnNativeOverflow = false
+            app.settings.layout.requireOptionForSpacerEdit = true
             app.appearanceManager.mirrorActiveSpace(id: 7, key: "private-space")
             app.appearanceManager.saveOverrideForActiveSpace()
             Defaults.set(["private-grant"], forKey: .settingsURIWhitelist)
@@ -44,6 +45,7 @@ struct SettingsTransferTests {
             #expect(document.profiles.first?.order["hidden"] == ["com.example.chat:Status"])
             #expect(document.preferences.switches[Defaults.Key.zenKeepsControls.rawValue] == true)
             #expect(document.preferences.switches[Defaults.Key.useThawBarOnNativeOverflow.rawValue] == false)
+            #expect(document.preferences.switches[Defaults.Key.requireOptionForSpacerEdit.rawValue] == true)
             #expect(document.preferences.switches[Defaults.Key.automaticOverflow.rawValue] == nil)
             #expect(document.preferences.switches[Defaults.Key.makeRoomForOverflow.rawValue] == nil)
             #expect(document.preferences.revealRoom == nil && document.preferences.arrival == nil)
@@ -58,10 +60,12 @@ struct SettingsTransferTests {
             let original = try #require(manager.profiles.first)
             app.settings.visibility.rehideInterval = 42
             app.settings.thawBar.useThawBarOnNativeOverflow = false
+            app.settings.layout.requireOptionForSpacerEdit = true
             app.appearanceManager.configuration.leftMargin = 8
             let data = try exported(transfer, app: app)
             app.settings.visibility.rehideInterval = 12
             app.settings.thawBar.useThawBarOnNativeOverflow = true
+            app.settings.layout.requireOptionForSpacerEdit = false
             app.appearanceManager.configuration.leftMargin = 2
             app.appearanceManager.mirrorActiveSpace(id: 3, key: "local")
             app.appearanceManager.saveOverrideForActiveSpace()
@@ -78,6 +82,7 @@ struct SettingsTransferTests {
             #expect(try store.list().map(\.reason) == [.beforeImport])
             #expect(app.settings.visibility.rehideInterval == 42)
             #expect(!app.settings.thawBar.useThawBarOnNativeOverflow)
+            #expect(app.settings.layout.requireOptionForSpacerEdit)
             #expect(app.appearanceManager.configuration.leftMargin == 8)
             #expect(app.appearanceManager.spaceOverrides == spaces)
             #expect(app.settings.displaySettings.wideDisplayRule.minimumWidth == 3072)
@@ -89,6 +94,7 @@ struct SettingsTransferTests {
             #expect(imported.automation == nil)
             #expect(imported.appearanceConfiguration.leftMargin == 8)
             #expect(imported.generalSettings.useThawBarOnNativeOverflow == false)
+            #expect(imported.generalSettings.requireOptionForSpacerEdit == true)
             #expect(copy.associatedDisplayUUID == nil && copy.associatedSpaceKey == nil)
             #expect(throws: TransferFailure.changed) { try transfer.perform(.confirm(review.id), app: app) }
             _ = try transfer.perform(.undo(undo), app: app)

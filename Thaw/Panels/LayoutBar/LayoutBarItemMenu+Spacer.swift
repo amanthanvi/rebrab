@@ -13,16 +13,24 @@ extension LayoutBarItemMenu {
     /// Edit Spacer… and Remove Spacer, then a separator before the item's other entries. Simple Mode's Settings has no
     /// Layout page, so there Edit isn't offered: it would open a page without the spacer's row. The menu keeps the id it was
     /// built for, so a menu left open while its spacer goes away removes and opens nothing.
-    static func addSpacerEntries(to menu: NSMenu, spacer id: UUID, appState: AppState) {
+    static func addSpacerEntries(to menu: NSMenu, spacer id: UUID, appState: AppState, presentationID: UUID? = nil) {
+        func stillEditable() -> Bool {
+            appState.spacerManager.canEdit && appState.menuBarManager.layoutHold == nil
+                && !appState.menuBarManager.revealGate.isScreened(MenuBarSpacer.identifier(for: id), for: presentationID)
+        }
+        guard stillEditable() else { return }
         if !appState.settings.general.simpleMode {
             menu.addItem(ClosureMenuItem(title: String(localized: "Edit Spacer…")) {
-                guard requestSpacerRow(id, spacers: appState.spacerManager, navigationState: appState.navigationState) else { return }
+                guard stillEditable(), !appState.settings.general.simpleMode,
+                      requestSpacerRow(id, spacers: appState.spacerManager, navigationState: appState.navigationState)
+                else { return }
                 appState.activate(withPolicy: appState.userWindowActivationPolicy)
                 appState.openWindow(.settings)
             })
         }
         // The row's trash button's own path, so Undo puts the spacer back where it was.
         menu.addItem(ClosureMenuItem(title: MenuBarSpacerManager.removeActionName) {
+            guard stillEditable() else { return }
             appState.spacerManager.removeSpacer(id: id, undoManager: appState.layoutUndo)
         })
         menu.addItem(.separator())

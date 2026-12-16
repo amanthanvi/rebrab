@@ -124,6 +124,7 @@ extension AppSettings {
 
     func resetLayout() {
         layout.showAppIconsInLayout = Defaults.DefaultValue.showAppIconsInLayout
+        layout.requireOptionForSpacerEdit = Defaults.DefaultValue.requireOptionForSpacerEdit
         layout.enableAlwaysHiddenSection = Defaults.DefaultValue.enableAlwaysHiddenSection
         layout.showAllSectionsOnUserDrag = Defaults.DefaultValue.showAllSectionsOnUserDrag
         layout.revealRoom = .off

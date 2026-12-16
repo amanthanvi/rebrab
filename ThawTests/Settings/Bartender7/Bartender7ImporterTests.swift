@@ -418,15 +418,22 @@ struct Bartender7ImporterTests {
         #expect(try Self.onlyProfile(result).appearanceConfiguration.staticConfiguration.tintKind == .noTint)
     }
 
-    @Test("The reason for skipping a spacer links to its settings and the gap pop-up has no match")
-    func spacerReasonNamesWhereSpacersLive() throws {
-        // Rebrab has spacers (Settings › Layout › Spacers), so the reason must not say it has none.
+    @Test("A spacer can require Option-click for editing", arguments: [true, false])
+    func spacerClickPreference(requireOption: Bool) throws {
+        let key = "Gaps-RequireAltOrRightClickToShowGapPopup"
+        var domain = Bartender7Fixtures.simpleLayoutDomain()
+        domain[key] = requireOption
+        let result = try Bartender7Fixtures.makeImport(domain: domain)
+        #expect(try Self.onlyProfile(result).generalSettings.requireOptionForSpacerEdit == requireOption)
+        #expect(result.report.outcome(for: key)?.isImported == true)
+        domain[key] = "invalid"
+        let refused = try Bartender7Fixtures.makeImport(domain: domain)
+        #expect(refused.report.outcome(for: key) == .notImported(reason: .unreadable))
+    }
+
+    @Test("The reason for skipping a spacer links to its settings")
+    func spacerReasonNamesWhereSpacersLive() {
         #expect(Bartender7ImportReason.spacers.localized.key.contains("Settings › Layout › Spacers"))
         #expect(!Bartender7ImportReason.spacers.localized.key.localizedCaseInsensitiveContains("no spacers"))
-        var domain = Bartender7Fixtures.simpleLayoutDomain()
-        domain["Gaps-RequireAltOrRightClickToShowGapPopup"] = true
-        let result = try Bartender7Fixtures.makeImport(domain: domain)
-        #expect(result.report.outcome(for: "Gaps-RequireAltOrRightClickToShowGapPopup")
-            == .notImported(reason: Bartender7ImportReason.noEquivalent))
     }
 }

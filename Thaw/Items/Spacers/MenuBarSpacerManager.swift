@@ -67,12 +67,18 @@ final class MenuBarSpacerManager {
     @ObservationIgnored private var pendingWidthUndo: (id: UUID, undoManager: ObjectIdentifier, at: Date)?
 
     private var statusItems: [UUID: NSStatusItem] = [:]
+    @ObservationIgnored let statusEditor = SpacerStatusEditor()
+
+    func statusButton(for id: UUID) -> NSStatusBarButton? {
+        statusItems[id]?.button
+    }
     /// The spacer state and spacing padding each live status item was last configured with.
     private var applied: [UUID: (spacer: MenuBarSpacer, padding: CGFloat)] = [:]
 
     var displayedIDs: Set<UUID> { Set(statusItems.keys) }
 
     func performSetup(controller: (any MenuBarSectionControlling)? = nil, itemManager: MenuBarItemManager? = nil) {
+        statusEditor.close()
         observers.removeAll()
         self.controller = controller
         self.itemManager = itemManager
@@ -126,6 +132,7 @@ final class MenuBarSpacerManager {
     @discardableResult
     func replaceSpacers(_ next: [MenuBarSpacer]) -> Bool {
         guard canEdit, Set(next.map(\.id)).count == next.count, (try? encoder.encode(next)) != nil else { return false }
+        statusEditor.close()
         let removed = Set(spacers.map(\.id)).subtracting(next.map(\.id))
         pendingWidthUndo = nil
         spacers = next
@@ -274,31 +281,6 @@ extension MenuBarSpacerManager {
         autosavePrefix + id.uuidString
     }
 
-    /// The spacer's width on the bar: its own, or wider when its content needs it, never past the maximum.
-    static func displayWidth(of spacer: MenuBarSpacer) -> CGFloat {
-        min(max(spacer.width, spacer.content?.minimumWidth ?? 0), MenuBarSpacer.maxWidth)
-    }
-
-    /// macOS 27 requires a real image even for transparent gaps; contentless buttons are not composited. Content on
-    /// no fill is a template, so the bar tints it as it does every other item; on a fill it takes black or white,
-    /// whichever reads. Text with an emoji is no template, so the emoji keeps its colours; its other glyphs draw in the
-    /// label colour, which resolves for the bar's appearance as the image is drawn.
-    static func spacerImage(for spacer: MenuBarSpacer) -> NSImage {
-        let fill = spacer.color.flatMap { NSColor(cgColor: $0.cgColor) }.flatMap { $0.alphaComponent > 0.01 ? $0 : nil }
-        let content = spacer.content
-        let keepsColors = content?.keepsColors ?? false
-        let image = NSImage(size: NSSize(width: displayWidth(of: spacer), height: 18), flipped: false) { rect in
-            if let fill {
-                fill.setFill()
-                NSBezierPath(roundedRect: rect.insetBy(dx: 1, dy: 2), xRadius: 4, yRadius: 4).fill()
-            }
-            content?.draw(in: rect, color: fill?.contrastingInk ?? (keepsColors ? .labelColor : .black))
-            return true
-        }
-        image.isTemplate = fill == nil && content != nil && !keepsColors
-        return image
-    }
-
     private func assertWindowTitle(for id: UUID, attempt: Int) {
         guard let item = statusItems[id] else {
             return
@@ -340,6 +322,7 @@ extension MenuBarSpacerManager {
         guard !changingProfile else { return }
         let shown = displayedSpacers()
         let wanted = Set(shown.map(\.id))
+        statusEditor.closeIfUnavailable()
         for (id, item) in statusItems where !wanted.contains(id) {
             let name = Self.autosaveName(for: id)
             // AppKit can discard a preferred position when an item is unregistered.
@@ -357,39 +340,51 @@ extension MenuBarSpacerManager {
                 continue
             }
 
-            let name = Self.autosaveName(for: spacer.id)
-            // Migrate any state saved under the legacy control-item prefix.
-            let legacyName = MenuBarSpacerIdentity.legacyAutosavePrefix + spacer.id.uuidString
-            if ControlItemDefaults[.preferredPosition, name] == nil,
-               let legacyPosition: CGFloat = ControlItemDefaults[.preferredPosition, legacyName]
-            {
-                ControlItemDefaults[.preferredPosition, name] = legacyPosition
-                ControlItemDefaults[.preferredPosition, legacyName] = nil
-            }
-            Defaults.store.removeObject(forKey: "NSStatusItem Visible \(legacyName)")
-            Defaults.store.removeObject(forKey: "NSStatusItem VisibleCC \(legacyName)")
-
-            // Seed right of the Thaw icon to avoid concealed slots; assert both visibility channels before macOS 27 creation.
-            if ControlItemDefaults[.preferredPosition, name] == nil {
-                let thawIconPosition: CGFloat =
-                    ControlItemDefaults[.preferredPosition, ControlItem.Identifier.visible.rawValue] ?? 0
-                ControlItemDefaults[.preferredPosition, name] = max(thawIconPosition - 1, 0)
-            }
-            Defaults.store.set(true, forKey: "NSStatusItem Visible \(name)")
-            Defaults.store.set(true, forKey: "NSStatusItem VisibleCC \(name)")
-
-            let item = OwnStatusBar.statusItem(withLength: OwnStatusItemSpacing.padded(length: Self.displayWidth(of: spacer), by: padding))
-            item.autosaveName = name
-            item.button?.image = Self.spacerImage(for: spacer)
-            item.button?.imageScaling = .scaleNone
-            item.button?.toolTip = String(localized: "\(Constants.displayName) spacer")
-            // Set AX identity so preferred-position moves can verify the spacer instead of a generic "Item-0".
-            item.button?.setAccessibilityIdentifier(name)
-            statusItems[spacer.id] = item
-            // Retry delayed button-window creation; its title prevents generic "Item-0" cache identities.
-            assertWindowTitle(for: spacer.id, attempt: 0)
-            applied[spacer.id] = (spacer, padding)
-            diagLog.info("Created spacer \(spacer.id), width=\(Int(spacer.width))pt")
+            createStatusItem(for: spacer, padding: padding)
         }
+    }
+
+    private func createStatusItem(for spacer: MenuBarSpacer, padding: CGFloat) {
+        let name = Self.autosaveName(for: spacer.id)
+        // Migrate any state saved under the legacy control-item prefix.
+        let legacyName = MenuBarSpacerIdentity.legacyAutosavePrefix + spacer.id.uuidString
+        if ControlItemDefaults[.preferredPosition, name] == nil,
+           let legacyPosition: CGFloat = ControlItemDefaults[.preferredPosition, legacyName]
+        {
+            ControlItemDefaults[.preferredPosition, name] = legacyPosition
+            ControlItemDefaults[.preferredPosition, legacyName] = nil
+        }
+        Defaults.store.removeObject(forKey: "NSStatusItem Visible \(legacyName)")
+        Defaults.store.removeObject(forKey: "NSStatusItem VisibleCC \(legacyName)")
+
+        // Seed right of the Thaw icon to avoid concealed slots; assert both visibility channels before macOS 27 creation.
+        if ControlItemDefaults[.preferredPosition, name] == nil {
+            let thawIconPosition: CGFloat =
+                ControlItemDefaults[.preferredPosition, ControlItem.Identifier.visible.rawValue] ?? 0
+            ControlItemDefaults[.preferredPosition, name] = max(thawIconPosition - 1, 0)
+        }
+        Defaults.store.set(true, forKey: "NSStatusItem Visible \(name)")
+        Defaults.store.set(true, forKey: "NSStatusItem VisibleCC \(name)")
+
+        let item = OwnStatusBar.statusItem(withLength: OwnStatusItemSpacing.padded(length: Self.displayWidth(of: spacer), by: padding))
+        item.autosaveName = name
+        item.button?.image = Self.spacerImage(for: spacer)
+        item.button?.imageScaling = .scaleNone
+        item.button?.toolTip = String(localized: "\(Constants.displayName) spacer")
+        if let button = item.button {
+            button.target = self
+            button.action = #selector(spacerClicked(_:))
+            button.sendAction(on: [.leftMouseUp, .rightMouseUp])
+            button.identifier = NSUserInterfaceItemIdentifier(spacer.id.uuidString)
+            button.setAccessibilityLabel(String(localized: "Spacer"))
+            button.setAccessibilityHelp(String(localized: "Right-click a spacer to edit or remove it."))
+        }
+        // Set AX identity so preferred-position moves can verify the spacer instead of a generic "Item-0".
+        item.button?.setAccessibilityIdentifier(name)
+        statusItems[spacer.id] = item
+        // Retry delayed button-window creation; its title prevents generic "Item-0" cache identities.
+        assertWindowTitle(for: spacer.id, attempt: 0)
+        applied[spacer.id] = (spacer, padding)
+        diagLog.info("Created spacer \(spacer.id), width=\(Int(spacer.width))pt")
     }
 }

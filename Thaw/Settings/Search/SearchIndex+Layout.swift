@@ -83,6 +83,15 @@ nonisolated extension SearchIndex {
             property: nil
         ),
         SearchEntry(
+            id: "layout.requireOptionForSpacerEdit",
+            title: "Require Option-click to edit menu bar spacers",
+            descriptionText: String(localized: "Right-click a spacer to edit or remove it."),
+            pane: .menuBarLayout,
+            section: "Spacers",
+            keywords: ["spacer", "gap", "option", "alt", "option-click", "right-click"],
+            property: .layout("requireOptionForSpacerEdit")
+        ),
+        SearchEntry(
             id: "layout.resetMenuBarLayout",
             title: "Reset menu bar layout",
             descriptionText: String(localized: "Moves every movable item except the \(Constants.displayName) icon to the selected section, just like a fresh install."),

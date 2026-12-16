@@ -12,7 +12,7 @@ You can now make room on a crowded display, move spacers between sections and op
 ### Menu bar
 
 - **Keep your layout across displays.** Rebrab checks how much space each screen has. Choose where the Rebrab Bar opens and where a hidden item appears while you use it.
-- **Arrange items and spacers.** Drag a new spacer into a section, group items and undo a move. Use separate looks for different displays and Spaces.
+- **Arrange items and spacers.** Drag a spacer into any section. Click it in the menu bar to change its size, color or label. Group items, undo a move and choose a look for each display or Space.
 - **Choose which Apple items to manage.** In Layout, Standard can manage Time Machine, Siri and Weather. Per-app also supports Spotlight, VPN and the Input menu. Each method requires separate consent. Rebrab leaves ambiguous items alone.
 - **Clear the bar for a presentation.** Zen Mode can hide eligible Visible items without editing your layout. Per-app users can opt into Standard hiding during Zen. Set a Toggle Zen Mode shortcut to hide Rebrab’s own icon, too.
 - **Keep locked items out of view.** In Standard, opening or closing Notification Center can show hidden items for several seconds. You can now disable that behavior in Privacy. The clock and its shortcut may then stop opening Notification Center while items are hidden.
