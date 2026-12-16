@@ -18,11 +18,25 @@ commit, create a release or launch Rebrab.
 3. Follow [Development](DEVELOPMENT.md). Run all CI jobs, the isolated Debug hosted tests, package
    tests with the adapter framework, the unsigned Release build, catalog extraction and site checks.
    Read the known issues and skips. Repeat affected checks for changes to the candidate.
-4. Keep a record of manual checks and omissions. On a dedicated test Mac, follow the
-   [live session rules](../AGENTS.md#the-live-menu-bar) for launch and quit. Check first-run grants
-   and denial, Standard and Per-app visibility, a two-item layout move, Search, the Bar, profile
-   switch, module restart, and **Restore Original Layout and Quit…**. Verify the saved layout and
-   visibility after quit. Do not run a live test beside a different menu bar manager.
+4. Record the [checks on a test Mac](#check-on-a-test-mac) separately from automated results.
+   Include the macOS build, display setup, hiding method, permissions and any checks you had to skip.
+
+## Check on a test Mac
+
+Use a dedicated test account with disposable files and menu bar items. Quit other menu bar
+managers first. Follow the [live session rules](../AGENTS.md#the-live-menu-bar) for launch and
+quit. Record the starting order and visibility so you can check them after recovery.
+
+| Try this | Check the result |
+| --- | --- |
+| Start setup without Accessibility, then allow it. Leave Screen Recording off. | Layout waits for the inventory and uses app icons. You can retry an empty result without granting recording access. |
+| [Import a layout](SWITCHING_FROM_BARTENDER.md) and review it before applying. | The preview reports omissions. No rule runs or profile takes over a display during setup. |
+| Move two test icons, add a spacer, and undo a move. Open a hidden item from Search and the Rebrab Bar. | The order follows the edit. An open menu stays usable until dismissal. A temporary reveal leaves the saved section alone. |
+| Test Standard and Per-app separately. Quit during a temporary reveal, then reopen. | The saved section survives. A plain quit can leave Per-app switches off. Check both the system setting and the visible result. |
+| Assign profiles to the laptop alone and to the laptop plus a wider display. Connect and disconnect it without moving the active menu bar. | The matching profile loads. An icon folded by macOS on the laptop can remain visible on the wider display. Keep app-wide hiding out of this check. |
+| With disposable icons hidden in Standard, open Notification Center from the top edge of the clock. Repeat with the clock workaround off. | Record any brief exposure. With the workaround off, Rebrab must leave concealment in place, even if the clock can no longer open Notification Center. |
+| Enable Shelf, drop a test file onto the closed notch or capsule, then cancel a drag out. Restart the module. | Only one entry appears. Cancellation leaves it available. The original file remains intact. |
+| Choose **Restore Original Layout and Quit…** when offered. | Compare the order and visibility with the starting state. If recovery fails, keep the journal and follow the [recovery guide](RESET_AND_UNINSTALL.md). |
 
 ## Archive and package
 
@@ -58,6 +72,26 @@ Failure leaves no uploadable output folder. Use the private notary history to di
 or timed-out submission. A timeout can leave Apple processing an earlier upload. Check its status
 before retrying. Correct the cause and use a new archive and revision for any source change.
 Keep the archive, debug symbols and logs private.
+
+## Check the signed media adapter
+
+Unsigned CI skips three checks that need a signing team. A fourth waits for a real
+MediaRemote response. In a logged-in test session, run the [package tests](DEVELOPMENT.md#package-tests)
+against the framework from the exact archive used for the disk. The adapter reads playback
+state, so use a session without personal media.
+
+```sh
+archive="$PWD/dist/Rebrab-1.2.0.xcarchive"
+adapter="$archive/Products/Applications/Rebrab.app/Contents/Frameworks/MediaRemoteAdapter.framework"
+test -d "$adapter" &&
+  REBRAB_ADAPTER_FRAMEWORK="$adapter" REBRAB_ADAPTER_EXPECT_STREAM=1 \
+  swift test --package-path packages/NotchNowPlaying
+```
+
+Confirm that the three [signature checks](../packages/NotchNowPlaying/Tests/NotchNowPlayingTests/AdapterCodeCheckTests.swift)
+ran and that [the stream closed when standard input closed](../packages/NotchNowPlaying/Tests/NotchNowPlayingTests/PosixAdapterLauncherTests.swift).
+Swift Testing can report a successful run with skips. If a check was skipped, record the
+reason and repeat it in a session that meets its requirements.
 
 ## Publish and check
 
