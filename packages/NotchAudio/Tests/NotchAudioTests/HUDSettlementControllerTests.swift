@@ -10,6 +10,7 @@ import Foundation
 @testable import NotchAudio
 import NotchCoreUI
 import NotchModuleTestSupport
+import Synchronization
 import Testing
 
 /// Brightness that records each Set and can fail its Get.
@@ -60,10 +61,15 @@ private final class Rig {
     let settings: HUDSettings
     let controller: HUDController
 
-    init(volume: Bool = true, brightness on: Bool = false, tapMade: Bool = true) throws {
+    init(
+        volume: Bool = true, brightness on: Bool = false, tapMade: Bool = true,
+        now: @escaping @Sendable () -> ContinuousClock.Instant = { .now }
+    ) throws {
         recorder = try ContextRecorder(module: "huds", permissionStatus: { $0 == .accessibility || $0 == .inputMonitoring ? .granted : .notAsked })
         settings = HUDSettings(defaults: recorder.context.defaults)
         var parts = HUDControllerParts()
+        parts.appNotifications = NotificationCenter()
+        parts.systemNotifications = NotificationCenter()
         parts.loadBrightness = { [brightness] in brightness.interface }
         parts.builtInDisplay = { 1 }
         parts.isBuiltIn = { $0 == 1 }
@@ -73,7 +79,7 @@ private final class Rig {
         parts.makeTap = { _, _, _ in ReadyTap(made: tapMade) }
         controller = HUDController(
             context: recorder.context, host: fake.host, settings: settings,
-            verification: HUDVerification(volume: volume, brightness: on), volumeSystem: output, parts: parts
+            verification: HUDVerification(volume: volume, brightness: on), volumeSystem: output, parts: parts, now: now
         )
     }
 
@@ -120,9 +126,10 @@ private final class Rig {
 @MainActor
 @Suite("HUD settlement: controller", .serialized)
 struct HUDSettlementControllerTests {
-    @Test("A distinct down queued while the first Set runs reaches no Set once that Set fails")
-    func secondDownAfterAFailedSet() async throws {
-        let rig = try Rig()
+    @Test("A failed Set blocks a queued press, but a stalled writer passes the keys to macOS", arguments: [false, true])
+    func secondDownAfterAFailedSet(stalled: Bool) async throws {
+        let clock = Mutex(ContinuousClock.now)
+        let rig = try Rig(now: { clock.withLock { $0 } })
         defer { rig.tearDown() }
         rig.start()
         rig.output.configure {
@@ -130,15 +137,23 @@ struct HUDSettlementControllerTests {
             $0.holdSetVolume = true
         }
         let core = try #require(rig.controller.core)
-        #expect(core.handle(HUDKeyEvent(keyType: 0, phase: .down, time: .now)))
-        try await rig.until { rig.output.lock.withLock { rig.output.waiting } }
-        _ = core.handle(HUDKeyEvent(keyType: 0, phase: .up, time: .now))
-        #expect(core.handle(HUDKeyEvent(keyType: 1, phase: .down, time: .now)), "Taken while the first Set runs")
-        rig.output.release.signal()
-        try await Task.sleep(for: .milliseconds(300))
-        FakeOutputSystem.drain(rig.output)
+        do {
+            defer { rig.output.release.signal() }
+            try #require(core.handle(HUDKeyEvent(keyType: 0, phase: .down, time: rig.controller.now())))
+            try await rig.until { rig.output.lock.withLock { rig.output.waiting } }
+            try #require(rig.output.lock.withLock { rig.output.waiting }, "The first Set is in flight")
+            // Time spent scheduling the test must not decide whether the tap abandons the press.
+            clock.withLock { $0 += stalled ? HUDLiveness.window : .milliseconds(20) }
+            let now = rig.controller.now()
+            #expect(core.handle(HUDKeyEvent(keyType: 0, phase: .up, time: now)) == !stalled)
+            #expect(core.handle(HUDKeyEvent(keyType: 1, phase: .down, time: now)) == !stalled)
+        }
+        // Let the presenter answer on the main actor while the writer drains both events.
+        await withCheckedContinuation { continuation in
+            rig.output.queue.async { continuation.resume() }
+        }
         #expect(rig.volumeSets.count == 1, "Only the first press reached a Set")
-        #expect(rig.controller.store.snapshot.failed.contains(.volume))
+        #expect(rig.controller.store.snapshot.failed.contains(.volume) == !stalled)
     }
 
     @Test("A read that fails after Quiet the notch came on shows no \"couldn't change\"")

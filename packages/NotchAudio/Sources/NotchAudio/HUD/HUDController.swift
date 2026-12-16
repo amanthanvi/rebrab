@@ -40,6 +40,8 @@ struct HUDControllerParts {
     /// The feedback setting, read at each refresh; nil reads the system's. The screen saver is the
     /// session's.
     var feedbackOn: (() -> Bool)?
+    /// App activation and the app's own trust-loss signal stay in process.
+    var appNotifications: NotificationCenter = .default
     /// Where macOS's Accessibility list change is heard (AccessibilityTrustSignal.systemListChanged). Tests pass a
     /// private center, so none posts a real distributed notification.
     var systemNotifications: NotificationCenter = DistributedNotificationCenter.default()
@@ -139,7 +141,7 @@ final class HUDController {
         keeper.onInvalidate = { [weak self] in self?.probe?.invalidate() }
         observeVolume(writer)
         runLoopObserver = observeMainRunLoop()
-        observers = observeApp()
+        observers = observeApp(in: parts.appNotifications)
         keeper.start()
         syncParts()
     }

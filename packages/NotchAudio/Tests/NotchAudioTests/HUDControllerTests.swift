@@ -48,9 +48,11 @@ struct HUDControllerTests {
         _ recorder: ContextRecorder,
         verification: HUDVerification = HUDVerification(volume: true, brightness: false),
         made: Made = Made(),
+        appNotifications: NotificationCenter = NotificationCenter(),
         systemNotifications: NotificationCenter = NotificationCenter()
     ) -> HUDController {
         var parts = HUDControllerParts()
+        parts.appNotifications = appNotifications
         parts.systemNotifications = systemNotifications
         parts.loadBrightness = { nil }
         parts.secureInput = { false }
@@ -124,12 +126,15 @@ struct HUDControllerTests {
         let recorder = try ContextRecorder(module: "huds", permissionStatus: granted)
         defer { recorder.tearDown() }
         let made = Made()
-        let controller = controller(recorder, made: made)
+        let app = NotificationCenter(), system = NotificationCenter()
+        let controller = controller(recorder, made: made, appNotifications: app, systemNotifications: system)
         controller.start()
         defer { controller.stop() }
         #expect(controller.tap != nil)
         recorder.permissionStatus = { _ in .denied }
-        NotificationCenter.default.post(name: AccessibilityTrustSignal.lost, object: nil)
+        system.post(name: AccessibilityTrustSignal.lost, object: nil)
+        #expect(controller.tap != nil, "The system center cannot send the app's private signal")
+        app.post(name: AccessibilityTrustSignal.lost, object: nil)
         for _ in 0 ..< 100 where controller.tap != nil {
             try await Task.sleep(for: .milliseconds(10))
         }

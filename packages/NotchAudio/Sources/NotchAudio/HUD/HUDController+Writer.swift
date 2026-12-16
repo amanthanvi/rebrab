@@ -150,12 +150,12 @@ extension HUDController {
     /// re-reads: syncParts() then drops the media-key tap if a permission is gone, at once rather than at the next 20 s
     /// refresh, or makes it again once both are back. The app's signal is in-process (the default center), so another
     /// process can't stand the tap down. A session switch clears the press memory.
-    func observeApp() -> [(NotificationCenter, NSObjectProtocol)] {
+    func observeApp(in appNotifications: NotificationCenter) -> [(NotificationCenter, NSObjectProtocol)] {
         let pairs: [(NotificationCenter, Notification.Name)] = [
-            (NotificationCenter.default, NSApplication.didBecomeActiveNotification),
+            (appNotifications, NSApplication.didBecomeActiveNotification),
             (NSWorkspace.shared.notificationCenter, NSWorkspace.didWakeNotification),
             (NSWorkspace.shared.notificationCenter, NSWorkspace.sessionDidResignActiveNotification),
-            (NotificationCenter.default, AccessibilityTrustSignal.lost),
+            (appNotifications, AccessibilityTrustSignal.lost),
             (systemNotifications, AccessibilityTrustSignal.systemListChanged),
         ]
         return pairs.map { center, name in
