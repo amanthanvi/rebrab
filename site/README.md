@@ -1,6 +1,6 @@
 # Rebrab website
 
-The [homepage](https://amanthanvi.github.io/rebrab-macos/) is a static page. The menu bar is
+The [homepage](https://amanthanvi.github.io/rebrab/) is a static page. The menu bar is
 an illustration. All four views, questions and download links work without JavaScript.
 With JavaScript, you can click the Rebrab icon, search the sample icons and choose one
 with the keyboard or pointer. Choose **Watch video** to load the film.

@@ -14,7 +14,7 @@ page, click **All Settings** first. About shows the version and build number. In
 Rebrab 1.1.0 doesn’t check for updates automatically. **What’s New…** shows the notes
 bundled with your installed copy.
 
-1. Compare your version with [the latest release](https://github.com/amanthanvi/rebrab-macos/releases/latest).
+1. Compare your version with [the latest release](https://github.com/amanthanvi/rebrab/releases/latest).
    Read the release notes for any changes to system requirements or settings.
 2. If a newer version has a disk image (`.dmg`) under **Assets**, download it. GitHub’s
    **Source code** archives are for [building from source](DEVELOPMENT.md#build).

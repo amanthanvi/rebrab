@@ -1,7 +1,7 @@
 # Verify a Rebrab download
 
 Get **Rebrab-1.1.0.dmg** and **SHA256SUMS** from the
-[1.1.0 release](https://github.com/amanthanvi/rebrab-macos/releases/tag/v1.1.0).
+[1.1.0 release](https://github.com/amanthanvi/rebrab/releases/tag/v1.1.0).
 The app requires Apple silicon and macOS 27.2 or later. Leave Gatekeeper enabled.
 
 ## Check the file

@@ -38,7 +38,7 @@ jobs:
           version=$(sed -nE 's/^## \[([0-9]+\.[0-9]+\.[0-9]+)\]$/\1/p' CHANGELOG.md | head -n 1)
           [[ -n "$version" ]]
           cd "$RUNNER_TEMP"
-          base="https://github.com/amanthanvi/rebrab-macos/releases/download/v$version"
+          base="https://github.com/amanthanvi/rebrab/releases/download/v$version"
           for file in "Rebrab-$version.dmg" "Rebrab-$version-source.tar.gz" SHA256SUMS; do
             curl --proto '=https' --proto-redir '=https' --retry 3 --fail --silent --show-error --location "$base/$file" --output "$file"
           done

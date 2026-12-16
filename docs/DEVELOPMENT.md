@@ -19,8 +19,8 @@ directory, including `/tmp` and `/private/var`. If you’re working on a fork, s
 its URL.
 
 ```sh
-git clone https://github.com/amanthanvi/rebrab-macos.git
-cd rebrab-macos
+git clone https://github.com/amanthanvi/rebrab.git
+cd rebrab
 sh scripts/install-swiftlint.sh
 ```
 

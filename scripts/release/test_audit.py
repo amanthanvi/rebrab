@@ -20,7 +20,7 @@ def release_info():
         "NSBluetoothAlwaysUsageDescription": "Trigger choice",
         "NSAppleEventsUsageDescription": "A selected widget action",
         "NSLocalNetworkUsageDescription": "A selected web request",
-        "ThawRepositoryURL": "https://github.com/amanthanvi/rebrab-macos",
+        "ThawRepositoryURL": "https://github.com/amanthanvi/rebrab",
     }
 
 
@@ -43,6 +43,7 @@ class AuditTests(unittest.TestCase):
             ("GitCommitSHA", "abc123abc124"), ("CFBundleVersion", "1"),
             ("CFBundleIdentifier", audit.APP_ID + "-test"), ("LSMinimumSystemVersion", "27.0"),
             ("RebrabAppGroup", audit.GROUP + ".dev"), ("SUFeedURL", "https://example.com"),
+            ("ThawRepositoryURL", "https://example.com/other"),
             ("CFBundleURLTypes", [{"CFBundleURLSchemes": ["rebrab", "rebrab-test"]}]),
         ]:
             with self.subTest(key=key), self.assertRaises(audit.ReleaseError):

@@ -29,7 +29,7 @@
 	<key>ThawMenuBarItemSpacingExecutableURI</key>
 	<string>file:///usr/bin/env</string>
 	<key>ThawRepositoryURL</key>
-	<string>https://github.com/amanthanvi/rebrab-macos</string>
+	<string>https://github.com/amanthanvi/rebrab</string>
 	<key>ThawSkyLightFrameworkPath</key>
 	<string>/System/Library/PrivateFrameworks/SkyLight.framework/SkyLight</string>
 	<key>UTExportedTypeDeclarations</key>

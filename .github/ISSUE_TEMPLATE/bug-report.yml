@@ -6,8 +6,8 @@ body:
   - type: markdown
     attributes:
       value: |
-        Check [Frequent issues](https://github.com/amanthanvi/rebrab-macos/blob/main/FREQUENT_ISSUES.md) first.
-        **Issues are public.** For a security or privacy vulnerability, use the [private reporting instructions](https://github.com/amanthanvi/rebrab-macos/blob/main/SECURITY.md).
+        Check [Frequent issues](https://github.com/amanthanvi/rebrab/blob/main/FREQUENT_ISSUES.md) first.
+        **Issues are public.** For a security or privacy vulnerability, use the [private reporting instructions](https://github.com/amanthanvi/rebrab/blob/main/SECURITY.md).
   - type: textarea
     id: what-happened
     attributes:

@@ -21,8 +21,8 @@ struct BundledReleaseNotesTests {
         #expect(!notes.intro.isEmpty)
         #expect(!notes.sections.isEmpty)
         #expect(notes.sections.allSatisfy { $0.themes.contains { !$0.bullets.isEmpty } })
-        #expect(Constants.repositoryURL.absoluteString == "https://github.com/amanthanvi/rebrab-macos")
-        #expect(Constants.releasesURL.absoluteString == "https://github.com/amanthanvi/rebrab-macos/releases")
+        #expect(Constants.repositoryURL.absoluteString == "https://github.com/amanthanvi/rebrab")
+        #expect(Constants.releasesURL.absoluteString == "https://github.com/amanthanvi/rebrab/releases")
     }
 
     @Test("An older or missing version never picks another release, the cache, or a network URL")

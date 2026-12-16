@@ -105,7 +105,7 @@ def check_version(info, version, build, revision):
         require(info.get("RebrabAppGroup") == GROUP, "Wrong shared container.")
         schemes = [s for entry in info.get("CFBundleURLTypes", []) for s in entry.get("CFBundleURLSchemes", [])]
         require(schemes == ["rebrab"], "Unexpected URL scheme.")
-        require(info.get("ThawRepositoryURL") == "https://github.com/amanthanvi/rebrab-macos",
+        require(info.get("ThawRepositoryURL") == "https://github.com/amanthanvi/rebrab",
                 "Wrong release repository.")
         require(not any(k in info for k in ("NSCalendarsFullAccessUsageDescription", "NSLocationUsageDescription",
                                             "NSLocationWhenInUseUsageDescription")), "Debug permission text in Release.")

@@ -100,12 +100,12 @@ Add an `Open URL` object with `rebrab://toggle-hidden` and connect it to a hotke
 ## Info.plist URLs
 
 The [Info.plist](../Thaw/Resources/Info.plist) keys keep their upstream names.
+Rebrab reads release notes from the [changelog](../CHANGELOG.md) bundled with the app.
 
-| Key                                   | Value                                 | Description                          |
-| ------------------------------------- | ------------------------------------- | ------------------------------------ |
-| `ThawRepositoryURL`                   | `https://github.com/amanthanvi/rebrab-macos`             | GitHub repository                    |
-| `ThawChangelogURL`                    | `https://raw.githubusercontent.com/amanthanvi/rebrab-macos/main/CHANGELOG.md` | Changelog reference. Rebrab 1.1.0 reads bundled notes locally. |
-| `ThawMenuBarItemSpacingExecutableURI` | `file:///usr/bin/env`                 | Executable path for spacing commands |
+| Key | Value | Description |
+| --- | --- | --- |
+| `ThawRepositoryURL` | `https://github.com/amanthanvi/rebrab` | GitHub repository |
+| `ThawMenuBarItemSpacingExecutableURI` | `file:///usr/bin/env` | Executable for spacing commands |
 
 ## System URLs
 

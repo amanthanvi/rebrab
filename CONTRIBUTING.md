@@ -9,8 +9,8 @@ English text or submitting code.
 - For security or privacy vulnerabilities, follow [SECURITY.md](SECURITY.md) and keep the
   details private.
 - For a bug, check [Frequent issues](FREQUENT_ISSUES.md) and search
-  [existing reports](https://github.com/amanthanvi/rebrab-macos/issues?q=is%3Aissue).
-  [File a report](https://github.com/amanthanvi/rebrab-macos/issues/new/choose) with steps, the
+  [existing reports](https://github.com/amanthanvi/rebrab/issues?q=is%3Aissue).
+  [File a report](https://github.com/amanthanvi/rebrab/issues/new/choose) with steps, the
   expected result, Rebrab and macOS versions, and relevant display or hiding settings.
   Logs, item lists and screenshots can contain private text. Share only redacted excerpts.
 - For a feature, describe the task you want to do and where you get stuck. For a large change
@@ -18,7 +18,7 @@ English text or submitting code.
 
 ## Make a change
 
-1. Fork the [repository](https://github.com/amanthanvi/rebrab-macos) and create a branch from
+1. Fork the [repository](https://github.com/amanthanvi/rebrab) and create a branch from
    `main`. Keep the change focused on one problem.
 2. Read [Development](docs/DEVELOPMENT.md) for setup, an unsigned build that doesn’t launch
    the app, and tests. You’ll need Xcode 27.2 or later for app code. The project and scheme

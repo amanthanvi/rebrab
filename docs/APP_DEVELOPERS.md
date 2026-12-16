@@ -136,4 +136,4 @@ Check that macOS identifies the helper separately. For Per-app hiding, it also n
 3. If an item only shows some of the time, hide and show it a few times.
 4. Check that each item is listed once, under its own name, in the section you put it in.
 
-If it isn't and you've followed this page, [open an issue](https://github.com/amanthanvi/rebrab-macos/issues/new/choose) with your app's bundle identifier and the autosave names of its items.
+If it isn't and you've followed this page, [open an issue](https://github.com/amanthanvi/rebrab/issues/new/choose) with your app's bundle identifier and the autosave names of its items.

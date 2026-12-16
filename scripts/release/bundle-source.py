@@ -20,7 +20,7 @@ import unicodedata
 
 
 LOCKFILE = "Thaw.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved"
-SOURCE_URL = "https://github.com/amanthanvi/rebrab-macos"
+SOURCE_URL = "https://github.com/amanthanvi/rebrab"
 DEPENDENCY_URLS = {
     "compactslider": "https://github.com/buh/CompactSlider",
     "swift-algorithms": "https://github.com/apple/swift-algorithms",

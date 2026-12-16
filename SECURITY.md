@@ -2,7 +2,7 @@
 
 ## Report a security or privacy problem
 
-[Report a vulnerability privately on GitHub](https://github.com/amanthanvi/rebrab-macos/security/advisories/new).
+[Report a vulnerability privately on GitHub](https://github.com/amanthanvi/rebrab/security/advisories/new).
 Keep the details out of public issues, pull requests and discussions. If the private form is
 unavailable, open an issue asking for a private channel without describing the problem.
 
@@ -11,7 +11,7 @@ what you expected and what you observed. Use a disposable profile and made-up it
 you can. Leave out credentials, full diagnostic archives, profile exports and screen captures
 of your desktop. If a short excerpt is essential, check it for personal information first.
 
-Report ordinary bugs with the [bug form](https://github.com/amanthanvi/rebrab-macos/issues/new/choose).
+Report ordinary bugs with the [bug form](https://github.com/amanthanvi/rebrab/issues/new/choose).
 For a missing menu bar item, see [recovery and removal](docs/RESET_AND_UNINSTALL.md).
 
 ## Supported software
@@ -21,7 +21,7 @@ Please also report issues on the default branch. Development features and older 
 have no separate maintenance branch. For a bug confined to an upstream project, contact
 that project's maintainers through their security policy.
 
-Updates are manual. Download the latest version from [Rebrab Releases](https://github.com/amanthanvi/rebrab-macos/releases/latest).
+Updates are manual. Download the latest version from [Rebrab Releases](https://github.com/amanthanvi/rebrab/releases/latest).
 [Verify the disk image](docs/VERIFYING_RELEASES.md) before installing it. Leave Gatekeeper
 and quarantine protections in place.
 

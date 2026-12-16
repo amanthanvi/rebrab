@@ -15,8 +15,8 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 SITE = ROOT / "site"
-HOME = "https://amanthanvi.github.io/rebrab-macos/"
-GITHUB = "https://github.com/amanthanvi/rebrab-macos"
+HOME = "https://amanthanvi.github.io/rebrab/"
+GITHUB = "https://github.com/amanthanvi/rebrab"
 FILM = "rebrab.mp4"
 PORTRAIT = "rebrab-portrait.mp4"
 # Pin both camera angles. Review picture, soundtrack and provenance before changing either digest.

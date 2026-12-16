@@ -17,7 +17,7 @@ and the dependencies' own license files for their terms and attribution.
 
 ## Build from source
 
-Download the archive and `SHA256SUMS` from the [same release](https://github.com/amanthanvi/rebrab-macos/releases).
+Download the archive and `SHA256SUMS` from the [same release](https://github.com/amanthanvi/rebrab/releases).
 For v1.1.0, compute the archive's checksum on macOS.
 
 ```sh

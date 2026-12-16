@@ -4,7 +4,7 @@ const path = require("node:path");
 const fs = require("node:fs");
 
 const site = path.resolve(__dirname, "../../site");
-const origin = "https://amanthanvi.github.io/rebrab-macos/";
+const origin = "https://amanthanvi.github.io/rebrab/";
 const assets = new Set([
   "index.html", "styles.css", "site.js", "app-icon.png", "favicon.svg",
   "coast.webp", "geist-latin.woff2", "rebrab.mp4", "rebrab-portrait.mp4"

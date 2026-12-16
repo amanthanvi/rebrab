@@ -6,7 +6,7 @@ for your chip and macOS version.
 ## 1. Install
 
 1. Look for `Rebrab-1.1.0.dmg` under **Assets** in the
-   [1.1.0 release](https://github.com/amanthanvi/rebrab-macos/releases/tag/v1.1.0). [Verify the download](VERIFYING_RELEASES.md)
+   [1.1.0 release](https://github.com/amanthanvi/rebrab/releases/tag/v1.1.0). [Verify the download](VERIFYING_RELEASES.md)
    before opening it. You can also [build from source](DEVELOPMENT.md#setup).
 2. Open the disk image, drag **Rebrab** into **Applications**, then eject the disk image.
    Always run Rebrab from Applications. Standard hiding can hide Rebrab’s own icon if you run it

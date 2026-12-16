@@ -183,11 +183,11 @@ items, and whether hidden items can be shown.
 ## Before you file a bug
 
 1. [Check your version](docs/VERSIONS.md) and search
-   [open and closed issues](https://github.com/amanthanvi/rebrab-macos/issues?q=is%3Aissue).
+   [open and closed issues](https://github.com/amanthanvi/rebrab/issues?q=is%3Aissue).
 2. Note how to reproduce the problem, what you expected and what happened. Include your Rebrab
    and macOS versions. For menu bar issues include your hiding method, display count and
    whether a display has a notch.
-3. Open the [bug report form](https://github.com/amanthanvi/rebrab-macos/issues/new/choose).
+3. Open the [bug report form](https://github.com/amanthanvi/rebrab/issues/new/choose).
 
 **Logs are optional.** If they would help, enable **Settings → Troubleshooting → Diagnostics →
 Detailed logging**, reproduce the problem, then turn logging off. Use **Show in Finder** under
