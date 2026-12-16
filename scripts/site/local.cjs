@@ -7,7 +7,7 @@ const site = path.resolve(__dirname, "../../site");
 const origin = "https://amanthanvi.github.io/rebrab-macos/";
 const assets = new Set([
   "index.html", "styles.css", "site.js", "app-icon.png", "favicon.svg",
-  "coast.webp", "geist-latin.woff2", "rebrab.mp4"
+  "coast.webp", "geist-latin.woff2", "rebrab.mp4", "rebrab-portrait.mp4"
 ]);
 
 async function loadSite(page, { failVideo = false, js = true } = {}) {
@@ -31,7 +31,7 @@ async function loadSite(page, { failVideo = false, js = true } = {}) {
     }
     requests.push(name);
     const file = path.join(site, name);
-    if (name !== "rebrab.mp4") return route.fulfill({ path: file });
+    if (!name.endsWith(".mp4")) return route.fulfill({ path: file });
     if (failVideo) return route.fulfill({ contentType: "video/mp4", body: "invalid video" });
     const range = /^bytes=(\d+)-(\d*)$/.exec(request.headers().range);
     if (!range) return route.fulfill({ path: file });

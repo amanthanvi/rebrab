@@ -26,7 +26,7 @@ const { site, loadSite } = require("./local.cjs");
     ].join("\n") });
     assert(await page.evaluate(() => document.fonts.check("37px Geist")));
     assert(requests.includes("geist-latin.woff2") && requests.includes("coast.webp"));
-    assert(!requests.includes("rebrab.mp4"));
+    assert(!requests.some(name => name.endsWith(".mp4")));
     assert.deepEqual(errors, []);
     await page.screenshot({ path: path.join(site, "rebrab.jpg"), type: "jpeg", quality: 90 });
   } finally {

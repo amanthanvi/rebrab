@@ -101,13 +101,19 @@
   link.addEventListener("click", event => {
     if (event.button || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
     event.preventDefault();
+    // Pick the camera framing once. Rotating the device must not restart the music.
+    const portrait = window.innerHeight > window.innerWidth && Boolean(link.dataset.portrait);
+    const source = portrait ? link.dataset.portrait : link.getAttribute("href");
+    dialog.classList.toggle("portrait", portrait);
+    fallback.setAttribute("href", source);
+    fallback.download = portrait ? "Rebrab-portrait.mp4" : "Rebrab.mp4";
     fallback.hidden = true;
     dialog.showModal();
-    video.src = link.href;
+    video.src = source;
     video.play().catch(() => { /* Native play controls remain available. */ });
   });
   video.addEventListener("error", () => {
-    if (dialog.open && video.hasAttribute("src")) fallback.hidden = false;
+    if (dialog.open && video.error && video.hasAttribute("src")) fallback.hidden = false;
   });
   dialog.querySelector("button").addEventListener("click", () => dialog.close());
   dialog.addEventListener("click", event => {

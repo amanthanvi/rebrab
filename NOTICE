@@ -66,9 +66,9 @@ Website and film
 ----------------
 
 The illustrations, website icons and launch film, including the original
-instrumental "Slipstream", are Copyright (C) 2026 Rebrab contributors and
+instrumental "Liquid Temper", are Copyright (C) 2026 Rebrab contributors and
 released under GPL-3.0-only. The artwork, composition and rendering sources
-are in scripts/site. See site/README.md for build instructions.
+are in scripts/site. See scripts/site/film/README.md for the film build.
 
 The website and film use Geist. Copyright 2024 The Geist Project Authors
 (https://github.com/vercel/geist-font). The font file is distributed under

@@ -18,11 +18,15 @@ SITE = ROOT / "site"
 HOME = "https://amanthanvi.github.io/rebrab-macos/"
 GITHUB = "https://github.com/amanthanvi/rebrab-macos"
 FILM = "rebrab.mp4"
-# Pin the reviewed render. A new master needs an explicit check of picture, sound and provenance.
-FILM_SHA256 = "de0f1a70abdfdd8af685ae56cc58d5925db7a481e901bf4c760aa37cb23228f7"
+PORTRAIT = "rebrab-portrait.mp4"
+# Pin both camera angles. Review picture, soundtrack and provenance before changing either digest.
+FILM_SHA256 = {
+    FILM: "328f7551edbdb042a945010f6108d240ecfcd01f60ca49b156d7ae45c29d991b",
+    PORTRAIT: "fd7aacb324662dee4800d5da68a149e7b9e9f15c0f07ac702e11f444c0d5d07d",
+}
 ASSETS = {
     "index.html", "styles.css", "site.js", "favicon.svg", "app-icon.png", "rebrab.jpg",
-    "coast.webp", "geist-latin.woff2", "geist-OFL.txt", FILM,
+    "coast.webp", "geist-latin.woff2", "geist-OFL.txt", *FILM_SHA256,
 }
 
 
@@ -41,6 +45,8 @@ class Page(HTMLParser):
         self.meta = {}
         self.canonical = None
         self.video_count = 0
+        self.film_links = 0
+        self.fallback_links = 0
 
     def handle_starttag(self, tag, attributes):
         attrs = dict(attributes)
@@ -62,6 +68,14 @@ class Page(HTMLParser):
             self.video_count += 1
             require(set(attrs) == {"controls", "playsinline", "preload", "width", "height", "aria-label"}
                     and attrs["preload"] == "none" and attrs["aria-label"], "Load the video only on request")
+        if "data-portrait" in attrs or attrs.get("id") == "film":
+            require(tag == "a" and attrs.get("id") == "film" and attrs.get("href") == FILM
+                    and attrs.get("data-portrait") == PORTRAIT, "Use the two reviewed camera angles")
+            self.film_links += 1
+        if "download" in attrs or "fallback" in attrs.get("class", "").split():
+            require(tag == "a" and attrs.get("class") == "fallback" and attrs.get("href") == FILM
+                    and attrs.get("download") == "Rebrab.mp4" and "hidden" in attrs, "Check the fallback download")
+            self.fallback_links += 1
         if tag == "link" and attrs.get("rel") == "preload":
             require(attrs.get("as") == "font" and attrs.get("href") == "geist-latin.woff2", "Only preload the font")
         if tag == "img":
@@ -84,18 +98,20 @@ def review():
     for name in ASSETS:
         path = SITE / name
         require(path.is_file() and not path.is_symlink() and path.stat().st_size > 0, f"Missing asset {name}")
-    size = sum((SITE / name).stat().st_size for name in ASSETS - {FILM})
+    size = sum((SITE / name).stat().st_size for name in ASSETS - FILM_SHA256.keys())
     require(size < 300_000, "The page, license and social card exceed their 300 KB budget")
-    film = SITE / FILM
-    require(film.stat().st_size <= 12_000_000 and sha256(film.read_bytes()).hexdigest() == FILM_SHA256,
-            "Review the launch film and update its digest")
+    for name, digest in FILM_SHA256.items():
+        film = SITE / name
+        require(film.stat().st_size <= 12_000_000 and sha256(film.read_bytes()).hexdigest() == digest,
+                f"Review the launch film {name} and update its digest")
     require("SIL OPEN FONT LICENSE Version 1.1" in (SITE / "geist-OFL.txt").read_text(encoding="utf-8"),
             "Include the Geist font license")
     page = Page()
     html = (SITE / "index.html").read_text(encoding="utf-8")
     page.feed(html)
     page.close()
-    require(page.video_count == 1 and page.links[FILM] == 2, "Include the video link and fallback")
+    require(page.video_count == page.film_links == page.fallback_links == 1 and page.links[FILM] == 2,
+            "Include the video link and fallback")
     require(page.references <= page.ids, f"Missing targets {sorted(page.references - page.ids)}")
     require(page.canonical == page.meta.get("og:url") == HOME, "Wrong canonical URL")
     require(page.meta.get("og:image") == HOME + "rebrab.jpg" and page.meta.get("og:image:alt"),
@@ -138,7 +154,8 @@ def review():
         else:
             require(url in expected or url in {GITHUB, release, GITHUB + "/issues", "https://github.com/thaw-app/Thaw",
                                                "https://github.com/jordanbaird/Ice"}, "Unreviewed outgoing link")
-    print(f"Verified Rebrab {version}, {len(ASSETS)} assets ({size:,} bytes plus {film.stat().st_size:,} on demand), "
+    biggest = max((SITE / name).stat().st_size for name in FILM_SHA256)
+    print(f"Verified Rebrab {version}, {len(ASSETS)} assets ({size:,} bytes plus up to {biggest:,} on demand), "
           "local targets and release links.")
     return version
 

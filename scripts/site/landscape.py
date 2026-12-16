@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Draw the coast used by Rebrab's demo and film. Requires NumPy and Pillow.
+"""Draw the coast in the Rebrab website demo. Requires NumPy and Pillow.
 Copyright (C) 2026 Rebrab contributors. SPDX-License-Identifier: GPL-3.0-only
 """
 
@@ -318,7 +318,7 @@ def main():
         )
     if args.master:
         image.save(args.master)
-    # The site uses a shallower crop. Keep the whole scene in the film.
+    # Keep the optional full-size master separate from the website crop.
     image.crop((0, 392, W, 1472)).resize((2560, 864), Image.Resampling.LANCZOS).save(
         ROOT / "site/coast.webp", quality=90, method=6
     )

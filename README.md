@@ -9,7 +9,7 @@ A free, open-source menu bar manager for Apple silicon Macs running **macOS 27.2
 Keep the icons you use all day in **Visible**. Move occasional tools into **Hidden**, and put the
 rest in **Always Hidden**. Click Rebrab to bring the hidden row back, or type an app’s name
 in **Search**. When the menu bar runs out of space, the **Rebrab Bar** opens beneath it.
-[Watch the 26-second demo](https://amanthanvi.github.io/rebrab-macos/rebrab.mp4).
+[Watch the 24-second demo](https://amanthanvi.github.io/rebrab-macos/rebrab.mp4).
 
 ## Get started
 

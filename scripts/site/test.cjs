@@ -83,21 +83,55 @@ async function searchDemo(page) {
   assert.equal(await page.locator(".tray .found use").getAttribute("href"), "#i-headphones");
 }
 
+const films = requests => requests.filter(name => name.endsWith(".mp4"));
+
+async function playerBounds(page, portrait) {
+  const bounds = await page.evaluate(() => {
+    const rect = selector => document.querySelector(selector).getBoundingClientRect();
+    const movie = rect("video"), close = rect("dialog button");
+    return {
+      visible: [movie, close].every(r => r.width > 40 && r.height > 40 && r.top >= 0 && r.left >= 0 &&
+        r.right <= innerWidth && r.bottom <= innerHeight),
+      clear: close.bottom <= movie.top || close.left >= movie.right,
+      ratio: movie.width / movie.height
+    };
+  });
+  assert(bounds.visible && bounds.clear && Math.abs(bounds.ratio - (portrait ? 9 / 16 : 16 / 9)) < 0.002,
+    "Player or close button out of bounds at " + JSON.stringify(page.viewportSize()) + " " + JSON.stringify(bounds));
+}
+
 async function film(page, requests, failVideo) {
-  const link = page.locator("#film");
+  const link = page.locator("#film"), video = page.locator("video");
+  const { width, height } = page.viewportSize();
+  const portrait = height > width;
+  const file = portrait ? "rebrab-portrait.mp4" : "rebrab.mp4";
+  const other = portrait ? "rebrab.mp4" : "rebrab-portrait.mp4";
   assert.equal(await link.getAttribute("href"), "rebrab.mp4");
-  const video = page.locator("video");
+  assert.equal(await link.getAttribute("data-portrait"), "rebrab-portrait.mp4");
   assert.equal(await video.getAttribute("src"), null);
-  assert(!requests.includes("rebrab.mp4"));
+  assert.deepEqual(films(requests), []);
+  // The link stays a normal link on modified clicks, even when a modal is supported.
+  assert(await link.evaluate(a => {
+    const click = new MouseEvent("click", { bubbles: true, cancelable: true, metaKey: true });
+    let ordinary;
+    document.addEventListener("click", event => {
+      ordinary = !event.defaultPrevented;
+      event.preventDefault();
+    }, { once: true });
+    a.dispatchEvent(click);
+    return ordinary && !document.querySelector("dialog").open;
+  }));
   await link.focus();
   await page.keyboard.press("Enter");
   const modal = page.getByRole("dialog", { name: "Rebrab launch video" });
   await modal.waitFor();
+  assert.equal(await video.getAttribute("src"), file);
+  await playerBounds(page, portrait);
   if (failVideo) {
     const fallback = page.getByRole("link", { name: "Download the video" });
     await fallback.waitFor();
-    assert.equal(await fallback.getAttribute("download"), "Rebrab.mp4");
-    assert.equal(await fallback.getAttribute("href"), "rebrab.mp4");
+    assert.equal(await fallback.getAttribute("download"), portrait ? "Rebrab-portrait.mp4" : "Rebrab.mp4");
+    assert.equal(await fallback.getAttribute("href"), file);
   } else {
     await page.waitForFunction(() => {
       const movie = document.querySelector("video");
@@ -106,17 +140,45 @@ async function film(page, requests, failVideo) {
     const mediaError = await video.evaluate(v => v.error?.code);
     assert(!mediaError, "Playback failed with MediaError " + mediaError +
       ". Check H.264 and AAC support in this browser build and test the release browser.");
-    assert(requests.includes("rebrab.mp4"));
-    assert(await video.evaluate(v => v.videoWidth === 1920 && v.videoHeight === 1080 &&
-      Math.abs(v.duration - 25.6) < 0.03 && v.controls && v.playsInline && !v.autoplay));
+    assert(await video.evaluate((v, tall) => v.videoWidth === (tall ? 1080 : 1920) &&
+      v.videoHeight === (tall ? 1920 : 1080) && Math.abs(v.duration - 23.55) < 0.03 &&
+      v.controls && v.playsInline && !v.autoplay && !v.muted && v.preload === "none", portrait));
+    await playerBounds(page, portrait);
     await axe(page);
+    await video.evaluate(v => {
+      v.pause();
+      v.currentTime = 17.25;
+    });
+    await page.waitForFunction(() => {
+      const v = document.querySelector("video");
+      return !v.seeking && Math.abs(v.currentTime - 17.25) < 0.05;
+    });
   }
+  await page.setViewportSize({ width: height, height: width });
+  await playerBounds(page, portrait);
+  for (const [x, y] of [[320, 568], [390, 664], [393, 852], [768, 1024], [620, 620],
+    [1024, 768], [568, 320], [852, 393], [1280, 720], [1920, 1080]]) {
+    await page.setViewportSize({ width: x, height: y });
+    await playerBounds(page, portrait);
+  }
+  await page.setViewportSize({ width: height, height: width });
+  assert.equal(await video.getAttribute("src"), file);
+  assert.deepEqual([...new Set(films(requests))], [file]);
+  if (!failVideo) assert(await video.evaluate(v => v.paused && Math.abs(v.currentTime - 17.25) < 0.05));
   await page.keyboard.press("Escape");
   await page.waitForFunction(() => !document.querySelector("video").hasAttribute("src"));
   assert(await link.evaluate(a => document.activeElement === a));
   assert(await video.evaluate(v => v.paused));
   await link.click();
+  await modal.waitFor();
+  assert.equal(await video.getAttribute("src"), other);
+  await playerBounds(page, !portrait);
   await page.getByRole("button", { name: "Close video" }).click();
+  await modal.waitFor({ state: "hidden" });
+  await page.waitForFunction(() => !document.querySelector("video").hasAttribute("src"));
+  await link.click();
+  await modal.waitFor();
+  await page.mouse.click(2, 2);
   await modal.waitFor({ state: "hidden" });
   await page.waitForFunction(() => !document.querySelector("video").hasAttribute("src"));
 }
@@ -126,7 +188,7 @@ async function check(browser, width, js, theme) {
     viewport: { width, height: 850 }, colorScheme: theme, javaScriptEnabled: js, reducedMotion: "reduce"
   });
   page.setDefaultTimeout(6000);
-  const failVideo = width === 768;
+  const failVideo = width === 768 || width === 1024;
   const { errors, requests } = await loadSite(page, { failVideo, js });
   assert(await page.locator("#revealed").isChecked());
   assert.equal(await page.getByRole("link", { name: "Download for Mac" }).count(), 2);
@@ -166,7 +228,7 @@ async function check(browser, width, js, theme) {
   await page.locator("summary").nth(1).focus();
   await page.keyboard.press("Enter");
   assert(await page.locator("details").nth(1).getAttribute("open") !== null);
-  assert(!requests.includes("rebrab.mp4"));
+  assert.deepEqual(films(requests), []);
   if (detailed || (js && failVideo)) await film(page, requests, failVideo);
   assert.deepEqual(errors, []);
   await page.close();
@@ -185,7 +247,7 @@ async function check(browser, width, js, theme) {
       if ([320, 520, 1440, 1920].includes(width)) await check(browser, width, false, theme);
     }
     console.log("Verified " + engine + " at " + widths.length + " widths, light and dark, keyboard, search, " +
-      "script-free controls, on-demand video, media failure and " + audits + " axe scans.");
+      "script-free controls, both cameras, rotation, seeking, media failure and " + audits + " axe scans.");
   } finally {
     await browser.close();
   }

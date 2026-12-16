@@ -35,6 +35,13 @@ class SiteTests(unittest.TestCase):
             ('preload="none"', 'preload="metadata"'),
             ("controls playsinline", 'src="rebrab.mp4" controls playsinline'),
             ('href="rebrab.mp4"', 'href="other.mp4"'),
+            ('data-portrait="rebrab-portrait.mp4"', ''),
+            ('data-portrait="rebrab-portrait.mp4"', 'data-portrait="rebrab.mp4"'),
+            ('data-portrait="rebrab-portrait.mp4"', 'data-portrait="https://example.com/draft.mp4"'),
+            ('download="Rebrab.mp4"', 'download="draft.mp4"'),
+            ('id="film"', 'id="other"'),
+            ('<body>', '<body><a data-portrait="draft.mp4"></a>'),
+            ('<body>', '<body><link rel="preload" as="video" href="rebrab-portrait.mp4">'),
             ("img-src 'self'", "img-src *"),
             ('role="status"', 'onload="alert(1)"'),
             ("<body>", "<body><iframe></iframe>"),
@@ -46,10 +53,14 @@ class SiteTests(unittest.TestCase):
                     checker.review()
 
     def test_rejects_changed_sound_or_picture(self):
-        with (self.site / checker.FILM).open("ab") as stream:
-            stream.write(b"extra")
-        with self.assertRaisesRegex(ValueError, "launch film"):
-            checker.review()
+        for name in checker.FILM_SHA256:
+            with self.subTest(name=name):
+                movie = self.site / name
+                original = movie.read_bytes()
+                movie.write_bytes(original + b"extra")
+                with self.assertRaisesRegex(ValueError, "launch film " + name):
+                    checker.review()
+                movie.write_bytes(original)
 
     def test_rejects_symlink_even_if_bytes_match(self):
         film = self.site / checker.FILM
@@ -64,4 +75,4 @@ class SiteTests(unittest.TestCase):
         with patch("sys.argv", ["check-site.py", "--stage", str(destination)]):
             self.assertEqual(checker.main(), 0)
         self.assertEqual({path.name for path in destination.iterdir()}, checker.ASSETS)
-        self.assertEqual(list(destination.glob("*.mp4")), [destination / checker.FILM])
+        self.assertEqual({path.name for path in destination.glob("*.mp4")}, {"rebrab.mp4", "rebrab-portrait.mp4"})

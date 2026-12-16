@@ -323,24 +323,37 @@ footer { border-top: 1px solid var(--rule); padding-block: 32px 50px; gap: 23px;
 footer p { color: var(--body); margin-top: 6px; font-size: 14px }
 footer .brand { font-size: 19px }
 dialog {
+  --screen-height: 100vh;
+  --available: calc(var(--screen-height) - 128px);
   padding: 0;
   border: 0;
   border-radius: 15px;
-  overflow: hidden;
+  overflow: visible;
   max-width: none;
-  width: min(94vw, 1152px, 152vh);
+  max-height: none;
+  width: min(94vw, 1152px, var(--available) * 16 / 9);
   margin: auto;
   background: #050506;
   color: white;
   box-shadow: 0 14px 88px #0008;
 }
+@supports (height: 100dvh) {
+  dialog { --screen-height: 100dvh }
+}
+dialog.portrait { width: min(94vw, 720px, var(--available) * 9 / 16) }
 html:has(dialog[open]) { overflow: hidden }
-dialog::backdrop { background: #06080de0 }
-dialog > button { position: absolute; right: 12px; top: 12px; z-index: 1 }
-dialog button { display: grid; place-content: center; width: 42px; height: 42px; background: #101114c9; border-radius: 50% }
-dialog button:hover { background: #000 }
+dialog::backdrop { background: #06080df0 }
+/* Leave the menu bar and the native media controls clear at every size. */
+dialog > button { position: absolute; right: 0; top: -56px }
+dialog button { display: grid; place-content: center; width: 44px; height: 44px; background: #292a2f; border-radius: 50% }
+dialog button:hover { background: #414248 }
 dialog button .gl { font-size: 21px }
-video { width: 100%; height: auto; display: block; aspect-ratio: 16/9 }
+@media (min-aspect-ratio: 16/9) {
+  dialog { --available: calc(var(--screen-height) - 32px); width: min(100vw - 128px, 1152px, var(--available) * 16 / 9) }
+  dialog > button { right: -56px; top: 0 }
+}
+video { width: 100%; height: auto; display: block; aspect-ratio: 16/9; border-radius: inherit }
+dialog.portrait video { aspect-ratio: 9/16 }
 .fallback { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%) }
 
 @container (min-width: 821px) {
