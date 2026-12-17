@@ -170,6 +170,24 @@ def stage_assets(directory):
         shutil.copyfile(SITE / name, directory / name)
 
 
+def stage_pages(directory):
+    """Keep old media URLs working and send homepage visitors straight to HTTPS."""
+    stage_assets(directory)
+    index = directory / "index.html"
+    # Reuse the reviewed CSP and social card, without loading the font, styles or demo.
+    head, marker, _ = index.read_text(encoding="utf-8").partition('  <link rel="preload"')
+    require(marker and '<link rel="canonical"' in head and 'property="og:image"' in head,
+            "Keep the Pages redirect metadata before the preload links")
+    index.write_text(head + f'''  <noscript><meta http-equiv="refresh" content="0;url={HOME}"></noscript>
+  <script src="site.js"></script>
+</head>
+<body><a href="{HOME}">Continue to Rebrab</a></body>
+</html>
+''', encoding="utf-8")
+    (directory / "site.js").write_text(
+        f'location.replace("{HOME}" + location.search + location.hash);\n', encoding="utf-8")
+
+
 def stage_worker(directory):
     """Stage an isolated Wrangler project. Only the assets subdirectory is served."""
     directory.mkdir()
@@ -224,6 +242,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     staging = parser.add_mutually_exclusive_group()
     staging.add_argument("--stage", type=Path, help="copy only reviewed files into a new directory")
+    staging.add_argument("--stage-pages", type=Path, help="stage the HTTPS redirect and legacy media for GitHub Pages")
     staging.add_argument("--stage-worker", type=Path, help="stage a Cloudflare deployment in a new directory")
     staging.add_argument("--live", action="store_true", help="compare the public HTTPS site with this checkout")
     args = parser.parse_args()
@@ -231,6 +250,8 @@ def main():
         review()
         if args.stage:
             stage_assets(args.stage)
+        elif args.stage_pages:
+            stage_pages(args.stage_pages)
         elif args.stage_worker:
             stage_worker(args.stage_worker)
         elif args.live:

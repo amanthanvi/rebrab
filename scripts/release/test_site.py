@@ -97,3 +97,18 @@ class SiteTests(unittest.TestCase):
         self.assertEqual(config["vars"]["MOVIE_SIZES"], {
             "/" + name: (public / name).stat().st_size for name in checker.FILM_SHA256
         })
+
+    def test_pages_preserves_media_and_redirects_with_or_without_scripts(self):
+        destination = self.site.parent / "pages"
+        with patch("sys.argv", ["check-site.py", "--stage-pages", str(destination)]):
+            self.assertEqual(checker.main(), 0)
+        self.assertEqual({file.name for file in destination.iterdir()}, checker.ASSETS)
+        for name in checker.ASSETS - {"index.html", "site.js"}:
+            self.assertEqual((destination / name).read_bytes(), (self.site / name).read_bytes())
+        index = (destination / "index.html").read_text()
+        self.assertIn('<noscript><meta http-equiv="refresh" content="0;url=https://rebrab.app/">', index)
+        self.assertIn('<script src="site.js"></script>', index)
+        self.assertIn('property="og:image" content="https://rebrab.app/rebrab.jpg"', index)
+        self.assertNotIn('rel="preload"', index)
+        self.assertEqual((destination / "site.js").read_text().strip(),
+                         'location.replace("https://rebrab.app/" + location.search + location.hash);')

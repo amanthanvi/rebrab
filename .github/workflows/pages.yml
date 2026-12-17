@@ -1,4 +1,4 @@
-# Check release downloads and maintain the GitHub Pages fallback.
+# Check release downloads and maintain the GitHub Pages redirect and old media URLs.
 # The primary domain is deployed from this same revision with Wrangler (site/README.md).
 name: Pages
 
@@ -32,7 +32,7 @@ jobs:
 
       - name: Check and stage the site
         run: |
-          python3 scripts/check-site.py --stage-worker "$RUNNER_TEMP/rebrab-site"
+          python3 scripts/check-site.py --stage-pages "$RUNNER_TEMP/pages"
           node --test scripts/site/worker.test.mjs
 
       - name: Verify the public downloads
@@ -55,7 +55,7 @@ jobs:
       - name: Upload reviewed web files
         uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
         with:
-          path: ${{ runner.temp }}/rebrab-site/assets
+          path: ${{ runner.temp }}/pages
 
       - name: Deploy
         id: deployment

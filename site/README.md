@@ -17,7 +17,9 @@ in transit and streams byte ranges so players can seek in either film.
 
 Run the [Pages workflow](../.github/workflows/pages.yml) on `main` after publishing
 the release. It checks the disk image and source archive against the published
-checksums and refreshes the GitHub Pages fallback for old links. After it passes,
+checksums and refreshes the old homepage's HTTPS redirect. Direct links to the films
+and images on Pages still work. Leave the custom domain field in GitHub Pages empty.
+Cloudflare handles the certificate and hosts the site. After the workflow passes,
 use a clean checkout of the same commit and a Wrangler login for the domain.
 From the repository root, run
 
