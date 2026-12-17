@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check the static Rebrab site and optionally stage its reviewed files for Pages.
+"""Check the static Rebrab site and optionally stage its reviewed files for publication.
 
 Copyright (C) 2026 Rebrab contributors. SPDX-License-Identifier: GPL-3.0-only
 """
@@ -8,14 +8,18 @@ import argparse
 from collections import Counter
 from hashlib import sha256
 from html.parser import HTMLParser
+from http.client import HTTPException, HTTPSConnection
+import json
 from pathlib import Path
 import re
 import shutil
 import sys
+from urllib.parse import urlsplit
 
 ROOT = Path(__file__).resolve().parents[1]
 SITE = ROOT / "site"
-HOME = "https://amanthanvi.github.io/rebrab/"
+HOME = "https://rebrab.app/"
+DOMAIN = urlsplit(HOME).hostname
 GITHUB = "https://github.com/amanthanvi/rebrab"
 FILM = "rebrab.mp4"
 PORTRAIT = "rebrab-portrait.mp4"
@@ -160,17 +164,78 @@ def review():
     return version
 
 
+def stage_assets(directory):
+    directory.mkdir()
+    for name in sorted(ASSETS):
+        shutil.copyfile(SITE / name, directory / name)
+
+
+def stage_worker(directory):
+    """Stage an isolated Wrangler project. Only the assets subdirectory is served."""
+    directory.mkdir()
+    public = directory / "assets"
+    stage_assets(public)
+    shutil.copyfile(ROOT / "scripts/site/worker.mjs", directory / "worker.mjs")
+    config = {
+        "name": "rebrab-site",
+        "main": "worker.mjs",
+        "compatibility_date": "2026-06-01",
+        "workers_dev": False,
+        "preview_urls": False,
+        "routes": [{"pattern": host, "custom_domain": True} for host in (DOMAIN, "www." + DOMAIN)],
+        "assets": {"directory": "./assets", "binding": "ASSETS", "run_worker_first": True},
+        "vars": {"MOVIE_SIZES": {"/" + name: (public / name).stat().st_size for name in FILM_SHA256}},
+    }
+    (directory / "wrangler.json").write_text(json.dumps(config, indent=2) + "\n", encoding="utf-8")
+
+
+def check_live():
+    """Use ordinary public HTTPS, without credentials, redirects or a local file interceptor."""
+    site = HTTPSConnection(DOMAIN, timeout=30)
+    www = HTTPSConnection("www." + DOMAIN, timeout=15)
+    try:
+        path = "/" + FILM + "?check=1"
+        www.request("GET", path)
+        redirect = www.getresponse()
+        require(redirect.status in (301, 308) and redirect.getheader("Location") == HOME + path[1:],
+                "www must redirect to the canonical domain and keep the path and query")
+        for name in sorted(ASSETS):
+            path = "/" if name == "index.html" else "/" + name
+            expected = (SITE / name).read_bytes()
+            site.request("GET", path)
+            response = site.getresponse()
+            require(response.status == 200 and response.read(len(expected) + 1) == expected,
+                    f"The live copy of {name} differs from the reviewed file")
+            require(not response.getheader("Set-Cookie"), f"Unexpected cookie on {name}")
+            if name in FILM_SHA256:
+                for start in (0, len(expected) // 2, len(expected) - 64):
+                    span = f"{start}-{start + 63}"
+                    site.request("GET", path, headers={"Range": "bytes=" + span})
+                    partial = site.getresponse()
+                    require(partial.status == 206 and partial.getheader("Content-Range") == f"bytes {span}/{len(expected)}"
+                            and partial.read(65) == expected[start:start + 64], f"Bad byte range on {name}")
+    finally:
+        www.close()
+        site.close()
+    print(f"Verified {HOME}, the www redirect, all {len(ASSETS)} files and both movies' byte ranges.")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--stage", type=Path, help="copy only reviewed files into a new directory")
+    staging = parser.add_mutually_exclusive_group()
+    staging.add_argument("--stage", type=Path, help="copy only reviewed files into a new directory")
+    staging.add_argument("--stage-worker", type=Path, help="stage a Cloudflare deployment in a new directory")
+    staging.add_argument("--live", action="store_true", help="compare the public HTTPS site with this checkout")
     args = parser.parse_args()
     try:
         review()
         if args.stage:
-            args.stage.mkdir()
-            for name in sorted(ASSETS):
-                shutil.copyfile(SITE / name, args.stage / name)
-    except (OSError, ValueError, AttributeError) as error:
+            stage_assets(args.stage)
+        elif args.stage_worker:
+            stage_worker(args.stage_worker)
+        elif args.live:
+            check_live()
+    except (OSError, HTTPException, ValueError, AttributeError) as error:
         print("check-site:", str(error) if isinstance(error, ValueError) else type(error).__name__, file=sys.stderr)
         return 1
     return 0

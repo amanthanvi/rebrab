@@ -23,7 +23,7 @@ have their own network access.
 Rebrab uses HTTPS GET requests. The server sees your IP address, the path and query,
 the requested response type and normal connection headers. macOS may include your
 preferred languages. The User-Agent is `Rebrab` except during an album search or image
-request, which includes Rebrab’s version and public project URL. Rebrab adds no cookies,
+request, which includes Rebrab’s version and project URL (`https://rebrab.app/`). Rebrab adds no cookies,
 account credentials, device identifier or request body. The network sessions use no
 persistent response cache.
 

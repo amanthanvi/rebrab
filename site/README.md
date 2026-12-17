@@ -1,6 +1,6 @@
 # Rebrab website
 
-The [homepage](https://amanthanvi.github.io/rebrab/) is a static page. The menu bar is
+The [homepage](https://rebrab.app/) is a static page. The menu bar is
 an illustration. All four views, questions and download links work without JavaScript.
 With JavaScript, you can click the Rebrab icon, search the sample icons and choose one
 with the keyboard or pointer. Choose **Watch video** to load the film.
@@ -10,11 +10,32 @@ The site uses no analytics, cookies, local storage or third-party requests.
 
 ## Publish
 
-From the repository root, run `python3 scripts/check-site.py`. The [Pages workflow](../.github/workflows/pages.yml)
-runs on demand from main. It checks the two release downloads against their published checksums
-and stages the eleven files listed in the checker. The page, font license and social card
-share a 300 KB budget. Each film has a 12 MB limit and a pinned SHA-256 digest. The
-player requests one version per viewing.
+Cloudflare serves [rebrab.app](https://rebrab.app/) and redirects `www` and HTTP to
+the HTTPS root. The [Worker](../scripts/site/worker.mjs) serves the eleven files
+selected by [the checker](../scripts/check-site.py). It prevents changes to the HTML
+in transit and streams byte ranges so players can seek in either film.
+
+Run the [Pages workflow](../.github/workflows/pages.yml) on `main` after publishing
+the release. It checks the disk image and source archive against the published
+checksums and refreshes the GitHub Pages fallback for old links. After it passes,
+use a clean checkout of the same commit and a Wrangler login for the domain.
+From the repository root, run
+
+```sh
+node --test scripts/site/worker.test.mjs
+stage=$(mktemp -d)
+python3 scripts/check-site.py --stage-worker "$stage/rebrab-site" &&
+  wrangler deploy --config "$stage/rebrab-site/wrangler.json"
+python3 scripts/check-site.py --live
+```
+
+The generated project keeps the Worker and configuration outside the public files.
+The live check verifies the `www` redirect, compares every file with this checkout
+and checks the beginning, middle and end of both films over HTTPS. If a deployment
+is still propagating, repeat the live check before announcing it.
+
+The page, font license and social card share a 300 KB budget. Each film has a
+12 MB limit and a pinned SHA-256 digest. The player requests one version per viewing.
 
 Update the versioned links, release number and OS requirement with the app. Keep the
 permissions and migration instructions consistent with the [setup guide](../docs/GETTING_STARTED.md).

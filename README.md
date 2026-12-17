@@ -2,14 +2,14 @@
 
 A free, open-source menu bar manager for Apple silicon Macs running **macOS 27.2 or later**.
 
-**[Download Rebrab 1.2.0](https://github.com/amanthanvi/rebrab/releases/download/v1.2.0/Rebrab-1.2.0.dmg)** · [Website and demo](https://amanthanvi.github.io/rebrab/) · [Release notes](CHANGELOG.md) · [Verify your download](docs/VERIFYING_RELEASES.md) · [Source with dependencies](https://github.com/amanthanvi/rebrab/releases/download/v1.2.0/Rebrab-1.2.0-source.tar.gz)
+**[Download Rebrab 1.2.0](https://github.com/amanthanvi/rebrab/releases/download/v1.2.0/Rebrab-1.2.0.dmg)** · [Website and demo](https://rebrab.app/) · [Release notes](CHANGELOG.md) · [Verify your download](docs/VERIFYING_RELEASES.md) · [Source with dependencies](https://github.com/amanthanvi/rebrab/releases/download/v1.2.0/Rebrab-1.2.0-source.tar.gz)
 
-[![A sample Mac menu bar with eight hidden items revealed in a row below it](site/rebrab.jpg)](https://amanthanvi.github.io/rebrab/)
+[![A sample Mac menu bar with eight hidden items revealed in a row below it](site/rebrab.jpg)](https://rebrab.app/)
 
 Keep the icons you use all day in **Visible**. Move occasional tools into **Hidden**, and put the
 rest in **Always Hidden**. Click Rebrab to bring the hidden row back, or type an app’s name
 in **Search**. When the menu bar runs out of space, the **Rebrab Bar** opens beneath it.
-[Watch the 24-second demo](https://amanthanvi.github.io/rebrab/rebrab.mp4).
+[Watch the 24-second demo](https://rebrab.app/rebrab.mp4).
 
 ## Get started
 
@@ -17,7 +17,7 @@ in **Search**. When the menu bar runs out of space, the **Rebrab Bar** opens ben
 2. Quit other menu bar managers and open Rebrab from Applications. Allow **Accessibility**
    so Rebrab can find, hide and show items.
 3. Open **Settings → Layout** and drag one app from Visible to Hidden. Click Rebrab’s icon
-   to bring it back. [Follow the illustrated demo](https://amanthanvi.github.io/rebrab/#main)
+   to bring it back. [Follow the illustrated demo](https://rebrab.app/#main)
    or [read the setup guide](docs/GETTING_STARTED.md).
 
 Layout access is optional and lets Rebrab rearrange items. Screen Recording adds pictures of

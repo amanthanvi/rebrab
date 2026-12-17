@@ -76,7 +76,7 @@ struct ArtworkRouteTests {
         #expect(valid.timeoutInterval == 10)
         #expect(!valid.httpShouldHandleCookies)
         #expect(valid.allHTTPHeaderFields == [
-            "User-Agent": "Rebrab/\(version) ( https://github.com/amanthanvi/rebrab )",
+            "User-Agent": "Rebrab/\(version) ( https://rebrab.app/ )",
             "Accept-Language": "en",
             "Accept": "image/jpeg",
         ])

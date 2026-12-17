@@ -4,6 +4,7 @@ Copyright (C) 2026 Rebrab contributors. SPDX-License-Identifier: GPL-3.0-only
 """
 
 import importlib.util
+import json
 import shutil
 import tempfile
 import unittest
@@ -76,3 +77,23 @@ class SiteTests(unittest.TestCase):
             self.assertEqual(checker.main(), 0)
         self.assertEqual({path.name for path in destination.iterdir()}, checker.ASSETS)
         self.assertEqual({path.name for path in destination.glob("*.mp4")}, {"rebrab.mp4", "rebrab-portrait.mp4"})
+
+    def test_worker_serves_only_reviewed_assets_on_the_project_domains(self):
+        (self.site / "private.txt").write_bytes(b"not for publication")
+        destination = self.site.parent / "worker"
+        with patch("sys.argv", ["check-site.py", "--stage-worker", str(destination)]):
+            self.assertEqual(checker.main(), 0)
+        config = json.loads((destination / "wrangler.json").read_text())
+        self.assertEqual(config["routes"], [
+            {"pattern": "rebrab.app", "custom_domain": True},
+            {"pattern": "www.rebrab.app", "custom_domain": True},
+        ])
+        self.assertFalse(config["workers_dev"] or config["preview_urls"])
+        self.assertTrue(config["assets"]["run_worker_first"])
+        public = destination / config["assets"]["directory"]
+        self.assertEqual({file.name for file in public.iterdir()}, checker.ASSETS)
+        self.assertEqual((destination / config["main"]).read_bytes(),
+                         (checker.ROOT / "scripts/site/worker.mjs").read_bytes())
+        self.assertEqual(config["vars"]["MOVIE_SIZES"], {
+            "/" + name: (public / name).stat().st_size for name in checker.FILM_SHA256
+        })

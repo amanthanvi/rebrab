@@ -36,7 +36,9 @@ jobs:
         run: bash scripts/tests/test-license-gate.sh
 
       - name: Check the release website
-        run: python3 scripts/check-site.py
+        run: |
+          python3 scripts/check-site.py --stage-worker "$RUNNER_TEMP/rebrab-site"
+          node --test scripts/site/worker.test.mjs
 
       - name: Check notices and test the release tools
         run: |

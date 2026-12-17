@@ -27,7 +27,7 @@ nonisolated enum ArtworkRoute {
     private static func headers(for url: URL) -> [String: String] {
         let search = url.host(percentEncoded: true)?.lowercased() == "musicbrainz.org"
         return [
-            "User-Agent": "Rebrab/\(Bundle.main.versionString ?? "1.2.0") ( https://github.com/amanthanvi/rebrab )",
+            "User-Agent": "Rebrab/\(Bundle.main.versionString ?? "1.2.0") ( https://rebrab.app/ )",
             "Accept": search ? "application/json" : "image/jpeg",
             "Accept-Language": "en",
         ]

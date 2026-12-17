@@ -3,7 +3,7 @@
 const { chromium, webkit, firefox } = require("playwright-core");
 const fs = require("node:fs");
 const assert = require("node:assert/strict");
-const { loadSite } = require("./local.cjs");
+const { loadSite, origin } = require("./local.cjs");
 
 const widths = [
   320, 360, 370, 371, 390, 427, 428, 520, 521, 566, 567, 700, 701, 730, 731,
@@ -140,9 +140,11 @@ async function film(page, requests, failVideo) {
     const mediaError = await video.evaluate(v => v.error?.code);
     assert(!mediaError, "Playback failed with MediaError " + mediaError +
       ". Check H.264 and AAC support in this browser build and test the release browser.");
+    // Firefox supports the playsinline attribute without exposing the IDL property.
     assert(await video.evaluate((v, tall) => v.videoWidth === (tall ? 1080 : 1920) &&
       v.videoHeight === (tall ? 1920 : 1080) && Math.abs(v.duration - 23.55) < 0.03 &&
-      v.controls && v.playsInline && !v.autoplay && !v.muted && v.preload === "none", portrait));
+      v.controls && v.hasAttribute("playsinline") && (!("playsInline" in v) || v.playsInline) &&
+      !v.autoplay && !v.muted && v.preload === "none", portrait));
     await playerBounds(page, portrait);
     await axe(page);
     await video.evaluate(v => {
@@ -190,6 +192,7 @@ async function check(browser, width, js, theme) {
   page.setDefaultTimeout(6000);
   const failVideo = width === 768 || width === 1024;
   const { errors, requests } = await loadSite(page, { failVideo, js });
+  assert.equal(await page.locator('link[rel="canonical"]').getAttribute("href"), origin);
   assert(await page.locator("#revealed").isChecked());
   assert.equal(await page.getByRole("link", { name: "Download for Mac" }).count(), 2);
   assert(requests.includes("geist-latin.woff2") && requests.includes("coast.webp"));

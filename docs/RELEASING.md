@@ -106,8 +106,10 @@ reason and repeat it in a session that meets its requirements.
    **Rebrab-1.2.0.dmg**, **Rebrab-1.2.0-source.tar.gz** and **SHA256SUMS** to the release.
    Include setup, recovery, supported macOS and known limitations in the notes. Keep the source
    available wherever the binary is distributed. Do not replace an existing release with new bytes.
-3. Download every asset without authentication, compare bytes and recheck the signatures. Enable
-   GitHub Pages with Actions as its source. Start the [Pages workflow](../.github/workflows/pages.yml)
-   on main, verify the live download and documentation links and check the demo on a narrow screen.
+3. Download every asset without authentication, compare bytes and recheck the signatures.
    Check that the GitHub release API supplies a SHA-256 digest for the uploaded disk.
    The in-app verifier requires this digest and a matching notarized Developer ID signature.
+4. Follow the [website publishing steps](../site/README.md#publish) to check release
+   downloads, refresh GitHub Pages for old links and deploy [rebrab.app](https://rebrab.app/)
+   from the same commit. Verify the live download and documentation links and check the
+   demo on a narrow screen.
