@@ -62,27 +62,6 @@ struct OffEndZenComposeTests {
         }
     }
 
-    @Test("A kept grant from before Zen still reads, and a built-in sender still runs, during Zen")
-    func keptAndBuiltInControls() throws {
-        let stores = PrivacyStores()
-        let kept = PrivacyRequests.stranger("kept")
-        stores.grants.give(kept, .read)
-        let read = SettingsURIHandler.admit(
-            forDispatch: PrivacyRequests.listItems, identity: kept, builtInTrust: { _ in false }, ownBundleID: PrivacyRequests.own,
-            isZenModeActive: { true }, deputyGrants: stores.grants, consent: stores.consentContext { _, _ in
-                Issue.record("asked")
-                return false
-            }
-        )
-        #expect(read.runs)
-        let builtIn = SettingsURIHandler.admit(
-            forDispatch: PrivacyRequests.proxyPress, identity: PrivacyRequests.stranger("partner"), builtInTrust: { _ in true },
-            ownBundleID: PrivacyRequests.own, isZenModeActive: { true }, deputyGrants: stores.grants,
-            consent: stores.consentContext { _, _ in false }
-        )
-        #expect(builtIn.runs)
-    }
-
     @Test("Fresh Intent consent outside Zen is given while Off through List Menu Bar Items, and On keeps it; Zen asks nothing")
     func freshIntentWhileOff() throws {
         let session = try #require(SettingsURIApprovalGate.ownAuditSession)

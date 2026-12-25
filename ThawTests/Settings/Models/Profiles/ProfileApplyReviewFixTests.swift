@@ -13,8 +13,7 @@ import Testing
 @testable import Thaw
 import ThawModuleKit
 
-/// The second review round of PRF-019 Stage 1 (#413): macOS's overflow in both directions, the verifier's read that asks
-/// no app, the trusted profile episode, and the automatic reapplies and settles that must not replay a profile.
+/// PRF-019 Stage 1 (#413).
 @MainActor
 @Suite("Profile apply: review fixes", .serialized, .scratchDefaults, .barReadable)
 struct ProfileApplyReviewFixTests {

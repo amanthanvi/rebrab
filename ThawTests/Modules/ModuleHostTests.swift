@@ -2786,6 +2786,11 @@ struct ModuleHostTests {
         siblingHost.refresh()
         #expect(siblingHost.url(ofModule: "automation") == runningURL, "Frozen running identity must win over sibling disk manifest")
         await siblingHost.setEnabled(false, identifier: "automation")
+        siblingSystem.exit(101)
+        for _ in 0 ..< 100 where siblingHost.modules[runningURL]?.manifest != nil {
+            await Task.yield()
+        }
+        #expect(siblingHost.modules[runningURL]?.verdict == .notAModule, "Once the frozen module has exited, its corrupt bundle is listed as it is")
         #expect(siblingSystem.terminated == [101])
 
         // 2. Running Triggers path tampered on disk to advertise "widgets" -> Disable "widgets" MUST NOT stop Triggers,

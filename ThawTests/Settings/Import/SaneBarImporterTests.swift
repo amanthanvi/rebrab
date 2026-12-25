@@ -141,13 +141,7 @@ struct SaneBarImporterTests {
             return
         }
         #expect(text.localized.key.contains("none of that app's items move to Hidden"))
-    }
-
-    @Test("Items SaneBar names only by app or position are reported, not guessed")
-    func unnamedItems() throws {
-        let result = try SaneBarImporter.makeImport(exportFile: ImportFixtures.saneBarExport())
-        #expect(result.report.outcome(for: "com.example.spare::statusItem:2")?.isImported == false)
-        #expect(result.report.outcome(for: "com.example.spare")?.isImported == false)
+        #expect(result.report.outcome(for: "com.example.spare")?.isImported == false, "an entry named only by its app isn't guessed")
     }
 
     @Test("A setup with no layout change says it set none")
@@ -233,6 +227,8 @@ struct SaneBarImporterTests {
         ] {
             #expect(result.report.outcome(for: key)?.isImported == false, "\(key) should be reported")
         }
+        #expect(result.report.outcome(for: "showOnAppLaunch") == .notImported(reason: .saneBarTriggers))
+        #expect(result.report.outcome(for: "triggerApps") == .notImported(reason: .saneBarTriggers))
         #expect(result.report.outcome(for: "hasCompletedOnboarding") == nil)
         #expect(!ImportFixtures.text(of: result.report).contains(ImportFixtures.secret))
         #expect(try result.exportData().range(of: Data(ImportFixtures.secret.utf8)) == nil)

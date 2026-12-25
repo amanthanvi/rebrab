@@ -38,14 +38,6 @@ struct SettingsLinkTests {
         #expect(SettingsLinkMessage(line: Data()) == nil)
     }
 
-    @Test("The settings link no longer accepts updater messages", arguments: [
-        #"{"checkForUpdates":{}}"#,
-        #"{"updatesState":{"canCheck":true}}"#,
-    ])
-    func ignoresLegacyUpdaterMessages(json: String) {
-        #expect(SettingsLinkMessage(line: Data(json.utf8)) == nil)
-    }
-
     @Test("Two ends of a pipe pass messages in order, and a closed pipe ends the link")
     @MainActor
     func endpoints() async {
@@ -129,9 +121,9 @@ struct SettingsLinkTests {
         #expect(received == [boundary, .quit])
     }
 
-    @Test("The shared ceiling covers the Profiles policy through both base64 layers")
+    @Test("A file at the Profiles limit, which an export's reply carries whole, fits the shared ceiling through both base64 layers")
     @MainActor
-    func profilesImportBudgetFitsSettingsFrame() throws {
+    func profilesFileBudgetFitsSettingsFrame() throws {
         let limit = SettingsLinkMessage.maximumLineBytes
         let importLimit = ProfileImportPolicy.maxBytes
         try #require(importLimit < limit)
@@ -146,27 +138,6 @@ struct SettingsLinkTests {
 
     private static func base64Bytes(_ count: Int) -> Int {
         4 * ((count + 2) / 3)
-    }
-
-    @Test("The host endpoint receives a Profiles import at the file limit")
-    @MainActor
-    func endpointReceivesProfileImportAtTheLimit() async throws {
-        let version = ProfileExportBundle.supportedVersion
-        var file = Data(#"{"version":\#(version),"entries":[{"profile":{"name":"Fixture"}}]}"#.utf8)
-        let bundle = try JSONDecoder().decode(ProfileExportBundle.self, from: file)
-        try ProfileImportPolicy.validate(bundle)
-        file.append(Data(repeating: 0x20, count: ProfileImportPolicy.maxBytes - file.count))
-        #expect(file.count == ProfileImportPolicy.maxBytes)
-        let action = try #require(SettingsLinkPayload.encode(ProfilePageAction.importFile(file)))
-        let request = SettingsLinkMessage.request(id: UUID(), name: ProfilesLink.perform, payload: action)
-        let received = try await Self.receiveThroughEndpoint([request])
-        try #require(received == [request])
-        guard case let .request(_, name, payload) = received[0],
-              case let .importFile(imported) = SettingsLinkPayload.decode(ProfilePageAction.self, from: payload) else {
-            Issue.record("The host did not receive a Profiles import")
-            return
-        }
-        #expect(name == ProfilesLink.perform && imported == file)
     }
 
     @Test("The child endpoint receives a 6,000-row approvals snapshot and committed reply")

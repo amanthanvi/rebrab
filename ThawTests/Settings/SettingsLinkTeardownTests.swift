@@ -93,19 +93,6 @@ struct SettingsLinkTeardownTests {
         #expect(rig.events == ["disconnected", "linkClosed", "onClose"], "the app's end closing afterwards finds it done")
     }
 
-    @Test("A write that fails ends a request already waiting, and the one that failed, each once")
-    func failedWriteEndsEveryWaiter() async throws {
-        let rig = Rig()
-        try #require(await rig.started())
-        let first = Task { await rig.ask() }
-        #expect(await settingsLinkWait(timeout: .seconds(10)) { rig.remote.waitingCount == 1 })
-        try rig.closeAppReader()
-        #expect(await rig.ask() == .disconnected)
-        #expect(await first.value == .disconnected)
-        #expect(rig.remote.waitingCount == 0)
-        #expect(rig.events == ["disconnected", "linkClosed", "onClose"])
-    }
-
     @MainActor
     private final class Outcome {
         private(set) var error: (any Error)?

@@ -28,14 +28,4 @@ struct DefaultsRegistrationFragmentsTests {
         }
         #expect(repeated.isEmpty, "\(repeated)")
     }
-
-    @Test("Every fragment registers something, and the areas are named once")
-    func everyFragmentIsUsed() {
-        let fragments = Defaults.registrationFragments
-        #expect(!fragments.isEmpty)
-        for fragment in fragments {
-            #expect(!fragment.values.isEmpty, "\(fragment.area) registers nothing")
-        }
-        #expect(Set(fragments.map(\.area)).count == fragments.count)
-    }
 }

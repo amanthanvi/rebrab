@@ -10,8 +10,7 @@ import Testing
 @testable import Thaw
 import ThawModuleKit
 
-/// PRF-019 Stage 1 (#413), the second review round: what a trigger's waiting retry answers and when it goes, the
-/// production before-apply backup, a settings-only apply stopping a swap, and reapplies that keep the apps running.
+/// PRF-019 Stage 1 (#413).
 @MainActor
 @Suite("Profile apply: replies, backups and reapplies", .serialized, .scratchDefaults, .barReadable)
 struct ProfileApplyRepliesTests {

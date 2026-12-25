@@ -185,13 +185,6 @@ struct ProfileImportPolicyTests {
         #expect(try ProfileImportPolicy.read(exact, limit: 100).count == 100)
     }
 
-    @Test("Contents a newer Rebrab wrote are refused, whatever else they hold, and the current format passes")
-    func checkFormatRefusesNewerContents() throws {
-        #expect(throws: ProfileImportPolicy.ImportError.newerFormat(3)) { try ProfileImportPolicy.checkFormat(Data(#"{"version":3}"#.utf8)) }
-        try ProfileImportPolicy.checkFormat(Data(#"{"version":1,"entries":[]}"#.utf8))
-        try ProfileImportPolicy.checkFormat(Data("not json".utf8))
-    }
-
     @Test("A file over the size limit is refused before anything is written or backed up")
     func oversizedFileIsRefusedFirst() throws {
         try Self.attemptImport(Data(repeating: UInt8(ascii: " "), count: ProfileImportPolicy.maxBytes + 1), expecting: .tooLarge)

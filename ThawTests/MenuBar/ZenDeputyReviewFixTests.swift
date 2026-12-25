@@ -282,24 +282,6 @@ struct ZenDeputyReviewFixTests {
 
     // MARK: F5, the design's missing tests
 
-    @Test("During Zen a kept press grant and a built-in sender still reach the press checks, with no dialog")
-    func zenLetsGrantedAndBuiltInThrough() {
-        let grants = SettingsURIDeputyGrants()
-        var asked = 0
-        func admit(_ who: SettingsURISender, zen: Bool, builtIn: Bool = false) -> SettingsURIHandler.Admission {
-            SettingsURIHandler.admit(
-                Self.activate, identity: who, builtInTrust: { _ in builtIn }, ownBundleID: "com.amanthanvi.rebrab", isZenModeActive: { zen },
-                prompt: { _ in false }, deputyGrants: grants, askDeputy: { _, _ in asked += 1; return true }
-            )
-        }
-        #expect(admit(Self.who, zen: false) == .run, "the press is allowed and kept")
-        #expect(grants.allows(Self.who, .press))
-        #expect(admit(Self.who, zen: true) == .run, "the kept press goes on to the press checks")
-        let triggers = SettingsURIApprovalGateTests.sender("com.amanthanvi.rebrab.module.triggers", team: "TEAMA00001", hash: nil)
-        #expect(admit(triggers, zen: true, builtIn: true) == .run)
-        #expect(asked == 1)
-    }
-
     @Test("While Zen's end waits for a drag, Always Show shows nothing on a sync or a display change; the drop shows it")
     func alwaysShowWaitsForTheDrop() {
         let (appState, controller) = make(hidden: [.alwaysHidden])

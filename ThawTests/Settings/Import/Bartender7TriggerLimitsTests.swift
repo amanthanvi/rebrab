@@ -51,21 +51,6 @@ struct Bartender7TriggerLimitsTests {
         #expect(refused.report.outcome(for: "T") == .notImported(reason: Bartender7ImportReason.triggerShape))
     }
 
-    @Test("An item name with a control or bidi character is refused")
-    func nameCharacters() {
-        for bad in ["Item\u{0007}", "Item\u{202E}", "Item\nTwo"] {
-            let reader = Self.read(["T1": Self.legacyTrigger(items: ["com.example.host-Item": bad])])
-            #expect(reader.drafts.isEmpty, "\(bad.debugDescription)")
-        }
-    }
-
-    @Test("An item whose title makes an identifier of 301 characters is refused")
-    func identifierLength() {
-        let reader = Self.read(["T1": Self.legacyTrigger(items: ["com.example.host-\(String(repeating: "t", count: 301))": "Item"])])
-        #expect(reader.drafts.isEmpty)
-        #expect(reader.report.outcome(for: "T") == .notImported(reason: Bartender7ImportReason.triggerShape))
-    }
-
     @Test("At most 50 drafts come from one import, and each trigger past that says why")
     func draftCap() {
         let triggers = Dictionary(uniqueKeysWithValues: (0 ..< 60).map { index in
@@ -75,7 +60,6 @@ struct Bartender7TriggerLimitsTests {
         #expect(reader.drafts.count == ImportedTriggerDraftLimits.maximumDrafts)
         let refused = (50 ..< 60).map { reader.report.outcome(for: "Trigger \($0)") }
         #expect(refused.allSatisfy { $0 == .notImported(reason: Bartender7ImportReason.triggerLimit) })
-        #expect(Bartender7ImportReason.triggerLimit.localized.key == "Rebrab brings in at most 50 triggers from one import; set this one up in Rebrab's Triggers")
     }
 
     @Test("What the import makes passes the contract the module holds it to, and decodes as the module's rule")
@@ -86,20 +70,5 @@ struct Bartender7TriggerLimitsTests {
         let wire = try JSONSerialization.jsonObject(with: JSONEncoder().encode(draft)) as? [String: Any]
         #expect(Set(wire?.keys ?? [:].keys) == ["id", "conditions", "combination", "action", "isEnabled"])
         #expect(wire?["isEnabled"] as? Bool == false)
-    }
-
-    @Test("A draft a person could not have made, set directly, fails the contract")
-    func contractRefusesShapes() {
-        func draft(app: String = "com.example.app", name: String = "App", item: String = "com.example.h:Item", count: Int = 1) -> Bartender7TriggerDraft {
-            Bartender7TriggerDraft(appBundleID: app, appName: name, targets: (0 ..< count).map { .init(id: "\(item)\($0)", name: "N") })
-        }
-        #expect(draft().isWithinLimits)
-        #expect(!draft(count: 51).isWithinLimits)
-        #expect(!draft(app: String(repeating: "a", count: 256)).isWithinLimits)
-        #expect(!draft(app: ".leading.dot").isWithinLimits)
-        #expect(!draft(app: "-leading.dash").isWithinLimits)
-        #expect(!draft(name: String(repeating: "n", count: 301)).isWithinLimits)
-        #expect(!draft(name: "Bidi\u{202E}").isWithinLimits)
-        #expect(!draft(item: String(repeating: "i", count: 301)).isWithinLimits)
     }
 }

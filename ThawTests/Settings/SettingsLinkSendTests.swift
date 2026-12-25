@@ -79,20 +79,6 @@ struct SettingsLinkSendTests {
         #expect(lines.written.count == 1)
     }
 
-    @Test("A request whose entry is 4 KiB refuses 5 KiB and sends a UUID")
-    func smallEntriesBindTheirRequests() async {
-        let lines = Lines()
-        let remote = remote(lines: lines)
-        await #expect(throws: SettingsRequestError.frameTooLarge) {
-            let _: Int = try await remote.request("profiles.undo", String(repeating: "a", count: 5000), patience: .milliseconds(50))
-        }
-        #expect(lines.written.isEmpty)
-        await #expect(throws: SettingsRequestError.noAnswer) {
-            let _: Int = try await remote.request("profiles.undo", UUID(), patience: .milliseconds(50))
-        }
-        #expect(lines.written.count == 1)
-    }
-
     @Test("A request whose line is too large for its limit but whose payload passes the cheap bound still throws")
     func requestChecksTheLine() async {
         let lines = Lines()

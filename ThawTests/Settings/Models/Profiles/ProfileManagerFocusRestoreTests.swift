@@ -36,7 +36,7 @@ struct ProfileManagerFocusRestoreTests {
                 launchRecord: ProfileLaunchApply.Record(),
                 focusSessionRecord: FocusSessionStore.Record()
             )
-            appState = try Self.makeAppState()
+            appState = try ProfileManagerApplyTests.makeAppState()
             manager.appState = appState
             manager.place = { [unowned self] in (spaceKey, displayUUID) }
             manager.focusFilterSignal = FocusFilterSignal { [unowned self] in
@@ -52,16 +52,6 @@ struct ProfileManagerFocusRestoreTests {
 
         func id(_ name: String) -> UUID {
             manager.profiles.first { $0.name == name }!.id
-        }
-
-        /// An AppState whose spacing already matches the values on disk, so an apply writes no spacing.
-        private static func makeAppState() throws -> AppState {
-            let appState = AppState()
-            let offset = (DisplaySettingsManager.currentSystemSpacing() ?? 16) - 16
-            try #require(appState.spacingManager.isOnDisk(offset: offset))
-            appState.spacingManager.offset = offset
-            appState.spacingManager.spacingApplyMode = .writeOnly
-            return appState
         }
 
         func settle() async {
@@ -95,10 +85,8 @@ struct ProfileManagerFocusRestoreTests {
     private func run(
         seeding names: [String],
         launching: Bool = false,
-        before: () throws -> Void = {},
         _ body: (Harness) async throws -> Void
     ) async throws {
-        try before()
         let harness = try Harness(seeding: names, launching: launching)
         defer { try? FileManager.default.removeItem(at: harness.directory) }
         let present = ProfileSwitchConfirmation.present, inFront = ProfileSwitchConfirmation.isSettingsInFront
@@ -359,7 +347,7 @@ struct ProfileManagerFocusRestoreTests {
 
     @Test("T9a and the post: a launch under a Focus takes the Focus path and posts the filter's notification once")
     func launchUnderAFocus() async throws {
-        try await run(seeding: ["P0", "F"], launching: true, before: { ProfileLaunchApply.Record().lastActiveProfileID = nil }) { h in
+        try await run(seeding: ["P0", "F"], launching: true) { h in
             h.systemProfileID = h.id("F").uuidString
             await h.manager.applyStartupProfile()
             await h.settle()

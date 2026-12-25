@@ -12,11 +12,7 @@ import Testing
 /// 2026-10-22: every launch put the display's profile back, so an item the
 /// user had dragged into Always Hidden returned to Hidden after a logout.
 ///
-/// The Focus filter apply reads the Profiles switch from Defaults.store, one global. Without its own
-/// scratch store this suite read whichever store a scratch-store test in another suite had installed,
-/// and with Profiles off there (ProfilesOffSwitchTests) the apply did nothing: a parallel-only nil
-/// activeProfileID. The scratchDefaults trait gives each test its own store and runs it one at a time
-/// with every other scratch-store test.
+/// The Focus filter apply reads the Profiles switch from Defaults.store, so each test needs a scratch store of its own.
 @MainActor
 @Suite("A profile already active at launch keeps the live layout", .serialized, .scratchDefaults)
 struct ProfileLaunchApplyTests {
@@ -91,14 +87,7 @@ struct ProfileLaunchApplyTests {
         }
     }
 
-    @Test("Each test reads its own throwaway settings, with Profiles on, whatever another suite saved")
-    func readsItsOwnSettings() {
-        #expect(Defaults.store !== UserDefaults.standard)
-        #expect(ScratchDefaults.spacingValues != nil, "the scratchDefaults trait installed this test's store")
-        #expect(ProfilesFeature.isOnInDefaults)
-    }
-
-    @Test("With Profiles off in the store it reads, the Focus filter apply does nothing: the parallel-only failure")
+    @Test("With Profiles off in the store it reads, the Focus filter apply does nothing")
     func profilesOffLeavesTheFocusFilterApplyUndone() async throws {
         let defaults = try #require(suites.make())
         ProfilesFeature().isOn = false

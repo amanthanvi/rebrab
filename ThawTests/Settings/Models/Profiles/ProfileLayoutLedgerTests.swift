@@ -108,8 +108,10 @@ struct ProfileLayoutLedgerTests {
 
     // MARK: The limits on the comparison (S7)
 
-    @Test("Each item the order can't be compared on is a named limit, and the rest still compare", arguments: Case.allCases)
-    func comparisonLimits(_ limitCase: Case) throws {
+    @Test("Each item the order can't be compared on is a named limit, and the rest still compare", arguments: [
+        nil, .closedOrUnpairable, .tooFewComparableItems, .anchoredOrUnlistedAppleItem, .ungovernedOrSwitchedOff, .manualVisible,
+    ] as [ProfileApplyResult.Limit?])
+    func comparisonLimits(_ limit: ProfileApplyResult.Limit?) throws {
         let world = try World()
         defer { world.cleanUp() }
         let a = LayoutEditorWorld.item("A"), b = LayoutEditorWorld.item("B")
@@ -118,10 +120,8 @@ struct ProfileLayoutLedgerTests {
         let closed = LayoutEditorWorld.item("Closed")
         var listed = [a, b]
         var section = MenuBarSectionName.hidden
-        var paired = Set([a, b].map(\.canonicalIdentifier))
         var expectedRows: [[String]] = [[Self.tableKey(a), Self.tableKey(b)]]
-        switch limitCase {
-        case .comparable: break
+        switch limit {
         case .closedOrUnpairable: listed.append(closed)
         case .tooFewComparableItems:
             listed = [a]
@@ -133,20 +133,19 @@ struct ProfileLayoutLedgerTests {
             world.app.itemManager.appState = world.app
             world.app.settings.layout.menuBarArrangementMode = .manual
             expectedRows = []
+        default: break
         }
-        paired.formUnion([anchor, ungoverned].map(\.canonicalIdentifier))
         var verifier = try world.verifier(itemOrder: [:])
         verifier.order = [section: listed.map(\.canonicalIdentifier)]
         let items = Dictionary(uniqueKeysWithValues: [a, b, anchor, ungoverned].map { ($0.canonicalIdentifier, $0) })
         let keys = Dictionary(uniqueKeysWithValues: [a, b, anchor, ungoverned]
-            .filter { paired.contains($0.canonicalIdentifier) }
             .map { ($0.canonicalIdentifier, ItemKey(Self.tableKey($0))) })
         let bar = ItemResolver.resolve(MenuBarSnapshot(agentPID: 1, barFrame: nil, items: []), table: PositionTable(raw: [:]))
         var limits = Set<ProfileApplyResult.Limit>()
         let rows = verifier.comparableOrder(
             items: items, paired: keys, drawn: bar, controller: world.controller, report: LayoutApplyReport(), limits: &limits
         )
-        #expect(limits == limitCase.limits)
+        #expect(limits == Set([limit].compactMap { $0 }))
         #expect(rows.table == expectedRows)
     }
 
@@ -196,21 +195,6 @@ struct ProfileLayoutLedgerTests {
     }
 
     // MARK: Support
-
-    enum Case: CaseIterable, Sendable {
-        case comparable, closedOrUnpairable, tooFewComparableItems, anchoredOrUnlistedAppleItem, ungovernedOrSwitchedOff, manualVisible
-
-        var limits: Set<ProfileApplyResult.Limit> {
-            switch self {
-            case .comparable: []
-            case .closedOrUnpairable: [.closedOrUnpairable]
-            case .tooFewComparableItems: [.tooFewComparableItems]
-            case .anchoredOrUnlistedAppleItem: [.anchoredOrUnlistedAppleItem]
-            case .ungovernedOrSwitchedOff: [.ungovernedOrSwitchedOff]
-            case .manualVisible: [.manualVisible]
-            }
-        }
-    }
 
     /// A key for the item; the comparison takes the pairing it's given, so any distinct key does.
     private static func tableKey(_ item: MenuBarItem) -> String {
