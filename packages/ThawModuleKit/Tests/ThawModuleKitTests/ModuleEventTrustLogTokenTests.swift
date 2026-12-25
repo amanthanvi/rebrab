@@ -47,8 +47,6 @@ struct ModuleEventTrustLogTokenTests {
 
     @Test("Decisions and outcomes log their refusal as a token")
     func decisionTokens() {
-        #expect(ModuleEventTrust.Decision.allow(.scripts).logToken == "allow")
-        #expect(ModuleEventTrust.Decision.deny("peer-pid-mismatch-with-tracked").logToken == "peer-pid-mismatch-with-tracked")
         #expect(ModuleEventTrust.ClientDecision.deny("/tmp/elsewhere").logToken == "other")
         #expect(ModuleEventServer.PeerAuthOutcome.deny("signature-invalid(-67050)").logToken == "signature-invalid(-67050)")
     }

@@ -27,8 +27,6 @@ final class TriggerPause {
     var canAct: Bool { canSample && hasSample }
 
     var snapshot = EngineHoldSnapshot()
-    /// Local editor feedback. Omitted keys remain in their rules' contributions for reconsideration.
-    var omitted: [TriggerHoldKey] = []
     var needsSnapshot = false
     var acknowledged = false
     var retained: TriggerHoldSet = [:]

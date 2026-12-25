@@ -74,12 +74,10 @@ extension ModuleEventServer {
         ioQueue.asyncAfter(deadline: .now() + configuration.handshakeTimeoutSeconds, execute: timeout)
 
         let authenticator = configuration.authenticator
-        authQueue.async { [weak self] in
-            Task { [weak self] in
-                let outcome = await authenticator(tokenData)
-                self?.ioQueue.async { [weak self] in
-                    self?.finishAuthenticationLocked(slotID: slotID, outcome: outcome)
-                }
+        Task { [weak self] in
+            let outcome = await authenticator(tokenData)
+            self?.ioQueue.async { [weak self] in
+                self?.finishAuthenticationLocked(slotID: slotID, outcome: outcome)
             }
         }
     }

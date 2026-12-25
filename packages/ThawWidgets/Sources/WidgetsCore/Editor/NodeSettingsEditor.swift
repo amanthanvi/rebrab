@@ -45,7 +45,7 @@ struct NodeSettingsEditor: View {
                 Text("Is Bluetooth").tag(AudioSettings.Field.isBluetooth)
             }
         case .itemImage:
-            itemImage
+            ItemImageEditor(settings: settings({ if case let .itemImage(value) = $0 { value } else { nil } }, NodeKind.itemImage, ItemImageSettings()))
         case .random:
             random
         case .timer:
@@ -104,10 +104,6 @@ struct NodeSettingsEditor: View {
     }
 
     // MARK: Kinds with more to say
-
-    private var itemImage: some View {
-        ItemImageEditor(settings: settings({ if case let .itemImage(value) = $0 { value } else { nil } }, NodeKind.itemImage, ItemImageSettings()))
-    }
 
     @ViewBuilder
     private var random: some View {

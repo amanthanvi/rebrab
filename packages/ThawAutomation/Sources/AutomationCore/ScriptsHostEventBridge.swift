@@ -8,8 +8,7 @@
 import Foundation
 import ThawModuleKit
 
-/// Bridges authenticated host socket events to `ProfileSwitchRunner` with zero public distributed
-/// notification observers.
+/// Bridges authenticated host socket events to `ProfileSwitchRunner`.
 @MainActor
 public final class ScriptsHostEventBridge {
     private let runner: ProfileSwitchRunner

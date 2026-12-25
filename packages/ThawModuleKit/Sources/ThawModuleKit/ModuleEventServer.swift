@@ -10,7 +10,7 @@ import Foundation
 import os
 
 /// Authenticated per-host AF_UNIX event server running all socket I/O on a dedicated serial non-blocking
-/// queue and running `SecCodeCheckValidity` on a separate background auth queue so cold signature checks
+/// queue and running `SecCodeCheckValidity` in a task off that queue so cold signature checks
 /// never stall `hostQuitting` writes.
 public final class ModuleEventServer: @unchecked Sendable {
     struct PendingSlot {
@@ -43,11 +43,6 @@ public final class ModuleEventServer: @unchecked Sendable {
 
     let configuration: Configuration
     let ioQueue = DispatchQueue(label: "com.amanthanvi.rebrab.module-event-server.io", qos: .userInitiated)
-    let authQueue = DispatchQueue(
-        label: "com.amanthanvi.rebrab.module-event-server.auth",
-        qos: .userInitiated,
-        attributes: .concurrent
-    )
     let stateLock = OSAllocatedUnfairLock(initialState: StateSnapshot())
 
     // Mutated strictly on `ioQueue`.

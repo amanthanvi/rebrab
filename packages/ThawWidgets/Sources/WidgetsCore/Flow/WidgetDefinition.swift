@@ -342,19 +342,11 @@ extension NodeKind: Codable {
         return Mirror(reflecting: self).children.first?.value as? any Encodable
     }
 
-    private struct AnyEncodable: Encodable {
-        let value: any Encodable
-
-        func encode(to encoder: Encoder) throws {
-            try value.encode(to: encoder)
-        }
-    }
-
     func encode(to encoder: Encoder) throws {
         var container = encoder.container(keyedBy: CodingKeys.self)
         try container.encode(typeName, forKey: .type)
         if let payload = settingsPayload {
-            try container.encode(AnyEncodable(value: payload), forKey: .settings)
+            try container.encode(payload, forKey: .settings)
         }
     }
 }

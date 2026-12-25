@@ -36,7 +36,6 @@ extension TriggerEnginePauseTests {
         let wire = try #require(snapshot.wire)
         #expect(try JSONEncoder().encode(wire).count <= TriggerHoldSnapshot.maximumBytes)
         #expect(wire.holds.map(\.key) == [.hiddenSection] + (titles + [first]).sorted().map(TriggerHoldDescriptor.Key.item))
-        #expect(pause.omitted == [.item("hidden"), .item(last)])
         #expect(snapshot.desired.count == titles.count + 2)
         #expect(snapshot.desired[.section] == .indefinite)
         #expect(snapshot.desired[.item(first)] == .indefinite)
@@ -73,11 +72,9 @@ extension TriggerEnginePauseTests {
 
         engine.setTriggers([section, oversized, incumbent])
         #expect(pause.snapshot.id == initial.id)
-        #expect(pause.omitted == [.section, .item(full + "x")])
         #expect(out.events == ["+" + full])
         engine.setTriggers([section, oversized])
         #expect(pause.snapshot.desired == [.section: .indefinite])
-        #expect(pause.omitted == [.item(full + "x")])
         #expect(engine.acknowledgeHolds(pause.snapshot.id, retained: [:]))
         #expect(out.events == ["+" + full, "+section"])
     }
@@ -95,7 +92,6 @@ extension TriggerEnginePauseTests {
         engine.setTriggers([items([first, last])])
         let selected = pause.snapshot
         try #require(selected.desired[.item(last)] == .indefinite)
-        #expect(pause.omitted == [.item(first)])
 
         switch order {
         case .duringAcknowledgment:
@@ -110,7 +106,6 @@ extension TriggerEnginePauseTests {
         let replacement = pause.snapshot
         #expect(replacement.id != selected.id)
         #expect(replacement.desired[.item(first)] == .indefinite)
-        #expect(pause.omitted == [.item(last)])
         #expect(out.events.count == 1)
         try #require(engine.acknowledgeHolds(replacement.id, retained: [:]))
         engine.sample(true)
@@ -130,12 +125,10 @@ extension TriggerEnginePauseTests {
 
         engine.setTriggers([newcomers, incumbent, section])
         let selected = pause.snapshot
-        #expect(pause.omitted == [.item(first)])
         #expect(selected.desired[.item(last)] == .indefinite)
         #expect(engine.acknowledgeHolds(selected.id, retained: [.section: .indefinite]))
         engine.sample(true)
         #expect(pause.snapshot.id == selected.id)
-        #expect(pause.omitted == [.item(first)])
         #expect(!engine.acknowledgeHolds(selected.id, retained: [:]))
         #expect(out.events == ["+" + last, "+section", "+m:small", "+" + last])
 
@@ -143,7 +136,6 @@ extension TriggerEnginePauseTests {
         let freed = pause.snapshot
         #expect(freed.id != selected.id)
         #expect(freed.desired[.item(first)] == .indefinite)
-        #expect(pause.omitted.isEmpty)
         engine.confirmHold(.item(last), snapshot: selected.id)
         #expect(engine.heldItems.isEmpty)
         #expect(!engine.acknowledgeHolds(selected.id, retained: original.desired))
@@ -161,7 +153,6 @@ extension TriggerEnginePauseTests {
         #expect(engine.acknowledgeHolds(initial.id, retained: [:]))
         engine.setTriggers([waiting, items([first])])
         let displaced = pause.snapshot
-        #expect(pause.omitted == [.item(last)])
         engine.confirmHold(.item(last), snapshot: initial.id)
         #expect(engine.heldItems.isEmpty)
         #expect(!engine.acknowledgeHolds(displaced.id, retained: initial.desired))
@@ -193,7 +184,6 @@ extension TriggerEnginePauseTests {
         let failed = pause.snapshot
         #expect(failed.wire == nil)
         #expect(failed.eligible.isEmpty && failed.desired.isEmpty)
-        #expect(Set(pause.omitted) == [.item("app:item"), .section])
         #expect(!engine.acknowledgeHolds(failed.id, retained: [:]))
         engine.confirmHold(.item("app:item"), snapshot: before.id)
         #expect(!engine.heldItems.contains("app:item"))
@@ -202,7 +192,7 @@ extension TriggerEnginePauseTests {
         engine.beginHostSession(zen: false)
         #expect(engine.heldItems.isEmpty)
         #expect(engine.acknowledgeHolds(pause.snapshot.id, retained: [:]))
-        #expect(pause.omitted.isEmpty && out.events.count == 1)
+        #expect(out.events.count == 1)
         engine.sample(true)
         #expect(engine.acknowledgeHolds(pause.snapshot.id, retained: [:]))
         #expect(out.events == ["+app:item", "+app:item", "+section"])
@@ -215,7 +205,6 @@ extension TriggerEnginePauseTests {
         let (engine, pause, _) = try start([waiting, short])
         engine.sample(true)
         let initial = pause.snapshot
-        #expect(pause.omitted == [.item(last)])
         #expect(engine.acknowledgeHolds(initial.id, retained: [:]))
         clock.advance(by: 2)
         engine.sample(true, focus: .on)
@@ -224,7 +213,6 @@ extension TriggerEnginePauseTests {
         clock.elapseWithoutRunning(by: 3)
         #expect(!engine.acknowledgeHolds(delayed.id, retained: delayed.desired))
         let admitted = pause.snapshot
-        #expect(pause.omitted.isEmpty)
         #expect(admitted.wire?.holds == [TriggerHoldDescriptor(key: .item(last), expiresAtNanoseconds: 10_000_000_000)])
         #expect(admitted.eligible.isEmpty)
         #expect(engine.acknowledgeHolds(admitted.id, retained: [:]))
@@ -246,7 +234,6 @@ extension TriggerEnginePauseTests {
         engine.confirmHold(.item(last), snapshot: fresh.id)
         engine.sample(true)
         #expect(engine.heldItems.isEmpty && pause.snapshot.desired.isEmpty)
-        #expect(pause.omitted.isEmpty)
         #expect(out.events.count == 2)
     }
 
@@ -264,13 +251,12 @@ extension TriggerEnginePauseTests {
         engine.sample(true, enabled: false)
         clock.advance(by: 1)
         let mixed = pause.snapshot
-        #expect(pause.omitted == [.item(first)])
         #expect(mixed.desired == [.item(last): .until(20_000_000_000), .item("m:small"): .until(10_000_000_000)])
         #expect(mixed.eligible == [.item(last): .until(10_000_000_000), .item("m:small"): .until(10_000_000_000)])
         #expect(engine.acknowledgeHolds(mixed.id, retained: retained.desired))
         #expect(out.events == ["+" + last, "+m:small"])
         clock.advance(by: 9)
-        #expect(pause.snapshot.eligible.isEmpty && pause.omitted.isEmpty)
+        #expect(pause.snapshot.eligible.isEmpty)
         #expect(pause.snapshot.desired == retained.desired)
         clock.advance(by: 10)
         #expect(pause.snapshot.desired.isEmpty)

@@ -8,14 +8,6 @@
 import SwiftUI
 import ThawUI
 
-/// When the trigger editor's list of items to show starts open.
-enum ChosenItemsList {
-    /// Open when the trigger already shows chosen items, so they're in view; closed otherwise.
-    static func startsExpanded(chosenCount: Int) -> Bool {
-        chosenCount > 0
-    }
-}
-
 /// The trigger editor's "Show chosen items" list. A button opens and closes it, so a click, VoiceOver
 /// and a script pressing it all work; the DisclosureGroup it replaces gave AX nothing to press.
 ///
