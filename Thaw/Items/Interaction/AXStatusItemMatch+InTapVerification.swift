@@ -16,13 +16,12 @@ nonisolated extension AXStatusItemMatch {
     struct InTapVerificationResult: Equatable, Sendable {
         let verified: Bool
         let failure: WalkFailure?
-        let inspection: HitTestInspection?
 
         static func failed(_ failure: WalkFailure) -> Self {
-            Self(verified: false, failure: failure, inspection: .failed(failure))
+            Self(verified: false, failure: failure)
         }
 
-        static let unverified = Self(verified: false, failure: nil, inspection: nil)
+        static let unverified = Self(verified: false, failure: nil)
     }
 
     private enum FrameFallbackStep {
@@ -64,14 +63,10 @@ nonisolated extension AXStatusItemMatch {
             budget: budget
         )
         if let failure = inspection.failure {
-            return InTapVerificationResult(verified: false, failure: failure, inspection: inspection)
+            return .failed(failure)
         }
         guard !budget.isExpired else { return .failed(.timedOut) }
-        return InTapVerificationResult(
-            verified: match.matchesHitTest(inspection),
-            failure: nil,
-            inspection: inspection
-        )
+        return InTapVerificationResult(verified: match.matchesHitTest(inspection), failure: nil)
     }
 
     private static func verifyContainerPID<Node>(

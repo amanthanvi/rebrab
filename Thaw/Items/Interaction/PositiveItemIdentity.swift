@@ -32,23 +32,9 @@ nonisolated enum PositiveItemIdentity {
     ) -> Bool {
         let ownerPID = pid(item)
         guard ownerPID > 0 else { return true }
-        let liveSibling = liveItems.contains {
-            $0.uniqueIdentifier != item.uniqueIdentifier
-                && !$0.isControlItem
-                && pid($0) == ownerPID
+        if hasSibling(of: item, ownerPID: ownerPID, liveItems: liveItems, retainedSnapshots: retainedSnapshots, pid: pid, where: { _ in true }) {
+            return true
         }
-        if liveSibling { return true }
-        let retainedSibling = retainedSnapshots.contains { snapshot in
-            guard snapshot.uniqueIdentifier != item.uniqueIdentifier,
-                  !snapshot.isControlItem,
-                  let snapshotPID = snapshot.sourcePID ?? (snapshot.ownerPID > 0 ? snapshot.ownerPID : nil),
-                  snapshotPID > 0
-            else {
-                return false
-            }
-            return snapshotPID == ownerPID
-        }
-        if retainedSibling { return true }
         if let lastRead {
             let drawnCount = lastRead.items.count { $0.kind == .statusItem && $0.ownerPID == ownerPID }
             if drawnCount > 1 { return true }
@@ -67,23 +53,23 @@ nonisolated enum PositiveItemIdentity {
         let ownerPID = pid(item)
         guard ownerPID > 0 else { return false }
         let expected = item.tag.canonicalTitle
-        let sameTitleLive = liveItems.contains {
-            $0.uniqueIdentifier != item.uniqueIdentifier
-                && !$0.isControlItem
-                && pid($0) == ownerPID
-                && $0.tag.canonicalTitle == expected
+        return hasSibling(of: item, ownerPID: ownerPID, liveItems: liveItems, retainedSnapshots: retainedSnapshots, pid: pid) {
+            $0.tag.canonicalTitle == expected
         }
-        if sameTitleLive { return true }
-        return retainedSnapshots.contains { snapshot in
-            guard snapshot.uniqueIdentifier != item.uniqueIdentifier,
-                  !snapshot.isControlItem,
-                  let snapshotPID = snapshot.sourcePID ?? (snapshot.ownerPID > 0 ? snapshot.ownerPID : nil),
-                  snapshotPID == ownerPID
-            else {
-                return false
-            }
-            return snapshot.tag.canonicalTitle == expected
-        }
+    }
+
+    /// Whether another live item, or retained snapshot, of the process ownerPID (a real one, over 0) matches.
+    private static func hasSibling(
+        of item: MenuBarItem,
+        ownerPID: pid_t,
+        liveItems: [MenuBarItem],
+        retainedSnapshots: [MenuBarItem],
+        pid: (MenuBarItem) -> pid_t,
+        where matches: (MenuBarItem) -> Bool
+    ) -> Bool {
+        let isOther = { (other: MenuBarItem) in other.uniqueIdentifier != item.uniqueIdentifier && !other.isControlItem }
+        return liveItems.contains { isOther($0) && pid($0) == ownerPID && matches($0) }
+            || retainedSnapshots.contains { isOther($0) && ($0.sourcePID ?? $0.ownerPID) == ownerPID && matches($0) }
     }
 
     /// Finds the unique fresh item positively matching `item`, or `nil` when identity
@@ -130,9 +116,6 @@ nonisolated enum PositiveItemIdentity {
               only.tag.canonicalTitle == only.tag.title
         else {
             return nil
-        }
-        if only.windowID == item.windowID, only.tag == item.tag {
-            return only
         }
         return only.tag.matchesIdentity(of: item.tag) ? only : nil
     }
@@ -196,7 +179,7 @@ nonisolated struct AXStatusItemMatch: Equatable, Sendable {
     let expectedIdentityTitle: String
     /// Non-placeholder explicit stable identifier when supplied explicitly or pinned from
     /// the confirmed aim container, checked before volatile canonicalization.
-    let expectedExplicitIdentifier: String?
+    private(set) var expectedExplicitIdentifier: String?
     let isGenericItem: Bool
     let isVolatileTitleOwner: Bool
     let hasKnownSiblings: Bool
@@ -220,24 +203,6 @@ nonisolated struct AXStatusItemMatch: Equatable, Sendable {
         }
     }
 
-    private init(
-        namespace: MenuBarItemTag.Namespace,
-        expectedIdentityTitle: String,
-        expectedExplicitIdentifier: String?,
-        isGenericItem: Bool,
-        isVolatileTitleOwner: Bool,
-        hasKnownSiblings: Bool,
-        hasDuplicateSiblingTitle: Bool
-    ) {
-        self.namespace = namespace
-        self.expectedIdentityTitle = expectedIdentityTitle
-        self.expectedExplicitIdentifier = expectedExplicitIdentifier
-        self.isGenericItem = isGenericItem
-        self.isVolatileTitleOwner = isVolatileTitleOwner
-        self.hasKnownSiblings = hasKnownSiblings
-        self.hasDuplicateSiblingTitle = hasDuplicateSiblingTitle
-    }
-
     /// Pins an explicit stable identifier observed during aim onto this expectation when
     /// none was already fixed, so post-settle and in-tap checks refuse explicit ID drift.
     func pinningExplicitIdentifier(_ explicitID: String?) -> AXStatusItemMatch {
@@ -246,15 +211,9 @@ nonisolated struct AXStatusItemMatch: Equatable, Sendable {
         else {
             return self
         }
-        return AXStatusItemMatch(
-            namespace: namespace,
-            expectedIdentityTitle: expectedIdentityTitle,
-            expectedExplicitIdentifier: normalized,
-            isGenericItem: isGenericItem,
-            isVolatileTitleOwner: isVolatileTitleOwner,
-            hasKnownSiblings: hasKnownSiblings,
-            hasDuplicateSiblingTitle: hasDuplicateSiblingTitle
-        )
+        var pinned = self
+        pinned.expectedExplicitIdentifier = normalized
+        return pinned
     }
 
     static func normalizedExplicitIdentifier(
@@ -304,44 +263,15 @@ nonisolated struct AXStatusItemMatch: Equatable, Sendable {
         {
             return false
         }
-        let axLabels = AXItemLabels(
-            identifier: rawLabels.identifier,
-            childIdentifier: rawLabels.childIdentifier,
-            accessibilityDescription: rawLabels.accessibilityDescription,
-            childDescription: rawLabels.childDescription,
-            axTitle: rawLabels.title
-        )
-        let (identifier, description, axTitle) = axLabels.resolved
-
         if isVolatileTitleOwner {
             return siblingCount == 1 && !hasKnownSiblings
         }
         if isGenericItem {
             guard siblingCount == 1, !hasKnownSiblings else { return false }
-            let fallbackTitle = "Item-\(fallbackIndex)"
-            let displayTitle = axTitle ?? description ?? identifier ?? fallbackTitle
-            let resolved = MenuBarItemAXProvider.resolvedIdentityTitle(
-                namespace: namespace,
-                identifier: identifier,
-                accessibilityDescription: description,
-                axTitle: axTitle,
-                displayTitle: displayTitle
-            )
             // Accept only when the sole AX child is still unnamed (Item-N), never a newly named sibling.
-            return MenuBarItemTag.isGenericItemTitle(resolved)
+            return MenuBarItemTag.isGenericItemTitle(resolvedLabelTitles(for: rawLabels, fallbackIndex: fallbackIndex).resolved)
         }
-
-        let fallbackTitle = "Item-\(fallbackIndex)"
-        let displayTitle = axTitle ?? description ?? identifier ?? fallbackTitle
-        let resolved = MenuBarItemAXProvider.resolvedIdentityTitle(
-            namespace: namespace,
-            identifier: identifier,
-            accessibilityDescription: description,
-            axTitle: axTitle,
-            displayTitle: displayTitle
-        )
-        let canonical = MenuBarItemTag.canonicalTitle(namespace: namespace, title: resolved)
-        return canonical == expectedIdentityTitle
+        return resolvedLabelTitles(for: rawLabels, fallbackIndex: fallbackIndex).canonical == expectedIdentityTitle
     }
 
     /// Selects the unique matching child index from an extras bar's raw labels,

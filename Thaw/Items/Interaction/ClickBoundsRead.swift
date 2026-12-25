@@ -40,18 +40,6 @@ nonisolated enum ClickBoundsRead {
         var everyApp: @Sendable () async -> [MenuBarItem]
         var drawnBar: @Sendable () async -> [MenuBarAgentWindow.Entry]?
         var displays: @Sendable () -> [CGRect]
-
-        init(
-            ownApp: @escaping @Sendable (Set<pid_t>) async -> [MenuBarItem]?,
-            everyApp: @escaping @Sendable () async -> [MenuBarItem],
-            drawnBar: @escaping @Sendable () async -> [MenuBarAgentWindow.Entry]?,
-            displays: @escaping @Sendable () -> [CGRect]
-        ) {
-            self.ownApp = ownApp
-            self.everyApp = everyApp
-            self.drawnBar = drawnBar
-            self.displays = displays
-        }
     }
 
     @TaskLocal static var testReader: TestReader?
@@ -94,22 +82,14 @@ nonisolated enum ClickBoundsRead {
         hasKnownSiblings: Bool = false,
         hasDuplicateSiblingTitle: Bool = false
     ) async throws -> FreshBoundsMatch {
-        #if DEBUG
-        let reader = testReader
-        #endif
-        return try await boundsMatch(
+        try await boundsMatch(
             for: item,
             hasKnownSiblings: hasKnownSiblings,
             hasDuplicateSiblingTitle: hasDuplicateSiblingTitle,
-            ownApp: { owners in
-                #if DEBUG
-                if let reader { return await reader.ownApp(owners) }
-                #endif
-                return await ownApp(of: item)
-            },
+            ownApp: { _ in await ownApp(of: item) },
             everyApp: {
                 #if DEBUG
-                if let reader { return await reader.everyApp() }
+                if let reader = testReader { return await reader.everyApp() }
                 #endif
                 return await MenuBarItem.getMenuBarItems(option: .onScreen)
             }

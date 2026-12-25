@@ -20,9 +20,9 @@ nonisolated struct HiddenItemCaptureResult: Equatable {
     /// The items this capture got no new picture of, by name.
     let missing: [Missing]
     /// The items left alone because their picture was already good.
-    let kept: Int
+    var kept = 0
     /// macOS had no room on the bar, so nothing was revealed: a revealed item would stay behind its overflow arrow.
-    let barIsFull: Bool
+    var barIsFull = false
     /// A hidden section was behind the reveal lock, so its items were left out: never how many, nor their names (02#1).
     var hasLockedSections = false
     /// The host listed a hidden item its own Unlock couldn't lease, so it was left out, never named (#499).
@@ -30,14 +30,6 @@ nonisolated struct HiddenItemCaptureResult: Equatable {
     /// The ids of every item counted in `total` and `kept`: while one is screened, the counts aren't given. Only
     /// `hiddenItemCaptureResult` fills it.
     var counted: Set<String> = []
-
-    init(captured: Int, total: Int, missing: [Missing], kept: Int = 0, barIsFull: Bool = false) {
-        self.captured = captured
-        self.total = total
-        self.missing = missing
-        self.kept = kept
-        self.barIsFull = barIsFull
-    }
 
     static let fullBar = HiddenItemCaptureResult(captured: 0, total: 0, missing: [], barIsFull: true)
 
@@ -53,13 +45,6 @@ nonisolated struct HiddenItemCaptureResult: Equatable {
             }
         }
         return HiddenItemCaptureResult(captured: items.count(where: \.hasImage), total: items.count, missing: missing, kept: kept)
-    }
-}
-
-/// A name with no ids, which never shows.
-nonisolated extension HiddenItemCaptureResult.Missing: ExpressibleByStringLiteral {
-    init(stringLiteral name: String) {
-        self.init(name: name)
     }
 }
 
