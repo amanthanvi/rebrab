@@ -59,24 +59,9 @@ defaults write com.amanthanvi.rebrab SettingsInOwnProcess -bool NO
 Restore this key in the same way after testing. Avoid deleting the whole
 defaults domain. That would remove unrelated preferences and approvals.
 
-## Debug-only launch arguments
-
-The following are examples from [TestingLaunchOptions](../Thaw/App/TestingLaunchOptions.swift).
-Release builds ignore them. They apply to one launch. A Debug app still uses
-the real menu bar, and some state is shared across builds. Follow the
-[development setup](DEVELOPMENT.md#run-on-your-mac) and quit other menu bar
-managers before a live test. Keep real item names and private search text out
-of launch arguments.
-
-| Argument | Effect |
-| --- | --- |
-| `-RebrabNoItemCaptureForTesting YES` | Refuses item captures in Rebrab, Settings and the helper. Use this to check app icon fallbacks without requesting Screen Recording. |
-| `-RebrabNotchDemoActivity <module>` | Shows a demo activity when the chosen module starts. |
-| `-RebrabNotchOpenTray <module>` | Opens the tray on the module’s page when it starts. |
-| `-RebrabNotchPreviewOnStart <module>` | Shows the module’s hover preview without pointer input. Pair it with a demo activity. |
-| `-RebrabNotchTourOnStart YES` | Runs the notch tour once its usual conditions are met, even if the tour was previously shown. |
-| `-RebrabNotchForceCapsule YES` | Uses the Floating Capsule on a notched display. |
-| `-RebrabNowPlayingFixture playing\|paused\|alternating\|rotating` | Uses a sample track without a player, audio or MediaRemote traffic. Choose one value. `alternating` plays during even minutes and pauses during odd ones. `rotating` changes the title every two seconds. |
+Debug builds also take testing launch arguments, listed in
+[AGENTS.md](../AGENTS.md#the-live-menu-bar). Release builds ignore them. Keep
+real item names and private search text out of launch arguments.
 
 ## Notes for contributors
 
