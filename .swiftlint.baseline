@@ -795,27 +795,12 @@
   }
  },
  {
-  "text": "    private func seatItemsWhileHoldingMutation(",
-  "violation": {
-   "location": {
-    "character": 13,
-    "file": "Thaw/Items/Manager/MenuBarItemManager+Moving.swift",
-    "line": 1111
-   },
-   "reason": "Function body should span 50 lines or less excluding comments and whitespace: currently spans 53 lines",
-   "ruleDescription": "Function bodies should not span too many lines",
-   "ruleIdentifier": "function_body_length",
-   "ruleName": "Function Body Length",
-   "severity": "warning"
-  }
- },
- {
   "text": "    func applySectionItemOrder(",
   "violation": {
    "location": {
     "character": 5,
     "file": "Thaw/Items/Manager/MenuBarItemManager+Moving.swift",
-    "line": 1360
+    "line": 1355
    },
    "reason": "Function should have complexity 10 or less; currently complexity is 30",
    "ruleDescription": "Complexity of function bodies should be limited.",
@@ -830,7 +815,7 @@
    "location": {
     "character": 5,
     "file": "Thaw/Items/Manager/MenuBarItemManager+Moving.swift",
-    "line": 1360
+    "line": 1355
    },
    "reason": "Function body should span 100 lines or less excluding comments and whitespace: currently spans 215 lines",
    "ruleDescription": "Function bodies should not span too many lines",
@@ -845,7 +830,7 @@
    "location": {
     "character": 13,
     "file": "Thaw/Items/Manager/MenuBarItemManager+Moving.swift",
-    "line": 1639
+    "line": 1634
    },
    "reason": "Function should have complexity 10 or less; currently complexity is 11",
    "ruleDescription": "Complexity of function bodies should be limited.",
@@ -860,7 +845,7 @@
    "location": {
     "character": 13,
     "file": "Thaw/Items/Manager/MenuBarItemManager+Moving.swift",
-    "line": 1639
+    "line": 1634
    },
    "reason": "Function body should span 50 lines or less excluding comments and whitespace: currently spans 56 lines",
    "ruleDescription": "Function bodies should not span too many lines",
@@ -875,7 +860,7 @@
    "location": {
     "character": 13,
     "file": "Thaw/Items/Manager/MenuBarItemManager+Moving.swift",
-    "line": 1957
+    "line": 1952
    },
    "reason": "Function should have complexity 10 or less; currently complexity is 16",
    "ruleDescription": "Complexity of function bodies should be limited.",
@@ -890,7 +875,7 @@
    "location": {
     "character": 13,
     "file": "Thaw/Items/Manager/MenuBarItemManager+Moving.swift",
-    "line": 1957
+    "line": 1952
    },
    "reason": "Function body should span 100 lines or less excluding comments and whitespace: currently spans 169 lines",
    "ruleDescription": "Function bodies should not span too many lines",
@@ -905,9 +890,9 @@
    "location": {
     "character": 1,
     "file": "Thaw/Items/Manager/MenuBarItemManager+Moving.swift",
-    "line": 2202
+    "line": 2197
    },
-   "reason": "File should contain 1000 lines or less: currently contains 2202",
+   "reason": "File should contain 1000 lines or less: currently contains 2197",
    "ruleDescription": "Files should not span too many lines.",
    "ruleIdentifier": "file_length",
    "ruleName": "File Length",

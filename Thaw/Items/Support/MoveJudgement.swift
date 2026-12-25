@@ -9,7 +9,7 @@ import Foundation
 import MenuBarModel
 
 /// What the bar shows about a repair move: it took, it didn't, or the bar can't tell.
-/// A move that can't be judged is set aside rather than scored, so it never escalates into a respace.
+/// A move that can't be judged is set aside rather than scored, so it never counts as a failed repair.
 nonisolated enum MoveJudgement: Equatable {
     case applied
     case unapplied

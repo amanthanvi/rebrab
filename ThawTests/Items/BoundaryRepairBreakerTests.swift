@@ -58,7 +58,7 @@ struct BoundaryRepairBreakerTests {
         var breaker = BoundaryRepairBreaker<String>()
         breaker.suppress("old", at: start)
         breaker.suppress("recent", at: start + .seconds(50))
-        breaker.addTrip(for: "old")
+        breaker.record(repaired: false, for: "old", tripLimit: 3, now: start)
 
         let rearmed = breaker.rearmExpired(now: start + .seconds(60), cooldown: .seconds(60))
 
@@ -73,7 +73,7 @@ struct BoundaryRepairBreakerTests {
         var breaker = BoundaryRepairBreaker<String>()
         breaker.suppress("a", at: start)
         breaker.suppress("b", at: start)
-        breaker.addTrip(for: "a")
+        breaker.record(repaired: false, for: "a", tripLimit: 3, now: start)
 
         breaker.rearm("a")
 
@@ -86,7 +86,7 @@ struct BoundaryRepairBreakerTests {
     func rearmAll() {
         var breaker = BoundaryRepairBreaker<String>()
         breaker.suppress("a", at: start)
-        breaker.addTrip(for: "b")
+        breaker.record(repaired: false, for: "b", tripLimit: 3, now: start)
 
         breaker.rearmAll()
 
@@ -99,8 +99,8 @@ struct BoundaryRepairBreakerTests {
         var breaker = BoundaryRepairBreaker<String>()
         breaker.suppress("gone", at: start)
         breaker.suppress("here", at: start)
-        breaker.addTrip(for: "gone")
-        breaker.addTrip(for: "here")
+        breaker.record(repaired: false, for: "gone", tripLimit: 3, now: start)
+        breaker.record(repaired: false, for: "here", tripLimit: 3, now: start)
 
         breaker.prune(keeping: ["here"])
 
@@ -113,8 +113,8 @@ struct BoundaryRepairBreakerTests {
     @Test("Suppressing by hand leaves the count alone")
     func suppressKeepsTheCount() {
         var breaker = BoundaryRepairBreaker<String>()
-        breaker.addTrip(for: "a")
-        breaker.addTrip(for: "a")
+        breaker.record(repaired: false, for: "a", tripLimit: 3, now: start)
+        breaker.record(repaired: false, for: "a", tripLimit: 3, now: start)
         breaker.suppress("a", at: start)
         #expect(breaker.trips(for: "a") == 2)
     }

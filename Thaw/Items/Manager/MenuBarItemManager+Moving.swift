@@ -1137,12 +1137,7 @@ extension MenuBarItemManager {
             }
         }
 
-        guard section != .visible else {
-            for item in items {
-                boundaryRepair.pendingPhysicalSeatIDs.insert(item.uniqueIdentifier)
-            }
-            return
-        }
+        guard section != .visible else { return }
 
         var previousMoved: MenuBarItem?
         for item in items where item.isOnScreen && !item.bounds.isEmpty {
