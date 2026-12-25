@@ -5,7 +5,6 @@
 //  Copyright (C) 2026 Rebrab contributors
 //  Licensed under the GNU GPLv3
 
-import Darwin
 import Foundation
 import MenuBarControlCore
 
@@ -103,7 +102,8 @@ nonisolated enum SetAsideCopy {
             let attributes = try FileManager.default.attributesOfItem(atPath: folder.path)
             guard attributes[.type] as? FileAttributeType == .typeDirectory else { throw Failure.writeFailed }
             try writeFile(data, to: url)
-            try syncDirectory(folder)
+            // The rename is synced before anything is saved in the stores' place.
+            try LayoutBackups.syncBackupDirectory(folder)
         } catch {
             try? FileManager.default.removeItem(at: url)
             throw Failure.writeFailed
@@ -131,14 +131,6 @@ nonisolated enum SetAsideCopy {
             if let writeForTesting { return try writeForTesting(data, url) }
         #endif
         try AtomicFile.write(data, to: url, permissions: 0o600)
-    }
-
-    /// The rename is synced before anything is saved in the stores' place.
-    private static func syncDirectory(_ folder: URL) throws {
-        let fd = open(folder.path, O_RDONLY | O_DIRECTORY | O_NOFOLLOW)
-        guard fd >= 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
-        defer { close(fd) }
-        guard fsync(fd) == 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
     }
 
     /// Keeps the newest keepAutomatic of Rebrab's own copies, by name (they start with the time).

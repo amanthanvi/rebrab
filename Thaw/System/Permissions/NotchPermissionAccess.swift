@@ -28,21 +28,6 @@ nonisolated enum NotchPermissionKind: CaseIterable, Hashable, Sendable {
     case inputMonitoring
     case pasteboard
 
-    /// Nil for the keys that aren't notch permissions.
-    init?(_ key: AppPermissions.PermissionKey) {
-        switch key {
-        case .accessibility: self = .accessibility
-        case .screenRecording: self = .screenRecording
-        case .automation: self = .automation
-        case .location: self = .location
-        case .calendars: self = .calendars
-        case .bluetooth: self = .bluetooth
-        case .inputMonitoring: self = .inputMonitoring
-        case .pasteboard: self = .pasteboard
-        case .fullDiskAccess, .controlCenterAppList: return nil
-        }
-    }
-
     /// The permission to read, or nil for Automation, which has no answer without an app.
     var permission: NotchPermission? {
         switch self {
@@ -141,21 +126,14 @@ enum NotchPermissionAccess {
         }
     }
 
-    /// Whether a notch permission key is granted. Automation is never granted as a whole.
-    static func isGranted(_ key: AppPermissions.PermissionKey) -> Bool {
-        guard let permission = NotchPermissionKind(key)?.permission else { return false }
-        return status(permission) == .granted
-    }
-
     /// Asks for the permission and reports whether it is granted. Call it only from a user action or
     /// when a module that needs it is switched on. Each wait ends after `answerTimeout`, reporting
     /// no grant; a late answer still lands in System Settings.
     ///
-    /// - Parameter screenRecording: The app's Screen Recording permission, so its rows follow the
-    ///   request. Without it the request goes to ScreenCapture directly.
+    /// - Parameter screenRecording: The app's Screen Recording permission, so its rows follow the request.
     static func request(
         _ permission: NotchPermission,
-        screenRecording: ScreenRecordingPermission? = nil
+        screenRecording: ScreenRecordingPermission
     ) async -> Bool {
         if status(permission) == .granted { return true }
         switch permission {
@@ -276,13 +254,8 @@ enum NotchPermissionAccess {
         }
     }
 
-    /// Through the app's permission when given, so Privacy and onboarding see the request.
-    private static func requestScreenRecording(through permission: ScreenRecordingPermission?) async -> Bool {
-        guard let permission else {
-            return await withCheckedContinuation { continuation in
-                ScreenCapture.requestPermissions { granted, _ in continuation.resume(returning: granted) }
-            }
-        }
+    /// Through the app's permission, so Privacy and onboarding see the request.
+    private static func requestScreenRecording(through permission: ScreenRecordingPermission) async -> Bool {
         // The system call answers before performRequest returns, so the grant is already stored.
         permission.performRequest()
         return permission.hasPermission

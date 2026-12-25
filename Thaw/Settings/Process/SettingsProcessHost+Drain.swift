@@ -81,12 +81,9 @@ extension SettingsProcessHost {
     /// Lets go of a child whose link disconnected due to queue overflow.
     /// The input handle may still be closing on the reader queue.
     func retireDisconnectedChild() {
-        let hadChild = child != nil
         child = nil
         cancelWatches()
-        if hadChild {
-            Self.processEnded(app)
-        }
+        Self.processEnded(app)
     }
 
     /// A write to the settings process failed, so nothing more is sent. The link retires as it does when the process ends,

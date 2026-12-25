@@ -293,9 +293,7 @@ extension NSScreen {
         guard onScreenListIsReadable else { return nil }
         guard allBarFrames.contains(where: { $0.map { barIsShown($0, on: displayBounds) || barIsSlid($0, off: displayBounds) } ?? false })
         else { return nil }
-        return onScreenBarFrames.contains { frame in
-            frame.map { barIsShown($0, on: displayBounds) } ?? true
-        }
+        return hasMenuBar(among: onScreenBarFrames, on: displayBounds)
     }
 
     /// How far a bar's top, or a slid bar's bottom, may be from the display's top edge and still be at it.

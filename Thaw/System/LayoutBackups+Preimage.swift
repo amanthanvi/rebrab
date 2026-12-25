@@ -66,11 +66,6 @@ extension LayoutBackups {
             #endif
         }
 
-        /// False once cancelled.
-        var isWatching: Bool {
-            subscription != nil
-        }
-
         /// The first change since the watch began, in this order; nil while the layout is the one backed up.
         func change(in appState: AppState) -> PreimageChange? {
             if appState.menuBarManager.sectionControllerGeneration != controllerGeneration { return .controllerReplaced }

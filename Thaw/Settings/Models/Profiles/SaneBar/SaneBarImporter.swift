@@ -5,6 +5,7 @@
 //  Copyright (C) 2026 Rebrab contributors
 //  Licensed under the GNU GPLv3
 
+import Algorithms
 import CoreGraphics
 import Foundation
 import MenuBarModel
@@ -140,7 +141,7 @@ nonisolated enum SaneBarImporter {
 
         var order = [String: [String]]()
         for (section, identifiers) in [("visible", visibleOut), ("hidden", hiddenOut), ("alwaysHidden", alwaysOut)] where !identifiers.isEmpty {
-            order[section] = unique(identifiers).prefix(ProfileImportPolicy.maxIdentifiersPerSection).map(\.self)
+            order[section] = identifiers.uniqued().prefix(ProfileImportPolicy.maxIdentifiersPerSection).map(\.self)
         }
         snapshot.savedSectionOrder = order
         snapshot.itemOrder = order
@@ -179,11 +180,6 @@ nonisolated enum SaneBarImporter {
     private static func bundleID(ofUnresolved key: String) -> String? {
         let app = key.range(of: "::").map { String(key[..<$0.lowerBound]) } ?? key
         return Bartender7Values.isBundleID(app) ? app : nil
-    }
-
-    private static func unique(_ identifiers: [String]) -> [String] {
-        var seen = Set<String>()
-        return identifiers.filter { seen.insert($0).inserted }
     }
 
     /// SaneBar names a menu extra by its Apple identifier (com.apple.menuextra.*) and another

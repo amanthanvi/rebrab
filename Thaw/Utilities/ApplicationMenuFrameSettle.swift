@@ -9,9 +9,7 @@ import CoreGraphics
 
 /// Waits out an app switch's menu layout: right after the switch the application menu frame can
 /// still be the outgoing app's, so it is read 100 ms apart until three reads after a change agree,
-/// at most ten reads. The appearance overlay and the notch's left ear and Floating Capsule share
-/// it (ADR 0016 §1). The overlay reads another display once (`readsOnce`); the notch settles
-/// every display, since each display's bar shows the app in front.
+/// at most ten reads (ADR 0016 §1).
 nonisolated struct ApplicationMenuFrameSettle: Equatable {
     static let maximumReads = 10
     static let agreeingReads = 3

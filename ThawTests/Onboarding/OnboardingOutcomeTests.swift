@@ -82,7 +82,7 @@ struct OnboardingDestinationTests {
                 let answer = appState.completeFinish(.init(completesWelcome: true, destination: .profiles))
                 #expect(answer.closesWindow)
                 // No actor hop between the reply and this assertion.
-                #expect(host.unconfirmedGenerations[host.generation]?.targets == [SettingsProcessRoute.permissions, "Profiles"])
+                #expect(host.unconfirmedGenerations[host.generation] == [SettingsProcessRoute.permissions, "Profiles"])
             }
         }
         #expect(await settingsLinkWait { child.receivedMessages.contains(.show(pane: "Profiles")) })

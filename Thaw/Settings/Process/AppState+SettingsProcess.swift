@@ -23,7 +23,7 @@ extension AppState {
         guard let pane = settingsProcessPane(for: id) else { return false }
         let targetHost = host ?? settingsProcessHost
         guard !isOpenHere else {
-            targetHost.didPresentInApp(pane: pane)
+            targetHost.resolveTarget(pane)
             return false
         }
         let replayedWelcome = id == .permissions && replayRequested
@@ -113,7 +113,7 @@ extension AppState {
         pane: String,
         open: ((ThawWindowIdentifier) -> Void)? = nil
     ) {
-        settingsProcessHost.didPresentInApp(pane: pane)
+        settingsProcessHost.resolveTarget(pane)
         let performOpen: (ThawWindowIdentifier) -> Void = open ?? { [self] id in
             self.openWindow(id, allowSettingsProcess: false)
         }
