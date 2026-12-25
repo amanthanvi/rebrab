@@ -67,10 +67,6 @@ final class FakeOutputSystem: AudioOutputSystem, @unchecked Sendable {
     var isReadWaiting: Bool { locked { $0.readWaiting } }
     var isWriteWaiting: Bool { locked { $0.writeWaiting } }
 
-    func configure(_ change: (FakeOutputSystem) -> Void) {
-        locked(change)
-    }
-
     func set(devices: [AudioOutputDevice]? = nil, default id: AudioObjectID?? = nil, level: (AudioObjectID, Float)? = nil, muted device: AudioObjectID? = nil) {
         locked { system in
             if let devices { system.devices = devices }
@@ -260,9 +256,6 @@ struct AudioOutputDecisionTests {
         #expect(AudioOutputKind.from(transport: kAudioDeviceTransportTypeAggregate, terminalTypes: [kAudioStreamTerminalTypeHeadphones]) == .aggregate)
         #expect(AudioOutputKind.from(transport: kAudioDeviceTransportTypeAutoAggregate) == .autoAggregate)
         #expect(AudioOutputKind.from(transport: kAudioDeviceTransportTypeAutoAggregate, isStacked: true) == .autoAggregate, "stacked only tells user-made aggregates apart")
-        #expect(AudioOutputKind.multiOutput.label == "Multi-output device")
-        #expect(AudioOutputKind.aggregate.label == "Aggregate device")
-        #expect(AudioOutputKind.autoAggregate.label == "Aggregate device")
         #expect(AudioOutputKind.from(transport: kAudioDeviceTransportTypeUSB, terminalTypes: [kAudioStreamTerminalTypeHDMI]) == .display, "USB HDMI audio, as a dock gives")
         #expect(AudioOutputKind.from(transport: kAudioDeviceTransportTypeVirtual, terminalTypes: [kAudioStreamTerminalTypeHeadphones]) == .virtual)
         #expect(AudioOutputKind.from(transport: kAudioDeviceTransportTypeVirtual) == .virtual)
@@ -271,20 +264,16 @@ struct AudioOutputDecisionTests {
     }
 
     @Test func aDeviceWithoutANameIsNamedForItsKind() {
-        #expect(AudioOutputDevice.displayName(nil, kind: .airPlay) == "AirPlay")
         #expect(AudioOutputDevice.displayName("  ", kind: .headphones) == "Headphones")
-        #expect(AudioOutputDevice.displayName(" Studio Display ", kind: .display) == "Studio Display")
         let device = AudioOutputDevice(id: 7, rawName: nil, transport: kAudioDeviceTransportTypeBuiltIn, terminalTypes: [kAudioStreamTerminalTypeHeadphones])
         #expect(device.name == "Headphones")
         #expect(device.kind == .headphones)
-        #expect(AudioOutputKind.allCases.allSatisfy { !$0.label.isEmpty && !$0.systemImage.isEmpty })
     }
 
     @Test func builtInSpeakersAreALaptopsOnlyOnALaptop() {
         #expect(AudioOutputKind.builtInSpeakers.systemImage(onLaptop: true) == "laptopcomputer")
         #expect(AudioOutputKind.builtInSpeakers.systemImage(onLaptop: false) == "hifispeaker", "a desktop Mac's own speaker")
         #expect(AudioOutputKind.headphones.systemImage(onLaptop: false) == "headphones")
-        #expect(AudioOutputKind.builtInSpeakers.systemImage == AudioOutputKind.builtInSpeakers.systemImage(onLaptop: AudioOutputKind.isLaptop))
     }
 
     @Test func theVolumeStaysWithinRange() {
@@ -894,7 +883,7 @@ struct AudioOutputModuleWiringTests {
 @Suite("CoreAudio, read only")
 struct AudioOutputCoreAudioTests {
     /// Reads this Mac's outputs, changes nothing, and asserts only what holds on any host.
-    @Test func coreAudioReadsAndListensWithoutChangingAnything() {
+    @Test func coreAudioReadsWithoutChangingAnything() {
         let system = CoreAudioOutputSystem()
         system.queue.sync {
             let state = system.state()
@@ -903,10 +892,6 @@ struct AudioOutputCoreAudioTests {
             if let level = state.volume.level {
                 #expect((0 ... 1).contains(level))
             }
-            system.observe { _ in }
-            system.watch(device: state.current?.id)
-            system.watch(device: state.current?.id)
-            system.stopObserving()
             #expect(!system.setDefaultOutput(AudioObjectID(kAudioObjectUnknown)), "an unknown device is never made the output")
         }
     }

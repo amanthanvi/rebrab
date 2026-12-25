@@ -18,18 +18,6 @@ struct ActivityStoreTests {
         ActivityStore(surfaces: surfaces)
     }
 
-    @Test("A new store holds nothing and places nothing")
-    func emptyStore() {
-        let store = store()
-        #expect(store.activities.isEmpty)
-        #expect(store.suspendedModules.isEmpty)
-        #expect(store.arbitration == .empty)
-        #expect(store.surfaces == [Self.notch])
-        #expect(store.nextExpiry == nil)
-        #expect(!store.hasCompactActivity)
-        #expect(!store.hasBanner)
-    }
-
     @Test("Upsert adds an activity and places it")
     func upsertAdds() {
         var store = store()

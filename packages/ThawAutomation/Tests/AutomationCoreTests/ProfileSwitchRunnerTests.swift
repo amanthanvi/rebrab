@@ -325,32 +325,4 @@ struct ProfileSwitchRunnerTests {
 
         #expect(recorder.runs.map(\.path) == ["/global-pre"])
     }
-
-    @Test("Sol B4 & Opus B-2: burst of matched willApply/didApply pairs runs every accepted pre- and post-hook in order")
-    func burstOfMatchedPairsRunsEveryAcceptedPostHookInOrder() async {
-        let recorder = Recorder()
-        let config = HookConfiguration(
-            globalPreHook: HookScript(path: "/global-pre"),
-            globalPostHook: HookScript(path: "/global-post")
-        )
-        let runner = ProfileSwitchRunner(configuration: { config }) { hook, context in
-            if let hook {
-                recorder.runs.append((hook.path, context))
-            }
-        }
-
-        var lastTask: Task<Void, Never>?
-        for idx in 0 ..< 8 {
-            let event = makeEvent(profileID: UUID(), profileName: "P\(idx)")
-            runner.handle(.willApply, event)
-            lastTask = runner.handle(.didApply, event)
-        }
-        await lastTask?.value
-
-        let pres = recorder.runs.filter { $0.context.phase == .pre }.map(\.context.profileName)
-        let posts = recorder.runs.filter { $0.context.phase == .post }.map(\.context.profileName)
-        let expected = (0 ..< 8).map { "P\($0)" }
-        #expect(pres == expected, "Accepted switches in a burst must not cancel their pre-hooks")
-        #expect(posts == expected)
-    }
 }

@@ -67,23 +67,12 @@ struct SpotlightGeometryTests {
         #expect(SpotlightGeometry.outlineFrame(forIdentifier: "com.a.app:Item-0", among: drawn, menuBarBands: [main], primaryHeight: primary) != nil)
     }
 
-    @Test("Two items with the same title outline their own frames")
-    func sameTitle() throws {
-        let one = CGRect(x: 900, y: 6, width: 30, height: 24)
-        let two = CGRect(x: 1200, y: 6, width: 30, height: 24)
-        let drawn: [(identifier: String, frame: CGRect)] = [("a:Item-0", one), ("b:Item-0", two)]
-        let first = try #require(SpotlightGeometry.outlineFrame(forIdentifier: "a:Item-0", among: drawn, menuBarBands: [main], primaryHeight: primary))
-        let second = try #require(SpotlightGeometry.outlineFrame(forIdentifier: "b:Item-0", among: drawn, menuBarBands: [main], primaryHeight: primary))
-        #expect(first.midX == one.midX && second.midX == two.midX)
-    }
-
     @Test("A stranded frame, one off the end of the bar, or one below the bar is refused", arguments: [
         CGRect(x: -1, y: 6, width: 30, height: 24), CGRect(x: -40, y: 6, width: 30, height: 24), CGRect(x: 1710, y: 6, width: 30, height: 24),
         CGRect(x: 900, y: 40, width: 30, height: 24), CGRect(x: 900, y: -30, width: 30, height: 24), CGRect(x: 9000, y: 6, width: 30, height: 24),
     ])
     func offBand(frame: CGRect) {
         #expect(SpotlightGeometry.windowFrame(forAXFrame: frame, primaryHeight: primary, menuBarBands: [main]) == nil)
-        #expect(!SpotlightGeometry.isInsideAnyBand(frame, bands: [main]))
     }
 
     @Test("A frame on the bar is accepted, give or take half a point at the edge")

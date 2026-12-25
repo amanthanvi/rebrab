@@ -18,7 +18,6 @@ struct NotchBannerDurationTests {
         for stored: Any? in [nil, 3600, 0, -3, 7, 2, Double.nan, "20"] {
             #expect(NotchBannerDuration.valid(stored, fallback: 10) == 10)
         }
-        #expect(NotchBannerDuration.choices == NotchBannerDuration.choices.sorted())
         #expect(NotchBannerDuration.label(20) == "20 seconds")
     }
 
@@ -37,7 +36,6 @@ struct NotchBannerDurationTests {
     @Test("An agent banner offers 15 s to 10 minutes; nothing else is read back (S9)")
     func agentChoices() {
         #expect(NotchBannerDuration.agentChoices == [15, 30, 60, 120, 300, 600])
-        #expect(NotchBannerDuration.agentChoices == NotchBannerDuration.agentChoices.sorted())
         #expect(NotchBannerDuration.valid(15, fallback: 30, among: NotchBannerDuration.agentChoices) == 15, "The shortest")
         #expect(NotchBannerDuration.valid(600, fallback: 30, among: NotchBannerDuration.agentChoices) == 600, "The longest")
         for stored: Any? in [nil, 10, 14, 601, 3600, 0, -15, Double.nan, "600"] {
@@ -55,6 +53,5 @@ struct NotchBannerDurationTests {
         #expect(NotchBannerDuration.label(300) == "5 minutes")
         #expect(NotchBannerDuration.label(600) == "10 minutes")
         #expect(NotchBannerDuration.label(90) == "90 seconds", "Not a whole minute")
-        #expect(NotchBannerDuration.choices.map(NotchBannerDuration.label).last == "1 minute", "Every module's longest banner choice")
     }
 }

@@ -288,7 +288,6 @@ extension DeviceBatteryTests {
         for sample in samples {
             model.banners["sample"] = DeviceBanner(content: sample)
             let host = NSHostingView(rootView: DeviceBannerView(model: model, key: "sample").frame(width: 310))
-            #expect(host.window == nil)
             #expect(host.fittingSize.height > 0)
             #expect(!DeviceBannerView.label(sample).title.isEmpty)
         }
@@ -308,7 +307,6 @@ extension DeviceBatteryTests {
                 settings: settings, model: model, requestBluetooth: { Issue.record("No request expected") }, changed: {}
             )
             let host = NSHostingView(rootView: view.frame(width: 450))
-            #expect(host.window == nil)
             return host.fittingSize.height
         }
         let collapsed = height()

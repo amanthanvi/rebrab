@@ -13,20 +13,6 @@ import Testing
 struct SurfaceArbiterTests {
     private static let notch = SurfaceSlots.notch(id: "notch", leadingEarAvailable: false)
 
-    // MARK: Ported from the legacy AttentionCore tests
-
-    @Test("Quiet the notch permits only critical activities")
-    func quietPermitsOnlyCritical() {
-        let surface = SurfaceSlots(id: "notch", kind: .notchIsland, capacities: [.center: 1])
-        let passive = Fixture.activity("passive", priority: 20, interruption: .passive, lanes: [.center])
-        let critical = Fixture.activity("critical", priority: 10, interruption: .critical, lanes: [.center])
-
-        let result = SurfaceArbiter.arbitrate([passive, critical], on: [surface], inputs: Fixture.inputs(isQuiet: true))
-
-        #expect(result.placements.map(\.activity) == [critical.id])
-        #expect(result.unplaced == [passive.id: .quieted])
-    }
-
     @Test("An exclusive activity blocks lower-priority work on the same surface")
     func exclusiveBlocksLowerPriority() {
         let surface = SurfaceSlots(id: "notch", kind: .notchIsland, capacities: [.center: 2])
@@ -49,28 +35,16 @@ struct SurfaceArbiterTests {
         #expect(result.unplaced.isEmpty)
     }
 
-    @Test("A quieted activity leaves its lane free for a critical one ranked after it")
-    func quietedActivityTakesNoCapacity() {
-        let active = Fixture.activity("a", priority: 50, interruption: .active)
+    @Test("A quieted activity leaves its lane free for a critical one ranked after it", arguments: [InterruptionLevel.passive, .active])
+    func quietedActivityTakesNoCapacity(level: InterruptionLevel) {
+        let quieted = Fixture.activity("a", priority: 50, interruption: level)
         let critical = Fixture.activity("b", priority: 1, interruption: .critical)
-        let result = SurfaceArbiter.arbitrate([active, critical], on: [Self.notch], inputs: Fixture.inputs(isQuiet: true))
+        let result = SurfaceArbiter.arbitrate([quieted, critical], on: [Self.notch], inputs: Fixture.inputs(isQuiet: true))
         #expect(result.activities(in: .trailing, on: "notch") == [critical.id])
-        #expect(result.unplaced == [active.id: .quieted])
+        #expect(result.unplaced == [quieted.id: .quieted])
     }
 
     // MARK: Ranking
-
-    @Test("The user's module order beats priority, and unlisted modules rank last")
-    func moduleOrderFirst() {
-        let listedLow = Fixture.activity("calendar", priority: 0)
-        let listedHigh = Fixture.activity("music", priority: 100)
-        let unlisted = Fixture.activity("weather", priority: 1000)
-        let ranked = SurfaceArbiter.rank(
-            [unlisted, listedHigh, listedLow],
-            inputs: Fixture.inputs(moduleOrder: ["calendar", "music"])
-        )
-        #expect(ranked.map(\.id) == [listedLow.id, listedHigh.id, unlisted.id])
-    }
 
     @Test("A module listed twice keeps its first position")
     func duplicateModuleOrderKeepsFirst() {
@@ -78,31 +52,6 @@ struct SurfaceArbiterTests {
         let second = Fixture.activity("b")
         let ranked = SurfaceArbiter.rank([first, second], inputs: Fixture.inputs(moduleOrder: ["b", "a", "b"]))
         #expect(ranked.map(\.id) == [second.id, first.id])
-    }
-
-    @Test("Within a module, higher priority ranks first")
-    func priorityOrder() {
-        let low = Fixture.activity("m", "low", priority: 1, interruption: .critical, createdAt: Fixture.now.addingTimeInterval(-60))
-        let high = Fixture.activity("m", "high", priority: 2, interruption: .passive)
-        let ranked = SurfaceArbiter.rank([low, high], inputs: Fixture.inputs())
-        #expect(ranked.map(\.id) == [high.id, low.id])
-    }
-
-    @Test("At equal priority, the higher interruption level ranks first")
-    func interruptionOrder() {
-        let passive = Fixture.activity("m", "a", interruption: .passive, createdAt: Fixture.now.addingTimeInterval(-60))
-        let active = Fixture.activity("m", "b", interruption: .active, createdAt: Fixture.now.addingTimeInterval(-30))
-        let critical = Fixture.activity("m", "c", interruption: .critical)
-        let ranked = SurfaceArbiter.rank([passive, active, critical], inputs: Fixture.inputs())
-        #expect(ranked.map(\.id) == [critical.id, active.id, passive.id])
-    }
-
-    @Test("At equal priority and interruption, the older activity ranks first")
-    func ageOrder() {
-        let newer = Fixture.activity("m", "a", createdAt: Fixture.now)
-        let older = Fixture.activity("m", "z", createdAt: Fixture.now.addingTimeInterval(-1))
-        let ranked = SurfaceArbiter.rank([newer, older], inputs: Fixture.inputs())
-        #expect(ranked.map(\.id) == [older.id, newer.id])
     }
 
     @Test("Ties fall to the activity ID: module, then key")
@@ -122,6 +71,7 @@ struct SurfaceArbiterTests {
             Fixture.activity("music", "p1old", priority: 1, createdAt: Fixture.now.addingTimeInterval(-10)),
             Fixture.activity("music", "p1new", priority: 1),
             Fixture.activity("music", "p1newB", priority: 1),
+            Fixture.activity("music", "p1passive", priority: 1, interruption: .passive, createdAt: Fixture.now.addingTimeInterval(-60)),
             Fixture.activity("calendar", "x", priority: 100),
             Fixture.activity("zz", "u", priority: 1000),
             Fixture.activity("aa", "u", priority: 0),

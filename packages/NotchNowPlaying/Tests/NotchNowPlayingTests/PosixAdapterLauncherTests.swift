@@ -281,33 +281,6 @@ struct PosixAdapterLauncherTests {
         #expect(inc.contains { $0.hasSuffix("/darwin-thread-multi-2level") && !$0.contains("Extras") })
     }
 
-    @Test func aPathThatClimbsOutOfSystemPerlDoesNotLoad() async throws {
-        let planted = try plantedStrict()
-        defer { try? FileManager.default.removeItem(at: planted.folder) }
-        let script = planted.folder.appending(path: "uses-strict.pl")
-        try Data("use strict; print \"ok\\n\";\n".utf8).write(to: script)
-        let climbing = "/System/Library/Perl/../../..\(planted.folder.path(percentEncoded: false))"
-
-        // Round 3's prefix test let this through, so the test can tell.
-        let control = ChildRecorder()
-        let prefixOnly = AdapterCommand(
-            executable: "/usr/bin/perl",
-            arguments: ["-e", #"BEGIN { @INC = grep { index($_, "/System/Library/Perl/") == 0 } @INC } do shift; die $@ if $@"#, "--", script.path(percentEncoded: false)],
-            environment: ["PATH": "/usr/bin:/bin", "PERL5LIB": climbing]
-        )
-        _ = try PosixAdapterLauncher(timing: Self.eofOnly).launch(prefixOnly, events: control.events)
-        #expect(try await control.waitForExit(within: .seconds(5)) == .exited(0))
-        #expect(FileManager.default.fileExists(atPath: planted.marker.path(percentEncoded: false)))
-        try FileManager.default.removeItem(at: planted.marker)
-
-        let recorder = ChildRecorder()
-        _ = try PosixAdapterLauncher(timing: Self.eofOnly).launch(throughPrologue(script, perl5lib: climbing), events: recorder.events)
-
-        #expect(try await recorder.waitForExit(within: .seconds(5)) == .exited(0))
-        #expect(recorder.lines == ["ok"])
-        #expect(!FileManager.default.fileExists(atPath: planted.marker.path(percentEncoded: false)))
-    }
-
     @Test func aScriptThePrologueCantReadExitsNonZeroAndSaysSo() async throws {
         let recorder = ChildRecorder()
         let missing = URL(fileURLWithPath: "/nonexistent/mediaremote-adapter.pl")
@@ -319,18 +292,21 @@ struct PosixAdapterLauncherTests {
         #expect(recorder.diagnosticsAtExit == ["cannot read /nonexistent/mediaremote-adapter.pl"])
     }
 
-    @Test func aModulePlantedOnPERL5LIBDoesNotLoadThroughThePrologue() async throws {
+    /// `PERL5LIB` names the planted folder itself, or by a path that climbs out of the system Perl folder to it.
+    @Test(arguments: ["", "/System/Library/Perl/../../.."])
+    func aModulePlantedOnPERL5LIBDoesNotLoadThroughThePrologue(climb: String) async throws {
         let planted = try plantedStrict()
         defer { try? FileManager.default.removeItem(at: planted.folder) }
         let script = planted.folder.appending(path: "uses-strict.pl")
         try Data("use strict; print \"ok\\n\";\n".utf8).write(to: script)
+        let library = climb + planted.folder.path(percentEncoded: false)
 
         // Without the prologue the plant loads, so the test can tell.
         let control = ChildRecorder()
         let plain = AdapterCommand(
             executable: "/usr/bin/perl",
             arguments: [script.path(percentEncoded: false)],
-            environment: ["PATH": "/usr/bin:/bin", "PERL5LIB": planted.folder.path(percentEncoded: false)]
+            environment: ["PATH": "/usr/bin:/bin", "PERL5LIB": library]
         )
         _ = try PosixAdapterLauncher(timing: Self.eofOnly).launch(plain, events: control.events)
         #expect(try await control.waitForExit(within: .seconds(5)) == .exited(0))
@@ -338,7 +314,7 @@ struct PosixAdapterLauncherTests {
         try FileManager.default.removeItem(at: planted.marker)
 
         let recorder = ChildRecorder()
-        _ = try PosixAdapterLauncher(timing: Self.eofOnly).launch(throughPrologue(script, perl5lib: planted.folder.path(percentEncoded: false)), events: recorder.events)
+        _ = try PosixAdapterLauncher(timing: Self.eofOnly).launch(throughPrologue(script, perl5lib: library), events: recorder.events)
 
         #expect(try await recorder.waitForExit(within: .seconds(5)) == .exited(0))
         #expect(recorder.lines == ["ok"])

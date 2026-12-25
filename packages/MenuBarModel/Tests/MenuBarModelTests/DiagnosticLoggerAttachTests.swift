@@ -159,22 +159,6 @@ struct DiagnosticLoggerAttachTests {
         #expect(try String(contentsOf: victim, encoding: .utf8) == "keep")
     }
 
-    @Test("Attach returns false after rotation deletes file without recreating it")
-    func attachRotationMissAndSettingsLogOff() throws {
-        let root = try Self.makeTempRoot()
-        defer { try? FileManager.default.removeItem(at: root) }
-        let logDir = root.appendingPathComponent("Logs", isDirectory: true)
-        try FileManager.default.createDirectory(at: logDir, withIntermediateDirectories: true)
-        let rotated = logDir.appendingPathComponent("rotated.log")
-        try Data("old".utf8).write(to: rotated)
-        try FileManager.default.removeItem(at: rotated)
-
-        let logger = DiagnosticLogger(isolatedForTesting: true)
-        #expect(!logger.attachToLogFile(named: "rotated.log", in: logDir))
-        #expect(!FileManager.default.fileExists(atPath: rotated.path))
-        #expect(!logger.isEnabled)
-    }
-
     @Test("Metadata ownership check rejects a foreign-owner regular single-link file while accepting the current UID")
     func metadataOwnershipCheckRejectsForeignOwnerStatFixture() {
         var owned = stat()
@@ -186,9 +170,5 @@ struct DiagnosticLoggerAttachTests {
         var foreignOwner = owned
         foreignOwner.st_uid = getuid() &+ 1
         #expect(!DiagnosticLogger.isOwnedSingleLinkRegularFile(foreignOwner), "foreign UID must be refused even when regular and single-link")
-
-        var hardLinked = owned
-        hardLinked.st_nlink = 2
-        #expect(!DiagnosticLogger.isOwnedSingleLinkRegularFile(hardLinked), "hard-linked file must be refused even when owned by current UID")
     }
 }

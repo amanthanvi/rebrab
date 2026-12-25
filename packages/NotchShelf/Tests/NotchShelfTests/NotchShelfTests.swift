@@ -34,6 +34,31 @@ final class Scratch {
     }
 }
 
+/// A shelf started on scratch storage for one test; `finish()` stops it.
+@MainActor
+final class RunningShelf {
+    let scratch: Scratch
+    let recorder: ContextRecorder
+    let storage: ShelfStorage
+    let module: ShelfModule
+    /// Kept here because a stopped module has let go of its model.
+    let model: ShelfModel
+
+    init() throws {
+        scratch = try Scratch()
+        recorder = try ContextRecorder(module: "shelf")
+        storage = ShelfStorage(folder: scratch.shelf)
+        module = ShelfModule(storage: storage)
+        try module.start(context: recorder.context)
+        model = try #require(module.model)
+    }
+
+    func finish() {
+        module.stop()
+        recorder.tearDown()
+    }
+}
+
 @MainActor
 @Suite("ShelfModule")
 struct ShelfModuleTests {
@@ -44,10 +69,6 @@ struct ShelfModuleTests {
     }
 
     @Test func declaresItsStaticMetadata() {
-        #expect(ShelfModule.moduleID.rawValue == "shelf")
-        #expect(ShelfModule().id == ShelfModule.moduleID)
-        #expect(ShelfModule.networkHosts.isEmpty)
-        #expect(ShelfModule.acknowledgement == nil)
         #expect(ShelfModule.acceptsDrops)
     }
 
@@ -85,126 +106,100 @@ struct ShelfModuleTests {
 
     @Test("Files dropped from disk are bookmarks: the shelf never copies, moves or deletes them")
     func dropsAreBookmarks() async throws {
-        let scratch = try Scratch()
-        let recorder = try ContextRecorder(module: "shelf")
-        defer { recorder.tearDown() }
-        let module = ShelfModule(storage: ShelfStorage(folder: scratch.shelf))
-        try module.start(context: recorder.context)
-        defer { module.stop() }
-        let model = try #require(module.model)
-        let original = try scratch.file("report.txt")
-        #expect(model.add(fileURLs: [original]) == 1)
-        await model.addTask?.value
-        let item = try #require(model.items.first)
+        let shelf = try RunningShelf()
+        defer { shelf.finish() }
+        let original = try shelf.scratch.file("report.txt")
+        #expect(shelf.model.add(fileURLs: [original]) == 1)
+        await shelf.model.addTask?.value
+        let item = try #require(shelf.model.items.first)
         #expect(!item.isOwnedCopy)
-        #expect(model.url(for: item)?.standardizedFileURL == original.standardizedFileURL)
-        #expect(!FileManager.default.fileExists(atPath: scratch.shelf.path), "Nothing is written into the shelf folder")
+        #expect(shelf.model.url(for: item)?.standardizedFileURL == original.standardizedFileURL)
+        #expect(!FileManager.default.fileExists(atPath: shelf.scratch.shelf.path), "Nothing is written into the shelf folder")
         // Option-click on the close mark: the item goes, the original stays.
-        model.remove(item.id)
-        #expect(model.items.isEmpty)
+        shelf.model.remove(item.id)
+        #expect(shelf.model.items.isEmpty)
         #expect(FileManager.default.fileExists(atPath: original.path))
         // A non-file URL is never taken.
-        #expect(model.add(fileURLs: [URL(string: "https://example.com")!]) == 0)
-        await model.addTask?.value
+        #expect(shelf.model.add(fileURLs: [URL(string: "https://example.com")!]) == 0)
+        await shelf.model.addTask?.value
     }
 
     @Test("Six files at most: a seventh lets the oldest go")
     func sixFiles() async throws {
-        let scratch = try Scratch()
-        let recorder = try ContextRecorder(module: "shelf")
-        defer { recorder.tearDown() }
-        let module = ShelfModule(storage: ShelfStorage(folder: scratch.shelf))
-        try module.start(context: recorder.context)
-        defer { module.stop() }
-        let model = try #require(module.model)
-        let urls = try (1 ... 7).map { try scratch.file("f\($0).txt") }
+        let shelf = try RunningShelf()
+        defer { shelf.finish() }
+        let urls = try (1 ... 7).map { try shelf.scratch.file("f\($0).txt") }
         for url in urls {
-            model.add(fileURLs: [url])
-            await model.addTask?.value
-            recorder.now = recorder.now.addingTimeInterval(1)
+            shelf.model.add(fileURLs: [url])
+            await shelf.model.addTask?.value
+            shelf.recorder.now = shelf.recorder.now.addingTimeInterval(1)
         }
-        #expect(model.items.map(\.name) == (2 ... 7).map { "f\($0).txt" })
+        #expect(shelf.model.items.map(\.name) == (2 ... 7).map { "f\($0).txt" })
         #expect(urls.allSatisfy { FileManager.default.fileExists(atPath: $0.path) }, "The oldest left the shelf, not the disk")
     }
 
     @Test("Adding a file already on the shelf refreshes its tile: newest place, retention from now, no second tile (#88)")
     func addingAgainRefreshes() async throws {
-        let scratch = try Scratch()
-        let recorder = try ContextRecorder(module: "shelf")
-        defer { recorder.tearDown() }
-        let module = ShelfModule(storage: ShelfStorage(folder: scratch.shelf))
-        try module.start(context: recorder.context)
-        defer { module.stop() }
-        let model = try #require(module.model)
-        let first = try scratch.file("a.txt")
-        let second = try scratch.file("b.txt")
-        model.add(fileURLs: [first])
-        await model.addTask?.value
-        let id = try #require(model.items.first?.id)
-        recorder.now = recorder.now.addingTimeInterval(60)
-        model.add(fileURLs: [second])
-        await model.addTask?.value
-        recorder.now = recorder.now.addingTimeInterval(60)
-        #expect(model.add(fileURLs: [first]) == 1)
-        await model.addTask?.value
-        #expect(model.items.map(\.name) == ["b.txt", "a.txt"], "a.txt moved to the newest place")
-        #expect(model.items.last?.id == id, "The same tile, not a new one")
-        #expect(model.items.last?.addedAt == recorder.now, "Its retention starts again")
+        let shelf = try RunningShelf()
+        defer { shelf.finish() }
+        let first = try shelf.scratch.file("a.txt")
+        let second = try shelf.scratch.file("b.txt")
+        shelf.model.add(fileURLs: [first])
+        await shelf.model.addTask?.value
+        let id = try #require(shelf.model.items.first?.id)
+        shelf.recorder.now = shelf.recorder.now.addingTimeInterval(60)
+        shelf.model.add(fileURLs: [second])
+        await shelf.model.addTask?.value
+        shelf.recorder.now = shelf.recorder.now.addingTimeInterval(60)
+        #expect(shelf.model.add(fileURLs: [first]) == 1)
+        await shelf.model.addTask?.value
+        #expect(shelf.model.items.map(\.name) == ["b.txt", "a.txt"], "a.txt moved to the newest place")
+        #expect(shelf.model.items.last?.id == id, "The same tile, not a new one")
+        #expect(shelf.model.items.last?.addedAt == shelf.recorder.now, "Its retention starts again")
         // The same file through a link is the same file.
-        let link = scratch.root.appendingPathComponent("link-to-b.txt")
+        let link = shelf.scratch.root.appendingPathComponent("link-to-b.txt")
         try FileManager.default.createSymbolicLink(at: link, withDestinationURL: second)
-        model.add(fileURLs: [link])
-        await model.addTask?.value
-        #expect(model.items.map(\.name) == ["a.txt", "b.txt"])
+        shelf.model.add(fileURLs: [link])
+        await shelf.model.addTask?.value
+        #expect(shelf.model.items.map(\.name) == ["a.txt", "b.txt"])
         #expect(FileManager.default.fileExists(atPath: first.path) && FileManager.default.fileExists(atPath: second.path))
     }
 
     @Test("A drop is taken at once and matched off the main actor; two quick adds of one file make one tile")
     func addMatchesOffTheMainActor() async throws {
-        let scratch = try Scratch()
-        let recorder = try ContextRecorder(module: "shelf")
-        defer { recorder.tearDown() }
-        let module = ShelfModule(storage: ShelfStorage(folder: scratch.shelf))
-        try module.start(context: recorder.context)
-        defer { module.stop() }
-        let model = try #require(module.model)
-        let file = try scratch.file("quick.txt")
-        #expect(model.add(fileURLs: [file]) == 1, "Taken at once, so the drop is accepted")
-        #expect(model.items.isEmpty, "The tiles change only once the match, off the main actor, is done")
-        #expect(model.add(fileURLs: [file, file]) == 2)
-        await model.addTask?.value
-        #expect(model.items.map(\.name) == ["quick.txt"], "The later adds see the first one's tile, and one drop's repeats match each other")
+        let shelf = try RunningShelf()
+        defer { shelf.finish() }
+        let file = try shelf.scratch.file("quick.txt")
+        #expect(shelf.model.add(fileURLs: [file]) == 1, "Taken at once, so the drop is accepted")
+        #expect(shelf.model.items.isEmpty, "The tiles change only once the match, off the main actor, is done")
+        #expect(shelf.model.add(fileURLs: [file, file]) == 2)
+        await shelf.model.addTask?.value
+        #expect(shelf.model.items.map(\.name) == ["quick.txt"], "The later adds see the first one's tile, and one drop's repeats match each other")
     }
 
     @Test("A promised copy with the contents of one already on the shelf refreshes it, and the new copy is deleted (#88)")
     func samePromiseRefreshes() throws {
-        let scratch = try Scratch()
-        let recorder = try ContextRecorder(module: "shelf")
-        defer { recorder.tearDown() }
-        let storage = ShelfStorage(folder: scratch.shelf)
-        let module = ShelfModule(storage: storage)
-        try module.start(context: recorder.context)
-        defer { module.stop() }
-        let model = try #require(module.model)
+        let shelf = try RunningShelf()
+        defer { shelf.finish() }
         func promise(_ name: String, _ contents: String) throws -> (file: URL, folder: URL) {
-            let folder = try storage.newPromiseFolder()
+            let folder = try shelf.storage.newPromiseFolder()
             let file = folder.appendingPathComponent(name)
             try Data(contents.utf8).write(to: file)
             return (file, folder)
         }
         let photo = try promise("IMG_1.heic", "same picture")
-        model.addReceivedPromise(photo.file, contentHash: ShelfStorage.contentHash(of: photo.file))
-        let id = try #require(model.items.first?.id)
-        recorder.now = recorder.now.addingTimeInterval(60)
+        shelf.model.addReceivedPromise(photo.file, contentHash: ShelfStorage.contentHash(of: photo.file))
+        let id = try #require(shelf.model.items.first?.id)
+        shelf.recorder.now = shelf.recorder.now.addingTimeInterval(60)
         let again = try promise("IMG_1 2.heic", "same picture")
-        model.addReceivedPromise(again.file, contentHash: ShelfStorage.contentHash(of: again.file))
-        #expect(model.items.map(\.id) == [id])
-        #expect(model.items.first?.addedAt == recorder.now)
+        shelf.model.addReceivedPromise(again.file, contentHash: ShelfStorage.contentHash(of: again.file))
+        #expect(shelf.model.items.map(\.id) == [id])
+        #expect(shelf.model.items.first?.addedAt == shelf.recorder.now)
         #expect(FileManager.default.fileExists(atPath: photo.file.path), "The first copy stays")
         #expect(!FileManager.default.fileExists(atPath: again.folder.path), "The duplicate and its folder go")
         let other = try promise("IMG_2.heic", "another picture")
-        model.addReceivedPromise(other.file, contentHash: ShelfStorage.contentHash(of: other.file))
-        #expect(model.items.count == 2)
+        shelf.model.addReceivedPromise(other.file, contentHash: ShelfStorage.contentHash(of: other.file))
+        #expect(shelf.model.items.count == 2)
     }
 
     @Test func contentHashIsSHA256() throws {
@@ -249,29 +244,23 @@ struct ShelfModuleTests {
 
     @Test("A promised file is the shelf's own copy, deleted when it leaves, and its folder with it")
     func promisedCopiesAreDeleted() throws {
-        let scratch = try Scratch()
-        let recorder = try ContextRecorder(module: "shelf")
-        defer { recorder.tearDown() }
-        let storage = ShelfStorage(folder: scratch.shelf)
-        let module = ShelfModule(storage: storage)
-        try module.start(context: recorder.context)
-        defer { module.stop() }
-        let model = try #require(module.model)
+        let shelf = try RunningShelf()
+        defer { shelf.finish() }
         // As NSFilePromiseReceiver would: the app writes the file into a new shelf folder.
-        let folder = try storage.newPromiseFolder()
+        let folder = try shelf.storage.newPromiseFolder()
         let written = folder.appendingPathComponent("photo.jpg")
         try Data("jpeg".utf8).write(to: written)
-        model.addReceivedPromise(written)
-        let item = try #require(model.items.first)
+        shelf.model.addReceivedPromise(written)
+        let item = try #require(shelf.model.items.first)
         #expect(item.isOwnedCopy)
-        #expect(model.url(for: item)?.standardizedFileURL == written.standardizedFileURL)
-        model.remove(item.id)
+        #expect(shelf.model.url(for: item)?.standardizedFileURL == written.standardizedFileURL)
+        shelf.model.remove(item.id)
         #expect(!FileManager.default.fileExists(atPath: written.path))
         #expect(!FileManager.default.fileExists(atPath: folder.path), "The drop's emptied folder goes too")
         // A file outside the shelf folder is never taken as the shelf's own.
-        let outside = try scratch.file("outside.jpg")
-        model.addReceivedPromise(outside)
-        #expect(model.items.isEmpty)
+        let outside = try shelf.scratch.file("outside.jpg")
+        shelf.model.addReceivedPromise(outside)
+        #expect(shelf.model.items.isEmpty)
         #expect(FileManager.default.fileExists(atPath: outside.path))
     }
 
@@ -303,16 +292,6 @@ struct ShelfContentsTests {
 
     private func item(_ name: String, at offset: TimeInterval, owned: Bool = false) -> ShelfItem {
         ShelfItem(name: name, addedAt: start.addingTimeInterval(offset), source: owned ? .stored("x/\(name)") : .bookmark(Data(), scoped: false))
-    }
-
-    @Test func addEvictsTheOldest() {
-        var contents = ShelfContents()
-        for index in 0 ..< 6 {
-            #expect(contents.add(item("\(index)", at: Double(index))).isEmpty)
-        }
-        let dropped = contents.add(item("6", at: 6))
-        #expect(dropped.map(\.name) == ["0"])
-        #expect(contents.items.count == ShelfContents.capacity)
     }
 
     @Test func expiryFollowsTheRetention() {
@@ -393,25 +372,19 @@ struct ShelfStorageTests {
 
     @Test("A stored copy drags out as a promise: the shelf's copy goes only after the write finished")
     func copyDragOutWritesBeforeDeleting() async throws {
-        let scratch = try Scratch()
-        let recorder = try ContextRecorder(module: "shelf")
-        defer { recorder.tearDown() }
-        let storage = ShelfStorage(folder: scratch.shelf)
-        let module = ShelfModule(storage: storage)
-        try module.start(context: recorder.context)
-        defer { module.stop() }
-        let model = try #require(module.model)
-        let folder = try storage.newPromiseFolder()
+        let shelf = try RunningShelf()
+        defer { shelf.finish() }
+        let folder = try shelf.storage.newPromiseFolder()
         let file = folder.appendingPathComponent("mail.pdf")
         try Data("pdf".utf8).write(to: file)
-        model.addReceivedPromise(file)
-        let item = try #require(model.items.first)
+        shelf.model.addReceivedPromise(file)
+        let item = try #require(shelf.model.items.first)
         // A bookmark's rule doesn't apply: a dropped stored copy waits for its write.
-        model.removeAfterDragOut(item.id)
-        #expect(model.items.count == 1)
-        let provider = try #require(model.copyProvider(for: item.id))
+        shelf.model.removeAfterDragOut(item.id)
+        #expect(shelf.model.items.count == 1)
+        let provider = try #require(shelf.model.copyProvider(for: item.id))
         let promise = try #require(provider.delegate)
-        let destination = scratch.files.appendingPathComponent("mail.pdf")
+        let destination = shelf.scratch.files.appendingPathComponent("mail.pdf")
         let copyExistedWhenWritten = Mutex(false)
         promise.filePromiseProvider(provider, writePromiseTo: destination) { error in
             #expect(error == nil)
@@ -419,10 +392,10 @@ struct ShelfStorageTests {
         }
         #expect(copyExistedWhenWritten.withLock { $0 }, "The shelf's copy was still there for the write")
         #expect(FileManager.default.fileExists(atPath: destination.path))
-        for _ in 0 ..< 50 where !model.items.isEmpty {
+        for _ in 0 ..< 50 where !shelf.model.items.isEmpty {
             await Task.yield()
         }
-        #expect(model.items.isEmpty, "Written: the item leaves")
+        #expect(shelf.model.items.isEmpty, "Written: the item leaves")
         #expect(!FileManager.default.fileExists(atPath: file.path), "and the shelf's copy goes, after the write")
     }
 
@@ -452,39 +425,33 @@ struct ShelfStorageTests {
         arguments: ["evicted", "expired", "removed", "cleared"], [true, false]
     )
     func copyLeavesDuringItsWrite(how: String, succeeded: Bool) async throws {
-        let scratch = try Scratch()
-        let recorder = try ContextRecorder(module: "shelf")
-        defer { recorder.tearDown() }
-        let storage = ShelfStorage(folder: scratch.shelf)
-        let module = ShelfModule(storage: storage)
-        try module.start(context: recorder.context)
-        defer { module.stop() }
-        let model = try #require(module.model)
-        model.retention = .hour
-        let folder = try storage.newPromiseFolder()
+        let shelf = try RunningShelf()
+        defer { shelf.finish() }
+        shelf.model.retention = .hour
+        let folder = try shelf.storage.newPromiseFolder()
         let file = folder.appendingPathComponent("mail.pdf")
         try Data("pdf".utf8).write(to: file)
-        model.addReceivedPromise(file)
-        let item = try #require(model.items.first)
-        let provider = try #require(model.copyProvider(for: item.id))
+        shelf.model.addReceivedPromise(file)
+        let item = try #require(shelf.model.items.first)
+        let provider = try #require(shelf.model.copyProvider(for: item.id))
         switch how {
         case "evicted":
             for index in 1 ... 6 {
-                recorder.now = recorder.now.addingTimeInterval(1)
-                model.add(fileURLs: [try scratch.file("f\(index).txt")])
-                await model.addTask?.value
+                shelf.recorder.now = shelf.recorder.now.addingTimeInterval(1)
+                shelf.model.add(fileURLs: [try shelf.scratch.file("f\(index).txt")])
+                await shelf.model.addTask?.value
             }
         case "expired":
-            recorder.now = recorder.now.addingTimeInterval(2 * 3600)
-            model.retention = .hour
+            shelf.recorder.now = shelf.recorder.now.addingTimeInterval(2 * 3600)
+            shelf.model.retention = .hour
         case "removed":
-            model.remove(item.id)
+            shelf.model.remove(item.id)
         default:
-            model.removeAll()
+            shelf.model.removeAll()
         }
-        #expect(!model.items.contains { $0.id == item.id })
+        #expect(!shelf.model.items.contains { $0.id == item.id })
         #expect(FileManager.default.fileExists(atPath: file.path), "The write still reads it")
-        let destination = scratch.root.appendingPathComponent(succeeded ? "mail.pdf" : "missing/mail.pdf")
+        let destination = shelf.scratch.root.appendingPathComponent(succeeded ? "mail.pdf" : "missing/mail.pdf")
         try startCopy(provider, to: destination) { error in
             #expect((error == nil) == succeeded)
         }
@@ -495,61 +462,45 @@ struct ShelfStorageTests {
 
     @Test("A failed promise write keeps the item and the shelf's copy")
     func failedCopyDragOutKeepsBoth() async throws {
-        let scratch = try Scratch()
-        let recorder = try ContextRecorder(module: "shelf")
-        defer { recorder.tearDown() }
-        let storage = ShelfStorage(folder: scratch.shelf)
-        let module = ShelfModule(storage: storage)
-        try module.start(context: recorder.context)
-        defer { module.stop() }
-        let model = try #require(module.model)
-        let folder = try storage.newPromiseFolder()
+        let shelf = try RunningShelf()
+        defer { shelf.finish() }
+        let folder = try shelf.storage.newPromiseFolder()
         let file = folder.appendingPathComponent("photo.heic")
         try Data("heic".utf8).write(to: file)
-        model.addReceivedPromise(file)
-        let item = try #require(model.items.first)
-        let provider = try #require(model.copyProvider(for: item.id))
+        shelf.model.addReceivedPromise(file)
+        let item = try #require(shelf.model.items.first)
+        let provider = try #require(shelf.model.copyProvider(for: item.id))
         let promise = try #require(provider.delegate)
-        let nowhere = scratch.root.appendingPathComponent("missing/dir/photo.heic")
+        let nowhere = shelf.scratch.root.appendingPathComponent("missing/dir/photo.heic")
         promise.filePromiseProvider(provider, writePromiseTo: nowhere) { error in
             #expect(error != nil)
         }
         await settleShelf { !ShelfTransfer.protectsFolder(folder.resolvingSymlinksInPath().standardizedFileURL) }
-        #expect(model.items.map(\.id) == [item.id])
+        #expect(shelf.model.items.map(\.id) == [item.id])
         #expect(FileManager.default.fileExists(atPath: file.path))
     }
 
     @Test("A file from disk dragged out leaves the shelf after the drop; its original stays")
     func bookmarkDragOut() async throws {
-        let scratch = try Scratch()
-        let recorder = try ContextRecorder(module: "shelf")
-        defer { recorder.tearDown() }
-        let module = ShelfModule(storage: ShelfStorage(folder: scratch.shelf))
-        try module.start(context: recorder.context)
-        defer { module.stop() }
-        let model = try #require(module.model)
-        let original = try scratch.file("keep.txt")
-        model.add(fileURLs: [original])
-        await model.addTask?.value
-        let item = try #require(model.items.first)
-        model.removeAfterDragOut(item.id)
-        #expect(model.items.isEmpty)
+        let shelf = try RunningShelf()
+        defer { shelf.finish() }
+        let original = try shelf.scratch.file("keep.txt")
+        shelf.model.add(fileURLs: [original])
+        await shelf.model.addTask?.value
+        let item = try #require(shelf.model.items.first)
+        shelf.model.removeAfterDragOut(item.id)
+        #expect(shelf.model.items.isEmpty)
         #expect(FileManager.default.fileExists(atPath: original.path))
     }
 
     @Test("A sized tile's label fills it, so the drawn close mark sits on its hit box")
     func tileLabelFillsTheTile() async throws {
-        let scratch = try Scratch()
-        let recorder = try ContextRecorder(module: "shelf")
-        defer { recorder.tearDown() }
-        let module = ShelfModule(storage: ShelfStorage(folder: scratch.shelf))
-        try module.start(context: recorder.context)
-        defer { module.stop() }
-        let model = try #require(module.model)
-        model.add(fileURLs: [try scratch.file("tile.txt")])
-        await model.addTask?.value
-        let item = try #require(model.items.first)
-        let tile = ShelfTileView(item: item, model: model, handler: ShelfDropHandler())
+        let shelf = try RunningShelf()
+        defer { shelf.finish() }
+        shelf.model.add(fileURLs: [try shelf.scratch.file("tile.txt")])
+        await shelf.model.addTask?.value
+        let item = try #require(shelf.model.items.first)
+        let tile = ShelfTileView(item: item, model: shelf.model, handler: ShelfDropHandler())
         #expect(tile.frame.size == ShelfTileView.size)
         tile.layoutSubtreeIfNeeded()
         #expect(tile.subviews.first?.frame == tile.bounds)

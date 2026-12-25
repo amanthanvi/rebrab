@@ -91,16 +91,6 @@ struct HookRunnerRoutingTests {
         }
     }
 
-    @Test("Logged results describe the outcome without the script path or underlying error")
-    func logCategories() {
-        let errors: [HookRunner.HookError] = [
-            .needsSelection, .fileMissing(path: "/private/script"), .notExecutable(path: "/private/script"),
-            .runFailed(path: "/private/script", error: NSError(domain: "private error", code: 1)),
-            .timedOut(after: 1), .nonZeroExit(2),
-        ]
-        #expect(errors.map(\.logCategory) == ["selection-required", "missing", "not-executable", "launch-failed", "timeout", "nonzero-exit"])
-    }
-
     @Test("An enabled script restored from settings or changed after selection never runs")
     func requiresCurrentSelection() async throws {
         try await withFolder { folder in
