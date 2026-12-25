@@ -29,26 +29,27 @@ extension ModuleHost {
         return min(attempt.callerDeadline, callerWake, attempt.foreground?.deadline ?? attempt.callerDeadline)
     }
 
-    /// Compute the remaining sleep when the task enters and recheck the clock when it wakes.
-    func armLaunchCallerTimer(identifier: String, attempt: LaunchAttempt) -> Task<Void, Never> {
-        let opToken = attempt.opToken
-        let wakeAt = launchCallerWake(for: attempt)
-        return Task { @MainActor [weak self] in
+    /// Sends event at wakeAt. Computes the remaining sleep when the task enters and rechecks the clock when it wakes (Sol B2).
+    func armDeadlineTimer(identifier: String, wakeAt: ContinuousClock.Instant, event: SlotEvent) -> Task<Void, Never> {
+        Task { @MainActor [weak self] in
             while !Task.isCancelled {
                 guard let self else { return }
                 let remaining = Self.remainingSeconds(until: wakeAt, from: self.environment.monotonicNow())
                 if remaining <= 0 {
-                    self.transition(identifier, on: .launchCallerTimedOut(opToken: opToken))
+                    self.transition(identifier, on: event)
                     return
                 }
                 await self.environment.waitForLaunchTimeout(remaining)
-                guard !Task.isCancelled else { return }
-                if self.environment.monotonicNow() >= wakeAt {
-                    self.transition(identifier, on: .launchCallerTimedOut(opToken: opToken))
-                    return
-                }
             }
         }
+    }
+
+    func armLaunchCallerTimer(identifier: String, attempt: LaunchAttempt) -> Task<Void, Never> {
+        armDeadlineTimer(
+            identifier: identifier,
+            wakeAt: launchCallerWake(for: attempt),
+            event: .launchCallerTimedOut(opToken: attempt.opToken)
+        )
     }
 
     func isCurrentPreSpawnCandidate(identifier: String, attempt: LaunchAttempt) -> Bool {
@@ -103,9 +104,7 @@ extension ModuleHost {
                 self.transition(identifier, on: .launchThrew(opToken: opToken, error: error))
             }
         }
-        record.slot = .launching(attempt)
-        slots[identifier] = record
-        syncDerivedState()
+        commitLaunchAttempt(identifier: identifier, record: &record, attempt: attempt)
     }
 
     /// Re-verifies token, catalog revision, eligibility, cancellation, and absolute deadline right before LaunchServices (Sol B1, B2).
@@ -135,9 +134,7 @@ extension ModuleHost {
         }
         attempt.canonicalURL = verifiedCanonicalURL
         attempt.phase = .spawning(verifiedCanonicalURL: verifiedCanonicalURL, teamID: teamID)
-        record.slot = .launching(attempt)
-        slots[identifier] = record
-        syncDerivedState()
+        commitLaunchAttempt(identifier: identifier, record: &record, attempt: attempt)
         return (verifiedCanonicalURL, attempt.callerDeadline)
     }
 
@@ -251,9 +248,7 @@ extension ModuleHost {
         let waiters = attempt.waiters + attempt.reopenWaiters
         attempt.waiters = []
         attempt.reopenWaiters = []
-        record.slot = .launching(attempt)
-        slots[identifier] = record
-        syncDerivedState()
+        commitLaunchAttempt(identifier: identifier, record: &record, attempt: attempt)
         waiters.forEach { $0.resume() }
     }
 

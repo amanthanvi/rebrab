@@ -208,29 +208,13 @@ extension ModuleHost {
         waiters.map(\.deadline).min() ?? fallback
     }
 
-    /// Sleeps until `wakeAt` by computing remaining time inside the task and re-checking at wake (Sol B2).
     private func armReopenTimer(
         identifier: String,
         opToken: UInt64,
         identity: ProcessIdentity,
         wakeAt: ContinuousClock.Instant
     ) -> Task<Void, Never> {
-        Task { @MainActor [weak self] in
-            while !Task.isCancelled {
-                guard let self else { return }
-                let remaining = Self.remainingSeconds(until: wakeAt, from: self.environment.monotonicNow())
-                if remaining <= 0 {
-                    self.transition(identifier, on: .reopenTimedOut(opToken: opToken, identity: identity))
-                    return
-                }
-                await self.environment.waitForLaunchTimeout(remaining)
-                guard !Task.isCancelled else { return }
-                if self.environment.monotonicNow() >= wakeAt {
-                    self.transition(identifier, on: .reopenTimedOut(opToken: opToken, identity: identity))
-                    return
-                }
-            }
-        }
+        armDeadlineTimer(identifier: identifier, wakeAt: wakeAt, event: .reopenTimedOut(opToken: opToken, identity: identity))
     }
 
     private func isReopenPreflightValid(check: PreLaunchBundleCheck, running: RunningState) -> Bool {

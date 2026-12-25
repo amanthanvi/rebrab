@@ -180,21 +180,17 @@ extension ModuleHost {
         var attempt = makeLaunchAttempt(
             opToken: opToken,
             bundle: bundle,
-            identifier: identifier,
             foreground: foreground,
             waiters: waiters,
             callerDeadline: callerDeadline
         )
         armPreflightAndCallerTimer(for: &attempt, identifier: identifier, bundle: bundle)
-        record.slot = .launching(attempt)
-        slots[identifier] = record
-        syncDerivedState()
+        commitLaunchAttempt(identifier: identifier, record: &record, attempt: attempt)
     }
 
     private func makeLaunchAttempt(
         opToken: UInt64,
         bundle: InstalledBundle,
-        identifier: String,
         foreground: ForegroundRequest?,
         waiters: [OnceWaiter],
         callerDeadline: ContinuousClock.Instant
@@ -203,7 +199,6 @@ extension ModuleHost {
             opToken: opToken,
             catalogRevision: bundle.revision,
             canonicalURL: bundle.canonicalURL,
-            identifier: identifier,
             manifest: bundle.manifest,
             foreground: foreground,
             phase: .preflighting,

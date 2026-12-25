@@ -17,23 +17,6 @@ struct WidgetsRunActionLaunchArgumentTests {
     private static let value = "C0230000-0000-4000-8000-000000000023/doc"
 
     #if DEBUG
-        @Test("The Widgets module is handed the flag and its value on its first start")
-        func passesToWidgets() {
-            let result = WidgetsRunActionLaunchArgument.arguments(
-                forWidgetsModule: true, hostArguments: ["Rebrab", Self.name, Self.value], alreadyPassed: false
-            )
-            #expect(result == [Self.name, Self.value])
-        }
-
-        @Test("Another module, a later start and a launch without the flag are handed nothing")
-        func passesNothingElse() {
-            let given = ["Rebrab", Self.name, Self.value]
-            #expect(WidgetsRunActionLaunchArgument.arguments(forWidgetsModule: false, hostArguments: given, alreadyPassed: false).isEmpty)
-            #expect(WidgetsRunActionLaunchArgument.arguments(forWidgetsModule: true, hostArguments: given, alreadyPassed: true).isEmpty)
-            #expect(WidgetsRunActionLaunchArgument.arguments(forWidgetsModule: true, hostArguments: ["Rebrab"], alreadyPassed: false).isEmpty)
-            #expect(WidgetsRunActionLaunchArgument.arguments(forWidgetsModule: true, hostArguments: ["Rebrab", Self.name], alreadyPassed: false).isEmpty)
-        }
-
         @Test("The live rule gives the value out once for each run: a module that isn't Widgets never uses it up, and a second start gets nothing")
         func liveGivesItOnce() throws {
             let widgets = try Self.moduleBundle(identifier: "widgets")
@@ -41,6 +24,8 @@ struct WidgetsRunActionLaunchArgumentTests {
             defer { [widgets, triggers].forEach { try? FileManager.default.removeItem(at: $0.deletingLastPathComponent()) } }
             let given = ["Rebrab", Self.name, Self.value]
             #expect(WidgetsRunActionLaunchArgument.forLaunch(of: triggers, hostArguments: given).isEmpty)
+            #expect(WidgetsRunActionLaunchArgument.forLaunch(of: widgets, hostArguments: ["Rebrab"]).isEmpty)
+            #expect(WidgetsRunActionLaunchArgument.forLaunch(of: widgets, hostArguments: ["Rebrab", Self.name]).isEmpty)
             #expect(WidgetsRunActionLaunchArgument.forLaunch(of: widgets, hostArguments: given) == [Self.name, Self.value])
             #expect(WidgetsRunActionLaunchArgument.forLaunch(of: widgets, hostArguments: given).isEmpty, "a restart passes nothing")
         }

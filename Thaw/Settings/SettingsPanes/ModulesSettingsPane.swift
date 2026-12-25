@@ -115,64 +115,44 @@ struct ModulesSettingsPane: View {
             return String(localized: "Already open outside \(Constants.displayName). Close it to open it from \(Constants.displayName).")
         case .unownedLaunchReturned:
             return String(localized: "Couldn't confirm \(Constants.displayName) started this module.")
-        case .diskBundleChanged:
-            return diskBundleChangedText
         }
     }
 
-    /// Combined row detail combining any action notice and independent disk-change note (Sol S2).
+    /// A row's detail: any action notice, then the disk-change note.
     static func rowDetailText(notice: ModuleHost.SlotNotice?, diskBundleChanged: Bool) -> String? {
-        let actionText: String? = (notice == .diskBundleChanged) ? nil : noticeText(for: notice)
-        let hasDiskChange = diskBundleChanged || notice == .diskBundleChanged
-        switch (actionText, hasDiskChange) {
-        case let (action?, true):
-            return "\(action) \(diskBundleChangedText)"
-        case let (action?, false):
-            return action
-        case (nil, true):
-            return diskBundleChangedText
-        case (nil, false):
-            return nil
-        }
+        joined(noticeText(for: notice), diskBundleChanged: diskBundleChanged)
     }
 
-    /// What a module does, or why it isn't running when it should be, always keeping disk-change notes visible (Sol S2).
+    private static func joined(_ text: String?, diskBundleChanged: Bool) -> String? {
+        guard diskBundleChanged else { return text }
+        return text.map { "\($0) \(diskBundleChangedText)" } ?? diskBundleChangedText
+    }
+
+    /// What a module does, or why it isn't running when it should be, always keeping the disk-change note visible.
     static func summary(
         for identifier: String,
         state: ModuleHost.State,
         notice: ModuleHost.SlotNotice? = nil,
         diskBundleChanged: Bool = false
     ) -> String {
-        let hasDiskChange = diskBundleChanged || notice == .diskBundleChanged
-        if let notice, notice != .diskBundleChanged, let text = noticeText(for: notice) {
-            return hasDiskChange ? "\(text) \(diskBundleChangedText)" : text
-        }
-        return stateSummary(for: identifier, state: state, hasDiskChange: hasDiskChange)
+        joined(noticeText(for: notice) ?? stateProblem(state), diskBundleChanged: diskBundleChanged)
+            ?? defaultDescription(for: identifier)
     }
 
-    private static func stateSummary(
-        for identifier: String,
-        state: ModuleHost.State,
-        hasDiskChange: Bool
-    ) -> String {
+    private static func stateProblem(_ state: ModuleHost.State) -> String? {
         switch state {
         case .refused(.untrusted):
-            let base = String(localized: "Not signed by \(Constants.displayName)'s developers, so it won't run.")
-            return hasDiskChange ? "\(base) \(diskBundleChangedText)" : base
+            String(localized: "Not signed by \(Constants.displayName)'s developers, so it won't run.")
         case .refused(.needsNewerThaw):
-            let base = String(localized: "Needs a newer version of \(Constants.displayName).")
-            return hasDiskChange ? "\(base) \(diskBundleChangedText)" : base
+            String(localized: "Needs a newer version of \(Constants.displayName).")
         case .gaveUp:
-            let base = String(localized: "Stopped after it kept quitting. Switch it off and on to try again.")
-            return hasDiskChange ? "\(base) \(diskBundleChangedText)" : base
+            String(localized: "Stopped after it kept quitting. Switch it off and on to try again.")
         case .launchFailed:
-            let base = String(localized: "Couldn't start. Switch it off and on to try again.")
-            return hasDiskChange ? "\(base) \(diskBundleChangedText)" : base
+            String(localized: "Couldn't start. Switch it off and on to try again.")
         case .stopUnresolved:
-            let base = String(localized: "Couldn't stop cleanly. Switch it off and on to try again.")
-            return hasDiskChange ? "\(base) \(diskBundleChangedText)" : base
+            String(localized: "Couldn't stop cleanly. Switch it off and on to try again.")
         case .idle, .running, .restarting, .stopped, .refused(.launch), .refused(.notAModule):
-            return hasDiskChange ? diskBundleChangedText : defaultDescription(for: identifier)
+            nil
         }
     }
 

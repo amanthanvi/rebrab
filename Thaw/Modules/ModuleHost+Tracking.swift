@@ -15,7 +15,6 @@ extension ModuleHost {
         let url: URL
         let manifest: ModuleManifest?
         let verdict: ModuleLaunchVerdict
-        let effectiveID: String?
         let priority: Int
     }
 
@@ -80,17 +79,13 @@ extension ModuleHost {
         if let activeID = activeOwnerByPath[path] {
             // Amendment 5: active non-idle slot owns this path. Never admit an in-place manifest
             // change at `U` as another role `Y`; only keep priority 3 when unchanged & launchable.
-            if verdict == .launch, manifest?.identifier == activeID {
-                return RefreshCandidate(url: url, manifest: manifest, verdict: .launch, effectiveID: activeID, priority: 3)
-            }
             if manifest?.identifier == activeID {
-                return RefreshCandidate(url: url, manifest: manifest, verdict: verdict, effectiveID: activeID, priority: 0)
+                return RefreshCandidate(url: url, manifest: manifest, verdict: verdict, priority: verdict == .launch ? 3 : 0)
             }
             withheld.insert(path)
             return nil
         }
-        let effectiveID = manifest?.identifier
-        let existingURL = effectiveID.flatMap { installed[$0]?.canonicalURL }
+        let existingURL = manifest.flatMap { installed[$0.identifier]?.canonicalURL }
         let priority: Int = if verdict == .launch, let existingURL, Self.sameCanonicalPlace(existingURL, url) {
             2
         } else if verdict == .launch {
@@ -98,14 +93,14 @@ extension ModuleHost {
         } else {
             0
         }
-        return RefreshCandidate(url: url, manifest: manifest, verdict: verdict, effectiveID: effectiveID, priority: priority)
+        return RefreshCandidate(url: url, manifest: manifest, verdict: verdict, priority: priority)
     }
 
     private func commitRefreshCatalog(from candidates: [RefreshCandidate]) {
         var chosenByID: [String: RefreshCandidate] = [:]
         var nameless: [URL: Module] = [:]
         for candidate in candidates {
-            if let id = candidate.effectiveID {
+            if let id = candidate.manifest?.identifier {
                 if let current = chosenByID[id], current.priority >= candidate.priority { continue }
                 chosenByID[id] = candidate
             } else {
@@ -131,9 +126,6 @@ extension ModuleHost {
                     verdict: candidate.verdict,
                     revision: revision
                 )
-            } else {
-                let state: State = candidate.verdict == .launch ? .idle : .refused(candidate.verdict)
-                nameless[candidate.url] = Module(manifest: candidate.manifest, verdict: candidate.verdict, state: state)
             }
         }
         installed = nextInstalled
@@ -336,10 +328,6 @@ extension ModuleHost {
             return identifier
         }
         return nil
-    }
-
-    func slotIdentifier(owning identity: ProcessIdentity) -> String? {
-        ownsIdentityInAnySlot(identity)
     }
 
     func allOwnedIdentities() -> Set<ProcessIdentity> {
