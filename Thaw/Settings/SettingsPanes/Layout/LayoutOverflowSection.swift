@@ -17,7 +17,7 @@ struct LayoutOverflowSection: View {
                 .settingsSearchAnchor("layout.automaticOverflow")
                 .disabled(settings.enableNativeAppHiding)
                 .annotation(
-                    "Move app icons into the Rebrab Bar until there’s room. Your layout stays in order.",
+                    "Move app icons into the Rebrab Bar until there’s room. Your layout stays in order. While this is on, hidden items open in the Bar too.",
                     more: "With Standard hiding and one display, apps with one icon can move aside. Standard also hides Focus, Live Activities and apps outside /Applications. With multiple displays, each bar keeps its own macOS overflow."
                 )
             Toggle("Make room when opening overflow items", isOn: $settings.makeRoomForOverflow)

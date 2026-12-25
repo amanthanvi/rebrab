@@ -27,6 +27,8 @@ nonisolated struct SettingsBackupContent: Codable {
     let spaceOverrides: [String: MenuBarAppearanceConfigurationV2]?
     let barLocation: ThawBarLocation
     let temporaryItemPlacement: TemporaryItemPlacement?
+    /// Missing in earlier snapshots, which leave the current choice alone.
+    let hoverArea: String?
     // Local checkpoints require these four fields. The portable format forbids all four.
     let template: DisplayThawBarConfiguration?
     let displays: [String: DisplayThawBarConfiguration]?
@@ -49,8 +51,11 @@ nonisolated struct SettingsBackupContent: Codable {
     /// These controls were added while version 1 was in use. An omitted switch leaves its current choice alone.
     private static let laterChoices: Set<Defaults.Key> = [
         .showNotifications, .showAppIconsInLayout, .automaticOverflow, .makeRoomForOverflow, .zenKeepsControls, .guardMovingItemClicks,
-        .useThawBarOnNativeOverflow, .requireOptionForSpacerEdit,
+        .requireOptionForSpacerEdit,
     ]
+
+    /// Switches an older backup can hold and nothing reads any more. They are ignored, never a reason to refuse the file.
+    private static let retiredChoices: Set<String> = [MigrationManager.overflowBarKey]
 
     @MainActor
     private static let choices: [Defaults.Key: ReferenceWritableKeyPath<AppSettings, Bool>] = [
@@ -83,7 +88,6 @@ nonisolated struct SettingsBackupContent: Codable {
         .openHiddenItemsInMenuBar: \.thawBar.openHiddenItemsInMenuBar,
         .showAppIconsInThawBar: \.thawBar.showAppIconsInThawBar,
         .guardMovingItemClicks: \.thawBar.guardMovingItemClicks,
-        .useThawBarOnNativeOverflow: \.thawBar.useThawBarOnNativeOverflow,
         .useThawBar: \.thawBar.useThawBar,
         .useThawBarOnlyOnNotchedDisplay: \.thawBar.useThawBarOnlyOnNotchedDisplay,
         .thawBarLocationOnHotkey: \.thawBar.thawBarLocationOnHotkey,
@@ -126,6 +130,7 @@ nonisolated struct SettingsBackupContent: Codable {
         }
         barLocation = settings.thawBar.thawBarLocation
         temporaryItemPlacement = settings.thawBar.temporaryItemPlacement
+        hoverArea = settings.visibility.hoverArea.rawValue
         template = portable ? nil : settings.displaySettings.globalConfiguration
         let configurations = settings.displaySettings.configurations
         let valid = repairing ? Self.recover(configurations, limit: Bounds.displayLimit) { $0.utf8.count <= Bounds.displayKeyLimit } : configurations
@@ -164,7 +169,7 @@ nonisolated struct SettingsBackupContent: Codable {
         }
         let known = Set(Self.choices.keys.filter { !portable || !Self.localOnly.contains($0) }.map(\.rawValue))
         let required = known.subtracting(Self.laterChoices.map(\.rawValue))
-        guard version == 1, visibility.isValid, known.isSuperset(of: switches.keys), required.isSubset(of: switches.keys),
+        guard version == 1, visibility.isValid, known.union(Self.retiredChoices).isSuperset(of: switches.keys), required.isSubset(of: switches.keys),
               ProfileSettingsBounds.interval.contains(refreshInterval), Self.timeoutRange.contains(orderTimeout),
               Self.cornerRange.contains(screenCornerRadius),
               SettingsAppearance(rawValue: settingsAppearance) != nil, SearchPresentation(storedValue: searchStyle) != nil,
@@ -196,6 +201,7 @@ nonisolated struct SettingsBackupContent: Codable {
         settings.appearance.screenCornerRadius = screenCornerRadius
         settings.thawBar.thawBarLocation = barLocation
         if let temporaryItemPlacement { settings.thawBar.temporaryItemPlacement = temporaryItemPlacement }
+        if let area = HoverRevealArea.reading(hoverArea) { settings.visibility.hoverArea = area }
         if !portable, let template, let displays, let wideDisplay, let minimumWidth {
             settings.displaySettings.globalConfiguration = template
             settings.displaySettings.assignConfigurations(displays, writeOnly: true)

@@ -156,6 +156,7 @@ extension AppSettings {
     func resetVisibility() {
         visibility.showOnClick = Defaults.DefaultValue.showOnClick
         visibility.showOnHover = Defaults.DefaultValue.showOnHover
+        visibility.hoverArea = Defaults.DefaultValue.hoverArea
         visibility.showOnScroll = Defaults.DefaultValue.showOnScroll
         visibility.autoRehide = Defaults.DefaultValue.autoRehide
         visibility.rehideStrategy = Defaults.DefaultValue.rehideStrategy
@@ -197,7 +198,6 @@ extension AppSettings {
         thawBar.temporaryItemPlacement = Defaults.DefaultValue.temporaryItemPlacement
         thawBar.showAppIconsInThawBar = Defaults.DefaultValue.showAppIconsInThawBar
         thawBar.guardMovingItemClicks = Defaults.DefaultValue.guardMovingItemClicks
-        thawBar.useThawBarOnNativeOverflow = Defaults.DefaultValue.useThawBarOnNativeOverflow
         thawBar.useThawBar = Defaults.DefaultValue.useThawBar
         thawBar.useThawBarOnlyOnNotchedDisplay = Defaults.DefaultValue.useThawBarOnlyOnNotchedDisplay
         thawBar.thawBarLocation = Defaults.DefaultValue.thawBarLocation
@@ -247,6 +247,7 @@ extension AppSettings {
     static let firstRunKeys = [
         Defaults.Key.hasSeenOnboarding.rawValue,
         Defaults.Key.onboardingVersion.rawValue,
+        Defaults.Key.hiddenItemsPlacementAsked.rawValue,
         Defaults.Key.lastWhatsNewVersion.rawValue,
     ]
 

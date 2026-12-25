@@ -25,6 +25,8 @@ extension MigrationManager {
         removeMenuBarHistory(from: Defaults.store)
         removeAXBridgeLogs()
         removeReorderEditorFlag(from: Defaults.store)
+        removeOverflowBarSwitch(from: Defaults.store)
+        migrateHoverArea(in: Defaults.store)
         migrateSearchPresentation(in: Defaults.store)
         migrateLastSettingsPane(in: Defaults.store)
         migrateSpaceAppearanceKeys(in: Defaults.store, spaces: Bridging.getManagedSpaces())
@@ -56,6 +58,30 @@ extension MigrationManager {
 
     func removeReorderEditorFlag(from defaults: UserDefaults) {
         defaults.removeObject(forKey: Self.reorderEditorFlagKey)
+    }
+}
+
+// MARK: - Remove the Overflow Bar Switch
+
+extension MigrationManager {
+    /// Whether a reveal opened the Rebrab Bar while macOS showed its overflow. A display's own setting decides now.
+    nonisolated static let overflowBarKey = "UseThawBarOnNativeOverflow"
+
+    func removeOverflowBarSwitch(from defaults: UserDefaults) {
+        defaults.removeObject(forKey: Self.overflowBarKey)
+    }
+}
+
+// MARK: - Keep the Hover Area in Use
+
+extension MigrationManager {
+    /// Hover answered to the whole menu bar before the area was a choice. Whoever has it on keeps that; for everyone
+    /// else, hover starts with the icon alone when they turn it on.
+    func migrateHoverArea(in defaults: UserDefaults) {
+        let key = Defaults.Key.hoverArea.rawValue
+        guard defaults.object(forKey: key) == nil else { return }
+        let area: HoverRevealArea = defaults.bool(forKey: Defaults.Key.showOnHover.rawValue) ? .menuBar : .icon
+        defaults.set(area.rawValue, forKey: key)
     }
 }
 

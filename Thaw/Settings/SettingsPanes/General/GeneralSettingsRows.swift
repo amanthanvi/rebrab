@@ -129,12 +129,12 @@ struct ShowHiddenItemsOnRow: View {
                 .help("Click an empty area of the menu bar to show hidden menu bar items.")
             Toggle("Hover", isOn: $settings.showOnHover)
                 .settingsSearchAnchor("general.showOnHover")
-                .help("Hover over an empty area of the menu bar or the \(Constants.displayName) icon to show hidden menu bar items.")
+                .help("Rest the pointer on the \(Constants.displayName) icon to show hidden menu bar items. You can include empty menu bar space.")
             Toggle("Scroll", isOn: $settings.showOnScroll)
                 .settingsSearchAnchor("general.showOnScroll")
                 .help("Scroll or swipe in the menu bar to show hidden menu bar items.")
         }
-        .annotation("Show hidden menu bar items by clicking, hovering, or scrolling in an empty area of the menu bar.")
+        .annotation("Show hidden menu bar items by clicking or scrolling in an empty area of the menu bar, or by resting the pointer on the \(Constants.displayName) icon.")
     }
 }
 

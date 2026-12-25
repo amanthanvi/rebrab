@@ -18,7 +18,6 @@ nonisolated extension Defaults.DefaultValue {
     /// Off: the Rebrab Bar draws each item's own picture only (MB-SB-017).
     static let showAppIconsInThawBar = false
     static let guardMovingItemClicks = false
-    static let useThawBarOnNativeOverflow = true
 }
 
 nonisolated extension Defaults {
@@ -30,7 +29,6 @@ nonisolated extension Defaults {
             .temporaryItemPlacement: DefaultValue.temporaryItemPlacement.rawValue,
             .showAppIconsInThawBar: DefaultValue.showAppIconsInThawBar,
             .guardMovingItemClicks: DefaultValue.guardMovingItemClicks,
-            .useThawBarOnNativeOverflow: DefaultValue.useThawBarOnNativeOverflow,
             .useThawBar: DefaultValue.useThawBar,
             .useThawBarOnlyOnNotchedDisplay: DefaultValue.useThawBarOnlyOnNotchedDisplay,
             .thawBarLocation: DefaultValue.thawBarLocation.rawValue,

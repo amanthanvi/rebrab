@@ -131,6 +131,7 @@ struct ControlCenterReplacementsSection: View {
             if !settings.enableNativeAppHiding, let notice = SystemExtraTakeoverNotice.text(isListShown: settings.controlCenterReplacements.isOn) {
                 takeoverNotice(notice)
             }
+            LiveActivitiesNote()
         }
     }
 

@@ -12,17 +12,18 @@ extension HIDEventManager {
     /// the app has one HIDEventManager.
     static var thawIconHoverGate = ThawIconHoverGate()
 
-    /// Whether hover may reveal the hidden section here: empty menu bar space,
-    /// or Thaw's shown icon while no press has latched it.
+    /// Whether hover may reveal the hidden section here: Thaw's shown icon while no press has latched it, or, when the
+    /// user chose that area, empty menu bar space.
     func isMouseOnHoverRevealSpot(appState: AppState, screen: NSScreen) -> Bool {
-        if isMouseInsideEmptyMenuBarSpace(appState: appState, screen: screen) {
-            return true
+        guard isMouseInsideMenuBar(screen: screen), !isMouseInsideNotch(screen: screen) else {
+            return false
         }
-        return Self.thawIconHoverGate.mayArmFromIcon
-            && isMouseInsideMenuBar(screen: screen)
-            && !isMouseInsideNotch(screen: screen)
-            && isMouseOnShownThawIcon(appState: appState)
-            && isMouseOverDrawnBar(appState: appState, screen: screen)
+        // The icon first: it takes one frame, while empty space has to rule out every item and the front app's menus.
+        if isMouseOnShownThawIcon(appState: appState) {
+            return Self.thawIconHoverGate.mayArmFromIcon && isMouseOverDrawnBar(appState: appState, screen: screen)
+        }
+        return configuration.hoverArea.includesEmptySpace(showsIcon: configuration.showThawIcon)
+            && isMouseInsideEmptyMenuBarSpace(appState: appState, screen: screen)
     }
 
     /// Whether the pointer is over Thaw's icon, not the collapsed stand-in left

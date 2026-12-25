@@ -22,6 +22,7 @@ protocol MenuBarEngineConfiguration: AnyObject, Observable {
     // Reveal gestures
     var showOnClick: Bool { get }
     var showOnHover: Bool { get }
+    var hoverArea: HoverRevealArea { get }
     var showOnHoverDelay: TimeInterval { get }
     var showOnScroll: Bool { get }
     var usesIconDoubleClickForAlwaysHidden: Bool { get }
@@ -85,6 +86,10 @@ extension AppSettings: MenuBarEngineConfiguration {
 
     var showOnHover: Bool {
         visibility.showOnHover
+    }
+
+    var hoverArea: HoverRevealArea {
+        visibility.hoverArea
     }
 
     var showOnHoverDelay: TimeInterval {

@@ -61,37 +61,7 @@ nonisolated struct Bartender7Settings {
                 report.notImported(rule.area, rule.key, reason: .unreadable)
             }
         }
-        readOverflow(in: domain)
         bar.applyLegacy(to: &self.general)
-    }
-
-    /// The Bar fallback is independent of both ordinary Bar use and automatic
-    /// hiding. Prefer the first readable key, reporting any conflicting alias.
-    private mutating func readOverflow(in domain: [String: Any]) {
-        var selected: Bool?
-        for key in ["GoldenGateBartenderBarAutoEnablesForOverflow", "bartenderBar.autoEnablesForOverflow"] {
-            guard let value = domain[key] else { continue }
-            consumedKeys.insert(key)
-            guard let enabled = Self.overflowSwitch(value) else {
-                report.notImported(.bartenderBar, key, reason: .unreadable)
-                continue
-            }
-            if let selected, selected != enabled {
-                report.notImported(.bartenderBar, key, reason: .supersededOverflow)
-                continue
-            }
-            selected = enabled
-            general.useThawBarOnNativeOverflow = enabled
-            let note: LocalizedStringResource = enabled
-                ? "Uses the Rebrab Bar to reveal hidden items when macOS shows overflow."
-                : "Allows hidden items to open in the menu bar when they fit, even if macOS shows overflow."
-            report.imported(.bartenderBar, key, note: note)
-        }
-    }
-
-    private static func overflowSwitch(_ value: Any) -> Bool? {
-        if let number = value as? NSNumber, number.doubleValue != 0 && number.doubleValue != 1 { return nil }
-        return Bartender7Values.bool(value)
     }
 
     private mutating func setBool(_ value: Any, _ apply: (inout Self, Bool) -> Void) -> Bool {
@@ -117,7 +87,7 @@ nonisolated struct Bartender7Settings {
             general.showOnClick = true
             general.showOnHover = false
         case "hover":
-            general.showOnHover = true
+            general.importHover(true)
             general.showOnClick = false
         case "rightClick":
             unmatched["GoldenGateEmptyMenuBarTrigger"] = .noEquivalent

@@ -35,7 +35,7 @@ final class DisplaySettingsManager {
     var configurations: [String: DisplayThawBarConfiguration] = [:] {
         didSet {
             guard oldValue != configurations else { return }
-            persistConfigurations()
+            persist(configurations, forKey: .displayThawBarConfigurations)
             applyActiveDisplaySpacing(
                 reason: Self.configurationsChangeReason(writeOnlyReason: writeOnlyConfigurationsReason)
             )
@@ -50,14 +50,7 @@ final class DisplaySettingsManager {
     var globalConfiguration: DisplayThawBarConfiguration = .defaultConfiguration {
         didSet {
             guard oldValue != globalConfiguration else { return }
-            do {
-                let data = try encoder.encode(globalConfiguration)
-                store.set(data, forKey: Defaults.Key.globalDisplayConfiguration.rawValue)
-                lastPersistenceFailure = nil
-            } catch {
-                diagLog.error("Failed to encode global display configuration: \(error)")
-                lastPersistenceFailure = error.localizedDescription
-            }
+            persist(globalConfiguration, forKey: .globalDisplayConfiguration)
         }
     }
 
@@ -77,14 +70,7 @@ final class DisplaySettingsManager {
     var knownDisplays: [String: KnownDisplay] = [:] {
         didSet {
             guard oldValue != knownDisplays else { return }
-            do {
-                let data = try encoder.encode(knownDisplays)
-                store.set(data, forKey: Defaults.Key.knownDisplays.rawValue)
-                lastPersistenceFailure = nil
-            } catch {
-                diagLog.error("Failed to encode known display cache: \(error)")
-                lastPersistenceFailure = error.localizedDescription
-            }
+            persist(knownDisplays, forKey: .knownDisplays)
         }
     }
 
@@ -166,6 +152,13 @@ final class DisplaySettingsManager {
     func performSetup(with appState: AppState) {
         // AppState is constructed before migration. Adopt its saved entries before seeding new displays.
         loadConfigurations()
+        // Setup's answer to where hidden items open was stored by the settings process, after this model was made.
+        loadGlobalConfiguration()
+        // Stored before any display is, so the next launch doesn't take this install for one from before the Bar was
+        // the default.
+        if store.object(forKey: Defaults.Key.globalDisplayConfiguration.rawValue) == nil {
+            persist(globalConfiguration, forKey: .globalDisplayConfiguration)
+        }
         if store.object(forKey: Defaults.Key.displayThawBarConfigurations.rawValue) == nil {
             seedConfigurationsFromSystemSpacing()
         }
@@ -224,16 +217,25 @@ final class DisplaySettingsManager {
         }
     }
 
+    /// Displays with no template beside them were saved while the Bar was off by default, so the template keeps that.
+    private func loadGlobalConfiguration() {
+        guard let data = store.data(forKey: Defaults.Key.globalDisplayConfiguration.rawValue) else {
+            if !configurations.isEmpty {
+                globalConfiguration = .defaultBeforeBar
+            }
+            return
+        }
+        do {
+            globalConfiguration = try decoder.decode(DisplayThawBarConfiguration.self, from: data)
+            diagLog.info("Loaded global display configuration template")
+        } catch {
+            diagLog.error("Failed to decode global display configuration: \(error)")
+        }
+    }
+
     private func loadInitialState() {
         loadConfigurations()
-        if let data = store.data(forKey: Defaults.Key.globalDisplayConfiguration.rawValue) {
-            do {
-                globalConfiguration = try decoder.decode(DisplayThawBarConfiguration.self, from: data)
-                diagLog.info("Loaded global display configuration template")
-            } catch {
-                diagLog.error("Failed to decode global display configuration: \(error)")
-            }
-        }
+        loadGlobalConfiguration()
         if let data = store.data(forKey: Defaults.Key.knownDisplays.rawValue) {
             do {
                 let decoded = try decoder.decode([String: KnownDisplay].self, from: data)
@@ -286,9 +288,7 @@ final class DisplaySettingsManager {
             if seeded[uuid] != nil {
                 continue
             }
-            seeded[uuid] = DisplayThawBarConfiguration
-                .defaultConfiguration
-                .withItemSpacingOffset(offset)
+            seeded[uuid] = globalConfiguration.withItemSpacingOffset(offset)
         }
         guard seeded != configurations else { return }
         configurations = seeded
@@ -297,15 +297,13 @@ final class DisplaySettingsManager {
 
     // MARK: - Persistence
 
-    /// Encodes and persists configurations. Called from configurations's
-    /// didSet.
-    private func persistConfigurations() {
+    /// Saves one value of these settings, noting a failure for the pane to show.
+    private func persist(_ value: some Encodable, forKey key: Defaults.Key) {
         do {
-            let data = try encoder.encode(configurations)
-            store.set(data, forKey: Defaults.Key.displayThawBarConfigurations.rawValue)
+            try store.set(encoder.encode(value), forKey: key.rawValue)
             lastPersistenceFailure = nil
         } catch {
-            diagLog.error("Failed to encode per-display configurations: \(error)")
+            diagLog.error("Failed to encode \(key.rawValue): \(error)")
             lastPersistenceFailure = error.localizedDescription
         }
     }

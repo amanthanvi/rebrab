@@ -61,14 +61,6 @@ final class ThawBarSettings: SettingsURIHandling {
         }
     }
 
-    /// Prefer the Bar on a reveal while macOS shows its overflow menu. Layout owns automatic hiding.
-    var useThawBarOnNativeOverflow = Defaults.DefaultValue.useThawBarOnNativeOverflow {
-        didSet {
-            guard oldValue != useThawBarOnNativeOverflow else { return }
-            Defaults.set(useThawBarOnNativeOverflow, forKey: .useThawBarOnNativeOverflow)
-        }
-    }
-
     // MARK: - Deprecated (Per-Display Migration)
 
     // These properties are kept for one release cycle for downgrade safety.
@@ -126,7 +118,6 @@ final class ThawBarSettings: SettingsURIHandling {
         }
         Defaults.ifPresent(key: .showAppIconsInThawBar, assign: &showAppIconsInThawBar)
         Defaults.ifPresent(key: .guardMovingItemClicks, assign: &guardMovingItemClicks)
-        Defaults.ifPresent(key: .useThawBarOnNativeOverflow, assign: &useThawBarOnNativeOverflow)
         Defaults.ifPresent(key: .useThawBar, assign: &useThawBar)
         Defaults.ifPresent(key: .useThawBarOnlyOnNotchedDisplay, assign: &useThawBarOnlyOnNotchedDisplay)
         Defaults.ifPresent(key: .thawBarLocationOnHotkey, assign: &thawBarLocationOnHotkey)
@@ -143,7 +134,6 @@ final class ThawBarSettings: SettingsURIHandling {
         "openHiddenItemsInMenuBar": \.openHiddenItemsInMenuBar,
         "showAppIconsInThawBar": \.showAppIconsInThawBar,
         "guardMovingItemClicks": \.guardMovingItemClicks,
-        "useThawBarOnNativeOverflow": \.useThawBarOnNativeOverflow,
         "useThawBarOnlyOnNotchedDisplay": \.useThawBarOnlyOnNotchedDisplay,
         "thawBarLocationOnHotkey": \.thawBarLocationOnHotkey,
     ]

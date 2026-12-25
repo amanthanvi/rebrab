@@ -58,7 +58,7 @@ struct ProfileSnapshotCodableTests {
         #expect(snapshot.customThawIconIsTemplate == Defaults.DefaultValue.customThawIconIsTemplate)
         #expect(snapshot.useThawBar == Defaults.DefaultValue.useThawBar)
         #expect(snapshot.useThawBarOnlyOnNotchedDisplay == Defaults.DefaultValue.useThawBarOnlyOnNotchedDisplay)
-        #expect(snapshot.useThawBarOnNativeOverflow == nil)
+        #expect(snapshot.hoverArea == nil)
         #expect(snapshot.thawBarLocationOnHotkey == Defaults.DefaultValue.thawBarLocationOnHotkey)
         #expect(snapshot.showOnClick == Defaults.DefaultValue.showOnClick)
         #expect(snapshot.showOnHover == Defaults.DefaultValue.showOnHover)
@@ -111,6 +111,7 @@ struct ProfileSnapshotCodableTests {
         #expect(keys == [
             "autoRehide",
             "customIceIconIsTemplate",
+            "hoverArea",
             "iceBarLocation",
             "iceBarLocationOnHotkey",
             "iceIcon",
@@ -126,7 +127,6 @@ struct ProfileSnapshotCodableTests {
             "tempShowInterval",
             "useIceBar",
             "useIceBarOnlyOnNotchedDisplay",
-            "useThawBarOnNativeOverflow",
         ])
     }
 
@@ -161,13 +161,13 @@ struct ProfileSnapshotCodableTests {
             customThawIconIsTemplate: true,
             useThawBar: true,
             useThawBarOnlyOnNotchedDisplay: true,
-            useThawBarOnNativeOverflow: false,
             thawBarLocation: .mousePointer,
             thawBarLocationOnHotkey: true,
             showAppIconsInLayout: true,
             requireOptionForSpacerEdit: true,
             showOnClick: false,
             showOnHover: true,
+            hoverArea: .menuBar,
             showOnScroll: false,
             autoRehide: false,
             rehideStrategyRawValue: RehideStrategy.timed.rawValue,
@@ -250,26 +250,30 @@ struct ProfileSnapshotPageModelTests {
         #expect(ProfileLayoutDiff.settingChanges(current: current, profile: off).map(\.key) == ["showAppIconsInLayout"])
     }
 
-    @Test("An older profile leaves the native overflow choice alone and changing that choice never enables automatic hiding")
-    func nativeOverflowRemainsOptional() throws {
+    @Test("An older profile, or one with an area this build doesn't know, leaves the hover area alone")
+    func hoverAreaRemainsOptional() throws {
         let settings = AppSettings()
-        settings.thawBar.useThawBarOnNativeOverflow = false
-        settings.layout.enableMenuBarItemOverflow = false
+        settings.visibility.hoverArea = .menuBar
         let current = GeneralSettingsSnapshot.capture(from: settings)
-        let legacy = try JSONDecoder().decode(GeneralSettingsSnapshot.self, from: Data("{}".utf8))
-        legacy.apply(to: settings)
-        #expect(!settings.thawBar.useThawBarOnNativeOverflow)
-        let key = "useThawBarOnNativeOverflow"
-        #expect(!ProfileLayoutDiff.settingChanges(current: current, profile: legacy).contains { $0.key == key })
+        for json in ["{}", #"{"hoverArea": "corner"}"#] {
+            let older = try JSONDecoder().decode(GeneralSettingsSnapshot.self, from: Data(json.utf8))
+            #expect(older.hoverArea == nil)
+            older.apply(to: settings)
+            #expect(settings.visibility.hoverArea == .menuBar)
+            #expect(!ProfileLayoutDiff.settingChanges(current: current, profile: older).contains { $0.key == "hoverArea" })
+        }
+        var icon = current
+        icon.hoverArea = .icon
+        let changes = ProfileLayoutDiff.settingChanges(current: current, profile: icon)
+        #expect(changes.map(\.key) == ["hoverArea"])
+        icon.apply(to: settings)
+        #expect(settings.visibility.hoverArea == .icon)
+    }
 
-        var enabled = current
-        enabled.useThawBarOnNativeOverflow = true
-        let changes = ProfileLayoutDiff.settingChanges(current: current, profile: enabled)
-        #expect(changes.map(\.key) == [key])
-        #expect(changes.first?.label == String(localized: "Use the \(Constants.displayName) Bar when macOS shows overflow"))
-        enabled.apply(to: settings)
-        #expect(settings.thawBar.useThawBarOnNativeOverflow)
-        #expect(!settings.layout.enableMenuBarItemOverflow)
+    @Test("A profile saved with the retired overflow switch still loads, and the switch does nothing")
+    func retiredOverflowSwitch() throws {
+        let json = Data(#"{"useThawBarOnNativeOverflow": true, "rehideInterval": 42}"#.utf8)
+        #expect(try JSONDecoder().decode(GeneralSettingsSnapshot.self, from: json).rehideInterval == 42)
     }
 
     @Test("An Advanced snapshot applied to the page models captures back byte for byte")

@@ -47,10 +47,10 @@ nonisolated struct DisplayThawBarConfiguration: Codable, Equatable {
     /// What the Rebrab Bar lists on this display while it is on (MB-SB-011).
     private(set) var thawBarContents: ThawBarContents = .hidden
 
-    /// Default configuration (disabled, dynamic location, horizontal layout).
+    /// What a new install starts with: hidden items open in the Rebrab Bar, under the icon.
     static let defaultConfiguration = DisplayThawBarConfiguration(
-        useThawBar: false,
-        thawBarLocation: .dynamic,
+        useThawBar: true,
+        thawBarLocation: .thawIcon,
         alwaysShowHiddenItems: false,
         thawBarLayout: .horizontal,
         gridColumns: 4,
@@ -59,6 +59,10 @@ nonisolated struct DisplayThawBarConfiguration: Codable, Equatable {
         useThawBarForAlwaysHidden: false,
         thawBarContents: .hidden
     )
+
+    /// The default before the Bar was one. Settings and profiles saved without a template were made under it, and an
+    /// update must not turn the Bar on for them.
+    static let defaultBeforeBar = defaultConfiguration.withUseThawBar(false).withThawBarLocation(.dynamic)
 
     func withUseThawBar(_ value: Bool) -> DisplayThawBarConfiguration {
         with { $0.useThawBar = value }

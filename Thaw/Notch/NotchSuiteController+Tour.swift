@@ -60,7 +60,8 @@ extension NotchSuiteController {
             hasSeenOnboarding: Defaults.bool(forKey: .hasSeenOnboarding),
             accessibilityGranted: appState.permissions.permissionsState != .missing,
             seenOnboardingVersion: Defaults.integer(forKey: .onboardingVersion),
-            currentOnboardingVersion: Constants.currentOnboardingVersion
+            currentOnboardingVersion: Constants.currentOnboardingVersion,
+            owesPlacementQuestion: appState.settings.displaySettings.owesPlacementQuestion
         ) == .none
     }
 

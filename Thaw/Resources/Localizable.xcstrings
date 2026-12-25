@@ -38062,46 +38062,6 @@
         }
       }
     },
-    "Allows hidden items to open in the menu bar when they fit, even if macOS shows overflow." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Öffnet versteckte Einträge bei ausreichend Platz in der Menüleiste, auch wenn macOS das Überlaufmenü anzeigt."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Permite abrir los elementos ocultos en la barra de menús cuando quepan, aunque macOS muestre el menú de desbordamiento."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Permet d’ouvrir les éléments masqués dans la barre des menus s’il y a assez de place, même lorsque macOS affiche le menu de débordement."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "macOS が「»」メニューを表示していても、非表示の項目がメニューバーに収まる場合はそこで開けるようにします。"
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Permite abrir os itens ocultos na barra de menus quando houver espaço, mesmo que o macOS mostre o menu de itens excedentes."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "即使 macOS 显示溢出菜单，只要空间足够，仍允许在菜单栏中打开隐藏的项目。"
-          }
-        }
-      }
-    },
     "Allows items such as Clock, Control Center, and Siri to be moved into hidden sections." : {
       "extractionState" : "stale",
       "localizations" : {
@@ -38695,6 +38655,46 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "另外每小时新建一次"
+          }
+        }
+      }
+    },
+    "Also open them when I hover over the Rebrab icon" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Auch öffnen, wenn der Zeiger auf dem Rebrab-Symbol ruht"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Abrirlos también al pasar el puntero sobre el icono de Rebrab"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Les ouvrir aussi quand je survole l’icône de Rebrab"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rebrab アイコンにポインタを置いたときにも表示"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Também abrir quando eu passar o cursor sobre o ícone do Rebrab"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "将指针悬停在 Rebrab 图标上时也打开"
           }
         }
       }
@@ -52893,46 +52893,6 @@
         }
       }
     },
-    "Bartender’s newer overflow setting takes precedence." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Die neuere Überlaufeinstellung von Bartender hat Vorrang."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Tiene prioridad el ajuste de desbordamiento más reciente de Bartender."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Le réglage de débordement plus récent de Bartender est prioritaire."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "収まらない項目の扱いには Bartender の新しい方の設定が優先されます。"
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "O ajuste mais recente do Bartender para itens excedentes tem prioridade."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "优先使用 Bartender 较新的溢出设置。"
-          }
-        }
-      }
-    },
     "Battery level" : {
       "localizations" : {
         "cs" : {
@@ -54439,6 +54399,46 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Behind the shape"
+          }
+        }
+      }
+    },
+    "Below the menu bar" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unter der Menüleiste"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bajo la barra de menús"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sous la barre des menus"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "メニューバーの下"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Abaixo da barra de menus"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "菜单栏下方"
           }
         }
       }
@@ -118024,6 +118024,46 @@
     "Hidden items stay in the menu bar." : {
       "extractionState" : "stale"
     },
+    "Hidden items still open in the %@ Bar while “Automatically hide items that don’t fit” is on in Layout." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Versteckte Einträge öffnen sich weiterhin in der %@-Leiste, solange „Einträge bei Platzmangel automatisch ausblenden“ unter „Layout“ aktiviert ist."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Los elementos ocultos se siguen abriendo en la barra de %@ mientras «Ocultar automáticamente los elementos que no quepan» esté activado en Disposición."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Les éléments masqués s’ouvrent quand même dans la barre %@ tant que « Masquer automatiquement les éléments qui manquent de place » est activé dans Disposition."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "レイアウトの「収まらない項目を自動的に隠す」がオンの間は、非表示の項目は引き続き %@ バーに表示されます。"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Os itens ocultos continuam abrindo na Barra %@ enquanto “Ocultar automaticamente os itens que não couberem” estiver ativado em Layout."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "只要“布局”中的“自动隐藏放不下的项目”处于开启状态，隐藏的项目仍会在 %@ 工具栏中打开。"
+          }
+        }
+      }
+    },
     "Hidden items still show in the menu bar. Showing Always Hidden there would open Hidden too." : {
       "localizations" : {
         "de" : {
@@ -123987,42 +124027,82 @@
         }
       }
     },
-    "Hover over an empty area of the menu bar or the %@ icon to show hidden menu bar items." : {
+    "Hover only over the Rebrab icon, not empty menu bar space" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Lass den Zeiger auf einer freien Stelle der Menüleiste oder auf dem %@-Symbol ruhen, um versteckte Menüleisten-Einträge einzublenden."
+            "value" : "Nur das Rebrab-Symbol zählt, nicht freie Stellen der Menüleiste"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Pasa el puntero sobre una zona vacía de la barra de menús o el icono de %@ para mostrar los elementos ocultos de la barra."
+            "value" : "Usar solo el icono de Rebrab, no la zona vacía de la barra de menús"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Survolez une zone vide de la barre des menus ou l’icône de %@ pour afficher les éléments masqués de la barre des menus."
+            "value" : "Survoler uniquement l’icône de Rebrab, pas la zone vide de la barre des menus"
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "メニューバーの空き領域または %@ アイコンにポインタを置くと、非表示のメニューバー項目を表示します。"
+            "value" : "ホバーは Rebrab アイコンのみを対象にし、メニューバーの空き領域は含めない"
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Passe o cursor sobre uma área vazia da barra de menus ou sobre o ícone do %@ para mostrar os itens ocultos."
+            "value" : "Usar apenas o ícone do Rebrab, não a área vazia da barra de menus"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "将指针悬停在菜单栏的空白处或 %@ 图标上，以显示隐藏的菜单栏项目。"
+            "value" : "仅悬停在 Rebrab 图标上时打开，不包括菜单栏空白处"
+          }
+        }
+      }
+    },
+    "Hover over" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zeiger ruht auf"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pasar el puntero sobre"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Survoler"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ホバーする場所"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Passar o cursor sobre"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "悬停位置"
           }
         }
       }
@@ -124143,6 +124223,46 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "將游標懸停在選單列的空白區域以顯示隱藏的選單列項目。"
+          }
+        }
+      }
+    },
+    "How Live Activities work on Mac" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "So funktionieren Live-Aktivitäten auf dem Mac"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cómo funcionan las actividades en directo en el Mac"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fonctionnement des activités en direct sur Mac"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mac でのライブアクティビティについて"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Como as Atividades ao Vivo funcionam no Mac"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "了解 Mac 上的实时活动"
           }
         }
       }
@@ -124901,42 +125021,42 @@
         }
       }
     },
-    "How long the pointer rests on the menu bar before hidden items show." : {
+    "How long the pointer rests there before hidden items show." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Wie lange der Zeiger auf der Menüleiste ruhen muss, bis versteckte Einträge erscheinen."
+            "value" : "Wie lange der Zeiger dort ruhen muss, bis versteckte Einträge erscheinen."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Cuánto tiempo debe estar el puntero sobre la barra de menús para que se muestren los elementos ocultos."
+            "value" : "Cuánto tiempo debe estar ahí el puntero para que se muestren los elementos ocultos."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Temps pendant lequel le pointeur doit rester sur la barre des menus pour que les éléments masqués s’affichent."
+            "value" : "Temps pendant lequel le pointeur doit y rester pour que les éléments masqués s’affichent."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "メニューバーにポインタを置いてから非表示の項目が表示されるまでの時間です。"
+            "value" : "そこにポインタを置いてから非表示の項目が表示されるまでの時間です。"
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Tempo que o cursor deve permanecer sobre a barra de menus para os itens ocultos aparecerem."
+            "value" : "Tempo que o cursor deve ficar ali para os itens ocultos aparecerem."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "指针停在菜单栏上多久后显示隐藏的项目。"
+            "value" : "指针在该处停留多久后显示隐藏的项目。"
           }
         }
       }
@@ -125969,6 +126089,46 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Icon for %@"
+          }
+        }
+      }
+    },
+    "Icon or empty menu bar space" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Symbol oder freie Stelle der Menüleiste"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Icono o zona vacía de la barra de menús"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Icône ou zone vide de la barre des menus"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "アイコンまたはメニューバーの空き領域"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ícone ou área vazia da barra de menus"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "图标或菜单栏空白处"
           }
         }
       }
@@ -129112,6 +129272,46 @@
         }
       }
     },
+    "In the Rebrab Bar, under the icon. Best with a notch or a full menu bar." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "In der Rebrab-Leiste unter dem Symbol. Ideal bei einer Notch oder voller Menüleiste."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "En la barra de Rebrab, bajo el icono. Ideal si hay muesca o la barra de menús está llena."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dans la barre Rebrab, sous l’icône. Idéal avec une encoche ou une barre des menus pleine."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "アイコンの下の Rebrab バーに表示します。ノッチがある場合やメニューバーがいっぱいの場合に最適です。"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Na Barra Rebrab, abaixo do ícone. Ideal com notch ou com a barra de menus cheia."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在图标下方的 Rebrab 工具栏中。适合有刘海或菜单栏已满的情况。"
+          }
+        }
+      }
+    },
     "In the ear" : {
       "localizations" : {
         "de" : {
@@ -129148,6 +129348,46 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "在刘海侧边"
+          }
+        }
+      }
+    },
+    "In the menu bar" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "In der Menüleiste"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "En la barra de menús"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dans la barre des menus"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "メニューバーの中"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Na barra de menus"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "菜单栏中"
           }
         }
       }
@@ -143538,6 +143778,46 @@
         }
       }
     },
+    "Live Activities" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Live-Aktivitäten"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Actividades en directo"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Activités en direct"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ライブアクティビティ"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Atividades ao Vivo"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "实时活动"
+          }
+        }
+      }
+    },
     "Live activities and a tray at the notch" : {
       "localizations" : {
         "de" : {
@@ -153437,6 +153717,46 @@
         }
       }
     },
+    "Move app icons into the Rebrab Bar until there’s room. Your layout stays in order. While this is on, hidden items open in the Bar too." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verschiebt App-Symbole in die Rebrab-Leiste, bis wieder Platz ist. Die Reihenfolge deines Layouts bleibt erhalten. Solange dies aktiviert ist, öffnen sich auch versteckte Einträge in der Leiste."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mueve los iconos de las apps a la barra de Rebrab hasta que haya sitio. Se conserva el orden de la disposición. Mientras esté activado, los elementos ocultos también se abren en esa barra."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Déplacer des icônes d’apps dans la barre Rebrab jusqu’à libérer assez de place. L’ordre de votre disposition est préservé. Tant que cette option est activée, les éléments masqués s’ouvrent aussi dans cette barre."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "スペースが空くまでアプリアイコンを Rebrab バーに移動します。レイアウトの並び順は維持されます。オンの間は、非表示の項目もこのバーに表示されます。"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mova ícones de apps para a Barra Rebrab até haver espaço. A ordem do layout é mantida. Enquanto estiver ativado, os itens ocultos também abrem nessa barra."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "将 App 图标移入 Rebrab 工具栏，直至有足够空间。布局顺序保持不变。开启期间，隐藏的项目也会在该工具栏中打开。"
+          }
+        }
+      }
+    },
     "Move down" : {
       "comment" : "Accessibility label for the down-chevron button that reorders a row to a lower position in a list.",
       "localizations" : {
@@ -158848,6 +159168,46 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "下一个搜索结果"
+          }
+        }
+      }
+    },
+    "Next to your other icons. macOS puts any that don’t fit behind »." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Neben deinen anderen Symbolen. macOS legt alle, die nicht hineinpassen, hinter „»“ ab."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Junto a los demás iconos. macOS coloca tras » los que no quepan."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "À côté de vos autres icônes. macOS replie derrière » celles qui manquent de place."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ほかのアイコンの隣に表示します。収まらない項目は macOS が「»」にまとめます。"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ao lado dos outros ícones. O macOS coloca atrás de » os que não couberem."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在其他图标旁边。放不下的项目由 macOS 收进 »。"
           }
         }
       }
@@ -177647,6 +178007,46 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "打开内容"
+          }
+        }
+      }
+    },
+    "Opens Apple Support in your browser" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Öffnet den Apple Support in deinem Browser"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Abre el Soporte técnico de Apple en el navegador"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ouvre l’assistance Apple dans votre navigateur"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ブラウザで Apple サポートを開きます"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Abre o Suporte da Apple no navegador"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在浏览器中打开 Apple 支持"
           }
         }
       }
@@ -196684,6 +197084,46 @@
         }
       }
     },
+    "Rebrab icon" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rebrab-Symbol"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Icono de Rebrab"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Icône de Rebrab"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rebrab アイコン"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ícone do Rebrab"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rebrab 图标"
+          }
+        }
+      }
+    },
     "Rebrab is capturing nothing. Screen Recording permission has not been granted." : {
       "extractionState" : "stale",
       "localizations" : {
@@ -212695,6 +213135,46 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "将指针停在刘海任一侧，即可在刘海下方查看放大的预览。"
+          }
+        }
+      }
+    },
+    "Rest the pointer on the %@ icon to show hidden menu bar items. You can include empty menu bar space." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lass den Zeiger auf dem %@-Symbol ruhen, um versteckte Menüleisten-Einträge einzublenden. Freie Stellen der Menüleiste kannst du einbeziehen."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Deja el puntero sobre el icono de %@ para mostrar los elementos ocultos de la barra de menús. Puedes incluir la zona vacía de la barra."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Laissez le pointeur sur l’icône de %@ pour afficher les éléments masqués de la barre des menus. Vous pouvez inclure la zone vide de la barre."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ アイコンにポインタを置くと、非表示のメニューバー項目を表示します。メニューバーの空き領域も対象にできます。"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Deixe o cursor sobre o ícone do %@ para mostrar os itens ocultos da barra de menus. Você pode incluir a área vazia da barra."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "将指针停在 %@ 图标上，以显示隐藏的菜单栏项目。也可以包括菜单栏空白处。"
           }
         }
       }
@@ -238951,121 +239431,42 @@
         }
       }
     },
-    "Show hidden menu bar items by clicking, hovering, or scrolling in an empty area of the menu bar." : {
-      "comment" : "Annotation under the empty-area gesture multi-select.",
+    "Show hidden menu bar items by clicking or scrolling in an empty area of the menu bar, or by resting the pointer on the %@ icon." : {
       "localizations" : {
-        "cs" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Show hidden menu bar items by clicking, hovering, or scrolling in an empty area of the menu bar."
-          }
-        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Zeige ausgeblendete Menüleistenelemente an, indem du auf einen leeren Bereich der Menüleiste klickst, den Mauszeiger darüber bewegst oder dort scrollst."
+            "value" : "Blende versteckte Menüleisten-Einträge ein, indem du auf eine freie Stelle der Menüleiste klickst oder dort scrollst oder den Zeiger auf dem %@-Symbol ruhen lässt."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Muestra los elementos ocultos haciendo clic, pasando el puntero o desplazándote por una zona vacía de la barra de menús."
+            "value" : "Muestra los elementos ocultos haciendo clic o desplazándote en una zona vacía de la barra de menús, o dejando el puntero sobre el icono de %@."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Afficher les éléments masqués en cliquant, en survolant ou en faisant défiler une zone vide de la barre des menus."
-          }
-        },
-        "hu" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Show hidden menu bar items by clicking, hovering, or scrolling in an empty area of the menu bar."
-          }
-        },
-        "id" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Show hidden menu bar items by clicking, hovering, or scrolling in an empty area of the menu bar."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Show hidden menu bar items by clicking, hovering, or scrolling in an empty area of the menu bar."
+            "value" : "Affichez les éléments masqués en cliquant ou en faisant défiler dans une zone vide de la barre des menus, ou en laissant le pointeur sur l’icône de %@."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "メニューバーの空き領域でクリック、ホバー、またはスクロールすると、非表示のメニューバー項目が表示されます。"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Show hidden menu bar items by clicking, hovering, or scrolling in an empty area of the menu bar."
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Show hidden menu bar items by clicking, hovering, or scrolling in an empty area of the menu bar."
-          }
-        },
-        "pl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Aby wyświetlić ukryte elementy paska menu, kliknij jego pusty obszar, najedź na niego kursorem lub przewiń w nim."
+            "value" : "メニューバーの空き領域をクリックまたはスクロールするか、%@ アイコンにポインタを置くと、非表示のメニューバー項目を表示します。"
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Mostre os itens ocultos da barra de menus ao clicar, passar o cursor ou rolar em uma área vazia da barra."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Показывать скрытые элементы строки меню при нажатии, наведении или прокрутке в пустой области строки меню."
-          }
-        },
-        "th" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "แสดงรายการแถบเมนูที่ซ่อนไว้โดยการคลิก วางเมาส์ไว้ หรือเลื่อนในพื้นที่ว่างของแถบเมนู"
-          }
-        },
-        "tr" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Show hidden menu bar items by clicking, hovering, or scrolling in an empty area of the menu bar."
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Show hidden menu bar items by clicking, hovering, or scrolling in an empty area of the menu bar."
-          }
-        },
-        "vi" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Show hidden menu bar items by clicking, hovering, or scrolling in an empty area of the menu bar."
+            "value" : "Mostre os itens ocultos clicando ou rolando em uma área vazia da barra de menus, ou deixando o cursor sobre o ícone do %@."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "在菜单栏空白处点按、悬停或滚动以显示隐藏的菜单栏项目。"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "在選單列的空白區域點按、懸停或捲動，以顯示隱藏的選單列項目。"
+            "value" : "在菜单栏空白处点按或滚动，或将指针停在 %@ 图标上，即可显示隐藏的菜单栏项目。"
           }
         }
       }
@@ -259912,46 +260313,6 @@
         }
       }
     },
-    "The %@ Bar still opens on displays set to use it, when items don’t fit, or when automatic hiding has moved items into the Bar." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Die %@-Leiste öffnet sich weiterhin auf Bildschirmen, für die sie aktiviert ist, bei Platzmangel oder wenn das automatische Ausblenden Einträge in die Leiste verschoben hat."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "La barra de %@ sigue abriéndose en las pantallas configuradas para usarla, cuando los elementos no caben o cuando la ocultación automática ha movido elementos a la barra."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "La barre %@ s’ouvre toujours sur les écrans configurés pour l’utiliser, lorsque des éléments manquent de place ou lorsque le masquage automatique a déplacé des éléments dans la barre."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ バーを使う設定のディスプレイでは引き続きバーが開きます。項目が収まらない場合や、自動的に隠す機能によって項目がバーに移動した場合も開きます。"
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "A Barra %@ ainda abre nas telas configuradas para usá-la, quando os itens não cabem ou quando a ocultação automática move itens para a Barra."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "如果显示器已设为使用 %@ 工具栏、项目放不下，或自动隐藏功能已将项目移入工具栏，工具栏仍会打开。"
-          }
-        }
-      }
-    },
     "The %@ Bar's location changes based on context." : {
       "comment" : "A description of how the location of the Ice Bar changes based on context.",
       "extractionState" : "stale",
@@ -260187,6 +260548,46 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "The %@ icon has to stay in Visible."
+          }
+        }
+      }
+    },
+    "The %@ icon is off, so hovering uses empty menu bar space." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das %@-Symbol ist ausgeblendet. Deshalb zählt eine freie Stelle der Menüleiste."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El icono de %@ está desactivado, así que se usa la zona vacía de la barra de menús."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "L’icône de %@ est désactivée. Le survol utilise donc la zone vide de la barre des menus."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ アイコンがオフのため、メニューバーの空き領域が使われます。"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O ícone do %@ está desativado, então a área vazia da barra de menus é usada."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ 图标已关闭，因此改用菜单栏空白处。"
           }
         }
       }
@@ -283460,46 +283861,6 @@
         }
       }
     },
-    "Turn off to reveal hidden items in the menu bar when they fit. Items behind » are still available in the macOS overflow menu." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Deaktiviere diese Option, um versteckte Einträge bei ausreichend Platz direkt in der Menüleiste einzublenden. Die Einträge hinter „»“ bleiben über das Überlaufmenü von macOS erreichbar."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Desactiva esta opción para mostrar los elementos ocultos en la barra de menús cuando quepan. Los elementos que quedan tras la flecha » siguen disponibles en el menú de desbordamiento de macOS."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Désactivez cette option pour dévoiler les éléments masqués dans la barre des menus lorsqu’il y a assez de place. Les éléments repliés derrière » restent accessibles dans le menu de débordement de macOS."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "オフにすると、非表示の項目がメニューバーに収まる場合はそこで一時表示します。収まらない項目は引き続き macOS の「»」メニューから利用できます。"
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Desative para revelar os itens ocultos na barra de menus quando houver espaço. Os itens atrás de » continuam disponíveis no menu de itens excedentes do macOS."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "关闭后，若菜单栏空间足够，隐藏的项目会在菜单栏中展开。被收进 » 菜单的项目仍可从 macOS 的溢出菜单中访问。"
-          }
-        }
-      }
-    },
     "Turn off ‘Let apps change settings’ or quit the approved app to release its remaining holds and Spaces requests." : {
       "localizations" : {
         "de" : {
@@ -292625,46 +292986,6 @@
         }
       }
     },
-    "Use the %@ Bar when macOS shows overflow" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@-Leiste verwenden, wenn macOS das Überlaufmenü anzeigt"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Usar la barra de %@ cuando macOS muestre el menú de desbordamiento"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Utiliser la barre %@ lorsque macOS affiche le menu de débordement"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "macOS が「»」メニューを表示するときに %@ バーを使用"
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Usar a Barra %@ quando o macOS mostrar o menu de itens excedentes"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "macOS 显示溢出菜单时使用 %@ 工具栏"
-          }
-        }
-      }
-    },
     "Use the Classic Look?" : {
       "localizations" : {
         "de" : {
@@ -293734,46 +294055,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "菜单栏位于此显示器上时使用。App 下次启动时会显示更改，每个 App 还可以自行添加内边距。"
-          }
-        }
-      }
-    },
-    "Uses the Rebrab Bar to reveal hidden items when macOS shows overflow." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Blendet versteckte Einträge über die Rebrab-Leiste ein, wenn macOS das Überlaufmenü anzeigt."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Usa la barra de Rebrab para mostrar los elementos ocultos cuando macOS muestra el menú de desbordamiento."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Utilise la barre Rebrab pour dévoiler les éléments masqués lorsque macOS affiche le menu de débordement."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "macOS が「»」メニューを表示するときに、Rebrab バーで非表示の項目を一時表示します。"
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Usa a Barra Rebrab para revelar os itens ocultos quando o macOS mostra o menu de itens excedentes."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "macOS 显示溢出菜单时，使用 Rebrab 工具栏展开隐藏的项目。"
           }
         }
       }
@@ -300467,82 +300748,82 @@
         }
       }
     },
-    "When on, hidden items appear in the %@ Bar below the menu bar on new displays." : {
+    "When on, hidden items appear in the %@ Bar below the menu bar on new displays. When off, they appear in the menu bar." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Wenn aktiviert, erscheinen versteckte Einträge auf neuen Bildschirmen in der %@-Leiste unter der Menüleiste."
+            "value" : "Wenn aktiviert, erscheinen versteckte Einträge auf neuen Bildschirmen in der %@-Leiste unter der Menüleiste. Wenn deaktiviert, erscheinen sie in der Menüleiste."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Si se activa, los elementos ocultos aparecen en la barra de %@, bajo la barra de menús de las pantallas nuevas."
+            "value" : "Si se activa, los elementos ocultos aparecen en la barra de %@, bajo la barra de menús de las pantallas nuevas. Si se desactiva, aparecen en la barra de menús."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Si l’option est activée, les éléments masqués s’affichent dans la barre %@ sous la barre des menus sur les nouveaux écrans."
+            "value" : "Si l’option est activée, les éléments masqués s’affichent dans la barre %@ sous la barre des menus sur les nouveaux écrans. Sinon, ils s’affichent dans la barre des menus."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "オンにすると、新しいディスプレイでは非表示の項目がメニューバーの下の %@ バーに表示されます。"
+            "value" : "オンにすると、新しいディスプレイでは非表示の項目がメニューバーの下の %@ バーに表示されます。オフにするとメニューバーに表示されます。"
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Com esta opção ativada, os itens ocultos aparecem na Barra %@ abaixo da barra de menus em novas telas."
+            "value" : "Com esta opção ativada, os itens ocultos aparecem na Barra %@ abaixo da barra de menus em novas telas. Desativada, eles aparecem na barra de menus."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "开启后，在新显示器上，隐藏的项目会显示在菜单栏下方的 %@ 工具栏中。"
+            "value" : "开启后，在新显示器上，隐藏的项目会显示在菜单栏下方的 %@ 工具栏中。关闭后，它们会显示在菜单栏中。"
           }
         }
       }
     },
-    "When on, hidden items appear in the %@ Bar below the menu bar on this display." : {
+    "When on, hidden items appear in the %@ Bar below the menu bar on this display. When off, they appear in the menu bar, and macOS puts any that don’t fit behind »." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Wenn aktiviert, erscheinen versteckte Einträge auf diesem Bildschirm in der %@-Leiste unter der Menüleiste."
+            "value" : "Wenn aktiviert, erscheinen versteckte Einträge auf diesem Bildschirm in der %@-Leiste unter der Menüleiste. Wenn deaktiviert, erscheinen sie in der Menüleiste, und macOS legt alle, die nicht hineinpassen, hinter „»“ ab."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Si se activa, los elementos ocultos aparecen en la barra de %@, bajo la barra de menús de esta pantalla."
+            "value" : "Si se activa, los elementos ocultos aparecen en la barra de %@, bajo la barra de menús de esta pantalla. Si se desactiva, aparecen en la barra de menús y macOS coloca tras » los que no quepan."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Si l’option est activée, les éléments masqués s’affichent dans la barre %@ sous la barre des menus sur cet écran."
+            "value" : "Si l’option est activée, les éléments masqués s’affichent dans la barre %@ sous la barre des menus sur cet écran. Sinon, ils s’affichent dans la barre des menus et macOS replie derrière » ceux qui manquent de place."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "オンにすると、このディスプレイでは非表示の項目がメニューバーの下の %@ バーに表示されます。"
+            "value" : "オンにすると、このディスプレイでは非表示の項目がメニューバーの下の %@ バーに表示されます。オフにするとメニューバーに表示され、収まらない項目は macOS が「»」にまとめます。"
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Com esta opção ativada, os itens ocultos aparecem na Barra %@ abaixo da barra de menus nesta tela."
+            "value" : "Com esta opção ativada, os itens ocultos aparecem na Barra %@ abaixo da barra de menus nesta tela. Desativada, eles aparecem na barra de menus, e o macOS coloca atrás de » os que não couberem."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "开启后，在此显示器上，隐藏的项目会显示在菜单栏下方的 %@ 工具栏中。"
+            "value" : "开启后，在此显示器上，隐藏的项目会显示在菜单栏下方的 %@ 工具栏中。关闭后，它们会显示在菜单栏中，放不下的项目由 macOS 收进 »。"
           }
         }
       }
@@ -301237,6 +301518,46 @@
         }
       }
     },
+    "Where should hidden items appear?" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wo sollen versteckte Einträge erscheinen?"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Dónde deben aparecer los elementos ocultos?"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Où afficher les éléments masqués ?"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "非表示の項目をどこに表示しますか？"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Onde os itens ocultos devem aparecer?"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "隐藏的项目应显示在哪里？"
+          }
+        }
+      }
+    },
     "Where should these apps’ icons go?" : {
       "localizations" : {
         "de" : {
@@ -301438,6 +301759,46 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Where the panel opens"
+          }
+        }
+      }
+    },
+    "Where the pointer rests to show hidden items." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wo der Zeiger ruhen muss, um versteckte Einträge einzublenden."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dónde debe estar el puntero para mostrar los elementos ocultos."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Endroit où placer le pointeur pour afficher les éléments masqués."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "非表示の項目を表示するためにポインタを置く場所です。"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Onde o cursor deve ficar para mostrar os itens ocultos."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "指针停在哪里会显示隐藏的项目。"
           }
         }
       }
@@ -305056,6 +305417,86 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "You can change this anytime from the ⋯ menu in Settings."
+          }
+        }
+      }
+    },
+    "You can change this for each display in Settings %@ %@ Bar." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Du kannst dies für jeden Bildschirm unter „Einstellungen“ %1$@ „%2$@-Leiste“ ändern."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Puedes cambiarlo para cada pantalla en Ajustes %1$@ Barra de %2$@."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vous pouvez modifier ce choix pour chaque écran dans Réglages %1$@ Barre %2$@."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "「設定」%1$@「%2$@ バー」で、ディスプレイごとに変更できます。"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Você pode mudar isso para cada tela em Ajustes %1$@ Barra %2$@."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "可在“设置”%1$@“%2$@ 工具栏”中为每台显示器更改。"
+          }
+        }
+      }
+    },
+    "You can change this for each display in Settings %@ %@ Bar. Saved profiles keep their own choice." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Du kannst dies für jeden Bildschirm unter „Einstellungen“ %1$@ „%2$@-Leiste“ ändern. Gesicherte Profile behalten ihre eigene Auswahl."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Puedes cambiarlo para cada pantalla en Ajustes %1$@ Barra de %2$@. Los perfiles guardados conservan su propia opción."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vous pouvez modifier ce choix pour chaque écran dans Réglages %1$@ Barre %2$@. Les profils enregistrés conservent leur propre choix."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "「設定」%1$@「%2$@ バー」で、ディスプレイごとに変更できます。保存済みのプロファイルはそれぞれの設定を保ちます。"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Você pode mudar isso para cada tela em Ajustes %1$@ Barra %2$@. Os perfis salvos mantêm a própria escolha."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "可在“设置”%1$@“%2$@ 工具栏”中为每台显示器更改。已存储的配置文件保留各自的选择。"
           }
         }
       }
@@ -316115,6 +316556,126 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "macOS 的限制：只有当前台 App 的菜单够短，能在刘海旁留出空间时，才会显示左侧活动区域。菜单较长时（例如 Xcode），活动仅显示在刘海右侧。"
+          }
+        }
+      }
+    },
+    "macOS manages Live Activities. Choose which apps show them in System Settings › Menu Bar." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "macOS verwaltet Live-Aktivitäten. Unter „Systemeinstellungen“ › „Menüleiste“ wählst du, welche Apps sie anzeigen."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "macOS gestiona las actividades en directo. Elige qué apps las muestran en Ajustes del Sistema › Barra de menús."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "macOS gère les activités en direct. Choisissez les apps qui les affichent dans Réglages Système › Barre des menus."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ライブアクティビティは macOS が管理します。表示するアプリは「システム設定」›「メニューバー」で選べます。"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O macOS gerencia as Atividades ao Vivo. Escolha quais apps as mostram em Ajustes do Sistema › Barra de menus."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "实时活动由 macOS 管理。可在“系统设置”›“菜单栏”中选择哪些 App 显示实时活动。"
+          }
+        }
+      }
+    },
+    "macOS manages Live Activities. See what Apple lets you turn off." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "macOS verwaltet Live-Aktivitäten. Erfahre, was du laut Apple deaktivieren kannst."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "macOS gestiona las actividades en directo. Consulta qué permite desactivar Apple."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "macOS gère les activités en direct. Découvrez ce qu’Apple permet de désactiver."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ライブアクティビティは macOS が管理します。Apple の設定でオフにできる内容を確認できます。"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O macOS gerencia as Atividades ao Vivo. Veja o que a Apple permite desativar."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "实时活动由 macOS 管理。了解 Apple 允许关闭哪些内容。"
+          }
+        }
+      }
+    },
+    "macOS manages Live Activities. Turning them off for each app needs macOS 27.3 or later." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "macOS verwaltet Live-Aktivitäten. Um sie für einzelne Apps zu deaktivieren, ist macOS 27.3 oder neuer erforderlich."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "macOS gestiona las actividades en directo. Para desactivarlas en cada app se necesita macOS 27.3 o posterior."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "macOS gère les activités en direct. Pour les désactiver app par app, macOS 27.3 ou version ultérieure est nécessaire."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ライブアクティビティは macOS が管理します。アプリごとにオフにするには macOS 27.3 以降が必要です。"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O macOS gerencia as Atividades ao Vivo. Para desativá-las em cada app, é necessário o macOS 27.3 ou posterior."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "实时活动由 macOS 管理。要为单个 App 关闭实时活动，需要 macOS 27.3 或更高版本。"
           }
         }
       }
