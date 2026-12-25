@@ -160,8 +160,8 @@ final class MenuBarMechanism {
         }
     }
 
-    /// Whether moves can be written: the table's CFPreferences route works and
-    /// this build holds a usable grant for the table file.
+    /// Whether moves can be written: Rebrab isn't stood down, Accessibility is on and this build holds a usable grant for
+    /// the table file.
     var canWriteTable: Bool {
         standDownReason == nil && isAccessibilityTrusted() && canReadTable
     }
