@@ -218,10 +218,7 @@ struct TriggerEngineTests {
             outcome: .applied, settingsApplied: true, problem: nil
         )
         #expect(!engine.profileApplyFinished(wrong))
-        let refused = ThawProfileReplies.Applied(
-            requestID: request.requestID.uuidString, profileID: .test(20), episodeGeneration: request.episodeGeneration,
-            outcome: .refused, settingsApplied: false, problem: "Backup unavailable"
-        )
+        let refused = reply(request, .refused, settings: false)
         #expect(engine.profileApplyFinished(refused))
         #expect(!engine.profileApplyFinished(refused))
         #expect(engine.currentProfileID == .test(10))
@@ -238,11 +235,7 @@ struct TriggerEngineTests {
         engine.profileDidChange(to: .test(10))
         battery(10, in: engine)
         let request = try #require(engine.expected?.request)
-        let old = ThawProfileReplies.Applied(
-            requestID: request.requestID.uuidString, profileID: .test(20), episodeGeneration: request.episodeGeneration,
-            outcome: .superseded, settingsApplied: true, problem: "A newer profile took over"
-        )
-        #expect(engine.profileApplyFinished(old))
+        #expect(engine.profileApplyFinished(reply(request, .superseded)))
         #expect(engine.currentProfileID == .test(10) && engine.profile == nil)
         battery(50, in: engine)
         clock.advance(by: 2)
@@ -255,11 +248,7 @@ struct TriggerEngineTests {
         engine.profileDidChange(to: .test(10))
         battery(10, in: engine)
         let request = try #require(engine.expected?.request)
-        let mixed = ThawProfileReplies.Applied(
-            requestID: request.requestID.uuidString, profileID: .test(20), episodeGeneration: request.episodeGeneration,
-            outcome: .unverified, settingsApplied: true, problem: "Unverified arrangement"
-        )
-        #expect(engine.profileApplyFinished(mixed))
+        #expect(engine.profileApplyFinished(reply(request, .unverified)))
         #expect(engine.currentProfileID == nil && engine.profileOverrideOwner == nil)
         battery(50, in: engine)
         clock.advance(by: 2)

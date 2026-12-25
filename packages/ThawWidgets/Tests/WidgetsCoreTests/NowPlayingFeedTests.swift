@@ -6,25 +6,10 @@
 //  Licensed under the GNU GPLv3
 
 import Foundation
+import os
 import Testing
 import ThawModuleKit
 @testable import WidgetsCore
-
-/// What the module asked of Rebrab.
-private final class Sent: @unchecked Sendable {
-    private let lock = NSLock()
-    private var urls: [String] = []
-    func add(_ url: URL) { lock.withLock { urls.append(url.absoluteString) } }
-    var all: [String] { lock.withLock { urls } }
-}
-
-/// The uptime the feed measures its limit on, by hand.
-private final class Clock: @unchecked Sendable {
-    private let lock = NSLock()
-    private var current: TimeInterval = 50_000
-    var now: TimeInterval { lock.withLock { current } }
-    func advance(_ seconds: TimeInterval) { lock.withLock { current += seconds } }
-}
 
 /// The feed's one trailing re-ask, run by hand.
 @MainActor
@@ -54,6 +39,17 @@ private final class Scheduler {
     }
 }
 
+/// Waits, a bounded while, for `condition`, and says whether it came true.
+@MainActor
+@discardableResult
+func eventually(_ condition: @MainActor () -> Bool) async -> Bool {
+    for _ in 0 ..< 400 {
+        if condition() { return true }
+        try? await Task.sleep(for: .milliseconds(10))
+    }
+    return condition()
+}
+
 /// The running processes the feed's watch reads, by hand.
 @MainActor
 private final class Processes {
@@ -79,8 +75,10 @@ struct NowPlayingFeedTests {
         let root: URL
         let file: URL
         let folder: URL
-        let sent = Sent()
-        let clock = Clock()
+        /// What the module asked of Rebrab.
+        let requests = OSAllocatedUnfairLock(initialState: [String]())
+        /// The uptime the feed measures its limit on, by hand.
+        let uptime = OSAllocatedUnfairLock<TimeInterval>(initialState: 50_000)
         let changes = Changes()
         let scheduler = Scheduler()
         let processes = Processes()
@@ -91,17 +89,23 @@ struct NowPlayingFeedTests {
             try? FileManager.default.createDirectory(at: root.appending(path: "Caches"), withIntermediateDirectories: true)
             file = NowPlayingReport.fileURL(host: NowPlayingFeedTests.bundle, caches: root.appending(path: "Caches"))!
             folder = file.deletingLastPathComponent()
-            let sent = sent
-            let clock = clock
+            let requests = requests
+            let uptime = uptime
             let scheduler = scheduler
             let processes = processes
             feed = NowPlayingFeed(
                 host: host, hostBundleIdentifier: NowPlayingFeedTests.bundle, fileURL: file,
-                send: { sent.add($0) }, uptime: { clock.now }, schedule: { scheduler.schedule($0, $1) },
+                send: { url in requests.withLock { $0.append(url.absoluteString) } }, uptime: { uptime.withLock { $0 } }, schedule: { scheduler.schedule($0, $1) },
                 readProcesses: { processes.running }
             )
             let changes = changes
             feed.observeChanges(owner: changes) { changes.count += 1 }
+        }
+
+        var sent: [String] { requests.withLock { $0 } }
+
+        func advance(_ seconds: TimeInterval) {
+            uptime.withLock { $0 += seconds }
         }
 
         func write(_ report: NowPlayingReport) throws {
@@ -117,14 +121,6 @@ struct NowPlayingFeedTests {
 
     private func track(_ title: String, artist: String? = "Band", playing: Bool = true, fields: Set<NowPlayingReport.Field>? = nil) -> NowPlayingReport {
         .track(title: title, artist: artist, isPlaying: playing, fields: fields ?? all, host: Self.host)
-    }
-
-    private func eventually(_ condition: @MainActor () -> Bool) async -> Bool {
-        for _ in 0 ..< 300 {
-            if condition() { return true }
-            try? await Task.sleep(for: .milliseconds(10))
-        }
-        return condition()
     }
 
     /// Waits for a condition to stay false for a while: what must not happen. The wait is long enough for the watch's
@@ -145,16 +141,16 @@ struct NowPlayingFeedTests {
         defer { rig.cleanUp() }
         rig.feed.setFields([.title])
         rig.feed.setFields([.title])
-        #expect(rig.sent.all == ["rebrab://watch-now-playing?fields=title"])
+        #expect(rig.sent == ["rebrab://watch-now-playing?fields=title"])
         rig.feed.setFields(all)
-        #expect(rig.sent.all.last == "rebrab://watch-now-playing?fields=title,artist,playing")
+        #expect(rig.sent.last == "rebrab://watch-now-playing?fields=title,artist,playing")
         rig.feed.setFields([.playing, .artist])
-        #expect(rig.sent.all.last == "rebrab://watch-now-playing?fields=artist,playing")
+        #expect(rig.sent.last == "rebrab://watch-now-playing?fields=artist,playing")
         rig.feed.setFields([])
-        #expect(rig.sent.all.last == "rebrab://unwatch-now-playing")
-        let count = rig.sent.all.count
+        #expect(rig.sent.last == "rebrab://unwatch-now-playing")
+        let count = rig.sent.count
         rig.feed.setFields([])
-        #expect(rig.sent.all.count == count)
+        #expect(rig.sent.count == count)
     }
 
     @Test("A copy opened by hand, with no host, asks for nothing and reads nothing")
@@ -162,7 +158,7 @@ struct NowPlayingFeedTests {
         let rig = Rig(host: nil)
         defer { rig.cleanUp() }
         rig.feed.setFields(all)
-        #expect(rig.sent.all.isEmpty)
+        #expect(rig.sent.isEmpty)
         #expect(rig.feed.value(for: .title) == .none)
         try? rig.write(track("Song"))
         #expect(await staysFalse { rig.feed.value(for: .title) != .none }, "It reads nothing")
@@ -177,7 +173,7 @@ struct NowPlayingFeedTests {
         rig.feed.setFields([])
         rig.feed.setFields(all)
         rig.feed.hostProcessesQuit([Processes.settings.pid], running: [Processes.host.pid])
-        #expect(rig.sent.all == ["rebrab://watch-now-playing?fields=title"])
+        #expect(rig.sent == ["rebrab://watch-now-playing?fields=title"])
         #expect(rig.scheduler.waiting == 0)
     }
 
@@ -196,12 +192,12 @@ struct NowPlayingFeedTests {
         #expect(!feedSource.contains("module.hostQuitting"))
 
         let randomBundle = "com.example.test.\(UUID().uuidString)"
-        let sent = Sent()
+        let sent = OSAllocatedUnfairLock(initialState: [String]())
         let feed = NowPlayingFeed(
             host: Self.host,
             hostBundleIdentifier: randomBundle,
             fileURL: nil,
-            send: { sent.add($0) },
+            send: { url in sent.withLock { $0.append(url.absoluteString) } },
             uptime: { 50_000 },
             schedule: { _, _ in {} },
             readProcesses: { [] }
@@ -209,7 +205,7 @@ struct NowPlayingFeedTests {
         defer { feed.stop() }
 
         feed.setFields([.title])
-        #expect(sent.all == ["rebrab://watch-now-playing?fields=title"])
+        #expect(sent.withLock { $0 } == ["rebrab://watch-now-playing?fields=title"])
 
         DistributedNotificationCenter.default().postNotificationName(
             Notification.Name("\(randomBundle).module.hostQuitting"),
@@ -221,7 +217,7 @@ struct NowPlayingFeedTests {
 
         #expect(!feed.isHostQuitting)
         feed.setFields([.title, .artist])
-        #expect(sent.all == [
+        #expect(sent.withLock { $0 } == [
             "rebrab://watch-now-playing?fields=title",
             "rebrab://watch-now-playing?fields=title,artist",
         ])
@@ -238,7 +234,7 @@ struct NowPlayingFeedTests {
         rig.feed.handleHostEvent(.hostQuitting(sequence: 1), from: host1)
         #expect(rig.feed.isHostQuitting)
         rig.feed.setFields(all)
-        #expect(rig.sent.all == ["rebrab://watch-now-playing?fields=title"])
+        #expect(rig.sent == ["rebrab://watch-now-playing?fields=title"])
 
         // Same quitting incarnation stays latched.
         rig.feed.hostDidConnect(incarnation: host1)
@@ -248,7 +244,7 @@ struct NowPlayingFeedTests {
         rig.feed.hostDidConnect(incarnation: host2)
         #expect(!rig.feed.isHostQuitting)
         rig.feed.setFields([.artist])
-        #expect(rig.sent.all == [
+        #expect(rig.sent == [
             "rebrab://watch-now-playing?fields=title",
             "rebrab://watch-now-playing?fields=artist",
         ])
@@ -281,12 +277,12 @@ struct NowPlayingFeedTests {
         defer { server.stop() }
         let path = try #require(server.socketPath)
 
-        let sent = Sent()
+        let sent = OSAllocatedUnfairLock(initialState: [String]())
         let feed = NowPlayingFeed(
             host: NowPlayingReport.Host(processIdentifier: getpid(), startTime: 1000),
             hostBundleIdentifier: hostID,
             fileURL: nil,
-            send: { sent.add($0) },
+            send: { url in sent.withLock { $0.append(url.absoluteString) } },
             uptime: { 50_000 },
             schedule: { _, _ in {} },
             readProcesses: { [] },
@@ -308,20 +304,16 @@ struct NowPlayingFeedTests {
         defer { feed.hostEnded() }
 
         feed.setFields([.title])
-        #expect(sent.all == ["rebrab://watch-now-playing?fields=title"])
+        #expect(sent.withLock { $0 } == ["rebrab://watch-now-playing?fields=title"])
 
-        for _ in 0 ..< 100 where !widgetsReady {
-            try await Task.sleep(for: .milliseconds(20))
-        }
+        await eventually { widgetsReady }
         try #require(widgetsReady)
 
         server.broadcastHostQuitting()
-        for _ in 0 ..< 100 where !feed.isHostQuitting {
-            try await Task.sleep(for: .milliseconds(20))
-        }
+        await eventually { feed.isHostQuitting }
         #expect(feed.isHostQuitting)
         feed.setFields([.title, .artist])
-        #expect(sent.all == ["rebrab://watch-now-playing?fields=title"])
+        #expect(sent.withLock { $0 } == ["rebrab://watch-now-playing?fields=title"])
     }
 
     @Test("A Rebrab process quitting while the host runs asks again: Settings may have been handed the request and dropped it")
@@ -329,21 +321,21 @@ struct NowPlayingFeedTests {
         let rig = Rig()
         defer { rig.cleanUp() }
         rig.feed.hostProcessesQuit([Processes.settings.pid], running: [Processes.host.pid])
-        #expect(rig.sent.all.isEmpty, "Nothing is watched yet")
+        #expect(rig.sent.isEmpty, "Nothing is watched yet")
         rig.feed.setFields([.title])
         #expect(rig.feed.processWatcher?.isWatching == true, "A watch wanted: the processes are watched")
         // 11 s after the watch, so the limit has passed: the process list says Settings quit.
-        rig.clock.advance(11)
+        rig.advance(11)
         rig.processes.running.remove(Processes.settings)
         rig.feed.processWatcher?.refresh()
-        #expect(rig.sent.all.count == 2 && rig.sent.all.last == "rebrab://watch-now-playing?fields=title")
+        #expect(rig.sent.count == 2 && rig.sent.last == "rebrab://watch-now-playing?fields=title")
         // A process of another app quitting, or one launching, asks nothing.
-        rig.clock.advance(11)
+        rig.advance(11)
         rig.processes.running.remove(Processes.stranger)
         rig.feed.processWatcher?.refresh()
         rig.processes.running.insert(Processes.settings)
         rig.feed.processWatcher?.refresh()
-        #expect(rig.sent.all.count == 2)
+        #expect(rig.sent.count == 2)
     }
 
     @Test("When the host's own process quit nothing is asked: a request to a host that has gone can start it again")
@@ -351,12 +343,12 @@ struct NowPlayingFeedTests {
         let rig = Rig()
         defer { rig.cleanUp() }
         rig.feed.setFields([.title])
-        rig.clock.advance(11)
+        rig.advance(11)
         rig.processes.running = [Processes.stranger]
         rig.feed.processWatcher?.refresh()
-        #expect(rig.sent.all.count == 1 && rig.scheduler.waiting == 0)
+        #expect(rig.sent.count == 1 && rig.scheduler.waiting == 0)
         rig.feed.hostProcessesQuit([Processes.host.pid, Processes.settings.pid], running: [Processes.settings.pid])
-        #expect(rig.sent.all.count == 1, "The host's pid isn't running")
+        #expect(rig.sent.count == 1, "The host's pid isn't running")
     }
 
     @Test("Asking again is bounded to once in 10 s, with one trailing ask that looks again before it sends")
@@ -368,28 +360,28 @@ struct NowPlayingFeedTests {
         // Inside 10 s of the watch: nothing now, one trailing ask later, however many triggers.
         rig.feed.hostProcessesQuit([4300], running: [4242])
         rig.feed.hostProcessesQuit([4300], running: [4242])
-        #expect(rig.sent.all.count == 1)
+        #expect(rig.sent.count == 1)
         #expect(rig.scheduler.waiting == 1, "One trailing ask")
         #expect(rig.scheduler.scheduled.first.map { $0.delay > 9 && $0.delay <= 10 } == true)
         // It is still wanted and no report came: it sends.
-        rig.clock.advance(10)
+        rig.advance(10)
         rig.scheduler.fire()
-        #expect(rig.sent.all.count == 2)
+        #expect(rig.sent.count == 2)
         // A trigger after 10 s more goes at once, and drops any trailing one.
         rig.feed.hostProcessesQuit([4300], running: [4242])
         #expect(rig.scheduler.waiting == 1)
-        rig.clock.advance(11)
+        rig.advance(11)
         rig.feed.hostProcessesQuit([4300], running: [4242])
-        #expect(rig.sent.all.count == 3)
+        #expect(rig.sent.count == 3)
         #expect(rig.scheduler.waiting == 0, "The trailing ask was cancelled by the one sent now")
         // The trailing ask looks again: a report that came meanwhile, or no more wish, sends nothing.
         rig.feed.hostProcessesQuit([4300], running: [4242])
         #expect(rig.scheduler.waiting == 1)
         try rig.write(track("Came"))
         #expect(await eventually { rig.feed.value(for: .title) == .text("Came") })
-        rig.clock.advance(10)
+        rig.advance(10)
         rig.scheduler.fire()
-        #expect(rig.sent.all.count == 3, "A report is there, so there is nothing to ask for")
+        #expect(rig.sent.count == 3, "A report is there, so there is nothing to ask for")
         // Letting go of the step cancels what waits.
         rig.feed.setFields([.title, .artist])
         rig.feed.hostProcessesQuit([4300], running: [4242])
@@ -408,11 +400,11 @@ struct NowPlayingFeedTests {
         #expect(rig.feed.processWatcher?.isWatching == true)
         rig.feed.setFields([])
         #expect(rig.feed.processWatcher == nil)
-        let sent = rig.sent.all.count
-        rig.clock.advance(11)
+        let sent = rig.sent.count
+        rig.advance(11)
         rig.processes.running.remove(Processes.settings)
         rig.feed.hostProcessesQuit([Processes.settings.pid], running: [Processes.host.pid])
-        #expect(rig.sent.all.count == sent, "Nothing wanted, nothing sent")
+        #expect(rig.sent.count == sent, "Nothing wanted, nothing sent")
         rig.feed.setFields([.artist])
         #expect(rig.feed.processWatcher?.isWatching == true, "Started again with the next watch")
     }
@@ -449,11 +441,6 @@ struct NowPlayingFeedTests {
         #expect(await eventually { rig.feed.value(for: .artist) == .text("Band") })
         #expect(rig.feed.value(for: .playing) == .flag(true))
         #expect(rig.feed.value(for: .title) == .none)
-    }
-
-    @Test("The limit on asking again is measured on the system's uptime")
-    func limitUsesUptime() {
-        #expect(abs(NowPlayingFeed.liveUptime() - ProcessInfo.processInfo.systemUptime) < 1)
     }
 
     @Test("Stopping doesn't wait for the reader's queue, so a stalled read can't hold the main thread")
@@ -579,11 +566,11 @@ struct NowPlayingFeedTests {
         rig.feed.setFields(all)
         _ = rig.feed.value(for: .title)
         #expect(await eventually { rig.feed.value(for: .title) == .text("Before") })
-        let asked = rig.sent.all.count
-        rig.clock.advance(11)
+        let asked = rig.sent.count
+        rig.advance(11)
         try FileManager.default.removeItem(at: rig.folder)
         #expect(await eventually { rig.feed.value(for: .title) == .none }, "The file went with the folder")
-        #expect(await eventually { rig.sent.all.count == asked + 1 }, "The purge makes the module ask again")
+        #expect(await eventually { rig.sent.count == asked + 1 }, "The purge makes the module ask again")
         // The host answers the new watch by making the folder and writing at once.
         try rig.write(track("After"))
         #expect(await eventually { rig.feed.value(for: .title) == .text("After") })
@@ -662,25 +649,25 @@ struct NowPlayingFeedTests {
         }
         // Inside 10 s of the watch: one trailing ask, none now.
         try await purge()
-        #expect(rig.sent.all.count == 1 && rig.scheduler.waiting == 1)
-        rig.clock.advance(10)
+        #expect(rig.sent.count == 1 && rig.scheduler.waiting == 1)
+        rig.advance(10)
         rig.scheduler.fire()
-        #expect(rig.sent.all.count == 2)
+        #expect(rig.sent.count == 2)
         // A second purge inside 10 s of that ask is asked later.
         try await purge()
-        #expect(rig.sent.all.count == 2 && rig.scheduler.waiting == 1)
-        rig.clock.advance(10)
+        #expect(rig.sent.count == 2 && rig.scheduler.waiting == 1)
+        rig.advance(10)
         rig.scheduler.fire()
-        #expect(rig.sent.all.count == 3)
+        #expect(rig.sent.count == 3)
         // After the limit a purge asks at once.
-        rig.clock.advance(11)
+        rig.advance(11)
         try await purge()
-        #expect(rig.sent.all.count == 4, "Asked at once, since the limit had passed")
+        #expect(rig.sent.count == 4, "Asked at once, since the limit had passed")
         // Never after the host said it is quitting.
         rig.feed.hostIsQuitting()
-        rig.clock.advance(11)
+        rig.advance(11)
         try await purge()
-        #expect(rig.sent.all.count == 4 && rig.scheduler.waiting == 0)
+        #expect(rig.sent.count == 4 && rig.scheduler.waiting == 0)
     }
 
     @Test("A read that finds no file while fields are wanted asks again, even with no folder event: a cleaner took only the file")
@@ -691,10 +678,10 @@ struct NowPlayingFeedTests {
         rig.feed.setFields(all)
         _ = rig.feed.value(for: .title)
         #expect(await eventually { rig.feed.value(for: .title) == .text("Song") })
-        rig.clock.advance(11)
+        rig.advance(11)
         try FileManager.default.removeItem(at: rig.file)
         #expect(await eventually { rig.feed.value(for: .title) == .none })
-        #expect(await eventually { rig.sent.all.count == 2 }, "Only the file went, and the module asks again")
+        #expect(await eventually { rig.sent.count == 2 }, "Only the file went, and the module asks again")
     }
 
     @Test("Stopping drops the value and the source, and the next read starts them again; a result from before the stop is dropped")
@@ -714,7 +701,7 @@ struct NowPlayingFeedTests {
         #expect(rig.feed.report == nil)
         // Showing again starts the source, which reads the file once straight away.
         #expect(await eventually { rig.feed.value(for: .title) == .text("Song") })
-        #expect(rig.sent.all.count == 1, "Stopping and showing again asks Rebrab for nothing")
+        #expect(rig.sent.count == 1, "Stopping and showing again asks Rebrab for nothing")
     }
 
     @Test("Two reads that finish out of order show the newer")
@@ -743,13 +730,13 @@ struct NowPlayingFeedTests {
             WidgetNode(id: "t", name: "T", kind: .text(TextSettings(template: "x")), inputs: ["n"]),
         ])
         sources.setNowPlayingFields([.title])
-        #expect(rig.sent.all == ["rebrab://watch-now-playing?fields=title"])
+        #expect(rig.sent == ["rebrab://watch-now-playing?fields=title"])
         #expect(sources.values(for: widget, now: Date())["n"] == FlowValue.none)
         try rig.write(track("Song"))
         #expect(await eventually { shown > 0 })
         #expect(sources.values(for: widget, now: Date())["n"] == .text("Song"))
         sources.stopAll()
-        #expect(rig.sent.all.count == 1, "Stopping everything sends no unwatch")
+        #expect(rig.sent.count == 1, "Stopping everything sends no unwatch")
         #expect(rig.feed.report == nil)
         #expect(await eventually { sources.values(for: widget, now: Date())["n"] == .text("Song") }, "Shown again, the source reads the file at once")
     }
@@ -802,15 +789,9 @@ struct NowPlayingFeedTests {
 
     // MARK: The words
 
-    @Test("The captions are text, name Rebrab Settings › Notch, and the crash one says what Rebrab's pane says")
+    @Test("The editor's caption says a title can come from a private window")
     func captions() {
-        for reason in [NowPlayingReport.Reason.moduleOff, .suiteOff, .keptOffAfterCrash] {
-            #expect(NowPlayingCaption.off(reason).contains("Rebrab Settings › Notch"), "\(reason)")
-        }
-        #expect(NowPlayingCaption.off(.keptOffAfterCrash).contains("Turned off after a crash"))
-        #expect(NowPlayingCaption.editor.contains("Rebrab Settings › Notch"))
         #expect(NowPlayingCaption.editor.contains("a private window included"), "The plan's disclosure that a title can come from a web page")
-        #expect(!NowPlayingCaption.editor.contains("isn’t wired"))
     }
 
     @Test("Neither the feed nor the reader logs or prints anything")

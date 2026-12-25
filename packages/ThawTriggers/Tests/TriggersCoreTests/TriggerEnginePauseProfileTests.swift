@@ -18,13 +18,6 @@ extension TriggerEnginePauseTests {
         )
     }
 
-    private func reply(_ request: TriggerProfileRequest, retry: Bool = false) -> ThawProfileReplies.Applied {
-        .init(
-            requestID: request.requestID.uuidString, profileID: request.profileID, episodeGeneration: request.episodeGeneration,
-            outcome: retry ? .unverified : .applied, settingsApplied: true, retryPending: retry, problem: nil
-        )
-    }
-
     private var travel: Trigger {
         Trigger(
             condition: .focus(.init()),
@@ -33,10 +26,7 @@ extension TriggerEnginePauseTests {
     }
 
     private func superseded(_ request: TriggerProfileRequest) -> ThawProfileReplies.Applied {
-        .init(
-            requestID: request.requestID.uuidString, profileID: request.profileID, episodeGeneration: request.episodeGeneration,
-            outcome: .superseded, settingsApplied: false, problem: nil
-        )
+        reply(request, .superseded, settings: false)
     }
 
     private func editWorkInZen() throws -> (TriggerEngine, TriggerPause, UUID, TriggerProfileRequest) {
@@ -172,11 +162,7 @@ extension TriggerEnginePauseTests {
     }
 
     private func pendingMeeting(workRetry: Bool) throws -> (TriggerEngine, TriggerPause, UUID, TriggerProfileRequest, TriggerProfileRequest) {
-        let meeting = Trigger(
-            condition: .focus(.init()),
-            actions: [.switchProfile(profileID: .test(30), name: "Meeting", restorePrevious: true)]
-        )
-        let (engine, pause, session) = try start([meeting, work])
+        let (engine, pause, session) = try start([travel, work])
         engine.sample(true, enabled: false)
         let initial = try #require(engine.expected?.request)
         #expect(engine.profileApplyFinished(reply(initial, retry: workRetry), session: session))
@@ -306,13 +292,7 @@ extension TriggerEnginePauseTests {
 
     @Test("A manual choice while a challenger is pending displaces the older retry too")
     func manualDuringRetry() throws {
-        let (engine, _, session) = try start([travel, work])
-        engine.sample(true, enabled: false)
-        let initial = try #require(engine.expected?.request)
-        #expect(engine.profileApplyFinished(reply(initial, retry: true), session: session))
-        engine.sample(true, focus: .on, enabled: false)
-        clock.advance(by: 2)
-        let challenger = try #require(engine.expected?.request)
+        let (engine, _, session, initial, challenger) = try pendingMeeting(workRetry: true)
         engine.profileDidChange(to: .test(40), session: session)
         engine.profileCommitted(requestID: initial.requestID.uuidString, activeProfileID: .test(20), attempted: nil, session: session)
         #expect(engine.profileApplyFinished(superseded(challenger), session: session))

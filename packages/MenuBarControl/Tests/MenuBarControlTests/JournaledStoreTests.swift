@@ -4,8 +4,7 @@ import Testing
 @testable import MenuBarControlCore
 
 /// The write rules, against an in-memory preference store (no live system writes).
-@Suite struct JournaledStoreTests {
-    let container = PreferenceContainer.menuBar(home: "/nonexistent")
+@Suite struct JournaledStoreTests: PositionTableSuite {
     let tracked = PreferenceContainer.controlCenter(home: "/nonexistent")
     let a = ItemKey("status:com.example.a::A")
     let b = ItemKey("status:com.example.b::B")
@@ -16,10 +15,7 @@ import Testing
     }
 
     func makeStores(_ table: [String: PlistValue]? = nil) -> (InMemoryPreferences, PositionTableStore, URL) {
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("mbc-test-\(UUID().uuidString)")
-        let preferences = InMemoryPreferences([container: [PositionTable.preferenceKey: .dictionary(table ?? baseTable)]])
-        let store = PositionTableStore(preferences: preferences, container: container, journal: JournalStore(url: directory.appendingPathComponent("journal.json"), lock: testLock))
-        return (preferences, store, directory)
+        makeStore(table ?? baseTable)
     }
 
     @Test func writesOnlyPlannedEntriesAndJournalsFirst() throws {
@@ -43,7 +39,7 @@ import Testing
     func preservesEvidenceFromInvokedWrites(throwsFromWrite: Bool) throws {
         let (preferences, original, directory) = makeStores()
         defer { try? FileManager.default.removeItem(at: directory) }
-        let reads = Counter()
+        let reads = LockedBox(0)
         let container = container
         let firstKey = a.rawValue
         preferences.afterRead = { prefs, _ in
@@ -88,7 +84,7 @@ import Testing
     @Test func retriesWhenSomethingElseChangedRankBeforeTheWrite() throws {
         let (preferences, store, directory) = makeStores()
         defer { try? FileManager.default.removeItem(at: directory) }
-        let reads = Counter()
+        let reads = LockedBox(0)
         preferences.afterRead = { prefs, _ in
             // Another process moves C to the far left right after the first (planning) read.
             if reads.increment() == 1 {
@@ -106,7 +102,7 @@ import Testing
     @Test func normalizationWithoutRankChangeDoesNotRetryButReplans() throws {
         let (preferences, store, directory) = makeStores()
         defer { try? FileManager.default.removeItem(at: directory) }
-        let reads = Counter()
+        let reads = LockedBox(0)
         preferences.afterRead = { prefs, _ in
             // MenuBarAgent normalizes values (same order) between the two reads.
             if reads.increment() == 1 {
@@ -124,7 +120,7 @@ import Testing
     @Test func givesUpWhenRanksKeepChanging() throws {
         let (preferences, store, directory) = makeStores()
         defer { try? FileManager.default.removeItem(at: directory) }
-        let reads = Counter()
+        let reads = LockedBox(0)
         preferences.afterRead = { prefs, _ in
             // Every read, another process swaps C between the far left and the slot between A and B.
             let n = reads.increment()
@@ -245,26 +241,24 @@ import Testing
         #expect(try store.revoke(.table) == false)
     }
 
+    /// Control Center's list with one app, which the journal says Rebrab turned off.
+    func makeJournaledAllowance(_ bundleID: String, allowed: Bool) throws -> (InMemoryPreferences, JournalStore, AppAllowanceStore, URL) {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("mbc-bw-\(UUID().uuidString)")
+        let prefs = InMemoryPreferences()
+        try prefs.write(try list([bundleID: allowed]).plist(), forKey: TrackedApplications.preferenceKey, in: tracked)
+        let journal = JournalStore(url: directory.appendingPathComponent("journal.json"), lock: MechanismLock.at(directory.appendingPathComponent("m.lock")))
+        try journal.update { $0.recordTrackedWrite(bundleID: bundleID, previous: true, written: false, temporary: false) }
+        return (prefs, journal, AppAllowanceStore(preferences: prefs, container: tracked, journal: journal), directory)
+    }
+
     @Test("AppAllowanceStore.restore calls beforeWrite independently before preferences.write and before journal.update")
     func allowanceRestoreCallsBeforeWriteAtBothWriteBoundaries() throws {
         struct BoundaryAbort: Error {}
 
         // 1. Abort on first beforeWrite (immediately before preferences.write): 0 preference writes, journal untouched.
         do {
-            let directory = FileManager.default.temporaryDirectory.appendingPathComponent("mbc-bw1-\(UUID().uuidString)")
+            let (prefs, journal, store, directory) = try makeJournaledAllowance("com.example.a", allowed: false)
             defer { try? FileManager.default.removeItem(at: directory) }
-            let prefs = InMemoryPreferences()
-            let container = PreferenceContainer.controlCenter(home: "/nonexistent")
-            let tracked = try TrackedApplications(pairs: [
-                TrackedApplications.Pair(
-                    key: .dictionary(["bundle": .dictionary(["_0": .string("com.example.a")])]),
-                    value: .dictionary(["isAllowed": .bool(false)])
-                ),
-            ]).plist()
-            try prefs.write(tracked, forKey: TrackedApplications.preferenceKey, in: container)
-            let journal = JournalStore(url: directory.appendingPathComponent("journal.json"), lock: MechanismLock.at(directory.appendingPathComponent("m.lock")))
-            try journal.update { $0.recordTrackedWrite(bundleID: "com.example.a", previous: true, written: false, temporary: false) }
-            let store = AppAllowanceStore(preferences: prefs, container: container, journal: journal)
             let writesBefore = prefs.writeCount
 
             #expect(throws: BoundaryAbort.self) {
@@ -277,21 +271,9 @@ import Testing
         // 2. Allow planning and the write boundary (preferences.write runs), abort on the third check (before the journal records
         // the read-back): preference is restored, journal entry stays intact.
         do {
-            let directory = FileManager.default.temporaryDirectory.appendingPathComponent("mbc-bw2-\(UUID().uuidString)")
+            let (_, journal, store, directory) = try makeJournaledAllowance("com.example.b", allowed: false)
             defer { try? FileManager.default.removeItem(at: directory) }
-            let prefs = InMemoryPreferences()
-            let container = PreferenceContainer.controlCenter(home: "/nonexistent")
-            let tracked = try TrackedApplications(pairs: [
-                TrackedApplications.Pair(
-                    key: .dictionary(["bundle": .dictionary(["_0": .string("com.example.b")])]),
-                    value: .dictionary(["isAllowed": .bool(false)])
-                ),
-            ]).plist()
-            try prefs.write(tracked, forKey: TrackedApplications.preferenceKey, in: container)
-            let journal = JournalStore(url: directory.appendingPathComponent("journal.json"), lock: MechanismLock.at(directory.appendingPathComponent("m.lock")))
-            try journal.update { $0.recordTrackedWrite(bundleID: "com.example.b", previous: true, written: false, temporary: false) }
-            let store = AppAllowanceStore(preferences: prefs, container: container, journal: journal)
-            let calls = Counter()
+            let calls = LockedBox(0)
 
             #expect(throws: BoundaryAbort.self) {
                 _ = try store.restore(beforeWrite: {
@@ -305,21 +287,9 @@ import Testing
     @Test("AppAllowanceStore.restore checks beforeWrite before dropping entries already at their original value")
     func allowanceRestoreChecksBeforeWriteBeforeDroppingRestoredEntries() throws {
         struct BoundaryAbort: Error {}
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("mbc-bw3-\(UUID().uuidString)")
-        defer { try? FileManager.default.removeItem(at: directory) }
-        let prefs = InMemoryPreferences()
-        let container = PreferenceContainer.controlCenter(home: "/nonexistent")
         // com.example.c is already back on, so the restore writes no preference and only drops its journal entry.
-        let tracked = try TrackedApplications(pairs: [
-            TrackedApplications.Pair(
-                key: .dictionary(["bundle": .dictionary(["_0": .string("com.example.c")])]),
-                value: .dictionary(["isAllowed": .bool(true)])
-            ),
-        ]).plist()
-        try prefs.write(tracked, forKey: TrackedApplications.preferenceKey, in: container)
-        let journal = JournalStore(url: directory.appendingPathComponent("journal.json"), lock: MechanismLock.at(directory.appendingPathComponent("m.lock")))
-        try journal.update { $0.recordTrackedWrite(bundleID: "com.example.c", previous: true, written: false, temporary: false) }
-        let store = AppAllowanceStore(preferences: prefs, container: container, journal: journal)
+        let (prefs, journal, store, directory) = try makeJournaledAllowance("com.example.c", allowed: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
         let writesBefore = prefs.writeCount
 
         #expect(throws: BoundaryAbort.self) {
@@ -332,10 +302,4 @@ import Testing
         #expect(outcome.alreadyRestored == ["com.example.c"])
         #expect(try journal.load().tracked["com.example.c"] == nil)
     }
-}
-
-final class Counter: @unchecked Sendable {
-    private let lock = NSLock()
-    private var value = 0
-    func increment() -> Int { lock.withLock { value += 1; return value } }
 }

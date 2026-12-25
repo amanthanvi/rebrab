@@ -47,17 +47,6 @@ struct TriggerEngineLateConfirmationTests {
         engine.update(env)
     }
 
-    private func reply(
-        _ request: TriggerProfileRequest, _ outcome: ThawProfileReplies.ApplyOutcome, settings: Bool = true, retry: Bool = false,
-        episode: UUID?? = .none
-    ) -> ThawProfileReplies.Applied {
-        ThawProfileReplies.Applied(
-            requestID: request.requestID.uuidString, profileID: request.profileID,
-            episodeGeneration: episode ?? request.episodeGeneration, outcome: outcome, settingsApplied: settings,
-            retryPending: retry, problem: nil
-        )
-    }
-
     @Test("A retry that lands after the wait ran out is still the trigger's: its tagged commit confirms it, and it restores")
     func lateCommitAfterTheWindowIsAdopted() throws {
         let (engine, requests, clock) = start()

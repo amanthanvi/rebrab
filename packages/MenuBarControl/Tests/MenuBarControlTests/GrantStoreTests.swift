@@ -188,8 +188,8 @@ struct GrantStoreTests {
         }
 
         let frozenRefreshingStore = refreshingStore
-        let revokeFinishedBeforeSave = FlagBox()
-        let revokeErrorBox = ErrorBox()
+        let revokeFinishedBeforeSave = LockedBox(false)
+        let revokeErrorBox = LockedBox<(any Error)?>(nil)
 
         DispatchQueue.global(qos: .userInitiated).async {
             _ = frozenRefreshingStore.activate(.table)
@@ -208,7 +208,7 @@ struct GrantStoreTests {
 
         // Wait briefly: while grants.lock is held by refresh, revokeAll must stay blocked.
         if revokeDone.wait(timeout: .now() + 0.1) == .success {
-            revokeFinishedBeforeSave.set()
+            revokeFinishedBeforeSave.set(true)
         }
         allowSave.signal()
 
@@ -283,7 +283,7 @@ struct GrantStoreTests {
         let f = try Self.makeFixture()
         defer { try? FileManager.default.removeItem(at: f.root) }
 
-        let fdaFlag = FlagBox()
+        let fdaFlag = LockedBox(false)
         let store = Self.makeStore(directory: f.stateDir, home: f.home, hasFullDiskAccess: { fdaFlag.get() })
 
         // Populate cache in missing/readable-without-grant state.
@@ -335,7 +335,7 @@ struct GrantStoreTests {
         #expect(flock(lockFD, LOCK_EX | LOCK_NB) == 0)
 
         let revokeDone = DispatchSemaphore(value: 0)
-        let revokeError = ErrorBox()
+        let revokeError = LockedBox<(any Error)?>(nil)
         let frozenStore = store
         DispatchQueue.global(qos: .userInitiated).async {
             do {
@@ -454,8 +454,8 @@ struct GrantStoreTests {
         let baseStore = Self.makeStore(directory: f.stateDir, home: f.home)
         try baseStore.store(pickedURL: f.tableFile, for: .table)
 
-        let starts = CounterBox()
-        let stops = CounterBox()
+        let starts = LockedBox(0)
+        let stops = LockedBox(0)
         let bothReady = DispatchSemaphore(value: 0)
         let releaseInstall = DispatchSemaphore(value: 0)
 
@@ -476,7 +476,7 @@ struct GrantStoreTests {
 
         let frozen = instrumented
         let done = DispatchSemaphore(value: 0)
-        let results = ResultsBox()
+        let results = LockedBox<[GrantState]>([])
         for _ in 0..<2 {
             DispatchQueue.global(qos: .userInitiated).async {
                 let state = frozen.activate(.table)
@@ -493,7 +493,7 @@ struct GrantStoreTests {
         #expect(done.wait(timeout: .now() + 2) == .success)
         #expect(done.wait(timeout: .now() + 2) == .success)
 
-        #expect(results.values() == [.bookmark(refreshed: false), .bookmark(refreshed: false)])
+        #expect(results.get() == [.bookmark(refreshed: false), .bookmark(refreshed: false)])
         #expect(starts.get() == 2)
         #expect(stops.get() == 1, "losing concurrent activation must immediately stop its scope outside the mutex")
         #expect(baseStore.hasActiveScopeForTesting(.table))
@@ -510,8 +510,8 @@ struct GrantStoreTests {
         let baseStore = Self.makeStore(directory: f.stateDir, home: f.home)
         try baseStore.store(pickedURL: f.tableFile, for: .table)
 
-        let starts = CounterBox()
-        let stops = CounterBox()
+        let starts = LockedBox(0)
+        let stops = LockedBox(0)
 
         // 1. revokeAll runs after bookmark resolution and before cache install.
         var revokeRacer = baseStore
@@ -558,8 +558,8 @@ struct GrantStoreTests {
         try baseStore.store(pickedURL: f.tableFile, for: .table)
         let originalBytes = try #require(try Self.storedBookmarkBytes(for: .table, in: baseStore))
 
-        let repickedBytesBox = DataBox()
-        let repickError = ErrorBox()
+        let repickedBytesBox = LockedBox<Data?>(nil)
+        let repickError = LockedBox<(any Error)?>(nil)
         var refreshing = baseStore
         refreshing.forceStaleForTesting = true
         refreshing.onBeforeStaleSaveForTesting = {
@@ -578,7 +578,7 @@ struct GrantStoreTests {
 
         let frozen = refreshing
         let done = DispatchSemaphore(value: 0)
-        let stateBox = ResultsBox()
+        let stateBox = LockedBox<[GrantState]>([])
         DispatchQueue.global(qos: .userInitiated).async {
             stateBox.append(frozen.activate(.table))
             done.signal()
@@ -589,7 +589,7 @@ struct GrantStoreTests {
         #expect(repickError.get() == nil)
         let repickedBytes = try #require(repickedBytesBox.get())
         #expect(repickedBytes != originalBytes, "re-picked bookmark must have distinct bytes from original")
-        #expect(stateBox.values() == [.bookmark(refreshed: false)])
+        #expect(stateBox.get() == [.bookmark(refreshed: false)])
         let finalBytes = try #require(try Self.storedBookmarkBytes(for: .table, in: baseStore))
         #expect(finalBytes == repickedBytes, "delayed stale refresh must not overwrite a newer re-picked bookmark")
     }
@@ -602,11 +602,11 @@ struct GrantStoreTests {
         // 1. Background-thread cold stale read under an independent kernel flock(LOCK_EX).
         let bgDir = f.root.appendingPathComponent("bg-stale", isDirectory: true)
         try FileManager.default.createDirectory(at: bgDir, withIntermediateDirectories: true)
-        let bgAsyncDone = FlagBox()
+        let bgAsyncDone = LockedBox(false)
         var bgStore = Self.makeStore(directory: bgDir, home: f.home)
         try bgStore.store(pickedURL: f.tableFile, for: .table)
         bgStore.forceStaleForTesting = true
-        bgStore.onAfterAsyncStaleRefreshForTesting = { bgAsyncDone.set() }
+        bgStore.onAfterAsyncStaleRefreshForTesting = { bgAsyncDone.set(true) }
 
         let bgLockFD = Darwin.open(bgStore.lockURL.path, O_RDWR | O_CREAT | O_CLOEXEC, 0o600)
         #expect(bgLockFD >= 0)
@@ -636,11 +636,11 @@ struct GrantStoreTests {
         // 2. MainActor cold stale read under an independent kernel flock(LOCK_EX).
         let mainDir = f.root.appendingPathComponent("main-stale", isDirectory: true)
         try FileManager.default.createDirectory(at: mainDir, withIntermediateDirectories: true)
-        let mainAsyncDone = FlagBox()
+        let mainAsyncDone = LockedBox(false)
         var mainStore = Self.makeStore(directory: mainDir, home: f.home)
         try mainStore.store(pickedURL: f.tableFile, for: .table)
         mainStore.forceStaleForTesting = true
-        mainStore.onAfterAsyncStaleRefreshForTesting = { mainAsyncDone.set() }
+        mainStore.onAfterAsyncStaleRefreshForTesting = { mainAsyncDone.set(true) }
 
         let mainLockFD = Darwin.open(mainStore.lockURL.path, O_RDWR | O_CREAT | O_CLOEXEC, 0o600)
         #expect(mainLockFD >= 0)
@@ -677,15 +677,15 @@ struct GrantStoreTests {
         let baseStore = Self.makeStore(directory: f.stateDir, home: f.home)
         try baseStore.store(pickedURL: f.tableFile, for: .table)
 
-        let oldStarts = CounterBox()
-        let oldStops = CounterBox()
-        let freshStarts = CounterBox()
-        let freshStops = CounterBox()
+        let oldStarts = LockedBox(0)
+        let oldStops = LockedBox(0)
+        let freshStarts = LockedBox(0)
+        let freshStops = LockedBox(0)
 
         let oldPaused = DispatchSemaphore(value: 0)
         let allowOldInstall = DispatchSemaphore(value: 0)
         let oldDone = DispatchSemaphore(value: 0)
-        let oldPausedOnce = FlagBox()
+        let oldPausedOnce = LockedBox(false)
 
         var oldStore = baseStore
         oldStore.startAccessingScopeForTesting = { url in
@@ -731,7 +731,7 @@ struct GrantStoreTests {
             url.stopAccessingSecurityScopedResource()
             freshStops.increment()
         }
-        let oldWaitedInHook = FlagBox()
+        let oldWaitedInHook = LockedBox(false)
         freshStore.onBeforeActiveInstallForTesting = {
             allowOldInstall.signal()
             if oldDone.wait(timeout: .now() + 2) == .success {
@@ -767,10 +767,10 @@ struct GrantStoreTests {
             let baseStore = Self.makeStore(directory: f.stateDir, home: f.home)
             try baseStore.store(pickedURL: f.tableFile, for: .table)
 
-            let starts = CounterBox()
-            let stops = CounterBox()
-            let repickedOnce = FlagBox()
-            let stoppedOnce = FlagBox()
+            let starts = LockedBox(0)
+            let stops = LockedBox(0)
+            let repickedOnce = LockedBox(false)
+            let stoppedOnce = LockedBox(false)
 
             var racer = baseStore
             racer.startAccessingScopeForTesting = { url in
@@ -809,9 +809,9 @@ struct GrantStoreTests {
             let baseStore = Self.makeStore(directory: f.stateDir, home: f.home)
             try baseStore.store(pickedURL: f.tableFile, for: .table)
 
-            let starts = CounterBox()
-            let stops = CounterBox()
-            let preInstallCalls = CounterBox()
+            let starts = LockedBox(0)
+            let stops = LockedBox(0)
+            let preInstallCalls = LockedBox(0)
 
             var racer = baseStore
             racer.startAccessingScopeForTesting = { url in
@@ -856,44 +856,4 @@ struct GrantStoreTests {
         }
         return true
     }
-}
-
-private final class ErrorBox: @unchecked Sendable {
-    private let lock = NSLock()
-    private var stored: (any Error)?
-
-    func set(_ error: any Error) { lock.withLock { stored = error } }
-    func get() -> (any Error)? { lock.withLock { stored } }
-}
-
-private final class FlagBox: @unchecked Sendable {
-    private let lock = NSLock()
-    private var flag = false
-
-    func set(_ value: Bool = true) { lock.withLock { flag = value } }
-    func get() -> Bool { lock.withLock { flag } }
-}
-
-private final class CounterBox: @unchecked Sendable {
-    private let lock = NSLock()
-    private var count = 0
-
-    func increment() { lock.withLock { count += 1 } }
-    func get() -> Int { lock.withLock { count } }
-}
-
-private final class DataBox: @unchecked Sendable {
-    private let lock = NSLock()
-    private var data: Data?
-
-    func set(_ value: Data) { lock.withLock { data = value } }
-    func get() -> Data? { lock.withLock { data } }
-}
-
-private final class ResultsBox: @unchecked Sendable {
-    private let lock = NSLock()
-    private var states: [GrantState] = []
-
-    func append(_ state: GrantState) { lock.withLock { states.append(state) } }
-    func values() -> [GrantState] { lock.withLock { states } }
 }

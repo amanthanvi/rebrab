@@ -4,31 +4,9 @@ import Testing
 @testable import MenuBarControlCore
 
 /// Council round 4 on PR #3.
-@Suite struct ReviewRoundFourTests {
-    let container = PreferenceContainer.menuBar(home: "/nonexistent")
-    func key(_ name: String) -> ItemKey { ItemKey("status:com.example.\(name.lowercased())::\(name)") }
-
-    func table(_ values: [String: Double], cc: Double = 151, extra: [String: PlistValue] = [:]) -> [String: PlistValue] {
-        var raw: [String: PlistValue] = ["module:Clock": .real(0), "module:BentoBox-0": .real(cc)]
-        for (name, value) in values { raw[key(name).rawValue] = .real(value) }
-        return raw.merging(extra) { $1 }
-    }
-
-    func makeStore(_ raw: [String: PlistValue]) -> (InMemoryPreferences, PositionTableStore, URL) {
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("mbc-review4-\(UUID().uuidString)")
-        let preferences = InMemoryPreferences([container: [PositionTable.preferenceKey: .dictionary(raw)]])
-        let store = PositionTableStore(preferences: preferences, container: container,
-                                       journal: JournalStore(url: directory.appendingPathComponent("journal.json"), lock: testLock))
-        return (preferences, store, directory)
-    }
-
+@Suite struct ReviewRoundFourTests: PositionTableSuite {
     func set(_ preferences: InMemoryPreferences, _ raw: [String: PlistValue]) {
         preferences.externalWrite(.dictionary(raw), forKey: PositionTable.preferenceKey, in: container)
-    }
-
-    func order(_ store: PositionTableStore, _ names: [String]) throws -> [String] {
-        let keys = names.map(key)
-        return try store.read().leftToRight.map(\.key).filter(keys.contains).map { $0.rawValue.components(separatedBy: "::").last! }
     }
 
     /// 1a: the Clock widens, so Control Center's value rises above the lowest snapshot value.

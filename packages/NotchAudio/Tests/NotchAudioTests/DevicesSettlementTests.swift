@@ -11,8 +11,7 @@ import NotchCoreUI
 import NotchModuleTestSupport
 import Testing
 
-/// The controller's start-up, wake, request and switch rules (S10, #123 round 3 items 2, 4, 5, 6
-/// and 8), the revocation and start-up cases through the real IOBluetooth adapter and its receiver.
+/// The revocation and start-up cases go through the real IOBluetooth adapter and its receiver.
 @MainActor
 @Suite("Devices controller: round 3", .serialized)
 struct DevicesSettlementTests {
@@ -24,20 +23,7 @@ struct DevicesSettlementTests {
         try ContextRecorder(module: "huds", permissionStatus: { $0 == .bluetooth ? .granted : .notAsked })
     }
 
-    private func make(
-        _ recorder: ContextRecorder,
-        bluetooth: any BluetoothDeviceSource,
-        batteries: FakeBatteries = FakeBatteries(),
-        power: FakePower = FakePower(),
-        isForeground: @escaping @MainActor () -> Bool = { true },
-        configure: (DeviceSettings) -> Void
-    ) -> DevicesController {
-        let settings = DeviceSettings(defaults: recorder.context.defaults)
-        configure(settings)
-        return DevicesController(context: recorder.context, settings: settings, bluetooth: bluetooth, batteries: batteries, power: power, isForeground: isForeground)
-    }
-
-    // MARK: Item 2: start-up
+    // MARK: Start-up
 
     @Test("A device seeded from the first snapshot and gone by the watcher's banners on its next connect")
     func seededThenGone() throws {
@@ -77,7 +63,7 @@ struct DevicesSettlementTests {
         #expect(controller.model.banners[firstKey] == DeviceBanner(content: .disconnected(name: "Test Mouse", kind: .generic)))
     }
 
-    // MARK: Item 4: the live wiring
+    // MARK: The live wiring
 
     @Test("Revoked with a banner up and a watch active: the registered callback looks at nothing, watches nothing, unregisters, and the banner goes")
     func revocationThroughTheReceiver() async throws {
@@ -94,7 +80,7 @@ struct DevicesSettlementTests {
         defer { controller.stop() }
         device.connected = true
         system.connect(device)
-        await drainMainQueue()
+        await hopToMain()
         #expect(controller.model.banners[firstKey] != nil, "A banner up")
         let watch = try #require(device.live.first, "A watch active")
         let connectNotice = try #require(system.connectNotices.last?.notice)
@@ -102,7 +88,7 @@ struct DevicesSettlementTests {
         recorder.permissionStatus = { _ in .denied }
         device.describable = false
         device.dropConnection()
-        await drainMainQueue()
+        await hopToMain()
         #expect(device.descriptions == descriptions, "Nothing looked at")
         #expect(device.watchCalls == watches, "Nothing watched")
         #expect(system.enumerations == enumerations)
@@ -147,7 +133,7 @@ struct DevicesSettlementTests {
         #expect(system.connectNotices.allSatisfy { $0.notice.unregistered }, "Its notice is unregistered")
     }
 
-    // MARK: Item 5: wake
+    // MARK: Wake
 
     @Test("Allowed while dormant: the wake starts Bluetooth silently, with no activation and no request")
     func wakeRecoversAGrant() throws {
@@ -176,7 +162,7 @@ struct DevicesSettlementTests {
         #expect(controller.model.banners[firstKey] == DeviceBanner(content: .disconnected(name: "Test Mouse", kind: .generic)))
     }
 
-    // MARK: Item 6: one request
+    // MARK: One request
 
     @Test("The switches and Allow… share one request; it asks only in the foreground and still unasked; Allow… comes back")
     func oneRequest() async throws {
@@ -186,10 +172,10 @@ struct DevicesSettlementTests {
             var isForeground = true
         }
         let app = App()
-        let controller = make(recorder, bluetooth: FakeBluetooth(), isForeground: { app.isForeground }) {
+        let controller = make(recorder, bluetooth: FakeBluetooth()) {
             $0.devices = true
             $0.macBattery = false
-        }
+        } isForeground: { app.isForeground }
         controller.start()
         defer { controller.stop() }
         controller.requestBluetooth()
@@ -227,7 +213,7 @@ struct DevicesSettlementTests {
         #expect(!controller.model.requestingBluetooth)
     }
 
-    // MARK: Item 8: banners end with their switch
+    // MARK: Banners end with their switch
 
     @Test("Mac battery off ends its banners and clears their entries")
     func macBannersEndWithTheSwitch() throws {

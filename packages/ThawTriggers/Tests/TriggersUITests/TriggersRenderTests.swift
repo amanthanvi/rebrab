@@ -14,7 +14,7 @@ import ThawModuleTestSupport
 
 /// Stands in for the system: the windows below are built against readings set by hand.
 @MainActor
-private final class StubSources: TriggerSources {
+final class StubSources: TriggerSources {
     var report: (@MainActor (_ change: (inout TriggerEnvironment) -> Void) -> Void)?
 
     func configure(_: SourceNeeds) {}
@@ -22,6 +22,16 @@ private final class StubSources: TriggerSources {
     func refreshPermissions() {}
     func currentPlace() async -> (latitude: Double, longitude: Double)? {
         nil
+    }
+}
+
+extension TriggerOutputs {
+    /// Outputs that do nothing but pass on each profile request.
+    static func applying(_ applyProfile: @escaping @MainActor (TriggerProfileRequest) -> Void) -> TriggerOutputs {
+        TriggerOutputs(
+            holdItem: { _ in }, releaseItem: { _ in }, holdHiddenSection: {}, releaseHiddenSection: {},
+            applyProfile: applyProfile, itemIDs: { _ in [] }
+        )
     }
 }
 
@@ -37,10 +47,7 @@ struct TriggersRenderTests {
         let defaults = try #require(suites.make())
         let manager = TriggersManager(store: defaults)
         let sources = StubSources()
-        let outputs = TriggerOutputs(
-            holdItem: { _ in }, releaseItem: { _ in }, holdHiddenSection: {}, releaseHiddenSection: {}, applyProfile: { _ in }, itemIDs: { _ in [] }
-        )
-        manager.start(sources: sources, outputs: outputs)
+        manager.start(sources: sources, outputs: .applying { _ in })
         sources.report? {
             $0.isTimeMachineBackingUp = true
             $0.activeScreenWidth = 2560

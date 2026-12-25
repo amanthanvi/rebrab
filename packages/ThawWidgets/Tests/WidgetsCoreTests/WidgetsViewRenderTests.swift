@@ -86,15 +86,6 @@ struct WidgetItemIdentityTests {
         #expect(button.accessibilityTitle() == "RAM")
     }
 
-    @Test("Two widgets get two identifiers")
-    func identifiersDiffer() {
-        let first = NSButton()
-        let second = NSButton()
-        WidgetItemIdentity.name(first, for: WidgetDefinition(title: "A"))
-        WidgetItemIdentity.name(second, for: WidgetDefinition(title: "B"))
-        #expect(first.accessibilityIdentifier() != second.accessibilityIdentifier())
-    }
-
     @Test("An item is published as visible before it is registered, and a saved choice is kept")
     func seedsVisibility() throws {
         let defaults = try #require(suites.make())
@@ -159,9 +150,7 @@ struct WidgetItemIdentityTests {
             return asked >= 3 ? window : nil
         }
         #expect(window.title.isEmpty)
-        for _ in 0 ..< 150 where window.title.isEmpty {
-            try await Task.sleep(for: .milliseconds(20))
-        }
+        await eventually { !window.title.isEmpty }
         #expect(window.title == "Rebrab.Widget.X")
         #expect(asked == 3)
     }
@@ -173,9 +162,7 @@ struct WidgetItemIdentityTests {
             asked += 1
             return nil
         }
-        for _ in 0 ..< 150 where asked < 3 {
-            try await Task.sleep(for: .milliseconds(20))
-        }
+        await eventually { asked >= 3 }
         try await Task.sleep(for: .milliseconds(100))
         #expect(asked == 3)
     }

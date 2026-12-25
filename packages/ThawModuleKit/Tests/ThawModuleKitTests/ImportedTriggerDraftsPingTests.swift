@@ -6,6 +6,7 @@
 //  Licensed under the GNU GPLv3
 
 import Foundation
+import Synchronization
 import Testing
 import ThawModuleKit
 
@@ -23,21 +24,14 @@ struct ImportedTriggerDraftsPingTests {
     @Test("The observer calls its handler for this Rebrab's ping with any content or none, and not for another's")
     func observerHearsOnlyItsHost() async throws {
         let center = NotificationCenter()
-        let heard = Counter()
-        let token = ImportedTriggerDraftsPing.observe(hostBundleIdentifier: "com.example.rebrab", center: center, queue: nil) { heard.bump() }
+        let heard = Mutex(0)
+        let token = ImportedTriggerDraftsPing.observe(hostBundleIdentifier: "com.example.rebrab", center: center, queue: nil) { heard.withLock { $0 += 1 } }
         defer { center.removeObserver(token) }
         let name = ImportedTriggerDraftsPing.notificationName(hostBundleIdentifier: "com.example.rebrab")
         center.post(name: name, object: nil)
         center.post(name: name, object: "anything", userInfo: ["drafts": "not read"])
         center.post(name: ImportedTriggerDraftsPing.notificationName(hostBundleIdentifier: "com.example.other"), object: nil)
         center.post(name: Notification.Name("com.example.rebrab.module.triggers.draft"), object: nil)
-        #expect(heard.value == 2)
-    }
-
-    private final class Counter: @unchecked Sendable {
-        private let lock = NSLock()
-        private var count = 0
-        func bump() { lock.withLock { count += 1 } }
-        var value: Int { lock.withLock { count } }
+        #expect(heard.withLock { $0 } == 2)
     }
 }

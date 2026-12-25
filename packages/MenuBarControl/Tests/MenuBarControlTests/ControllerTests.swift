@@ -127,10 +127,7 @@ final class SimulatedBar: BarReading, @unchecked Sendable {
     }
 
     @Test func restoreChecksBothAuthorizationsUnderLock() throws {
-        let list = TrackedApplications(pairs: [
-            .init(key: .dictionary(["bundle": .dictionary(["_0": .string("com.example.a")])]), value: .dictionary(["isAllowed": .bool(true)])),
-        ])
-        let (controller, preferences, _, directory) = make([A: 200, B: 260, C: 320], tracked: list)
+        let (controller, preferences, _, directory) = make([A: 200, B: 260, C: 320], tracked: list(["com.example.a": true]))
         defer { try? FileManager.default.removeItem(at: directory) }
         _ = try controller.allowance.setAllowed(false, bundleID: "com.example.a")
         _ = try controller.move(A, .before, C)
@@ -144,15 +141,13 @@ final class SimulatedBar: BarReading, @unchecked Sendable {
         let onlyTracked = controller.restore(authorizeOrderStep: deny)
         #expect(onlyTracked.tracked?.replayed.map(\.key) == ["com.example.a"])
         #expect(onlyTracked.failures.count == 1)
+        #expect(preferences.writeCount == initialWrites + 1, "only the tracked restore wrote preferences, not the order table")
         #expect(try !controller.journal.load().table.isEmpty)
     }
 
     /// Should 8: trackedApplications is restored first, even when the table restore fails; tracked-only leaves the table.
     @Test func restoreRunsTrackedFirstAndIndependently() throws {
-        let list = TrackedApplications(pairs: [
-            .init(key: .dictionary(["bundle": .dictionary(["_0": .string("com.example.a")])]), value: .dictionary(["isAllowed": .bool(true)])),
-        ])
-        let (controller, preferences, _, directory) = make([A: 200, B: 260, C: 320], tracked: list)
+        let (controller, preferences, _, directory) = make([A: 200, B: 260, C: 320], tracked: list(["com.example.a": true]))
         defer { try? FileManager.default.removeItem(at: directory) }
         _ = try controller.allowance.setAllowed(false, bundleID: "com.example.a")
         _ = try controller.move(A, .before, C)
@@ -193,10 +188,7 @@ final class SimulatedBar: BarReading, @unchecked Sendable {
     /// refused too. Once the bar can be read, the restore goes through and clears the journal.
     @Test(arguments: [SimulatedBar.Read.empty, .fails])
     func unreadableBarRefusesTheOrderRestore(read: SimulatedBar.Read) throws {
-        let list = TrackedApplications(pairs: [
-            .init(key: .dictionary(["bundle": .dictionary(["_0": .string("com.example.a")])]), value: .dictionary(["isAllowed": .bool(true)])),
-        ])
-        let (controller, _, bar, directory) = make([A: 200, B: 260, C: 320, D: 380], tracked: list)
+        let (controller, _, bar, directory) = make([A: 200, B: 260, C: 320, D: 380], tracked: list(["com.example.a": true]))
         defer { try? FileManager.default.removeItem(at: directory) }
         _ = try controller.allowance.setAllowed(false, bundleID: "com.example.a")
         #expect(try controller.move(D, .after, A).status == .confirmed)
