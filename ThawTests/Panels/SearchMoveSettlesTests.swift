@@ -529,7 +529,7 @@ struct SearchMoveSettlesTests {
         defer { refresh.open() }
         let record = MenuBarSearchItemActions.MoveResultRecord()
         let (older, newer): (Task<Bool, Never>, Bool) = await MenuBarSearchItemActions.$resultsForTesting.withValue(record) {
-            let older = Task { await move(item, in: world, to: .hidden) { await refresh.hold() } }
+            let older = Task { await move(item, in: world, to: .hidden) { await refresh.wait() } }
             #expect(await settingsLinkWait(timeout: .seconds(10)) { refresh.entered }, "the first move committed and is refreshing")
             return (older, await move(item, in: world, to: .visible))
         }
