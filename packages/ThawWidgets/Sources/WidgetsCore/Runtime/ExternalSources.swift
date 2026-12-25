@@ -99,12 +99,16 @@ final class ExternalSources: ExternalValuesProviding {
 
     /// Each source's schedule. It keeps to its own beat: a late tick doesn't move the next one.
     private var schedules: [Key: Schedule] = [:]
+    /// The pace of each Web page step, and of no other: a script can have side effects, and Weather asks only when its
+    /// widget starts and every 30 minutes, as docs/NETWORK.md says.
+    private var pages: [Key: PagePace] = [:]
     private var reads: [Key: Read] = [:]
     /// What each file source was last reading, so a path edited in the editor drops the old value.
     private var targets: [Key: String] = [:]
-    /// How many reads have been started, and how many values are held, for tests.
+    /// How many reads have been started, and how many values and pages are held, for tests.
     private(set) var startedReads = 0
     var heldValueCount: Int { latest.count }
+    var heldPageCount: Int { pages.count }
 
     func values(for widget: WidgetDefinition, now: Date) -> [String: FlowValue] {
         var result: [String: FlowValue] = [:]
@@ -123,6 +127,8 @@ final class ExternalSources: ExternalValuesProviding {
 
     /// Starts the read of an external source that is due. Returns whether the node is one.
     private func refresh(_ node: WidgetNode, key: Key, now: Date) -> Bool {
+        // A new step can have the id of a page step that was deleted.
+        if case .urlRequest = node.kind {} else { pages[key] = nil }
         switch node.kind {
         case let .random(settings):
             let interval = max(settings.intervalSeconds, 0.5)
@@ -187,7 +193,8 @@ final class ExternalSources: ExternalValuesProviding {
         run(key, every: interval, now: now, keepsBeat: false) { await settings.read() }
     }
 
-    /// A page or weather reading is requested at most once per interval, only with the switch on.
+    /// A page or weather reading is requested at most once per interval, only with the switch on. A page that got no answer
+    /// is asked for again in between (`PagePace`).
     private func fetch(_ address: String?, interval seconds: Double, format: WidgetNetwork.Format, key: Key, now: Date) {
         if usesHostSwitch, switchWatcher == nil {
             switchWatcher = NetworkSwitchWatcher(suite: hostSuite) { [weak self] in
@@ -200,6 +207,7 @@ final class ExternalSources: ExternalValuesProviding {
         guard let address, switchOn() else {
             // With the switch off there is nothing to ask, and nothing from an earlier ask to keep.
             drop(key)
+            pages[key]?.value = nil
             return
         }
         let target = format.rawValue + ":" + address
@@ -207,8 +215,18 @@ final class ExternalSources: ExternalValuesProviding {
         targets[key] = target
         let interval = max(seconds, URLRequestSettings.minimumInterval)
         guard due(key, every: interval, now: now, exact: true) else { return }
+        // A step that was dropped is due at once, and a retry can be overdue: the page says whether it may ask yet.
+        if let page = pages[key], page.holds(at: now) {
+            if schedules[key] == nil, page.target == target { latest[key] = page.value }
+            schedules[key] = Schedule(due: page.due(at: now), interval: interval, isExact: true)
+            return
+        }
+        if format == .firstLine {
+            pages = pages.filter { schedules[$0.key] != nil || now < $0.value.due(at: now) }
+            pages[key, default: PagePace()].ask(target, now: now)
+        }
         run(key, every: interval, now: now, keepsBeat: false) {
-            await WidgetNetwork.fetch(address, switchOn: switchOn, format: format)
+            try await WidgetNetwork.fetch(address, switchOn: switchOn, format: format)
         }
     }
 
@@ -239,6 +257,7 @@ final class ExternalSources: ExternalValuesProviding {
     private func drop(_ key: Key) {
         reads[key]?.task.cancel()
         reads[key] = nil
+        pages[key]?.drop(showing: latest[key])
         latest[key] = nil
         schedules[key] = nil
         targets[key] = nil
@@ -263,7 +282,7 @@ final class ExternalSources: ExternalValuesProviding {
         if schedule.interval != interval {
             // Kept as moved, so the engine's wake date follows the edit: a longer interval isn't left in the past
             // and a shorter one isn't left far away.
-            schedule.due = Self.rebased(schedule.due, from: schedule.interval, to: interval)
+            schedule.due = pages[key]?.move(by: interval - schedule.interval) ?? Self.rebased(schedule.due, from: schedule.interval, to: interval)
             schedule.interval = interval
             schedules[key] = schedule
             onScheduleChange?()
@@ -295,13 +314,14 @@ final class ExternalSources: ExternalValuesProviding {
     nonisolated static let clockAllowance = 0.05
 
     /// Starts a read. A sampled source keeps its beat; a script or a page doesn't (`keepsBeat: false`): its next
-    /// read is a whole interval after this one starts, because it is promised never to run more often than that.
+    /// read is a whole interval after this one ends, because it is promised never to run more often than that. Work that
+    /// throws got no answer, which matters only to a page.
     private func run(
         _ key: Key,
         every seconds: Double,
         now: Date,
         keepsBeat: Bool = true,
-        _ work: @escaping @Sendable () async -> FlowValue?
+        _ work: @escaping @Sendable () async throws -> FlowValue?
     ) {
         let token = UUID()
         startedReads += 1
@@ -313,17 +333,20 @@ final class ExternalSources: ExternalValuesProviding {
         let started = ContinuousClock.now
         let task = Task { [weak self] in
             // Off the main actor, and cancelled with the read that started it.
-            let inner = Task.detached { await work() }
-            let value = await withTaskCancellationHandler { await inner.value } onCancel: { inner.cancel() }
+            let inner = Task.detached { try await work() }
+            let result = await withTaskCancellationHandler { await inner.result } onCancel: { inner.cancel() }
             guard !Task.isCancelled, let self, reads[key]?.token == token else { return }
             reads[key] = nil
             if !keepsBeat {
                 // Counted from when the read ended, so a slow one isn't followed at once by the next.
                 let elapsed = started.duration(to: .now)
                 let seconds_ = Double(elapsed.components.seconds) + Double(elapsed.components.attoseconds) / 1e18
-                schedules[key] = Schedule(due: now.addingTimeInterval(seconds_ + seconds), interval: seconds, isExact: true)
+                let ended = now.addingTimeInterval(seconds_)
+                let answered = if case .success = result { true } else { false }
+                let due = pages[key]?.end(at: ended, answered: answered, every: seconds) ?? ended.addingTimeInterval(seconds)
+                schedules[key] = Schedule(due: due, interval: seconds, isExact: true)
             }
-            let new = value ?? FlowValue.none
+            let new = (try? result.get()) ?? FlowValue.none
             let changed = latest[key] != new
             latest[key] = new
             if changed { onNewValue?() }
