@@ -8,6 +8,7 @@
 import AppKit
 import CoreGraphics
 import Foundation
+import ThawModuleKit
 import TriggersCore
 
 /// The Mac as the engine's environment. Each source starts only while an enabled trigger needs it and
@@ -29,8 +30,8 @@ final class SystemTriggerSources: TriggerSources {
     private var hasObservedApps = false
     /// The running list, watched rather than launch and quit notices: macOS posts those for no app with LSUIElement (most menu
     /// bar apps) and no background app, so an app-running trigger on one never saw it start or quit.
-    private var runningAppsObservation: NSKeyValueObservation?
-    private let runningApps: RunningAppsReader
+    private var runningAppsObservation: RunningAppList.Observation?
+    private let runningApps: RunningAppList
     private var focusObservers: [() -> Void] = []
     private var clockTimer: Timer?
     /// The socket queue can have learned of an EOF or a new Zen epoch before the main actor catches up.
@@ -43,7 +44,7 @@ final class SystemTriggerSources: TriggerSources {
     /// `sendToHost` sends a rebrab:// request to Rebrab, which asks who sent it. A test supplies its own `runningApps`.
     init(
         hostFocusNotifications: [Notification.Name],
-        runningApps: RunningAppsReader = RunningAppsReader(),
+        runningApps: RunningAppList = .shared,
         sendToHost: @escaping (URL) -> Void
     ) {
         self.hostFocusNotifications = hostFocusNotifications
@@ -131,7 +132,7 @@ final class SystemTriggerSources: TriggerSources {
         devices.configure(needs.kinds)
         armClock(for: needs.nextClockChange)
         if !needs.kinds.contains(.apps) {
-            runningApps.forget()
+            runningAppsObservation = nil
             report? {
                 $0.runningApps = nil
                 $0.frontmostApp = nil
@@ -204,7 +205,7 @@ final class SystemTriggerSources: TriggerSources {
 
     private func readApps() {
         guard needs.kinds.contains(.apps) else { return }
-        let running = runningApps.bundleIdentifiers()
+        let running = Set(runningApps.apps().compactMap(\.bundleIdentifier))
         let frontmost = NSWorkspace.shared.frontmostApplication?.bundleIdentifier
         report? {
             $0.runningApps = running
@@ -228,11 +229,11 @@ final class SystemTriggerSources: TriggerSources {
 
     private func observeApps() {
         defer { readApps() }
+        if runningAppsObservation == nil {
+            runningAppsObservation = runningApps.observe { [weak self] in self?.readApps() }
+        }
         guard !hasObservedApps else { return }
         hasObservedApps = true
-        runningAppsObservation = NSWorkspace.shared.observe(\.runningApplications) { [weak self] _, _ in
-            Task { @MainActor in self?.readApps() }
-        }
         // The frontmost app changes without the list changing.
         observers.append(NSWorkspace.shared.notificationCenter.addObserver(
             forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main

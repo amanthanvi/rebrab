@@ -8,6 +8,7 @@
 import AppKit
 import MenuBarModel
 import SwiftUI
+import ThawModuleKit
 
 /// The owning app's icon, drawn small beside an item in the Rebrab Bar when "Show app icons beside items" is on
 /// (MB-SB-017). It comes from the app's icon, never from a capture, and it is decoration: the item keeps its own
@@ -84,7 +85,7 @@ enum ThawBarAppIconBadge {
     /// served the quit app's icon.
     @MainActor
     static func pruneToRunningApps() {
-        let running = Set(NSWorkspace.shared.runningApplications.map(\.processIdentifier))
+        let running = Set(RunningAppList.shared.apps().map(\.pid))
         (keysByPID, iconsByKey) = pruned(keysByPID: keysByPID, iconsByKey: iconsByKey, running: running)
     }
 

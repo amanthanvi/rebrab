@@ -15,7 +15,7 @@ extension StandardAllowListHider {
     struct AllowanceRecord: Equatable {
         var apps: Set<String>
         var hidden: Set<String>
-        /// Running apps that can show menu bar items (not background-only).
+        /// Running apps that can show menu bar items (not background-only), without those in `hidden` or `alwaysAllowed`.
         var running: Set<String>
         /// Every running app.
         var allRunning: Set<String>

@@ -13,8 +13,7 @@ import AppKit
 /// Rebrab and its modules are, nor for background apps. The running list is: this observes it and compares each new
 /// list with the last one it saw (#210).
 ///
-/// Lifecycle: the observation lives from ``start()`` until ``stop()`` or until the watcher is released, which
-/// invalidates it. A change can arrive on any thread; it is handed to the main actor before the list is read.
+/// Lifecycle: the observation lives from ``start()`` until ``stop()`` or until the watcher is released.
 @MainActor
 public final class RunningApplicationsWatcher {
     /// One running process: its ID and, when it has one, its bundle ID.
@@ -31,7 +30,7 @@ public final class RunningApplicationsWatcher {
     private let read: @MainActor () -> Set<Process>
     private let onChange: @MainActor (_ launched: [Process], _ quit: [Process]) -> Void
     private var known: Set<Process> = []
-    private var observation: NSKeyValueObservation?
+    private var observation: RunningAppList.Observation?
 
     /// - Parameters:
     ///   - read: The processes running now; the system's list unless a test supplies one.
@@ -52,14 +51,13 @@ public final class RunningApplicationsWatcher {
     /// Takes the current list as the starting point and watches for changes. Calling it again does nothing.
     public func start() {
         guard observation == nil else { return }
+        // Observed first, so that what the first read learns is still known at the next one.
+        observation = RunningAppList.shared.observe { [weak self] in self?.refresh() }
         known = read()
-        observation = NSWorkspace.shared.observe(\.runningApplications) { [weak self] _, _ in
-            Task { @MainActor [weak self] in self?.refresh() }
-        }
     }
 
     public func stop() {
-        observation?.invalidate()
+        observation?.stop()
         observation = nil
     }
 
@@ -79,8 +77,6 @@ public final class RunningApplicationsWatcher {
 
     /// Every running process NSWorkspace lists that hasn't terminated.
     public static func running() -> Set<Process> {
-        Set(NSWorkspace.shared.runningApplications.filter { !$0.isTerminated }.map {
-            Process(pid: $0.processIdentifier, bundleIdentifier: $0.bundleIdentifier)
-        })
+        Set(RunningAppList.shared.apps().map { Process(pid: $0.pid, bundleIdentifier: $0.bundleIdentifier) })
     }
 }
