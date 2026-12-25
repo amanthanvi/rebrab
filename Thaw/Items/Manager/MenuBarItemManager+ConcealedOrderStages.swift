@@ -108,10 +108,10 @@ extension MenuBarItemManager {
         let section = context.section
         switch drop {
         case .sectionShown:
-            LayoutApplyReport.current?.noteExclusion(.presentationOrRevealHold, scope: .section(section))
+            LayoutApplyReport.current?.noteExclusion(.presentationOrRevealLock, section: section)
             SwapLandingReport.noteSkipped(String(localized: "the section is shown"), items: SwapWriteScope.arriving)
         case .tooFewItems:
-            LayoutApplyReport.current?.noteExclusion(.tooFewComparableItems, scope: .section(section))
+            LayoutApplyReport.current?.noteExclusion(.tooFewComparableItems, section: section)
             SwapLandingReport.noteSkipped(String(localized: "its section has nothing else to order it against"), items: SwapWriteScope.arriving)
         default:
             LayoutApplyReport.current?.noteDroppedConcealedWrite(section, drop)

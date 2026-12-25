@@ -85,8 +85,7 @@ nonisolated struct DeputyAdmission: Sendable {
 ///
 /// App Intents hold their own yes, apart from every sender's (SET-021, `IntentDeputy`): an intent can't learn its caller,
 /// so one holder serves them all, keyed by access only. No sender reaches it, and it reaches no sender's. The same clear
-/// ends it, so it lasts one launch: until Rebrab quits, the Mac locks or sleeps, or Rebrab applies an approval edit in Privacy,
-/// turns "Let apps change settings" off, ends Menu Bar Access or resets all settings.
+/// ends it.
 @MainActor
 final class SettingsURIDeputyGrants {
     static let shared = SettingsURIDeputyGrants()
@@ -151,7 +150,7 @@ final class SettingsURIDeputyGrants {
     /// Ends the intents' yeses alone, when an intent's session check finds the Mac locked or another user at it
     /// (`IntentDeputy.stillEligible`), and counts the loss, so an intents' dialog that is up is withdrawn. The epoch
     /// stays: a sender's dialog that is up isn't the intents' to withdraw.
-    func retireIntents(because _: String) {
+    func retireIntents() {
         intentsLossCount += 1
         guard !intentAccess.isEmpty else { return }
         SettingsURIHandler.diagLog.info("Settings URI: ended \(intentAccess.count) grant(s) for intents: the session was locked or away")
@@ -245,20 +244,6 @@ extension SettingsURIHandler {
             grants.give(identity, route.access)
         }
         return .run(DeputyAdmission(grants: grants, epoch: epoch))
-    }
-
-    /// A deputy route from a sender that passed the checks before it. A built-in trusted sender runs it as before. For
-    /// anyone else the approvals list counts for nothing: a kept grant runs a launcher route, and otherwise the person is
-    /// asked, every time for the two diagnostics. A yes to a launcher route is kept; nothing is added to the list.
-    static func admitDeputy(
-        _ route: SettingsURIDeputyRoute,
-        identity: SettingsURISender,
-        isBuiltIn: Bool,
-        grants: SettingsURIDeputyGrants,
-        ask: (SettingsURISender, SettingsURIDeputyRoute) -> Bool,
-        isZenModeActive: () -> Bool = { false }
-    ) -> Admission {
-        admitDeputyForDispatch(route, identity: identity, isBuiltIn: isBuiltIn, grants: grants, ask: ask, isZenModeActive: isZenModeActive).admission
     }
 
     /// The reason a request is turned away because Zen Mode is on, shared so its HUD can't drift from it.

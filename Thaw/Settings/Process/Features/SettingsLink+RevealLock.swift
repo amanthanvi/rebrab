@@ -68,24 +68,20 @@ enum RevealLockSettingsLink {
         sendRelock: (@MainActor ([MenuBarSectionName]) -> Void)? = nil
     ) -> SettingsAppFeature {
         // Both go out on the one ordered link, so the settings process sees relocks and revocations in the app's order.
-        func hook(_ current: RevealGate?) {
-            if let sendRevocation { current?.onRevocation = sendRevocation }
-            if let sendRelock { current?.onRelock = sendRelock }
-        }
-        hook(gate())
+        let current = gate()
+        if let sendRevocation { current?.onRevocation = sendRevocation }
+        if let sendRelock { current?.onRelock = sendRelock }
         return SettingsAppFeature(statuses: [
             state: { gate().flatMap { SettingsLinkPayload.encode(LinkState($0)) } },
         ], requests: [
             confirm: { _ in
                 guard let current = gate() else { throw SettingsRequestError.unreadable }
-                hook(current)
                 return SettingsLinkPayload.encode(await current.confirmUnlockDetails()) ?? Data()
             },
             set: { payload in
                 guard let change = SettingsLinkPayload.decode(Change.self, from: payload), let current = gate() else {
                     throw SettingsRequestError.unreadable
                 }
-                hook(current)
                 let changed = await current.change(change.on, change.section)
                 return SettingsLinkPayload.encode(changed) ?? Data()
             },

@@ -118,13 +118,12 @@ final class LayoutApplyReport {
         droppedConcealedWrites[section] = reason
     }
 
-    func noteExclusion(_ limit: OrderPolicyLimit, scope: OrderPolicyExclusion.Scope) {
-        orderExclusions.insert(OrderPolicyExclusion(limit: limit, scope: scope))
+    func noteExclusion(_ limit: ProfileApplyResult.Limit, section: MenuBarSectionName) {
+        orderExclusions.insert(OrderPolicyExclusion(limit: limit, section: section))
     }
 
     func noteOutcome(_ outcome: OrderWriteOutcome) {
         orderOutcomes.append(outcome)
-        orderExclusions.formUnion(outcome.exclusions)
         for change in outcome.possiblyTouched + outcome.committed where firstFrom.index(forKey: change.key.rawValue) == nil {
             firstFrom[change.key.rawValue] = .some(change.from)
         }
@@ -145,7 +144,7 @@ final class LayoutApplyReport {
             let planned = Set(outcome.planned.map(\.key))
             let required = keys.map(planned.intersection)
                 ?? (outcome.operation?.writesOrder == true ? planned.union(outcome.requested) : [])
-            if required.contains(where: { key in !landed.contains(key) && !orderExclusions.contains { $0.scope == .key(key) } }) {
+            if !required.isSubset(of: landed) {
                 return true
             }
         }

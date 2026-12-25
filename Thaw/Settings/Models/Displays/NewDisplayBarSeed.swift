@@ -32,11 +32,6 @@ nonisolated enum NewDisplayBarSeed {
         }
     }
 
-    /// The Bar switch a new display starts with.
-    static func useThawBar(onlyOnNotched: Bool, hasNotch: Bool, template: Bool) -> Bool {
-        onlyOnNotched ? (template && hasNotch) : template
-    }
-
     /// Whether the Template tab offers the switch: under the restriction it does nothing while the template's Bar is off.
     static func offersSwitch(templateUsesThawBar: Bool) -> Bool {
         templateUsesThawBar
@@ -57,7 +52,7 @@ nonisolated enum NewDisplayBarSeed {
     ) -> [String: DisplayThawBarConfiguration] {
         var result = configurations
         for screen in screens where result[screen.uuid] == nil {
-            let useBar = useThawBar(onlyOnNotched: onlyOnNotched, hasNotch: screen.hasNotch, template: template.useThawBar)
+            let useBar = template.useThawBar && (screen.hasNotch || !onlyOnNotched)
             result[screen.uuid] = template.withUseThawBar(useBar)
         }
         return result

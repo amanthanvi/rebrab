@@ -9,7 +9,7 @@ import MenuBarModel
 
 /// Decides whether the requested profile needs the arrangement admission checks.
 nonisolated enum ProfileArrangementRequest {
-    struct Current {
+    struct Current: Equatable {
         let pinnedHidden: Set<String>
         let pinnedAlwaysHidden: Set<String>
         let groups: MenuBarItemGroupSet

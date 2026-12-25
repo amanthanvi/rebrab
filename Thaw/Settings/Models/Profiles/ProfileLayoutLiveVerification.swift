@@ -9,6 +9,7 @@ import AppKit
 import Foundation
 import MenuBarControlCore
 import MenuBarModel
+import ThawConcurrency
 
 /// Reads the record and the same display's bar and table without scheduling repairs or revealing a section.
 @MainActor
@@ -107,22 +108,7 @@ struct ProfileLayoutLiveVerification {
 
     /// A hung AX read can finish later. Only its bounded observation can inform the current apply.
     static func boundedRead(_ read: @escaping @Sendable () async -> Read, timeout: Duration = .milliseconds(900)) async -> Read? {
-        let (results, answer) = AsyncStream<Read?>.makeStream(bufferingPolicy: .bufferingOldest(1))
-        let reader = Task.detached {
-            answer.yield(await read())
-            answer.finish()
-        }
-        let deadline = Task {
-            try? await Task.sleep(for: timeout)
-            answer.finish()
-        }
-        defer {
-            reader.cancel()
-            deadline.cancel()
-            answer.finish()
-        }
-        var iterator = results.makeAsyncIterator()
-        return await iterator.next() ?? nil
+        try? await withAbandoningTimeout(timeout, operation: read)
     }
 
     func observations(
@@ -139,7 +125,7 @@ struct ProfileLayoutLiveVerification {
         // A reflow may report only the Clock even while the bar is meant to be drawn.
         guard painted.contains(where: { $0.item.kind == .statusItem || $0.key != .clock }) else { return nil }
         let byIdentifier = Dictionary(items.map { ($0.canonicalIdentifier, $0) }, uniquingKeysWith: { first, _ in first })
-        var limits = Set(report.orderExclusions.map { limit(for: $0.limit) })
+        var limits = Set(report.orderExclusions.map(\.limit))
         let keys = Self.pairedKeys(for: byIdentifier, snapshot: snapshot, table: table, bar: drawn)
         let rows = comparableOrder(
             items: byIdentifier,
@@ -206,7 +192,7 @@ struct ProfileLayoutLiveVerification {
         let withdrawn = Set(manager.spacers.filter { !displayed.contains($0.id) }.map(\.identifier))
 
         for (section, list) in order where !list.isEmpty {
-            if report.orderExclusions.contains(where: { $0.scope == .section(section) }) { continue }
+            if report.orderExclusions.contains(where: { $0.section == section }) { continue }
             if section == .visible, appState.itemManager.arrangementIsManual {
                 limits.insert(.manualVisible)
                 continue
@@ -223,7 +209,7 @@ struct ProfileLayoutLiveVerification {
                     limits.insert(.closedOrUnpairable)
                     continue
                 }
-                if let restriction = restriction(for: item, key: key, in: drawn, controller: controller, report: report) {
+                if let restriction = restriction(for: item, key: key, in: drawn, controller: controller) {
                     limits.insert(restriction)
                     continue
                 }
@@ -241,11 +227,8 @@ struct ProfileLayoutLiveVerification {
     }
 
     private func restriction(
-        for item: MenuBarItem, key: ItemKey, in bar: ResolvedBar, controller: RebrabSectionController, report: LayoutApplyReport
+        for item: MenuBarItem, key: ItemKey, in bar: ResolvedBar, controller: RebrabSectionController
     ) -> ProfileApplyResult.Limit? {
-        if let exclusion = report.orderExclusions.first(where: {
-            $0.scope == .identifier(item.canonicalIdentifier) || $0.scope == .key(key)
-        }) { return limit(for: exclusion.limit) }
         if !TestingWriteScope.allowsKey(key.rawValue, scope: TestingWriteScope.locations, ownLocation: TestingWriteScope.ownLocation) {
             return .testingWriteScope
         }
@@ -312,17 +295,5 @@ extension ProfileLayoutLiveVerification {
             return .perAppExclusion
         }
         return nil
-    }
-
-    private func limit(for policy: OrderPolicyLimit) -> ProfileApplyResult.Limit {
-        switch policy {
-        case .manualVisible: .manualVisible
-        case .macOSOverflow: .macOSOverflow
-        case .unlistedAppleItem: .anchoredOrUnlistedAppleItem
-        case .testingWriteScope: .testingWriteScope
-        case .tooFewComparableItems: .tooFewComparableItems
-        case .unorderableOrUnpairableItem: .closedOrUnpairable
-        case .presentationOrRevealHold: .presentationOrRevealLock
-        }
     }
 }

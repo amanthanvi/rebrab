@@ -12,7 +12,6 @@ import ThawUI
 struct ProfileSyncSection: View {
     let sync: ProfileSync
     let remote: SettingsRemote?
-    var chooseFolder: @MainActor () -> URL? = Self.choose
 
     @State private var operation: UUID?
     @State private var errorMessage: String?
@@ -144,7 +143,7 @@ struct ProfileSyncSection: View {
     }
 
     private func connect() {
-        guard let url = chooseFolder() else { return }
+        guard let url = Self.choose() else { return }
         do {
             run(.connect(try SyncFolder(url)))
         } catch {
