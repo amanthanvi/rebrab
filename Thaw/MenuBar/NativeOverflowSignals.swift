@@ -193,32 +193,16 @@ nonisolated enum FoldedMatch: Equatable, Sendable {
     case processOnly
 }
 
-extension MenuBarCapacitySnapshot {
-    /// Of items, those under a reserved rect of this display's bar (the Island's right ear): they count as
-    /// overflowed, as items behind macOS's chevron do, though macOS draws them there. An item is under it when its
-    /// middle is.
-    nonisolated func itemsUnderReservation(_ items: [MenuBarItem]) -> [MenuBarItem] {
-        let reserved = reservedBounds.filter { displayBounds.contains($0.center) }
-        guard !reserved.isEmpty else { return [] }
-        return items.filter { item in reserved.contains { $0.contains(item.bounds.center) } }
-    }
-}
-
 /// Holds back a change of macOS's overflow state until it has stood for `hold`, so a chevron that flickers while the
 /// bar re-lays doesn't flap the overflow rebalance and the hint (S3: hysteresis). The first observation, and one made
 /// more than `hold` after the last, are reported at once. An unknown observation keeps what was reported and leaves a
 /// pending flip as it is; the caller rechecks at `pending.since + hold`, so a flip lands without another observation.
-nonisolated struct NativeOverflowFilter: Equatable, Sendable {
+nonisolated struct NativeOverflowFilter: Sendable {
     static let hold: Duration = .milliseconds(1500)
 
     private(set) var reported: NativeOverflow.State?
     private(set) var pending: (state: NativeOverflow.State, since: ContinuousClock.Instant)?
     private(set) var lastObservedAt: ContinuousClock.Instant?
-
-    static func == (lhs: Self, rhs: Self) -> Bool {
-        lhs.reported == rhs.reported && lhs.pending?.state == rhs.pending?.state && lhs.pending?.since == rhs.pending?.since
-            && lhs.lastObservedAt == rhs.lastObservedAt
-    }
 
     /// What to report for an observation made at now.
     mutating func report(_ observed: NativeOverflow.State, at now: ContinuousClock.Instant) -> NativeOverflow.State {
