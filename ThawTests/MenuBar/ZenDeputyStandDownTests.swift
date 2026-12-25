@@ -125,8 +125,8 @@ struct ZenDeputyStandDownTests {
             #expect(admit(request, triggers, grants, zen: true, builtIn: true, asks: asks) == .run, "\(request.route)")
         }
         #expect(asks.count == 1, "nothing more was asked")
-        #expect(admit(Self.routes[0], who, grants, zen: false, asks: asks) == .run, "the press is allowed and kept")
-        #expect(admit(Self.routes[0], who, grants, zen: true, asks: asks) == .run, "the kept press goes on to the press checks")
+        #expect(admit(PrivacyRequests.activate, who, grants, zen: false, asks: asks) == .run, "the press is allowed and kept")
+        #expect(admit(PrivacyRequests.activate, who, grants, zen: true, asks: asks) == .run, "the kept press goes on to the press checks")
         #expect(asks.count == 2)
     }
 
