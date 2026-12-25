@@ -193,11 +193,6 @@ final class StatusItemPublisher: NSObject {
         scheme: ColorScheme = .light,
         isTemplate: Bool = true
     ) -> NSImage {
-        let renderer = ImageRenderer(content: view.frame(width: size, height: size).environment(\.colorScheme, scheme))
-        renderer.scale = 2.0
-        renderer.isOpaque = false
-        let image = renderer.nsImage ?? NSImage()
-        image.isTemplate = isTemplate
-        return image
+        MenuBarPicture.image(of: view.frame(width: size, height: size).environment(\.colorScheme, scheme), isTemplate: isTemplate)
     }
 }
