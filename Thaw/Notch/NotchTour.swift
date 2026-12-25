@@ -69,11 +69,6 @@ enum NotchTour {
     /// The ear the ears step points at, drawn only for that step.
     static let earActivity = ActivityID(module: activityModule, key: "ear")
 
-    /// Whether a step shows the tour's ear activity: only the ears step does.
-    static func showsEarActivity(for step: Step?) -> Bool {
-        step == .ears
-    }
-
     /// What decides whether the tour may show now.
     struct Conditions: Equatable, Sendable {
         var barShown: Bool
