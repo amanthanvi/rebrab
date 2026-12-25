@@ -43,7 +43,10 @@ public enum AXPrimitives {
     /// Result of attempting a commit-gated AX press.
     public enum AXPressCommitResult: Equatable, Sendable {
         case pressed
+        /// The app rejected the action, so another way of opening the item may be tried.
         case notPressed
+        /// The app never answered and shows no menu. It may still act on the press, so nothing may repeat it.
+        case uncertain
         case refused
     }
 
@@ -76,7 +79,16 @@ public enum AXPrimitives {
         ownerPID: () -> pid_t?
     ) -> AXPressCommitResult {
         guard mayCommit() else { return .refused }
-        return press(perform: perform, ownerPID: ownerPID) ? .pressed : .notPressed
+        switch perform() {
+        case .success:
+            return .pressed
+        case .cannotComplete:
+            // Query ownerPID only here, to avoid an extra round trip on the common path.
+            guard let pid = ownerPID(), isTrackingOpenMenu(pid: pid) else { return .uncertain }
+            return .pressed
+        default:
+            return .notPressed
+        }
     }
 
     /// Attempts `action` across already-resolved candidate elements for one verified item,
@@ -95,24 +107,6 @@ public enum AXPrimitives {
             }
         }
         return .notPressed
-    }
-
-    /// The press ladder with the action and owner lookup as closures, so cannotComplete resolution can be tested.
-    /// Query ownerPID only on cannotComplete to avoid an extra round trip on the common path.
-    @discardableResult
-    public static func press(
-        perform: () -> AXError,
-        ownerPID: () -> pid_t?
-    ) -> Bool {
-        switch perform() {
-        case .success:
-            return true
-        case .cannotComplete:
-            guard let pid = ownerPID() else { return false }
-            return isTrackingOpenMenu(pid: pid)
-        default:
-            return false
-        }
     }
 
     // MARK: - Frames

@@ -127,13 +127,13 @@ struct LearnedOpenMethodsTests {
         #expect(store.method(for: identity) == nil)
     }
 
-    @Test("an item learned as reveal in place starts over from the press, real click included")
+    @Test("an item learned as reveal in place starts over from the real click")
     func oldRevealInPlaceStartsOver() throws {
         let defaults = try #require(suites.make())
         defaults.set([identity.key: ["method": "revealInPlace", "version": identity.appVersion]], forKey: LearnedOpenMethods.defaultsKey)
         let learned = LearnedOpenMethods(defaults: defaults).method(for: identity)
 
         #expect(learned == nil)
-        #expect(ConcealedItemOpenMethod.openAttempts(for: .left, learned: learned) == [[.pressInPlace], [.revealAndPress, .revealAndClick]])
+        #expect(ConcealedItemOpenMethod.openAttempts(for: .left, learned: learned) == [[.revealAndClick], [.pressInPlace]])
     }
 }

@@ -57,32 +57,31 @@ struct AXPrimitivesTests {
         #expect(AXPrimitives.itemFrame(CGRect(x: 100, y: 0, width: 24, height: 0), maximumHeight: 40, displayTop: 0) == nil)
     }
 
+    private func press(answering error: AXError, ownerPID: @escaping () -> pid_t? = { nil }) -> AXPrimitives.AXPressCommitResult {
+        AXPrimitives.press(mayCommit: { true }, perform: { error }, ownerPID: ownerPID)
+    }
+
     @Test
-    func `press treats success as opened`() {
+    func `press treats success as pressed`() {
         var askedOwner = false
-        let opened = AXPrimitives.press(perform: { .success }, ownerPID: {
+        let result = press(answering: .success) {
             askedOwner = true
             return nil
-        })
-        #expect(opened)
+        }
+        #expect(result == .pressed)
         #expect(!askedOwner)
     }
 
     @Test
-    func `press treats a plain failure as not opened`() {
-        #expect(!AXPrimitives.press(perform: { .failure }, ownerPID: { nil }))
+    func `press treats a plain failure as not pressed`() {
+        #expect(press(answering: .failure) == .notPressed)
     }
 
     @Test
-    func `press cannot complete without an owner is not opened`() {
-        #expect(!AXPrimitives.press(perform: { .cannotComplete }, ownerPID: { nil }))
-    }
-
-    @Test
-    func `press cannot complete without an open menu is not opened`() {
-        // The test process has no window on the popup menu layer, so a
-        // cannotComplete that no open menu explains is a failure.
-        #expect(!AXPrimitives.press(perform: { .cannotComplete }, ownerPID: { getpid() }))
+    func `press that cannot complete and shows no menu is uncertain`() {
+        // The test process has no window on the popup menu layer. The app may still act on the press.
+        #expect(press(answering: .cannotComplete) == .uncertain)
+        #expect(press(answering: .cannotComplete) { getpid() } == .uncertain)
     }
 
     @Test

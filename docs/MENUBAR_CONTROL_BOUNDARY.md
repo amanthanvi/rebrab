@@ -168,10 +168,37 @@ a drag or profile switch and launch and exit recovery can retry a pending undo.
 
 The Bar can refuse a press on a tile that moved. `NativeMoveAdmission` can defer a
 scheduled edit during a physical interaction. System-wide pointer input is never
-blocked for a position-table write. A one-click widget press with a confirmed
-Rebrab owner stops retrying even if the action opens no menu. Right-click retains
-the menu. Top-edge blank-space actions check the physical screen and a shown bar.
+blocked for a position-table write. Top-edge blank-space actions check the physical screen and a shown bar.
 Auto-hidden and full-screen bars also need a positive cached Accessibility hit.
+
+A left click reaches the item's app once. An item that acts without opening a window,
+such as a toggle, looks the same as one that ignored a press, so nothing follows a press
+or a click the app took or may have taken. The other way runs only when the first sent
+nothing. The real click goes first (`ClickAttemptPolicy.order`,
+`ConcealedItemOpenMethod.openAttempts`), since some apps take a press and ignore it. A
+press goes first for Electron apps, Rebrab's own items and widgets, any item a press
+opened before (`LearnedOpenMethods`), and an app whose items all list a menu as their
+Accessibility child before it opens (`MenuBarAXQueries.statusItemsHaveMenus`). A real
+click that opened an item whose app lists a menu isn't stored for later sessions. A
+right click on a hidden item asks for its menu in place first and becomes one real click
+if the app rejects that. The real click goes first, with the menu in place as its
+fallback, when hidden items open in the menu bar or the last menu asked for in place
+wasn't seen.
+
+An app that ignores what it took shows only in the person clicking again. When a click
+showed nothing and the item is clicked again within ten seconds, `ClickMemory` sends the
+next one the other way. A press that should have shown a menu needs no quick repeat. A
+right click on a visible item is always the real one. After a pause, an item goes back
+to the way last seen working this session, or the one it started with. A way seen
+working gets two such clicks, since closing a panel shows nothing either. An item whose
+first way is ignored stays closed for someone who always waits longer.
+
+The reveal waits up to 1.5 seconds for macOS to draw a hidden item before it is clicked.
+When a revealed item can't be told from its app's others, nothing is sent, and the press
+or menu in place makes its own check by label.
+
+Live checks still needed, each in Visible and in Hidden, from Search and from the Rebrab
+Bar: a toggle, an app that ignores a press, one that ignores a click, and a right click.
 
 Regression coverage includes `OverflowPlacementTests`, `OverflowDeficitsTests`,
 `TemporaryPositionTests`, `TemporaryPlacementStoreTests`, `NativeMoveAdmissionTests`,
@@ -848,7 +875,7 @@ per-Space controls. The tests the per-Space half would have are not disabled: th
 
 ### `MenuBarItemPressing`
 
-Implementation: `AXItemPresser`. 1 requirement (`press(_:at:mayCommit:)`; the unguarded `press(_:at:)` overload and protocol default were removed so every conformer checks commit authorization at submission; `MenuBarItemPressOutcome.wasRefused` distinguishes pre-submission refusal from a delivered press that did not open a menu).
+Implementation: `AXItemPresser`. 1 requirement (`press(_:at:mayCommit:)`; the unguarded `press(_:at:)` overload and protocol default were removed so every conformer checks commit authorization at submission; `MenuBarItemPressOutcome.wasRefused` marks a refusal before submission, and `wasDelivered` a press the app took or may have taken, which nothing may follow).
 
 | Requirement | Called from (files under `Thaw/`) |
 | --- | --- |

@@ -14,24 +14,20 @@ extension MenuBarItemManager {
     /// terminal refusals distinct from an ordinary non-opening attempt.
     enum RevealClickAttemptOutcome: Equatable {
         case opened(ConcealedItemOpenMethod)
-        case widgetPressDelivered
+        /// The app took the press or click and showed nothing. It may have acted, so nothing may follow.
+        case deliveredUnseen(ConcealedItemOpenMethod)
         case submittedUnacknowledged
         case notOpened
         case refused(PressRefusalReason)
 
-        /// A widget can mute sound or run a program without opening a window. Never repeat a
-        /// delivered primary press just to see a menu, or report that a window was observed.
+        /// An item can mute sound or run a program without opening a window, and a slow menu can open after Rebrab stops
+        /// looking. Never repeat a delivered press or click just to see a menu, or report that a window was observed.
         static func delivered(
-            to item: MenuBarItem,
             via method: ConcealedItemOpenMethod,
             reacted: Bool,
-            button: CGMouseButton = .left,
             modifiers: ItemClickModifiers = []
         ) -> Self {
-            if !reacted, button == .left, method != .showMenuInPlace, item.isRebrabWidget {
-                return .widgetPressDelivered
-            }
-            return ClickAttemptPolicy.revealedClickOpened(didReact: reacted, modifiers: modifiers) ? .opened(method) : .notOpened
+            ClickAttemptPolicy.revealedClickOpened(didReact: reacted, modifiers: modifiers) ? .opened(method) : .deliveredUnseen(method)
         }
     }
 
@@ -96,7 +92,7 @@ extension MenuBarItemManager {
         )
         let clickDuration = clickStartTime.duration(to: .now)
         MenuBarItemManager.diagLog.debug("Attempt \(Int(attempt)) succeeded in \(Int(clickDuration.milliseconds))ms, finished with click")
-        let reaction = await ClickReactionVerifier.verify(against: snapshot)
+        let reaction = await ClickReactionVerifier.verifyAllowingLateOpen(against: snapshot)
         if reaction.didReact {
             failureLedger.recordSuccess(for: item)
         } else {
@@ -128,6 +124,9 @@ extension MenuBarItemManager {
             revealToken: &revealToken
         )
         if let reason = authorization.refusalReason() { return .refused(reason) }
+        // A click on an item macOS hasn't drawn yet finds no seat, or can't tell it from the app's other items.
+        _ = await waitUntilDrawn(item)
+        if let reason = authorization.refusalReason() { return .refused(reason) }
 
         let initialContext = siblingIdentityContext(for: item, merging: preRevealSiblings)
         let targetResult = await resolveRevealPressTarget(for: item, methods: methods, context: initialContext)
@@ -138,7 +137,6 @@ extension MenuBarItemManager {
         if let reason = authorization.refusalReason() { return .refused(reason) }
 
         let directResult = await attemptRevealDirectPress(
-            item: item,
             pressTarget: pressTarget,
             mouseButton: mouseButton,
             modifiers: modifiers,
@@ -147,7 +145,7 @@ extension MenuBarItemManager {
             authorization: authorization
         )
         let finalResult: RevealClickAttemptOutcome = switch directResult {
-        case .opened, .widgetPressDelivered, .submittedUnacknowledged, .refused:
+        case .opened, .deliveredUnseen, .submittedUnacknowledged, .refused:
             directResult
         case .notOpened:
             await attemptRevealSyntheticClick(
@@ -177,7 +175,7 @@ extension MenuBarItemManager {
         revealToken: UInt64?
     ) async -> RevealClickAttemptOutcome {
         switch outcome {
-        case .opened, .widgetPressDelivered, .submittedUnacknowledged:
+        case .opened, .deliveredUnseen, .submittedUnacknowledged:
             guard let token = revealToken else { return outcome }
             await eventSleep(for: Constants.MenuBarTuning.thawBarPostClickSettle)
             controller.scheduleTemporaryItemConceal(item.uniqueIdentifier, token: token)
@@ -207,6 +205,15 @@ extension MenuBarItemManager {
         controller.refresh(forceRestrictionPulse: false, forceReapply: true)
         await (controller as? any HidingApplying)?.applyNow()
         await eventSleep(for: Constants.MenuBarTuning.thawBarRevealSettle)
+    }
+
+    /// Waits for macOS to draw a revealed item where a press or click can reach it, and returns whether it did in time.
+    func waitUntilDrawn(_ item: MenuBarItem) async -> Bool {
+        let pid = resolvedPID(for: item)
+        #if DEBUG
+        if let override = ConcealedPress.waitForDrawn { return await override(pid) }
+        #endif
+        return await MenuBarAXQueries.waitForDrawnStatusItem(pid: pid, timeout: Constants.MenuBarTuning.thawBarRevealAXWait)
     }
 
     private func resolveRevealPressTarget(
@@ -239,7 +246,6 @@ extension MenuBarItemManager {
     }
 
     private func attemptRevealDirectPress(
-        item: MenuBarItem,
         pressTarget: MenuBarItem?,
         mouseButton: CGMouseButton,
         modifiers: ItemClickModifiers,
@@ -265,11 +271,11 @@ extension MenuBarItemManager {
             MenuBarItemManager.diagLog.debug("Opened the item without synthesizing events")
             failureLedger.recordSuccess(for: pressTarget)
             return .opened(.revealAndPress)
-        case .opened:
-            return .delivered(to: item, via: .revealAndPress, reacted: false)
+        case .opened, .unseen:
+            return .delivered(via: .revealAndPress, reacted: false)
         case let .refused(reason):
             return .refused(reason)
-        default:
+        case .notOpened:
             return .notOpened
         }
     }
@@ -287,18 +293,17 @@ extension MenuBarItemManager {
         if let reason = authorization.refusalReason() { return .refused(reason) }
         if displayID != nil { barSettling.note(.thawPressFlipsDisplay) }
         do {
-            let reaction = try await ClickAim.$barDisplay.withValue(displayID) {
+            let clicked = try await ClickAim.$barDisplay.withValue(displayID) {
                 try await click(
                     item: item,
                     with: mouseButton,
-                    requireObservedReaction: true,
-                    pressFirst: false,
+                    order: .clickOnly,
                     modifiers: modifiers,
                     priorSiblings: priorSiblings,
                     authorization: authorization
                 )
             }
-            return .delivered(to: item, via: .revealAndClick, reacted: reaction.didReact, button: mouseButton, modifiers: modifiers)
+            return .delivered(via: .revealAndClick, reacted: clicked.reaction.didReact, modifiers: modifiers)
         } catch EventError.clickSubmittedAcknowledgmentLost {
             MenuBarItemManager.diagLog.warning(
                 "revealInPlaceAndClick: click submitted without acknowledgment; stopping plan"

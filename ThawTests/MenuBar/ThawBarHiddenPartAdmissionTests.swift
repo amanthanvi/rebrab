@@ -203,8 +203,13 @@ struct ThawBarHiddenPartAdmissionTests {
             Issue.record("expected a minted grant, got \(admission)")
             return
         }
+        // A press opened the item before, so it is pressed once it is revealed, with no click.
+        let manager = world.state.itemManager
+        manager.learnedOpenMethods.record(.revealAndPress, for: manager.openMethodIdentity(for: item), clickedWith: .left)
         let result = await press(world, admission: admission) {}
-        #expect(result.outcome != .identityUnverified)
+        #expect(result.outcome == .completed(reactionObserved: true))
+        #expect(result.presses == 1)
+        #expect(result.posted == 0)
         #expect(world.controller.presenting.contains(world.key), "the press revealed the tile temporarily")
         #expect(world.gate.itemGrants[world.key]?.contains { $0.id == minted } == true, "the grant stays with the reveal after the press")
         world.controller.concealTemporarilyRevealedItem(item.uniqueIdentifier)

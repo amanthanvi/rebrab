@@ -14,7 +14,7 @@ import CoreGraphics
 /// every caller but search's activation, is the click as it always was: the flags cleared, whatever the user holds.
 ///
 /// A click with modifiers is a real click or nothing: an Accessibility press can't carry flags, so the press-first and
-/// learned-method attempts are skipped (`ConcealedItemOpenMethod.openAttempts`, `ClickAttemptPolicy.pressesFirst`), and
+/// learned-method attempts are skipped (`ConcealedItemOpenMethod.openAttempts`, `ClickAttemptPolicy.order`), and
 /// a refused click is never retried as a plain one, which would do the wrong action.
 nonisolated struct ItemClickModifiers: OptionSet, Hashable, Sendable {
     let rawValue: Int

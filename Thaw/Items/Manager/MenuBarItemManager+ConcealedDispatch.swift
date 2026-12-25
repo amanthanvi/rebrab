@@ -24,6 +24,8 @@ extension MenuBarItemManager {
         let controller: any MenuBarSectionControlling
         let priorSiblings: SiblingIdentityContext?
         let trigger: ItemActivationTrigger
+        /// The method the click starts with, once planned.
+        var planned: ConcealedItemOpenMethod?
     }
 
     func runConcealedOpenAttempts(
@@ -70,9 +72,30 @@ extension MenuBarItemManager {
             priorSiblings: priorSiblings,
             trigger: trigger
         )
-        for attempt in plannedConcealedOpenAttempts(for: context) {
-            guard authorization.isStillAuthorized else { return .activationFailed }
+        return await runPlannedAttempts(for: context, revealToken: &revealToken, keptManualReveal: &keptManualReveal)
+    }
+
+    private func runPlannedAttempts(
+        for context: ConcealedOpenContext,
+        revealToken: inout UInt64?,
+        keptManualReveal: inout Bool
+    ) async -> MenuBarItemActivationOutcome {
+        let inPlace: [[ConcealedItemOpenMethod]] = [[.pressInPlace], [.showMenuInPlace]]
+        var clickWasRefused = false
+        let attempts = await plannedConcealedOpenAttempts(for: context)
+        var context = context
+        context.planned = attempts.first?.first
+        for attempt in attempts {
+            guard context.authorization.isStillAuthorized, !Task.isCancelled else { return .activationFailed }
             let result = await runSingleConcealedAttempt(attempt: attempt, context: context, revealToken: &revealToken)
+            // The revealed item had no seat that could be told from the app's other items, and nothing was sent. The method
+            // in place finds it by its label in the app's own bar, and refuses on its own when that isn't unique.
+            if result == .refused(.identityUnverified), !inPlace.contains(attempt), let last = attempts.last, inPlace.contains(last),
+               context.otherDisplay == nil
+            {
+                clickWasRefused = true
+                continue
+            }
             if let outcome = finishConcealedAttempt(
                 result: result,
                 attempt: attempt,
@@ -83,23 +106,27 @@ extension MenuBarItemManager {
                 return outcome
             }
         }
+        if clickWasRefused, let outcome = finishConcealedAttempt(
+            result: .refused(.identityUnverified),
+            attempt: [.revealAndClick],
+            context: context,
+            revealToken: &revealToken,
+            keptManualReveal: &keptManualReveal
+        ) {
+            return outcome
+        }
         return finishExhaustedConcealedAttempts(context: context, revealToken: &revealToken, keptManualReveal: &keptManualReveal)
     }
 
-    private var learnedOpenMethods: LearnedOpenMethods {
-        #if DEBUG
-        if let suiteName = ConcealedPress.learnedOpenMethodsSuiteName,
-           let defaults = UserDefaults(suiteName: suiteName)
-        {
-            return LearnedOpenMethods(defaults: defaults)
-        }
-        #endif
-        return .standard
-    }
-
-    private func plannedConcealedOpenAttempts(for context: ConcealedOpenContext) -> [[ConcealedItemOpenMethod]] {
-        let learned = learnedOpenMethods.method(for: context.identity)
-        let showInMenuBar = appState?.settings.thawBar.openHiddenItemsInMenuBar ?? false
+    private func plannedConcealedOpenAttempts(for context: ConcealedOpenContext) async -> [[ConcealedItemOpenMethod]] {
+        let learned = await plannedOpenMethod(
+            for: context.item,
+            button: context.mouseButton,
+            modifiers: context.modifiers,
+            onAnotherDisplay: context.otherDisplay != nil
+        )
+        let needsRealRightClick = context.mouseButton == .right && learned == .revealAndClick
+        let showInMenuBar = needsRealRightClick || appState?.settings.thawBar.openHiddenItemsInMenuBar ?? false
         return ConcealedItemOpenMethod.openAttempts(
             for: context.mouseButton,
             learned: learned,
@@ -156,20 +183,17 @@ extension MenuBarItemManager {
             let key = context.item.canonicalIdentifier
             MenuBarItemManager.diagLog.info("clickConcealedItem: opened the item via \(opened.logToken)")
             menusOpenedByClick[key] = ownerMenuWindowIDs(context.item).subtracting(context.menusBefore)
-            learnedOpenMethods.record(
-                opened,
-                for: context.identity,
-                clickedWith: context.mouseButton,
-                fromAnotherDisplay: context.otherDisplay != nil,
-                modified: !context.modifiers.isEmpty
-            )
+            remember(opened, seen: true, in: context)
             return .completed(reactionObserved: context.modifiers.isEmpty || menusOpenedByClick[key]?.isEmpty == false)
         case .submittedUnacknowledged:
             MenuBarItemManager.diagLog.warning(
                 "clickConcealedItem: an attempt of \(attempt.count) method(s) submitted without acknowledgment; ending open plan"
             )
+            remember(.revealAndClick, seen: false, in: context)
             return .completed(reactionObserved: false)
-        case .widgetPressDelivered:
+        case let .deliveredUnseen(method):
+            MenuBarItemManager.diagLog.info("clickConcealedItem: the item took \(method.logToken) and showed nothing")
+            remember(method, seen: false, in: context)
             return .completed(reactionObserved: false)
         case .refused(.identityUnverified):
             return handleIdentityUnverified(
@@ -190,6 +214,18 @@ extension MenuBarItemManager {
             )
             return nil
         }
+    }
+
+    private func remember(_ method: ConcealedItemOpenMethod, seen: Bool, in context: ConcealedOpenContext) {
+        rememberClick(
+            on: context.item,
+            via: method,
+            seen: seen,
+            isStandIn: context.planned?.isPress != method.isPress,
+            button: context.mouseButton,
+            fromAnotherDisplay: context.otherDisplay != nil,
+            modified: !context.modifiers.isEmpty
+        )
     }
 
     private func finishExhaustedConcealedAttempts(
@@ -244,7 +280,7 @@ extension MenuBarItemManager {
                 item, method: method, wasOwnerless: wasOwnerless, authorization: authorization, priorSiblings: priorSiblings
             )
             return await finishRevealClickOutcome(
-                mapPressToRevealOutcome(outcome, item: item, method: method),
+                mapPressToRevealOutcome(outcome, method: method),
                 item: item,
                 controller: controller,
                 revealToken: revealToken
@@ -260,17 +296,7 @@ extension MenuBarItemManager {
             for: item.uniqueIdentifier, controller: controller, grantID: mintedItemGrantID, revealToken: &revealToken
         )
         if let reason = authorization.refusalReason() { return .refused(reason) }
-        let drawn: Bool
-        #if DEBUG
-        drawn = await (ConcealedPress.waitForDrawn ?? {
-            await MenuBarAXQueries.waitForDrawnStatusItem(pid: $0, timeout: Constants.MenuBarTuning.thawBarRevealAXWait)
-        })(resolvedPID(for: item))
-        #else
-        drawn = await MenuBarAXQueries.waitForDrawnStatusItem(
-            pid: resolvedPID(for: item),
-            timeout: Constants.MenuBarTuning.thawBarRevealAXWait
-        )
-        #endif
+        let drawn = await waitUntilDrawn(item)
         if let reason = authorization.refusalReason() { return .refused(reason) }
         guard drawn || MenuBarItemImageCache.isMenuBarOnScreen(displayID: Self.currentActiveMenuBarDisplayID) else {
             return .notOpened
@@ -279,7 +305,7 @@ extension MenuBarItemManager {
             item, wasOwnerless: wasOwnerless, authorization: authorization, priorSiblings: priorSiblings
         )
         return await finishRevealClickOutcome(
-            mapPressToRevealOutcome(pressOutcome, item: item, method: method),
+            mapPressToRevealOutcome(pressOutcome, method: method),
             item: item,
             controller: controller,
             revealToken: revealToken
@@ -288,101 +314,14 @@ extension MenuBarItemManager {
 
     private func mapPressToRevealOutcome(
         _ outcome: PressDispatchOutcome,
-        item: MenuBarItem,
         method: ConcealedItemOpenMethod
     ) -> RevealClickAttemptOutcome {
         switch outcome {
-        case let .delivered(reacted): .delivered(to: item, via: method, reacted: reacted)
+        case let .delivered(reacted): .delivered(via: method, reacted: reacted)
         case let .refused(reason): .refused(reason)
-        case .uncertain: .refused(.uncertainDispatch)
+        // Keep the item shown for a while: an app that was slow to answer may still open its menu from it.
+        case .uncertain: .deliveredUnseen(method)
         case .notDispatched: .notOpened
         }
-    }
-
-    func pressConcealedItemInPlaceOutcome(
-        _ item: MenuBarItem,
-        method: ConcealedItemOpenMethod = .pressInPlace,
-        authorization: PressAuthorization,
-        priorSiblings: SiblingIdentityContext? = nil
-    ) async -> PressDispatchOutcome {
-        if let reason = authorization.refusalReason() { return .refused(reason) }
-        guard mayStillPress(item) else { return .refused(.authorizationRevoked) }
-        let context = siblingIdentityContext(for: item, merging: priorSiblings)
-        let match = AXStatusItemMatch(
-            item: item,
-            hasKnownSiblings: context.hasKnownSiblings,
-            hasDuplicateSiblingTitle: context.hasDuplicateSiblingTitle
-        )
-        let foldedSet: Set<String>
-        #if DEBUG
-        foldedSet = ConcealedPress.folded ?? appState?.nativeOverflowPresence.allFolded ?? []
-        #else
-        foldedSet = appState?.nativeOverflowPresence.allFolded ?? []
-        #endif
-        let isFolded = foldedSet.contains(item.canonicalIdentifier)
-        if isFolded,
-           !HostedPressRule.mayPressFolded(
-               item,
-               among: managedItems,
-               retainedSnapshots: context.retainedSnapshots,
-               pid: resolvedPID,
-               read: context.lastRead
-           )
-        {
-            return .refused(.folded)
-        }
-        if method == .showMenuInPlace {
-            return await dispatchShowMenuInPlace(item: item, match: match, authorization: authorization)
-        }
-        return await dispatchOwnThenHostedPress(
-            item: item,
-            match: match,
-            context: context,
-            isFolded: isFolded,
-            authorization: authorization
-        )
-    }
-
-    private func dispatchOwnThenHostedPress(
-        item: MenuBarItem,
-        match: AXStatusItemMatch,
-        context: SiblingIdentityContext,
-        isFolded: Bool,
-        authorization: PressAuthorization
-    ) async -> PressDispatchOutcome {
-        let snapshot = ClickReactionVerifier.snapshot(for: item)
-        let ownOutcome = await dispatchOwnPress(item: item, authorization: authorization, priorSiblings: context)
-        let usedOwnPress: Bool
-        switch ownOutcome {
-        case .delivered:
-            #if DEBUG
-            if ConcealedPress.ownOutcome != nil {
-                return ownOutcome
-            }
-            #endif
-            usedOwnPress = true
-        case .refused, .uncertain:
-            return ownOutcome
-        case .notDispatched:
-            let hostedOutcome = await dispatchHostedPress(
-                item: item,
-                match: match,
-                context: context,
-                isFolded: isFolded,
-                authorization: authorization
-            )
-            guard case .delivered = hostedOutcome else { return hostedOutcome }
-            #if DEBUG
-            if ConcealedPress.hostedOutcome != nil {
-                return hostedOutcome
-            }
-            #endif
-            usedOwnPress = false
-        }
-        let reaction = await ClickReactionVerifier.verifyAllowingLateOpen(against: snapshot)
-        MenuBarItemManager.diagLog.debug(
-            "pressInPlace: pressed the item via \(usedOwnPress ? "own bar" : "hosted"); reacted=\(reaction.didReact)"
-        )
-        return .delivered(reactionObserved: reaction.didReact)
     }
 }

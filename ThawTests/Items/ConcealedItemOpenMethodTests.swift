@@ -12,11 +12,11 @@ import Testing
 /// the ways of opening a concealed item.
 @MainActor
 struct ConcealedItemOpenMethodTests {
-    @Test("with nothing learned, a left click climbs from the press to the real click")
+    @Test("with nothing learned, a left click is the real click, and a learned press goes before it")
     func defaultLeftOrder() {
         #expect(
             ConcealedItemOpenMethod.openAttempts(for: .left, learned: nil)
-                == [[.pressInPlace], [.revealAndPress, .revealAndClick]]
+                == [[.revealAndClick], [.pressInPlace]]
         )
         #expect(
             ConcealedItemOpenMethod.openAttempts(for: .left, learned: .pressInPlace)
@@ -24,11 +24,11 @@ struct ConcealedItemOpenMethodTests {
         )
     }
 
-    @Test("a learned reveal and press goes first and never falls through to the real click")
-    func learnedRevealAndPressNeverClicks() {
+    @Test("a learned reveal and press goes first, and the real click runs only when neither could be sent")
+    func learnedRevealAndPressGoesFirst() {
         #expect(
             ConcealedItemOpenMethod.openAttempts(for: .left, learned: .revealAndPress)
-                == [[.revealAndPress], [.pressInPlace]]
+                == [[.revealAndPress, .revealAndClick], [.pressInPlace]]
         )
     }
 
@@ -61,7 +61,7 @@ struct ConcealedItemOpenMethodTests {
     func leftClickIgnoresLearnedShowMenu() {
         #expect(
             ConcealedItemOpenMethod.openAttempts(for: .left, learned: .showMenuInPlace)
-                == [[.pressInPlace], [.revealAndPress, .revealAndClick]]
+                == [[.revealAndClick], [.pressInPlace]]
         )
     }
 
@@ -69,6 +69,10 @@ struct ConcealedItemOpenMethodTests {
     func showInMenuBarRevealsFirst() {
         #expect(
             ConcealedItemOpenMethod.openAttempts(for: .left, learned: nil, showInMenuBar: true)
+                == [[.revealAndClick], [.pressInPlace]]
+        )
+        #expect(
+            ConcealedItemOpenMethod.openAttempts(for: .left, learned: .pressInPlace, showInMenuBar: true)
                 == [[.revealAndPress, .revealAndClick], [.pressInPlace]]
         )
         #expect(
@@ -77,7 +81,7 @@ struct ConcealedItemOpenMethodTests {
         )
         #expect(
             ConcealedItemOpenMethod.openAttempts(for: .right, learned: nil, showInMenuBar: true)
-                == [[.revealAndClick]]
+                == [[.revealAndClick], [.showMenuInPlace]]
         )
     }
 

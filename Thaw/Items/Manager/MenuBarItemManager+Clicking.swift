@@ -277,6 +277,9 @@ extension MenuBarItemManager {
     /// presence of the bundled Electron framework. Such apps ignore synthetic
     /// mouse clicks on their tray icon and must be opened via an AX press.
     func isElectronItem(_ item: MenuBarItem) -> Bool {
+        #if DEBUG
+        if let override = ConcealedPress.isElectron { return override(item) }
+        #endif
         let pid = resolvedPID(for: item)
         guard let bundleURL = NSRunningApplication(processIdentifier: pid)?.bundleURL else {
             return false
@@ -287,14 +290,18 @@ extension MenuBarItemManager {
         return FileManager.default.fileExists(atPath: electronFramework.path)
     }
 
+    /// A click or press the owner took, and what it was seen doing.
+    struct DeliveredClick {
+        /// `.revealAndClick` for a posted click, `.pressInPlace` for a press.
+        let method: ConcealedItemOpenMethod
+        let reaction: ClickReactionVerifier.Reaction
+    }
+
     /// Clicks a menu bar item and reports what its owner did about it.
     ///
-    /// The paths that put nothing on the HID tap are tried first. They need no
-    /// cursor warp, so the user never sees the item jitter, and a press the
-    /// owner ignores cannot land somewhere else. Only a left click opens an
-    /// item's primary menu, a right click means something else entirely, so it
-    /// goes straight to synthetic events. If the quiet path declines, the click
-    /// is synthesized and retried up to maxAttempts times.
+    /// The owner is reached once. order says which way goes first; the other
+    /// runs only when the first sent nothing. A click that can't be sent is
+    /// retried up to maxAttempts times before that.
     ///
     /// - Parameters:
     ///   - item: The item to click.
@@ -302,24 +309,23 @@ extension MenuBarItemManager {
     ///   - skipInputPause: Post right away instead of first waiting for the
     ///     user to stop driving the pointer.
     ///   - maxAttempts: Maximum number of click attempts (default 3).
-    ///   - modifiers: The modifier flags the click's events carry, none by default. With any, the
-    ///     quiet press is skipped: a press can't carry them (ItemClickModifiers).
-    /// - Returns: What the owner was observed to do in response. Callers
-    ///   that need the window the click opened can read it from here
-    ///   instead of scanning for it themselves.
-    @discardableResult
+    ///   - order: Which way goes first (`ClickAttemptPolicy.order`).
+    ///   - modifiers: The modifier flags the click's events carry, none by default. A press can't carry
+    ///     them, so a click with any must be `.clickOnly` (ItemClickModifiers).
+    /// - Returns: How the owner was reached and what it was observed to do in
+    ///   response. Callers that need the window the click opened can read it
+    ///   from here instead of scanning for it themselves.
     func click(
         item: MenuBarItem,
         with mouseButton: CGMouseButton,
         skipInputPause: Bool = false,
         maxAttempts: Int = 3,
-        requireObservedReaction: Bool = false,
-        pressFirst: Bool = true,
+        order: ClickAttemptPolicy.Order,
         modifiers: ItemClickModifiers = [],
         priorSiblings: SiblingIdentityContext? = nil,
         authorization: PressAuthorization
-    ) async throws -> ClickReactionVerifier.Reaction {
-        guard let appState else { throw EventError.cannotComplete }
+    ) async throws -> DeliveredClick {
+        guard appState != nil else { throw EventError.cannotComplete }
         guard authorization.isStillAuthorized else { throw EventError.authorizationRevoked }
         let preWaitSiblings = siblingIdentityContext(for: item, merging: priorSiblings)
         let shouldSkipInputPause: Bool
@@ -333,19 +339,34 @@ extension MenuBarItemManager {
 
         MenuBarItemManager.diagLog.info("Clicking the item with the \(mouseButton == .left ? "left" : mouseButton == .right ? "right" : "other") button")
 
-        if let reaction = try await runDirectPressRung(
-            item: item,
-            pressFirst: pressFirst,
-            mouseButton: mouseButton,
-            modifiers: modifiers,
-            requireObservedReaction: requireObservedReaction,
-            priorSiblings: preWaitSiblings,
-            authorization: authorization
-        ) {
-            return reaction
-        }
+        let press = { try await self.runDirectPressRung(item: item, priorSiblings: preWaitSiblings, authorization: authorization) }
+        if order == .pressThenClick, let pressed = try await press() { return pressed }
         guard authorization.isStillAuthorized else { throw EventError.authorizationRevoked }
+        do {
+            let reaction = try await postRealClick(
+                item: item,
+                mouseButton: mouseButton,
+                modifiers: modifiers,
+                maxAttempts: maxAttempts,
+                priorSiblings: preWaitSiblings,
+                authorization: authorization
+            )
+            return DeliveredClick(method: .revealAndClick, reaction: reaction)
+        } catch let error as EventError where order == .clickThenPress && error.sentNothing {
+            guard !Task.isCancelled, let pressed = try await press() else { throw error }
+            return pressed
+        }
+    }
 
+    private func postRealClick(
+        item: MenuBarItem,
+        mouseButton: CGMouseButton,
+        modifiers: ItemClickModifiers,
+        maxAttempts: Int,
+        priorSiblings: SiblingIdentityContext,
+        authorization: PressAuthorization
+    ) async throws -> ClickReactionVerifier.Reaction {
+        guard let appState else { throw EventError.cannotComplete }
         appState.hidEventManager.stopAll()
         defer { appState.hidEventManager.startAll() }
 
@@ -358,7 +379,7 @@ extension MenuBarItemManager {
             mouseButton: mouseButton,
             modifiers: modifiers,
             attemptBudget: attemptBudget,
-            priorSiblings: preWaitSiblings,
+            priorSiblings: priorSiblings,
             authorization: authorization
         )
     }

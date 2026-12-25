@@ -14,8 +14,8 @@ import MenuBarModel
 extension MenuBarItemManager {
     /// Opens a concealed item without lending it a seat beside Thaw's icon:
     /// every method presses or reveals the item where it sits. Apps answer
-    /// different methods, so they are tried cheapest-first and the one that
-    /// worked is remembered. Electron tray items take an AX press.
+    /// different methods, so the one that worked is remembered, and another
+    /// runs only when the one before it sent nothing.
     /// Returns .completed or .activationFailed; callers that only want the click can ignore it.
     ///
     /// modifiers (search's ⌥ variants, QS-005) make it a real click or nothing: no press, no learned method, no AX

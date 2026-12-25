@@ -13,13 +13,16 @@ import ThawAXCore
 /// Opens a menu-bar item's menu without posting into the global HID event
 /// stream.
 ///
-/// Tried before the synthetic path, which warps the cursor (visible jitter)
-/// and lands on whatever is under it by then.
+/// Used for an item a press is expected to open, or when no click can be
+/// sent: a click warps the cursor, which the user sees.
 nonisolated enum MenuBarItemDirectPresser {
     /// Result of a direct AX hit-test press, keeping terminal refusals distinct
     /// from an ordinary miss so callers stop fallbacks on revocation or identity refusal.
     enum DirectPressOutcome: Sendable {
         case opened(ClickReactionVerifier.Reaction)
+        /// The owner took the press, or may have, and showed nothing. Nothing may follow it.
+        case unseen
+        /// The press reached no owner, so a click may follow.
         case notOpened
         case refused(PressRefusalReason)
     }
@@ -249,7 +252,9 @@ nonisolated enum MenuBarItemDirectPresser {
         }
         return AXPrimitives.isOwnProcess(elementPID) ? await MainActor.run(body: run) : run()
     }
+}
 
+nonisolated extension MenuBarItemDirectPresser {
     private static func performAuthorizedPress(
         element: AXUIElement,
         elementPID: pid_t,
@@ -275,7 +280,10 @@ nonisolated enum MenuBarItemDirectPresser {
         }
         guard outcome.didOpen else {
             diagLog.info("press: \(item.logString) did not open: \(outcome.diagnosticDescription)")
-            return .notOpened
+            guard outcome.wasDelivered else { return .notOpened }
+            // The presser looks only for a menu or popover. Any other new window also shows that the press worked.
+            let late = await ClickReactionVerifier.verify(against: snapshot, budget: ClickReactionVerifier.lateBudget)
+            return late.didReact ? .opened(late) : .unseen
         }
         diagLog.info("press: \(item.logString) opened: \(outcome.diagnosticDescription)")
         return .opened(await ClickReactionVerifier.verify(against: snapshot))
@@ -296,13 +304,13 @@ nonisolated enum MenuBarItemDirectPresser {
             MenuBarItemPressOutcome(didOpen: true, diagnosticDescription: "own-process AXPress succeeded")
         case .notPressed:
             MenuBarItemPressOutcome(didOpen: false, diagnosticDescription: "own-process AXPress did not open")
+        case .uncertain:
+            MenuBarItemPressOutcome(didOpen: false, wasDelivered: true, diagnosticDescription: "own-process AXPress got no answer")
         case .refused:
             MenuBarItemPressOutcome(didOpen: false, wasRefused: true, diagnosticDescription: "own-process AXPress refused")
         }
     }
-}
 
-nonisolated extension MenuBarItemDirectPresser {
     /// Where the process-targeted record may be aimed, or nil to withhold
     /// that rung entirely.
     ///

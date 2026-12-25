@@ -51,25 +51,22 @@ struct WidgetItemIntegrationTests {
         #expect(try item(identifier: id, title: "A\nB").widgetTitle == "A B")
     }
 
-    @Test("A delivered widget action that opens no window ends every primary dispatch path, without claiming a menu opened")
-    func deliveredAction() throws {
+    @Test("A delivered action that opens no window ends every dispatch path, without claiming a menu opened")
+    func deliveredAction() {
         typealias Result = MenuBarItemManager.RevealClickAttemptOutcome
-        let id = "Rebrab.Widget.\(UUID().uuidString)"
-        let widget = try item(identifier: id, title: "Mute")
-        let others = try [
-            item(identifier: id, title: "Mute", owner: "com.example.other.module.widgets"),
-            item(identifier: "Rebrab.Widget.invalid", title: "Mute"),
-            item(identifier: "Thaw.Widget.Preview", title: "Status"),
-        ]
-        for method in [ConcealedItemOpenMethod.pressInPlace, .revealAndPress, .revealAndClick] {
-            #expect(Result.delivered(to: widget, via: method, reacted: false) == .widgetPressDelivered)
-            #expect(Result.delivered(to: widget, via: method, reacted: true) == .opened(method))
-            for other in others {
-                #expect(Result.delivered(to: other, via: method, reacted: false) == .notOpened)
-            }
+        for method in ConcealedItemOpenMethod.allCases {
+            #expect(Result.delivered(via: method, reacted: false) == .deliveredUnseen(method))
+            #expect(Result.delivered(via: method, reacted: true) == .opened(method))
         }
-        #expect(Result.delivered(to: widget, via: .showMenuInPlace, reacted: false) == .notOpened)
-        #expect(Result.delivered(to: widget, via: .revealAndClick, reacted: false, button: .right) == .notOpened)
-        #expect(Result.delivered(to: widget, via: .revealAndClick, reacted: true, button: .right) == .opened(.revealAndClick))
+    }
+
+    @Test("A widget of this copy of Rebrab is always pressed, so its click never moves the pointer")
+    func widgetsArePressed() async throws {
+        let id = "Rebrab.Widget.\(UUID().uuidString)"
+        let manager = MenuBarItemManager()
+        let widget = try item(identifier: id, title: "Mute")
+        let other = try item(identifier: id, title: "Mute", owner: "com.example.other.module.widgets")
+        #expect(await manager.plannedOpenMethod(for: widget, button: .left, modifiers: [], onAnotherDisplay: false) == .pressInPlace)
+        #expect(await manager.plannedOpenMethod(for: other, button: .left, modifiers: [], onAnotherDisplay: false) == nil)
     }
 }
