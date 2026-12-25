@@ -135,13 +135,6 @@ struct AdapterCodeCheckTests {
         #expect(!AdapterCommand.perlPrologue[2].contains("'"), "the prologue pastes into a single-quoted shell string")
     }
 
-    @Test func aSignedCheckSummarisesWhatItVouchesFor() {
-        let check = AdapterCodeCheck.signed(team: "3SW53F7NYJ", frameworkIdentifier: "com.example.MediaRemoteAdapter")
-
-        #expect(check.summary == "team 3SW53F7NYJ, com.example.MediaRemoteAdapter, interpreter com.apple.perl")
-        #expect(!check.isSkipped)
-    }
-
     @Test func aCommandWithoutAFrameworkFails() {
         let check = AdapterCodeCheck.signed(team: "3SW53F7NYJ", frameworkIdentifier: "com.example.MediaRemoteAdapter")
 

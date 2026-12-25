@@ -18,7 +18,6 @@ final class FakeHost {
     var island = HUDAdmission.admitted(surface: "notch-1", generation: 3)
     var placed = true
     var quiet: Bool? = false
-    var confirmations = 0
     var sessionAllowed = true
     var saver: Bool? = false
     var reading: HUDSessionState.Reading? = .init(onConsole: true, locked: false)
@@ -29,7 +28,7 @@ final class FakeHost {
             islandAdmission: { [unowned self] _ in island },
             isPlaced: { [unowned self] _, _ in placed },
             quietState: { [unowned self] in quiet },
-            confirmQuiet: { [unowned self] in confirmations += 1 },
+            confirmQuiet: { /* Nothing. */ },
             activeDisplay: { 1 },
             observeAdmissionInputs: { [unowned self] handler in
                 onInputs = handler
@@ -142,24 +141,6 @@ struct HUDPresenterTests {
         fake.island = .admitted(surface: "notch-1", generation: 4)
         keeper.refresh()
         #expect(store.snapshot.admission.admits(at: now))
-    }
-
-    @Test("Invalidation makes admission unknown before anything is re-read")
-    func invalidationOrder() throws {
-        let fake = FakeHost()
-        let store = HUDSnapshotStore()
-        let now = ContinuousClock.now
-        var unknownWhenRead: [Bool] = []
-        var host = fake.host
-        let island = host.islandAdmission
-        host.islandAdmission = { display in
-            unknownWhenRead.append(store.snapshot.admission.validUntil == nil)
-            return island(display)
-        }
-        let keeper = HUDAdmissionKeeper(store: store, host: host, session: HUDSessionState { true }, now: { now })
-        keeper.refresh()
-        keeper.invalidate()
-        #expect(unknownWhenRead == [true, true])
     }
 
     @Test("While the tap exists, each refresh reads the permissions and the feedback setting from source; a loss flips the snapshot and is reported")

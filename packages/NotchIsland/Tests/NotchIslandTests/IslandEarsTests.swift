@@ -7,7 +7,6 @@
 
 import AppKit
 import NotchCoreUI
-import SwiftUI
 import Testing
 @testable import NotchIsland
 
@@ -44,16 +43,8 @@ struct IslandEarsTests {
     private static let longMenus = CGRect(x: frame.minX, y: frame.maxY - 38, width: 860, height: 38)
 
     private func makeController(_ box: Box) -> IslandController {
-        let content = IslandContent(
-            compactView: { _, _ in AnyView(Color.white) },
-            bannerView: { _ in AnyView(Color.white) },
-            pages: { [] },
-            defaultPage: { nil },
-            emptyTrayMessage: "Empty",
-            accessibilityLabel: "Tray"
-        )
         let controller = IslandController(
-            content: content,
+            content: .placeholder,
             traySettings: TrayMachine.Settings(),
             screens: { box.screens },
             visibility: { _ in .shown }
@@ -289,27 +280,6 @@ struct IslandEarsTests {
         #expect(!unit.machine.isDragging)
     }
 
-    @Test("An ordered-out capsule's pill isn't over the Island, for a drag or the pointer")
-    func hiddenPillIsNotTheIsland() throws {
-        let box = Box()
-        let room: ClosedRange<CGFloat> = (Self.frame.minX + 400) ... (Self.frame.minX + 1100)
-        let capsule = try #require(IslandScreen.capsule(displayID: 2, screen: Self.screen, room: room, barHeight: 24, screenFrame: Self.frame))
-        box.screens = [capsule]
-        var visibility = IslandVisibility.shown
-        let controller = makeController(box)
-        controller.visibility = { _ in visibility }
-        controller.start()
-        defer { controller.stop() }
-        let unit = try #require(controller.unit(for: 2))
-        let pill = CGPoint(x: capsule.metrics.notch.midX, y: capsule.metrics.notch.midY)
-        #expect(unit.isOverDrawnIsland(pill))
-        #expect(unit.contains(pill))
-        visibility = .hidden
-        controller.refreshVisibility()
-        #expect(!unit.isOverDrawnIsland(pill))
-        #expect(!unit.contains(pill))
-    }
-
     @Test("A capsule's pill is its tracking window: drawn, excluded from reveals, with no reserved ear")
     func capsulePill() throws {
         let box = Box()
@@ -373,12 +343,17 @@ struct IslandEarsTests {
         defer { controller.stop() }
         let unit = try #require(controller.unit(for: 2))
         #expect(unit.tracking.isVisible)
+        let pill = CGPoint(x: capsule.metrics.notch.midX, y: capsule.metrics.notch.midY)
+        #expect(unit.isOverDrawnIsland(pill))
+        #expect(unit.contains(pill))
         #expect(controller.leftEarRefreshTask != nil, "The capsule's menu-frame backstops run while it is up")
         #expect(box.rects == [capsule.metrics.notch])
         #expect(controller.followsItems)
         visibility = .hidden
         controller.refreshVisibility()
         #expect(!unit.tracking.isVisible)
+        #expect(!unit.isOverDrawnIsland(pill), "An ordered-out pill isn't over the Island, for a drag or the pointer")
+        #expect(!unit.contains(pill))
         #expect(box.rects.isEmpty, "An ordered-out pill keeps nothing from reveals or the descender")
         #expect(!controller.followsItems, "A pill that isn't shown doesn't follow the items")
         visibility = .pointerGated
@@ -391,7 +366,7 @@ struct IslandEarsTests {
         #expect(box.rects == [capsule.metrics.notch])
     }
 
-    @Test("A capsule tray opened on purpose leaves no monitors behind when its screen drops out")
+    @Test("A capsule whose screen drops out with its tray open closes its windows and leaves no monitors or exclusion behind")
     func droppedCapsuleRemovesMonitors() throws {
         let box = Box()
         let room: ClosedRange<CGFloat> = (Self.frame.minX + 400) ... (Self.frame.minX + 1100)
@@ -404,12 +379,17 @@ struct IslandEarsTests {
         #expect(controller.states[2] == .expanded)
         #expect(!controller.clickMonitors.isEmpty)
         #expect(!controller.escapeMonitors.isEmpty)
+        let tracking = try #require(controller.unit(for: 2)?.tracking)
         // A hidden section shows, or longer menus leave no room: the capsule's screen drops out.
         box.screens = []
         controller.refreshScreens()
         #expect(controller.clickMonitors.isEmpty)
         #expect(controller.escapeMonitors.isEmpty)
         #expect(controller.leftEarRefreshTask == nil)
+        #expect(controller.unit(for: 2) == nil)
+        #expect(!tracking.isVisible)
+        #expect(box.rects.isEmpty)
+        #expect(controller.surfaces.isEmpty)
     }
 
     @Test("A display that changes between notch and capsule redraws its tracking window to match")
@@ -422,8 +402,7 @@ struct IslandEarsTests {
         let unit = try #require(controller.unit(for: 1))
         #expect(!unit.tracking.drawsPill)
         let room: ClosedRange<CGFloat> = (Self.frame.minX + 400) ... (Self.frame.minX + 1100)
-        var capsule = try #require(IslandScreen.capsule(displayID: 1, screen: Self.screen, room: room, barHeight: 24, screenFrame: Self.frame))
-        capsule.displayID = 1
+        let capsule = try #require(IslandScreen.capsule(displayID: 1, screen: Self.screen, room: room, barHeight: 24, screenFrame: Self.frame))
         box.screens = [capsule]
         controller.refreshScreens()
         #expect(unit.tracking.drawsPill)
@@ -439,24 +418,6 @@ struct IslandEarsTests {
         let room: ClosedRange<CGFloat> = 400 ... 440
         #expect(IslandScreen.capsule(displayID: 2, screen: Self.screen, room: room, barHeight: 24, screenFrame: Self.frame) == nil)
         #expect(IslandScreen.capsule(displayID: 2, screen: Self.screen, room: nil, barHeight: 24, screenFrame: Self.frame) == nil)
-    }
-
-    @Test("Ordering a capsule out, as when a hidden section shows, closes its windows and its exclusion")
-    func capsuleOrderedOut() throws {
-        let box = Box()
-        let room: ClosedRange<CGFloat> = (Self.frame.minX + 400) ... (Self.frame.minX + 1100)
-        let capsule = try #require(IslandScreen.capsule(displayID: 2, screen: Self.screen, room: room, barHeight: 24, screenFrame: Self.frame))
-        box.screens = [capsule]
-        let controller = makeController(box)
-        controller.start()
-        defer { controller.stop() }
-        let tracking = try #require(controller.unit(for: 2)?.tracking)
-        box.screens = []
-        controller.refreshScreens()
-        #expect(controller.unit(for: 2) == nil)
-        #expect(!tracking.isVisible)
-        #expect(box.rects.isEmpty)
-        #expect(controller.surfaces.isEmpty)
     }
 
     @Test("A refresh asked for while a new Island is set up runs after it, and no removed Island draws")

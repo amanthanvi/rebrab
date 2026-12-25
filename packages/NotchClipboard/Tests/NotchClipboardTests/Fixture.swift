@@ -65,7 +65,6 @@ final class SimulatedClipboard {
     }
 
     let state = Mutex(State())
-    var activate = true
     var focused = true
     var expectedTarget: PasteTarget?
     var refusesWrite = false
@@ -128,7 +127,7 @@ final class SimulatedClipboard {
                 writes.append(contents)
                 return .written(count)
             },
-            activate: { [self] _ in onActivate(); return activate },
+            activate: { [self] _ in onActivate(); return true },
             focused: { [self] target in focused && (expectedTarget == nil || expectedTarget == target) },
             canPost: { [self] in postGranted },
             pasteKey: { [self] in key },

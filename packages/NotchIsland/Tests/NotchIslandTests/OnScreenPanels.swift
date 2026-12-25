@@ -5,6 +5,8 @@
 //  Copyright (C) 2026 Rebrab contributors
 //  Licensed under the GNU GPLv3
 
+@testable import NotchIsland
+import SwiftUI
 import Testing
 
 /// Hands the screen to one suite at a time.
@@ -37,10 +39,6 @@ actor OnScreenPanelsGate {
 /// deliberateCloseRetracts waited for its own to settle, which then found its panel no longer key. The whole suite
 /// holds the gate, so its own tests run inside one hold.
 nonisolated struct OnScreenPanelsTrait: SuiteTrait, TestScoping {
-    var isRecursive: Bool {
-        false
-    }
-
     func provideScope(
         for _: Test,
         testCase _: Test.Case?,
@@ -62,6 +60,20 @@ extension Trait where Self == OnScreenPanelsTrait {
     /// Runs the suite while no other suite with this trait runs.
     static var onScreenPanels: Self {
         Self()
+    }
+}
+
+extension IslandContent {
+    /// No pages, and a plain white view for every activity.
+    @MainActor static var placeholder: IslandContent {
+        IslandContent(
+            compactView: { _, _ in AnyView(Color.white) },
+            bannerView: { _ in AnyView(Color.white) },
+            pages: { [] },
+            defaultPage: { nil },
+            emptyTrayMessage: "Empty",
+            accessibilityLabel: "Tray"
+        )
     }
 }
 

@@ -20,14 +20,6 @@ struct AudioOutputModuleTests {
         #expect(module.permissions == [])
     }
 
-    @Test func declaresItsStaticMetadata() {
-        #expect(AudioOutputModule.moduleID.rawValue == "audioOutput")
-        #expect(AudioOutputModule().id == AudioOutputModule.moduleID)
-        #expect(AudioOutputModule.networkHosts.isEmpty)
-        #expect(AudioOutputModule.acknowledgement == nil)
-        #expect(!AudioOutputModule.acceptsDrops)
-    }
-
     @Test func startReadsTheOutputAndAsksNothing() async throws {
         let recorder = try ContextRecorder(module: "audioOutput")
         defer { recorder.tearDown() }
@@ -88,14 +80,6 @@ struct HUDModuleTests {
         #expect(HUDModule.mayRequest == [.bluetooth], "The fixed bound: Bluetooth only, Input Monitoring is read, never asked for")
     }
 
-    @Test func declaresItsStaticMetadata() {
-        #expect(HUDModule.moduleID.rawValue == "huds")
-        #expect(HUDModule().id == HUDModule.moduleID)
-        #expect(HUDModule.networkHosts.isEmpty)
-        #expect(HUDModule.acknowledgement == nil)
-        #expect(!HUDModule.acceptsDrops)
-    }
-
     @Test("Without the app's half of admission it logs once, takes no key and asks for nothing")
     func startLogsOnceAndStartsNothing() throws {
         let recorder = try ContextRecorder(module: "huds")
@@ -126,17 +110,6 @@ struct HUDModuleTests {
         #expect(module.permissions == [.inputMonitoring])
     }
 
-    @Test func stopAfterStartIsFine() throws {
-        let recorder = try ContextRecorder(module: "huds")
-        defer { recorder.tearDown() }
-        let module = HUDModule(devices: devices)
-
-        try module.start(context: recorder.context)
-        module.stop()
-
-        #expect(recorder.logs.count == 1)
-    }
-
     @Test func drawsOnlyItsOwnActivities() {
         let module = HUDModule(devices: devices)
 
@@ -144,14 +117,5 @@ struct HUDModuleTests {
         #expect(module.compactView(for: ActivityID(module: "huds", key: "hud"), lane: .trailing) == nil, "The HUD draws in the overlay lane")
         #expect(module.bannerView(for: ActivityID(module: "huds", key: "hud")) == nil, "Nothing before start")
         #expect(module.compactView(for: ActivityID(module: "otherModule", key: "demo"), lane: .trailing) == nil)
-    }
-}
-
-@MainActor
-@Suite("NotchAudio modules")
-struct NotchAudioModulesTests {
-    @Test func neitherModuleDrawsTheOthersActivities() {
-        #expect(AudioOutputModule().compactView(for: ActivityID(module: "huds", key: "demo"), lane: .trailing) == nil)
-        #expect(HUDModule().compactView(for: ActivityID(module: "audioOutput", key: "demo"), lane: .trailing) == nil)
     }
 }

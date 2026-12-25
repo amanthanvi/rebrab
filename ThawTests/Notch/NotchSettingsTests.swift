@@ -225,4 +225,9 @@ struct NotchSettingsTests {
             #expect(entry.make().id == entry.id)
         }
     }
+
+    @Test("Only the Shelf takes file drops: the tray opens on the first running module that does")
+    func onlyTheShelfAcceptsDrops() {
+        #expect(NotchModuleRegistry.all.filter { $0.type.acceptsDrops }.map(\.id) == ["shelf"])
+    }
 }
