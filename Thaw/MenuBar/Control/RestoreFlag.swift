@@ -143,17 +143,9 @@ enum RestoreFlag {
               parentPID != ownProcessIdentifier,
               [Bundle.main.bundleIdentifier, "com.amanthanvi.rebrab.ctl"].contains(sender.bundleIdentifier),
               let team = sender.teamIdentifier, !team.isEmpty,
-              let ownTeam = ownTeamIdentifier(from: ownSigning()), !ownTeam.isEmpty
+              case let .team(ownTeam) = ownSigning(), !ownTeam.isEmpty
         else { return false }
         return team == ownTeam
-    }
-
-    /// Derives this process's team exclusively from verified running code; fails closed on `.noTeam` or `.unverified`.
-    nonisolated static func ownTeamIdentifier(
-        from ownSigning: AnchoredTeam.OwnSigning = AnchoredTeam.ofThisProcess()
-    ) -> String? {
-        guard case let .team(team) = ownSigning, !team.isEmpty else { return nil }
-        return team
     }
 
     /// The running instance's side of a URL: true when url was the forward,

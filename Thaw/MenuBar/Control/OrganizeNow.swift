@@ -90,10 +90,8 @@ nonisolated enum OrganizeNow {
         let added: [String]
         let beforeOrder: [String]
         let afterOrder: [String]
-        /// Each changed key's item, by canonical identifier, so a refusal counts items.
-        let items: [String: String]
 
-        init(firstFrom: [String: Double?], beforeTable: [String: Double], afterTable: [String: Double], items: [String: String] = [:]) {
+        init(firstFrom: [String: Double?], beforeTable: [String: Double], afterTable: [String: Double]) {
             let changed = firstFrom.filter { afterTable[$0.key] != $0.value }.map(\.key)
             self.changed = changed.sorted()
             before = Dictionary(uniqueKeysWithValues: changed.compactMap { key in firstFrom[key].flatMap { $0 }.map { (key, $0) } })
@@ -101,7 +99,6 @@ nonisolated enum OrganizeNow {
             added = changed.filter { firstFrom[$0].flatMap { $0 } == nil }.sorted()
             beforeOrder = OrganizeNow.ranked(beforeTable)
             afterOrder = OrganizeNow.ranked(afterTable)
-            self.items = items.filter { changed.contains($0.key) }
         }
     }
 

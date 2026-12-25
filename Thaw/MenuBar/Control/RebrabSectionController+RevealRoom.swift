@@ -148,7 +148,7 @@ extension RebrabSectionController {
     /// The room the plan in force makes, with the drawn items it adds to Visible: none unless the user's own reveal of
     /// Hidden is in force, unlocked, on a known display, and no ⌘-drag holds room off.
     func revealRoom() -> (room: HidingPlan.RevealRoom, row: RevealRoomRow) {
-        guard unlockedReveal == .hidden, revealOrigin == .user, !roomHeldOffForDrag, let display = revealDisplay,
+        guard unlockedReveal == .hidden, revealOrigin == .user, !roomState.heldOffForDrag, let display = revealDisplay,
               let row = roomState.row
         else { return (.none, RevealRoomRow()) }
         return (revealRoomRule(gates: gates(on: display), row: row), row)
@@ -273,24 +273,24 @@ extension RebrabSectionController {
     /// the drag is over (#132 round 1, item 7).
     func dragStarted() {
         guard couldMakeRoom || hasOverflowRoom || !appliedPlan.madeRoom.isEmpty else { return }
-        roomHeldOffForDrag = true
-        noRoomInForceSinceDrag = false
+        roomState.heldOffForDrag = true
+        roomState.noRoomInForceSinceDrag = false
         scheduleRoomReplan()
     }
 
     /// The ⌘-drag ended: room comes back once a plan without it was in force meanwhile.
     func dragEnded() {
-        if roomHeldOffForDrag, noRoomInForceSinceDrag { roomHeldOffForDrag = false }
+        if roomState.heldOffForDrag, roomState.noRoomInForceSinceDrag { roomState.heldOffForDrag = false }
         replanRoom()
     }
 
     /// After an activation completed (runApplications): the drag hold-off follows what is in force, and when the plan in
     /// force makes room the next one wouldn't (the reveal or a gate changed meanwhile), it is applied again.
     func roomActivationCompleted(_ inForce: HidingPlan) {
-        if roomHeldOffForDrag, inForce.madeRoom.isEmpty {
-            noRoomInForceSinceDrag = true
+        if roomState.heldOffForDrag, inForce.madeRoom.isEmpty {
+            roomState.noRoomInForceSinceDrag = true
             if !gates(on: revealDisplay).dragging {
-                roomHeldOffForDrag = false
+                roomState.heldOffForDrag = false
                 requestApplyAgain()
             }
         }

@@ -163,17 +163,11 @@ final class MenuBarMechanism {
     /// Whether moves can be written: the table's CFPreferences route works and
     /// this build holds a usable grant for the table file.
     var canWriteTable: Bool {
-        guard isLiveSystemAllowed, standDownReason == nil, !lapsedGrants.contains(.table), isAccessibilityTrusted() else { return false }
-        guard control.requiresGrants else { return true }
-        guard ContainerPreferences.unsupportedReason(for: .menuBar()) == nil else { return false }
-        return grantState(.table).isUsableForWrites
+        standDownReason == nil && isAccessibilityTrusted() && canReadTable
     }
 
     var canReadTable: Bool {
-        guard isLiveSystemAllowed, !lapsedGrants.contains(.table) else { return false }
-        guard control.requiresGrants else { return true }
-        guard ContainerPreferences.unsupportedReason(for: .menuBar()) == nil else { return false }
-        return grantState(.table).isUsableForWrites
+        grantState(.table).isUsableForWrites
     }
 
     func grantState(_ target: GrantTarget) -> GrantState {

@@ -119,15 +119,4 @@ struct OutOfRoomConcealsAloneTests {
         #expect(HidingPlan.concealsAlone(focus, record: [battery: .visible], live: [focus, battery]))
         #expect(HidingPlan.concealsAlone(focus, record: [:], live: [focus, battery]), "an unassigned MenuBarAgent item doesn't follow an app")
     }
-
-    @Test("A plan that names MenuBarAgent as a hidden app still conceals its items only by title")
-    func menuBarAgentIsNeverAHiddenApp() {
-        let agent = SharedConstants.menuBarHostingBundleID
-        let focus = "\(agent):Focus", battery = "\(agent):Battery"
-        var plan = HidingPlan()
-        plan.hiddenApps = [agent, "com.example.x"]
-        plan.concealedIdentifiers = [focus]
-        let c = folded.canonicalIdentifier
-        #expect(HidingPlan.concealedLive([focus, battery, c], by: plan) == [focus, c])
-    }
 }

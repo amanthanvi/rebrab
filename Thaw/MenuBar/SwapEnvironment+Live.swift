@@ -184,7 +184,7 @@ extension SwapEnvironment {
         else { return .running }
         guard let saved = SectionLayoutRecord.load(from: rebrab.defaults) else { return .unreadable }
         guard saved.assignment != rebrab.record.assignment || saved.order != rebrab.record.order else { return .running }
-        return .saved(SwapLayout(sectionMap: saved.assignment.mapValues(\.rawValue), order: saved.savedOrder))
+        return .saved(SwapLayout(sectionMap: saved.assignment.mapValues(\.rawValue), order: OrderRecording.savedOrder(from: saved.order)))
     }
 
     /// Saves the record Rebrab's running controller holds when its defaults don't hold it. A commit that changes nothing

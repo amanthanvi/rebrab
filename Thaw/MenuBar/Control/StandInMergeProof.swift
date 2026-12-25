@@ -73,7 +73,7 @@ nonisolated enum StandInMergeProof {
         else { return [] }
         let apps = Dictionary(grouping: walked.filter { !$0.isControlItem }) { $0.tag.namespace.bundleIdentifier ?? "" }
         return apps.compactMap { bundleID, items -> Candidate? in
-            guard !bundleID.isEmpty, items.count == 1, let item = items.first, isEligible(item, bundleID: bundleID, own: own),
+            guard !bundleID.isEmpty, items.count == 1, let item = items.first, isEligible(bundleID: bundleID, own: own),
                   let pair = pair(walked: item, bundleID: bundleID, record: record),
                   let entry = drawnEntry(of: item, bundleID: bundleID, snapshot: snapshot, running: running, display: display),
                   isOneKey(entry, folded: pair.folded, snapshot: snapshot, table: table)
@@ -82,12 +82,7 @@ nonisolated enum StandInMergeProof {
         }.sorted { $0.bundleID < $1.bundleID }
     }
 
-    /// (g): not Apple's, Rebrab's own, a multiline-status app's or MenuBarAgent's.
-    static func isEligible(_ item: MenuBarItem, bundleID: String, own: Set<String>) -> Bool {
-        item.tag.namespace != .thaw && item.tag.namespace != .menuBarAgent && isEligible(bundleID: bundleID, own: own)
-    }
-
-    /// (g) by bundle alone (#309's UntitledKeyDrift judges record keys, not an item): not Apple's, MenuBarAgent's,
+    /// (g), by bundle alone, since #309's UntitledKeyDrift judges record keys, not an item: not Apple's, MenuBarAgent's,
     /// Rebrab's own or a multiline-status app's.
     static func isEligible(bundleID: String, own: Set<String>) -> Bool {
         !bundleID.isEmpty && bundleID != SharedConstants.menuBarHostingBundleID && bundleID != ThawMenuBarIdentity.bundleIdentifier
@@ -140,7 +135,6 @@ nonisolated enum StandInMergeProof {
         return mapping.refusal == nil && mapping.keys[entry.childIndex] == key
     }
 
-    /// Whether a record key's title is `Item-N`.
     static func isGeneric(_ key: String) -> Bool {
         MenuBarItemTag.isGenericItemTitle(title(of: key))
     }

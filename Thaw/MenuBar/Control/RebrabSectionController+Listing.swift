@@ -154,7 +154,7 @@ extension RebrabSectionController {
         guard section == .visible else { return items }
         let members = record.members(of: .visible)
         let rank = Dictionary(members.enumerated().map { ($1, $0) }, uniquingKeysWith: { first, _ in first })
-        let overflowHidden = self.overflowHidden
+        let overflowHidden = overflowHiddenIdentifiers
         let bar = Self.stableByLeadingEdge(items)
         guard let observed = listing.drawn, observed.displayID == displayID, !isAuthoredOrderPending else {
             let authored = Self.rankedInPlace(bar) { item in

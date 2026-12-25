@@ -104,7 +104,8 @@ final class MenuBarControlSession: NSObject {
             }
             controller.refreshHidingAvailability()
             controller.scheduleApply()
-            self.updateDriftCorrection()
+            // Stand-downs, grants and the arrangement mode decide whether drift correction runs at all.
+            self.driftCorrector?.updateRunning()
         }
         guard mechanism.isLiveSystemAllowed else { return }
         // The stand-in merge reads the live bar, so only a session that may read it records candidates (#296).
