@@ -287,7 +287,7 @@ struct FolderTransactionRevealLockTests {
         }
         var declined = 0
         MoveCapabilityScope.$afterPromptForTesting.withValue(ungroupFirst ? pause : nil) {
-            _ = world.folders.setFolder(true, for: .user(group), members: [], declined: { declined += 1 })
+            world.folders.setFolder(true, for: .user(group), members: [], declined: { declined += 1 })
         }
         let held = await world.script.waitForHeldPrompt(1)
         try #require(held)

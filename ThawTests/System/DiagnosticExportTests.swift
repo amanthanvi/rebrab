@@ -344,6 +344,8 @@ struct DiagnosticExportTests {
         #expect(stagedBig == String(payload.suffix(16)), "oversized log must keep its last N bytes")
         let note = try String(contentsOf: staged.appending(path: "Logs/TRUNCATED.txt"), encoding: .utf8)
         #expect(note.contains(Self.logName) && note.contains("16"))
+        let noteMode = try FileManager.default.attributesOfItem(atPath: staged.appending(path: "Logs/TRUNCATED.txt").path)[.posixPermissions] as? Int
+        #expect(noteMode == 0o600)
 
         // Aggregate cap omits remaining files with a note instead of silently dropping or failing.
         try Data("0123456789012345".utf8).write(to: logs.appending(path: Self.nextLog))
