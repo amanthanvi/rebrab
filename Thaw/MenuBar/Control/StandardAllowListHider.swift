@@ -8,6 +8,7 @@
 import AppKit
 import MenuBarControl
 import MenuBarModel
+import ThawModuleKit
 
 /// Standard hiding through assessment mode: everything running is allowed
 /// except the hidden apps, so apps that launch later are shown. Each change
@@ -28,9 +29,11 @@ final class StandardAllowListHider {
 
     init(
         assessment: any AssessmentControlling = AssessmentModeController(),
+        runningApps: RunningAppList = .shared,
         isTrusted: (@MainActor () -> Bool)? = nil
     ) {
         self.assessment = assessment
+        self.runningApps = runningApps
         if let isTrusted {
             self.isTrusted = isTrusted
         } else if assessment is AssessmentModeController {
@@ -39,6 +42,8 @@ final class StandardAllowListHider {
             self.isTrusted = { LiveAccessibilityTrust.overrideForTesting?() ?? true }
         }
     }
+    /// The running list this reads and follows; a test supplies its own.
+    private let runningApps: RunningAppList
     private var hidden: Set<String> = []
     private var hiddenSystemItems: Set<AssessmentSystemItem> = []
     private var alwaysAllowed: Set<String> = []
@@ -47,7 +52,7 @@ final class StandardAllowListHider {
     var temporaryZenAuthorized: (() -> Bool)?
     private var lastAllow: [String] = []
     private var lastSystemItems: [AssessmentSystemItem] = []
-    private var observer: RunningApplicationsObserver?
+    private var observation: RunningAppList.Observation?
     /// Bumped by stop(): a reapply a launch queued earlier must not raise the assertion again.
     private var generation = 0
     /// An Apple item outside the nine is hidden: only an active assertion hides it (it hides all of them).
@@ -65,17 +70,22 @@ final class StandardAllowListHider {
     /// allow-list as it is, so no new assertion is installed. Apps Rebrab
     /// knows (its record and retained items) come in through alwaysAllowed,
     /// whatever their activation policy.
-    var runningBundleIDs: () -> Set<String> = { StandardAllowListHider.menuBarCapableApps(knownOwners: []) }
+    ///
+    /// The policy can change while an app runs, so it is asked for each time, which is a round trip to LaunchServices for
+    /// each app. A hidden app is left out and an always allowed one let in whatever theirs are, so those aren't asked.
+    lazy var runningBundleIDs: () -> Set<String> = { [weak self] in
+        guard let self else { return [] }
+        let decided = hidden.union(alwaysAllowed)
+        return Self.menuBarCapableApps(knownOwners: [], among: runningApps.apps().filter { $0.bundleIdentifier.map(decided.contains) == false })
+    }
 
     /// Every running app, whatever its activation policy: a hidden app stays
     /// hidden by the assertion even when it is background-only.
-    var allRunningBundleIDs: () -> Set<String> = {
-        Set(NSWorkspace.shared.runningApplications.filter { !$0.isTerminated }.compactMap(\.bundleIdentifier))
-    }
+    lazy var allRunningBundleIDs: () -> Set<String> = { [runningApps] in Set(runningApps.apps().compactMap(\.bundleIdentifier)) }
 
     /// The bundle IDs of running apps that can show menu bar items, plus owners already known to.
-    static func menuBarCapableApps(knownOwners: Set<String>) -> Set<String> {
-        let apps = NSWorkspace.shared.runningApplications.filter { $0.activationPolicy != .prohibited && !$0.isTerminated }
+    static func menuBarCapableApps(knownOwners: Set<String>, among apps: [RunningAppList.Entry] = RunningAppList.shared.apps()) -> Set<String> {
+        let apps = apps.filter { $0.bundleIdentifier != nil && $0.app.activationPolicy != .prohibited }
         return Set(apps.compactMap(\.bundleIdentifier)).union(knownOwners)
     }
 
@@ -212,12 +222,13 @@ final class StandardAllowListHider {
             return
         }
         observeRunningApplications()
+        let (capable, allRunning) = runningApps.withOneReading { (runningBundleIDs(), allRunningBundleIDs()) }
         guard let next = Self.allowance(
             hidden: hidden,
             hiddenSystemItems: hiddenSystemItems,
             alwaysAllowed: alwaysAllowed,
             // A hidden app that is running stays hidden whatever its activation policy.
-            running: runningBundleIDs().union(hidden.intersection(allRunningBundleIDs())),
+            running: capable.union(hidden.intersection(allRunning)),
             keepsAssertion: keepsAssertion,
             isActive: assessment.isActive,
             needsAssertion: needsAssertion
@@ -229,7 +240,7 @@ final class StandardAllowListHider {
         let reinstalls = reinstallsAsked
         if assessment.isActive, next.apps == lastAllow, next.systemItems == lastSystemItems, reinstallsAnswered == reinstalls { return }
         let record = AllowanceRecord(
-            apps: Set(next.apps), hidden: hidden, running: runningBundleIDs(), allRunning: allRunningBundleIDs(), alwaysAllowed: alwaysAllowed
+            apps: Set(next.apps), hidden: hidden, running: capable, allRunning: allRunning, alwaysAllowed: alwaysAllowed
         )
         Self.lastAllowance = record
         Self.logAllowance(record, systemItems: next.systemItems.count)
@@ -254,10 +265,10 @@ final class StandardAllowListHider {
     }
 
     /// A launch can need the assertion (a hidden app) or a wider allow-list; a quit can end the need.
-    /// Observed through KVO: launch and quit notifications skip LSUIElement apps, most menu bar apps.
+    /// Observed through the running list: launch and quit notifications skip LSUIElement apps, most menu bar apps.
     private func observeRunningApplications() {
-        guard observer == nil else { return }
-        let observer = RunningApplicationsObserver { [weak self] in
+        guard observation == nil else { return }
+        observation = runningApps.observe { [weak self] in
             guard let self else { return }
             let generation = self.generation
             Task { @MainActor in
@@ -265,8 +276,6 @@ final class StandardAllowListHider {
                 try? await self.reapply()
             }
         }
-        observer.start()
-        self.observer = observer
     }
 
     private func dropAssertion() {
@@ -281,8 +290,8 @@ final class StandardAllowListHider {
     func stop() {
         generation += 1
         isTemporaryZen = false
-        observer?.stop()
-        observer = nil
+        observation?.stop()
+        observation = nil
         hidden = []
         hiddenSystemItems = []
         keepsAssertion = false

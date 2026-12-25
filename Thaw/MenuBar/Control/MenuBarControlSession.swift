@@ -10,6 +10,7 @@ import Combine
 import MenuBarControl
 import MenuBarControlCore
 import MenuBarModel
+import ThawModuleKit
 
 /// The session-level rules around Rebrab's control of the menu bar (ADR 0014,
 /// Decision 3): coexistence with other managers, the launch-time check for a
@@ -133,10 +134,21 @@ final class MenuBarControlSession: NSObject {
     private static let coexistencePrefix = "Another menu bar manager is running"
     static let restoringReason = "Restoring the original layout"
 
-    /// The running apps, as the coexistence rule reads them; tests answer in their place.
+    /// The running apps the coexistence rule may name; tests answer in their place.
     var runningApplicationsForCoexistence: () -> [(bundleIdentifier: String?, name: String?, isTerminated: Bool)] = {
-        NSWorkspace.shared.runningApplications.map {
-            (bundleIdentifier: $0.bundleIdentifier, name: $0.localizedName, isTerminated: $0.isTerminated)
+        MenuBarControlSession.otherManagers(among: RunningAppList.shared.apps(), ownBundleIdentifier: Bundle.main.bundleIdentifier)
+    }
+
+    /// The other managers among `apps`. Only they are asked their name, which is a round trip to LaunchServices for each app.
+    static func otherManagers(
+        among apps: [RunningAppList.Entry],
+        ownBundleIdentifier: String?
+    ) -> [(bundleIdentifier: String?, name: String?, isTerminated: Bool)] {
+        apps.compactMap { running in
+            guard let bundle = running.bundleIdentifier,
+                  ConflictingAppDetector.sharesMechanism(bundle, ownBundleIdentifier: ownBundleIdentifier)
+            else { return nil }
+            return (bundleIdentifier: bundle, name: running.app.localizedName, isTerminated: false)
         }
     }
 
