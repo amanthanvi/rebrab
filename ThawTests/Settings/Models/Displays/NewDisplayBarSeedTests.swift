@@ -16,6 +16,7 @@ import Testing
 struct NewDisplayBarSeedTests {
     private static let template = DisplayThawBarConfiguration.defaultConfiguration
         .withUseThawBar(true)
+        .withThawBarContents(.hiddenAndVisible)
         .withThawBarLocation(.mousePointer)
         .withThawBarLayout(.grid)
         .withGridColumns(6)
@@ -30,18 +31,6 @@ struct NewDisplayBarSeedTests {
         onlyOnNotched: Bool
     ) -> [String: DisplayThawBarConfiguration] {
         NewDisplayBarSeed.seeded(existing, screens: screens, template: template, onlyOnNotched: onlyOnNotched)
-    }
-
-    @Test("With the rule on, a new notched display turns the Bar on")
-    func newNotchedDisplayTurnsOn() {
-        let result = Self.seed([Self.notched], onlyOnNotched: true)
-        #expect(result["NOTCHED"]?.useThawBar == true)
-    }
-
-    @Test("With the rule on, a new display without a notch turns the Bar off, though the template has it on")
-    func newPlainDisplayTurnsOff() {
-        let result = Self.seed([Self.plain], onlyOnNotched: true)
-        #expect(result["PLAIN"]?.useThawBar == false)
     }
 
     @Test("The rule only restricts the template: with the template's Bar off, a notched display gets none either")

@@ -28,9 +28,7 @@ extension ProfileSyncTests {
             world.folders.setStyle(style, for: groupID)
             let order = ["hidden": [one.uniqueIdentifier, two.uniqueIdentifier]]
             let peer = try orderedPeer(from: local, order: order)
-            try SyncDirectory(folder).save(peer)
-            await sync.perform(.connect(try SyncFolder(folder)))
-            let review = try #require(sync.status.review)
+            let review = try await connectedReview(of: peer, in: folder, sync)
             await LayoutBackups.$asked.withValue(LayoutBackups.BackupRequests()) {
                 await sync.perform(.receive(review: review, author: peer.author))
             }
@@ -85,9 +83,7 @@ extension ProfileSyncTests {
             desk.menuBarLayout.itemGroups = .empty
             try local.manager.replaceProfile(desk)
             let peer = try orderedPeer(from: local)
-            try SyncDirectory(folder).save(peer)
-            await sync.perform(.connect(try SyncFolder(folder)))
-            let review = try #require(sync.status.review)
+            let review = try await connectedReview(of: peer, in: folder, sync)
             await sync.perform(.receive(review: review, author: peer.author))
             let added = try #require(local.manager.profiles.first { $0.name == "Home" })
             #expect(try local.manager.loadProfile(id: added.id).menuBarLayout.itemGroups == .empty)
@@ -104,9 +100,7 @@ extension ProfileSyncTests {
             Defaults.set(Data([0]), forKey: .menuBarItemGroups)
             sync.start()
             let peer = try orderedPeer(from: local)
-            try SyncDirectory(folder).save(peer)
-            await sync.perform(.connect(try SyncFolder(folder)))
-            let review = try #require(sync.status.review)
+            let review = try await connectedReview(of: peer, in: folder, sync)
             await sync.perform(.receive(review: review, author: peer.author))
             #expect(sync.status.state == .invalid)
             #expect(sync.status.recovery == previous)

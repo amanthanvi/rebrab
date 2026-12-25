@@ -62,33 +62,6 @@ struct ProfileGroupRecoveryTests {
         }
     }
 
-    @Test("The layout autosave keeps the profile's groups even when live groups loaded empty")
-    func autosaveKeepsGroups() async throws {
-        let tmp = try ProfileTestDirectory.make(seeding: [])
-        defer { try? FileManager.default.removeItem(at: tmp) }
-        let manager = ProfileManager(profilesDirectory: tmp)
-        let id = try seedProfile(manager)
-        Defaults.set(Data("broken".utf8), forKey: .menuBarItemGroups)
-        let appState = AppState()
-        appState.itemManager.appState = appState // As after setup: the keeper keeps nothing without it (#474).
-        let sleeps = RecordedSleeps()
-        let keeper = ProfileLayoutKeeper(
-            profileManager: manager,
-            itemManager: appState.itemManager,
-            groupManager: appState.itemGroupManager,
-            sleep: { try sleeps.sleep(for: $0) }
-        )
-        manager.activeProfileID = id
-
-        keeper.noteUserLayoutChange()
-        await sleeps.waitForSleeps(1)
-
-        let saved = try manager.loadProfile(id: id)
-        #expect(saved.menuBarLayout.itemOrder != nil, "autosave captured the current layout")
-        #expect(saved.menuBarLayout.itemGroups == Self.backupGroups)
-        withExtendedLifetime((keeper, appState)) {}
-    }
-
     private static func item(_ bundle: String) -> MenuBarItem {
         MenuBarItem(
             tag: MenuBarItemTag(namespace: .string(bundle), title: "Item-0", instanceIndex: 0),

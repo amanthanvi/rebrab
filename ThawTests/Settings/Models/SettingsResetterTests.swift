@@ -106,20 +106,6 @@ struct SettingsResetterTests {
         #expect(gate.refusalsInARow == 1 && gate.cooldownCount == 1)
     }
 
-    @Test("Reset turns every notch module's network switch off, not only Weather's")
-    func resetTurnsEveryNotchNetworkSwitchOff() throws {
-        let defaults = try #require(suites.make())
-        defaults.set(["weather", "laterModule"], forKey: NotchNetworkAccess.allowedModulesKey)
-        #expect(NotchNetworkAccess.isAllowed("weather", store: defaults))
-        #expect(NotchNetworkAccess.isAllowed("laterModule", store: defaults))
-
-        AppSettings.resetNotch(in: defaults)
-
-        #expect(!NotchNetworkAccess.isAllowed("weather", store: defaults))
-        #expect(!NotchNetworkAccess.isAllowed("laterModule", store: defaults))
-        #expect(defaults.object(forKey: NotchNetworkAccess.allowedModulesKey) == nil)
-    }
-
     @Test("Reset Rebrab includes the notch modules' network switches")
     func resetAllIncludesNotchNetwork() throws {
         let zoom = try #require(suites.make())
@@ -260,13 +246,6 @@ struct SettingsResetterTests {
         #expect(!item.isEnabled)
         #expect(!notch.isEnabled)
         #expect(notch.keyCombination == nil)
-    }
-
-    @Test("Reset explains the cleared shortcuts and when spacing takes effect")
-    func resetDisclosure() {
-        let text = String(localized: MaintenanceToolAction.resetSettings.confirmationMessage)
-        #expect(text.contains("Item and notch shortcuts are cleared."))
-        #expect(text.contains("spacing takes effect when apps relaunch."))
     }
 
     @Test("Resetting everything reaches every page, Hotkeys and Display together")

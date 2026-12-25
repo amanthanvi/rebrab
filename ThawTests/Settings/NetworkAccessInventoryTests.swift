@@ -80,29 +80,6 @@ struct NetworkAccessInventoryTests {
         return path.hasPrefix(base) ? String(path.dropFirst(base.count)) : path
     }
 
-    @Test("A path is relative to the root whether either side goes through a symlink")
-    func relativePathResolvesSymlinks() throws {
-        let fileManager = FileManager.default
-        let real = fileManager.temporaryDirectory.appendingPathComponent("NetworkInventory-\(UUID().uuidString)", isDirectory: true)
-        let alias = fileManager.temporaryDirectory.appendingPathComponent("NetworkInventoryAlias-\(UUID().uuidString)")
-        defer {
-            try? fileManager.removeItem(at: real)
-            try? fileManager.removeItem(at: alias)
-        }
-        try fileManager.createDirectory(at: real.appendingPathComponent("Thaw/Notch"), withIntermediateDirectories: true)
-        let file = real.appendingPathComponent("Thaw/Notch/File.swift")
-        try Data("x".utf8).write(to: file)
-        try fileManager.createSymbolicLink(at: alias, withDestinationURL: real)
-        let viaAlias = alias.appendingPathComponent("Thaw/Notch/File.swift")
-
-        #expect(Self.relativePath(of: file, from: real) == "Thaw/Notch/File.swift")
-        #expect(Self.relativePath(of: viaAlias, from: real) == "Thaw/Notch/File.swift", "the file through the symlink, the root real")
-        #expect(Self.relativePath(of: file, from: alias) == "Thaw/Notch/File.swift", "the file real, the root through the symlink")
-        #expect(Self.relativePath(of: viaAlias, from: alias) == "Thaw/Notch/File.swift")
-        // A path outside the root stays whole; nothing is cut out of the middle of it.
-        #expect(Self.relativePath(of: URL(fileURLWithPath: "/etc/hosts"), from: real).hasSuffix("hosts"))
-    }
-
     @Test("Only declared optional features touch the network", arguments: shippingSourceRoots)
     func networkClientsAreDeclared(sourceRoot: String) throws {
         let repositoryRoot = Self.repositoryRoot

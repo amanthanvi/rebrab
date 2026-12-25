@@ -225,10 +225,4 @@ enum Bartender7Fixtures {
         let tracked = try PropertyListSerialization.data(fromPropertyList: list, format: .binary, options: 0)
         return try PropertyListSerialization.data(fromPropertyList: ["trackedApplications": tracked], format: .binary, options: 0)
     }
-
-    /// The Simple layout setup as an XML preferences file, the way a copied
-    /// ~/Library/Preferences file arrives.
-    static func simpleLayoutPreferencesFile() throws -> Data {
-        try PropertyListSerialization.data(fromPropertyList: simpleLayoutDomain(), format: .xml, options: 0)
-    }
 }

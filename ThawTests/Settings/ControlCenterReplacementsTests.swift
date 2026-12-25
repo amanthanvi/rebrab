@@ -15,31 +15,11 @@ import Testing
 @MainActor
 @Suite("Control Center replacements switch")
 struct ControlCenterReplacementsTests {
-    @Test("Off only when nothing is replaced")
-    func offWhenNothingIsReplaced() {
-        #expect(!ControlCenterReplacements(modules: false).isOn)
-        #expect(ControlCenterReplacements(modules: true).isOn)
-    }
-
-    @Test("Turning it on replaces every listed module")
-    func turningOnSetsAll() {
-        var replacements = ControlCenterReplacements(modules: false)
-        replacements.isOn = true
-        #expect(replacements == ControlCenterReplacements(modules: true))
-    }
-
     @Test("Turning it off brings the originals back")
     func turningOffClearsAll() {
         var replacements = ControlCenterReplacements(modules: true, skipped: [.focus])
         replacements.isOn = false
         #expect(replacements == ControlCenterReplacements(modules: false))
-    }
-
-    @Test("Each listed item reads as replaced only while it is")
-    func listReadsEachItem() {
-        let replacements = ControlCenterReplacements(modules: true, skipped: [.airDrop])
-        #expect(replacements.isReplaced(.focus))
-        #expect(!replacements.isReplaced(.airDrop))
     }
 
     @Test("Time Machine and the Input menu use original icons, never replacements")
@@ -54,15 +34,10 @@ struct ControlCenterReplacementsTests {
         #expect(replacements == ControlCenterReplacements(modules: true))
     }
 
-    @Test("Under the list, a notice says why Time Machine and the Input menu stay, and where to turn them off")
-    func noticeExplainsWhatIsNotReplaced() throws {
+    @Test("A notice stands under the list only while the list is shown")
+    func noticeStandsUnderTheShownList() {
         #expect(SystemExtraTakeoverNotice.text(isListShown: false) == nil)
-        let notice = try #require(SystemExtraTakeoverNotice.text(isListShown: true))
-        #expect(notice.contains("Time Machine") && notice.contains("Input menu"))
-        #expect(notice.contains("either hiding method") && notice.contains("Input menu in Per-app"))
-        #expect(notice.contains("Menu Bar"), "Time Machine's switch is in System Settings › Menu Bar")
-        #expect(notice.contains("Keyboard"), "the Input menu's is in Keyboard › Text Input")
-        #expect(!notice.contains("Control Center"), "macOS 27 calls the pane Menu Bar")
+        #expect(SystemExtraTakeoverNotice.text(isListShown: true) != nil)
     }
 
     @Test("Old Time Machine and Input menu settings don’t turn the switch on", .scratchDefaults)

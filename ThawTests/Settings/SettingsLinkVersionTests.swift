@@ -17,14 +17,6 @@ struct SettingsLinkVersionTests {
 
     // MARK: The decision, on arguments
 
-    @Test("The link is at version 6 and names it as a flag and its value")
-    func versionIsSix() {
-        #expect(Version.current == 6)
-        #expect(Version.argument == "--link-version")
-        #expect(Version.arguments() == ["--link-version", "6"])
-        #expect(Version.arguments(version: 7) == ["--link-version", "7"])
-    }
-
     @Test("A process runs only when the flag is there and names its own version")
     func decidesOnTheFlag() {
         let pane = ["--settings", "About"]

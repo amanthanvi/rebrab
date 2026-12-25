@@ -10,9 +10,7 @@ import Testing
 @testable import Thaw
 import ThawModuleKit
 
-/// PRF-019 Stage 1 (#413), the third review round: a newer apply overrides a waiting retry (B1), only a bar known to be
-/// hidden refuses in the lane (B2), a dropped retry takes back its promise (N3), a retry announces its switch once (N6),
-/// what Triggers is told of a mixed or trigger apply (B-2, G7) and the event channel's "Triggers gone" wiring (Q5).
+/// PRF-019 Stage 1 (#413).
 @MainActor
 @Suite("Profile apply: review round three", .serialized, .scratchDefaults, .barReadable)
 struct ProfileApplyRoundThreeTests {
@@ -179,6 +177,7 @@ struct ProfileApplyRoundThreeTests {
             }
         }
         try #require(first.layout == .refused(.barUnreadableInLane) && first.settings.wereApplied && first.retryPending)
+        #expect(first.notice?.contains("It will try again when the menu bar is showing.") == true)
         #expect(phases.values == [.willApply])
         let retried: ProfileApplyResult? = await ProfileSwitchAnnouncer.$observePhase.withValue({ phases.values.append($0) }) {
             await ProfileApplication.$testInput.withValue(.admitting(backupsIn: folder)) {

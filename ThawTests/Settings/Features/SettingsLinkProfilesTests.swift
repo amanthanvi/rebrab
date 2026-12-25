@@ -226,7 +226,7 @@ struct SettingsLinkProfilesTests {
             .create(name: "Desk"), .preview(id: id), .apply(id: id, spacingRelaunchApproved: true),
             .update(id: id, scope: .layoutOnly), .updateSettingsInEveryProfile, .rename(id: id, name: "Office"),
             .duplicate(id: id, name: "Work Copy"), .delete(id: id), .export(id: nil), .export(id: id),
-            .importFile(Data("{}".utf8)), .edit(.display(uuid: "DISPLAY", name: "Studio", profile: id)),
+            .importFile(Data("{}".utf8)), .currentSetup, .edit(.display(uuid: "DISPLAY", name: "Studio", profile: id)),
         ]
         for action in actions {
             let sent = try #require(SettingsLinkPayload.encode(action))

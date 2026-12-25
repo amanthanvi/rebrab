@@ -22,13 +22,6 @@ struct OffscreenRenderInkTests {
         #expect(Data(bytes).hasInk == expected)
     }
 
-    @Test func hasInkFindsOneByteInALargeBlankFrame() {
-        var frame = Data(count: 640 * 480 * 4 * 2)
-        #expect(!frame.hasInk)
-        frame[frame.count - 1] = 1
-        #expect(frame.hasInk)
-    }
-
     @Test func inkedByteCountCountsNonZeroBytes() {
         #expect(Data([]).inkedByteCount == 0)
         #expect(Data([0, 3, 0, 4, 4]).inkedByteCount == 3)

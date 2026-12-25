@@ -13,10 +13,6 @@ import Testing
 @MainActor
 @Suite("Bartender 6 import")
 struct Bartender6ImporterTests {
-    private static func canonical(_ identifier: String) -> String {
-        ImportFixtures.canonical(identifier)
-    }
-
     private static func makeImport(_ domain: [String: Any] = ImportFixtures.bartender6Domain()) throws -> MenuBarAppImport {
         try Bartender6Importer.makeImport(domain: domain, environment: ImportFixtures.environment)
     }
@@ -32,14 +28,14 @@ struct Bartender6ImporterTests {
     @Test("Show, Hide and AlwaysHide become the shown, hidden and always hidden sections in order")
     func sectionsCarryOver() throws {
         let layout = try #require(Self.makeImport().bundle.entries.first?.profile.menuBarLayout)
-        #expect(layout.itemOrder?["visible"] == [Self.canonical("com.example.visible:Item-0")])
+        #expect(layout.itemOrder?["visible"] == [ImportFixtures.canonical("com.example.visible:Item-0")])
         #expect(layout.itemOrder?["hidden"] == [
-            Self.canonical("com.example.hidden:Item-0"),
-            Self.canonical("com.example.hidden:Item-1"),
+            ImportFixtures.canonical("com.example.hidden:Item-0"),
+            ImportFixtures.canonical("com.example.hidden:Item-1"),
         ])
-        #expect(layout.itemOrder?["alwaysHidden"] == [Self.canonical("com.example.quiet:Item-0")])
+        #expect(layout.itemOrder?["alwaysHidden"] == [ImportFixtures.canonical("com.example.quiet:Item-0")])
         let travel = try #require(Self.makeImport().bundle.entries.last?.profile.menuBarLayout)
-        #expect(travel.itemOrder?["visible"] == [Self.canonical("com.example.hidden:Item-0")])
+        #expect(travel.itemOrder?["visible"] == [ImportFixtures.canonical("com.example.hidden:Item-0")])
     }
 
     @Test("Always Hidden is switched on when a preset uses it")
