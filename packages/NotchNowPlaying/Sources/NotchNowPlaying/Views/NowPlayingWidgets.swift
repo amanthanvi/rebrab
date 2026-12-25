@@ -6,7 +6,6 @@
 //  Licensed under the GNU GPLv3
 
 import AppKit
-import CoreImage
 import NotchCoreUI
 import SwiftUI
 
@@ -149,24 +148,46 @@ private struct PlayerWidgetContent<Artwork: View>: View {
 
 /// The artwork's average colour, for the widget's gradient.
 enum NowPlayingArtworkTint {
-    /// Thread-safe, and costly to make, so made once.
-    private static let context = CIContext(options: [.workingColorSpace: NSNull(), .cacheIntermediates: false])
-
     /// The artwork's average colour.
     static func average(_ image: NSImage) -> NowPlayingTint.RGB? {
         image.cgImage(forProposedRect: nil, context: nil, hints: nil).flatMap(average)
     }
 
-    /// The average of every pixel, from Core Image's one-pixel area average.
+    /// The average of every pixel, in the image's own values with no colour matching, and transparent pixels counting as
+    /// black. Added up here rather than by Core Image: each render it starts from idle holds about 150 MB of graphics
+    /// memory for a second, and the first blocks the main thread for a frame or more, to average one thumbnail.
     static func average(_ image: CGImage) -> NowPlayingTint.RGB? {
-        let input = CIImage(cgImage: image)
-        guard !input.extent.isEmpty,
-              let filter = CIFilter(name: "CIAreaAverage", parameters: [kCIInputImageKey: input, kCIInputExtentKey: CIVector(cgRect: input.extent)]),
-              let output = filter.outputImage
-        else { return nil }
-        var pixel = [UInt8](repeating: 0, count: 4)
-        context.render(output, toBitmap: &pixel, rowBytes: 4, bounds: CGRect(x: 0, y: 0, width: 1, height: 1), format: .RGBA8, colorSpace: CGColorSpaceCreateDeviceRGB())
-        return NowPlayingTint.RGB(red: Double(pixel[0]) / 255, green: Double(pixel[1]) / 255, blue: Double(pixel[2]) / 255)
+        let width = image.width, height = image.height, device = CGColorSpaceCreateDeviceRGB()
+        // Relabelled as device colour, so drawing keeps the values. It also lets an image draw whose own space no 8-bit
+        // bitmap can use, such as extended sRGB. The other models (CMYK, Lab, indexed) convert as they draw.
+        let space: CGColorSpace? = switch image.colorSpace?.model {
+        case .rgb: device
+        case .monochrome: CGColorSpaceCreateDeviceGray()
+        default: nil
+        }
+        guard let context = CGContext(
+            data: nil,
+            width: width,
+            height: height,
+            bitsPerComponent: 8,
+            bytesPerRow: width * 4,
+            space: device,
+            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        ), let data = context.data else { return nil }
+        context.setBlendMode(.copy)
+        context.draw(space.flatMap(image.copy(colorSpace:)) ?? image, in: CGRect(x: 0, y: 0, width: width, height: height))
+        var red = 0, green = 0, blue = 0
+        // The context owns the pixels, so it has to outlive the loop that reads them.
+        withExtendedLifetime(context) {
+            let bytes = data.assumingMemoryBound(to: UInt8.self)
+            for pixel in stride(from: 0, to: width * height * 4, by: 4) {
+                red += Int(bytes[pixel])
+                green += Int(bytes[pixel + 1])
+                blue += Int(bytes[pixel + 2])
+            }
+        }
+        let full = Double(width * height * 255)
+        return NowPlayingTint.RGB(red: Double(red) / full, green: Double(green) / full, blue: Double(blue) / full)
     }
 }
 
