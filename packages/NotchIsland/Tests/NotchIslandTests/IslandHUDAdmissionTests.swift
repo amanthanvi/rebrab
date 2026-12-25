@@ -7,7 +7,6 @@
 
 import AppKit
 import NotchCoreUI
-import SwiftUI
 import Testing
 @testable import NotchIsland
 
@@ -35,16 +34,8 @@ struct IslandHUDAdmissionTests {
     }
 
     private func makeController(_ box: Box, hoverDelay: TimeInterval = 0.3) -> IslandController {
-        let content = IslandContent(
-            compactView: { _, _ in nil },
-            bannerView: { _ in nil },
-            pages: { [] },
-            defaultPage: { nil },
-            emptyTrayMessage: "Empty",
-            accessibilityLabel: "Tray"
-        )
         let controller = IslandController(
-            content: content,
+            content: .placeholder,
             traySettings: TrayMachine.Settings(hoverDelay: hoverDelay),
             screens: { box.screens },
             visibility: { _ in box.visibility }

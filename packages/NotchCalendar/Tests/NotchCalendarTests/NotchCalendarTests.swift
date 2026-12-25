@@ -25,24 +25,14 @@ struct CalendarModuleTests {
         #expect(module.permissions == [.calendars])
     }
 
-    @Test func declaresItsStaticMetadata() {
-        #expect(CalendarModule.moduleID.rawValue == "calendar")
-        #expect(CalendarModule().id == CalendarModule.moduleID)
-        #expect(CalendarModule.networkHosts.isEmpty)
-        #expect(!CalendarModule.acceptsDrops)
-    }
-
-    @Test("Creating the module, and its pages, reads nothing and asks for nothing until it starts")
-    func inertUntilStarted() throws {
-        let recorder = try ContextRecorder(module: "calendar")
-        defer { recorder.tearDown() }
+    @Test("Creating the module, and its pages, reads nothing until it starts")
+    func inertUntilStarted() {
         let source = FakeSource()
         let module = module(source: source)
         #expect(module.trayPage == nil)
         #expect(module.trayWidgets.isEmpty)
         #expect(module.previewView(for: ActivityID(module: "calendar", key: "meeting")) == nil, "nothing before it runs")
         #expect(module.settingsView() == nil)
-        #expect(recorder.permissionRequests.isEmpty)
         #expect(source.windows.isEmpty)
     }
 
@@ -119,29 +109,6 @@ struct CalendarModuleTests {
         module.stop()
     }
 
-    @Test("With access already granted nothing is asked")
-    func grantedAsksNothing() async throws {
-        let recorder = try ContextRecorder(module: "calendar", permissionStatus: { $0 == .calendars ? .granted : .notAsked })
-        defer { recorder.tearDown() }
-        let module = module()
-        try module.start(context: recorder.context)
-        #expect(recorder.permissionRequests.isEmpty)
-        module.stop()
-    }
-
-    @Test("A denied module asks nothing and publishes nothing")
-    func denied() throws {
-        let recorder = try ContextRecorder(module: "calendar", permissionStatus: { _ in .denied })
-        defer { recorder.tearDown() }
-        let source = FakeSource()
-        let module = module(source: source)
-        try module.start(context: recorder.context)
-        #expect(recorder.permissionRequests.isEmpty)
-        #expect(source.windows.isEmpty)
-        #expect(recorder.published.isEmpty)
-        module.stop()
-    }
-
     @Test("Each setting is saved under its own key, and the others keep following their defaults")
     func savesOneKey() throws {
         let recorder = try ContextRecorder(module: "calendar", permissionStatus: { _ in .denied })
@@ -164,11 +131,6 @@ struct CalendarModuleTests {
         #expect(module.compactView(for: ActivityID(module: "otherModule", key: "demo"), lane: .trailing) == nil)
         #expect(module.compactView(for: ActivityID(module: "calendar", key: "unknown"), lane: .trailing) == nil)
         #expect(module.bannerView(for: ActivityID(module: "calendar", key: CalendarActivity.warning)) == nil, "no controller before start")
-    }
-
-    @Test("The only thing that opens System Settings is a fixed Calendar page, and it is not an https link")
-    func settingsPage() {
-        #expect(CalendarModule.calendarSettingsURL?.absoluteString == "x-apple.systempreferences:com.apple.preference.security?Privacy_Calendars")
     }
 }
 

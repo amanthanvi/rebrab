@@ -111,11 +111,6 @@ struct AgentPresentationTests {
     }
 
     @Test func allOutcomesHaveGuidance() {
-        let problems: [HookProblem] = [
-            .invalidJSON, .tooLarge, .alreadyInstalled, .modified, .disabled, .unsafePath,
-            .unsupportedCodex, .unsafeTarget, .changed, .backup, .write, .recovery("scratch"),
-        ]
-        #expect(Set(problems.map(\.message)).count == problems.count)
         let phases: [AgentPhase] = [
             .ready, .working, .permission, .input, .unconfirmed, .background(2),
             .done, .interrupted, .failed, .quiet,

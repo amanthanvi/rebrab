@@ -260,23 +260,16 @@ struct AdapterCommandRunnerTests {
         #expect(launcher.launched.withLock { $0 } == 1)
     }
 
-    @Test func aRefusedCheckLaunchesNothing() async throws {
+    @Test func aRefusedCheckLaunchesNothingAndReportsItsReason() async throws {
         let launcher = ImmediateLauncher(exit: .exited(0))
         let refusing = AdapterCodeCheck { _ in throw AdapterCodeCheckError(subject: "x", reason: "refused") }
-        let runner = try #require(AdapterCommandRunner(stream: Self.stream, codeCheck: refusing, launcher: launcher))
-
-        #expect(await runner.run(["send", "2"]) == nil)
-        #expect(launcher.launched.withLock { $0 } == 0)
-    }
-
-    @Test func aRefusedCheckReportsItsReason() async throws {
-        let refusing = AdapterCodeCheck { _ in throw AdapterCodeCheckError(subject: "x", reason: "isn't signed by the team") }
-        var runner = try #require(AdapterCommandRunner(stream: Self.stream, codeCheck: refusing, launcher: ImmediateLauncher(exit: .exited(0))))
+        var runner = try #require(AdapterCommandRunner(stream: Self.stream, codeCheck: refusing, launcher: launcher))
         let reasons = Mutex<[String]>([])
         runner.onRefused = { reason in reasons.withLock { $0.append(reason) } }
 
         #expect(await runner.run(["send", "2"]) == nil)
-        #expect(reasons.withLock { $0 } == ["isn't signed by the team"])
+        #expect(launcher.launched.withLock { $0 } == 0)
+        #expect(reasons.withLock { $0 } == ["refused"])
     }
 
     @Test func aCancelledCallerChecksAndLaunchesNothing() async throws {

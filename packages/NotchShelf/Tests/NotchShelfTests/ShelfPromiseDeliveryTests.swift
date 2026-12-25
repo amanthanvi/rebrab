@@ -86,101 +86,78 @@ private final class ControlledPromiseReceiver: NSFilePromiseReceiver {
 struct ShelfPromiseDeliveryTests {
     @Test("The real receive call protects its destination and accepts a background delivery")
     func receiverRetainsDestination() async throws {
-        let scratch = try Scratch()
-        let recorder = try ContextRecorder(module: "shelf")
-        defer { recorder.tearDown() }
-        let storage = ShelfStorage(folder: scratch.shelf)
-        let module = ShelfModule(storage: storage)
-        try module.start(context: recorder.context)
-        defer { module.stop() }
-        let model = try #require(module.model)
+        let shelf = try RunningShelf()
+        defer { shelf.finish() }
         let receiver = ControlledPromiseReceiver()
-        model.receive([receiver])
+        shelf.model.receive([receiver])
         let folder = try #require(receiver.destination)
-        #expect(storage.sweepOrphans(keeping: []) == 0)
+        #expect(shelf.storage.sweepOrphans(keeping: []) == 0)
         let file = folder.appendingPathComponent("sample.txt")
         try Data("contents".utf8).write(to: file)
 
-        await model.loadTask?.value
+        await shelf.model.loadTask?.value
         try await receiver.deliver(file)
-        await settleShelf { model.items.count == 1 }
-        #expect(model.items.first?.name == "sample.txt")
-        #expect(model.items.first?.contentHash == ShelfStorage.contentHash(of: file))
-        #expect(storage.sweepOrphans(keeping: model.items) == 0)
+        await settleShelf { shelf.model.items.count == 1 }
+        #expect(shelf.model.items.first?.name == "sample.txt")
+        #expect(shelf.model.items.first?.contentHash == ShelfStorage.contentHash(of: file))
+        #expect(shelf.storage.sweepOrphans(keeping: shelf.model.items) == 0)
         #expect(FileManager.default.fileExists(atPath: file.path))
     }
 
     @Test("The main-actor delivery keeps the reservation after the last reader is released")
     func queuedDeliveryKeepsReservationAfterReaderRelease() async throws {
-        let scratch = try Scratch()
-        let recorder = try ContextRecorder(module: "shelf")
-        defer { recorder.tearDown() }
-        let storage = ShelfStorage(folder: scratch.shelf)
-        let module = ShelfModule(storage: storage)
-        try module.start(context: recorder.context)
-        defer { module.stop() }
-        let model = try #require(module.model)
+        let shelf = try RunningShelf()
+        defer { shelf.finish() }
         let receiver = ControlledPromiseReceiver()
-        model.receive([receiver])
+        shelf.model.receive([receiver])
         let folder = try #require(receiver.destination)
         let file = folder.appendingPathComponent("queued.txt")
         try Data("queued".utf8).write(to: file)
 
         try receiver.deliverBeforeMainActorResumes(file)
-        #expect(model.items.isEmpty)
-        #expect(storage.sweepOrphans(keeping: []) == 0)
+        #expect(shelf.model.items.isEmpty)
+        #expect(shelf.storage.sweepOrphans(keeping: []) == 0)
         #expect(FileManager.default.fileExists(atPath: file.path))
-        await settleShelf { model.items.count == 1 }
-        #expect(model.items.map(\.name) == ["queued.txt"])
+        await settleShelf { shelf.model.items.count == 1 }
+        #expect(shelf.model.items.map(\.name) == ["queued.txt"])
     }
 
     @Test("Duplicate delivery of the same entry keeps the existing tile's own file")
     func duplicateDeliveryPreservesItsOwnFile() throws {
-        let scratch = try Scratch()
-        let recorder = try ContextRecorder(module: "shelf")
-        defer { recorder.tearDown() }
-        let storage = ShelfStorage(folder: scratch.shelf)
-        let module = ShelfModule(storage: storage)
-        try module.start(context: recorder.context)
-        defer { module.stop() }
-        let model = try #require(module.model)
-        let file = try storage.newPromiseFolder().appendingPathComponent("repeated.txt")
+        let shelf = try RunningShelf()
+        defer { shelf.finish() }
+        let file = try shelf.storage.newPromiseFolder().appendingPathComponent("repeated.txt")
         let data = Data("same entry".utf8)
         try data.write(to: file)
         let digest = try #require(ShelfStorage.contentHash(of: file))
-        #expect(model.addReceivedPromise(file, contentHash: digest))
-        let id = try #require(model.items.first?.id)
+        #expect(shelf.model.addReceivedPromise(file, contentHash: digest))
+        let id = try #require(shelf.model.items.first?.id)
 
-        recorder.now = recorder.now.addingTimeInterval(60)
-        #expect(model.addReceivedPromise(file, contentHash: digest))
-        #expect(model.items.map(\.id) == [id])
-        #expect(model.items.first?.addedAt == recorder.now)
+        shelf.recorder.now = shelf.recorder.now.addingTimeInterval(60)
+        #expect(shelf.model.addReceivedPromise(file, contentHash: digest))
+        #expect(shelf.model.items.map(\.id) == [id])
+        #expect(shelf.model.items.first?.addedAt == shelf.recorder.now)
         #expect((try? Data(contentsOf: file)) == data)
     }
 
     @Test("A failure logs only safe text and leaves the folder for sibling deliveries")
     func failureRedactsAndPreservesSiblingDestination() async throws {
-        let scratch = try Scratch()
-        let recorder = try ContextRecorder(module: "shelf")
-        defer { recorder.tearDown() }
-        let module = ShelfModule(storage: ShelfStorage(folder: scratch.shelf))
-        try module.start(context: recorder.context)
-        defer { module.stop() }
-        let model = try #require(module.model)
+        let shelf = try RunningShelf()
+        defer { shelf.finish() }
         let receiver = ControlledPromiseReceiver()
-        model.receive([receiver])
+        shelf.model.receive([receiver])
         let folder = try #require(receiver.destination)
         let userInfo = [NSLocalizedDescriptionKey: "Private attachment.pdf"]
         try await receiver.deliver(folder, error: NSError(domain: "Private supplier", code: 42, userInfo: userInfo), last: false)
-        await settleShelf { recorder.logs.contains { $0.level == .warning } }
-        #expect(recorder.logs.filter { $0.level == .warning }.map(\.message) == ["a promised file didn't arrive"])
+        await settleShelf { shelf.recorder.logs.contains { $0.level == .warning } }
+        #expect(shelf.recorder.logs.filter { $0.level == .warning }.map(\.message) == ["a promised file didn't arrive"])
         #expect(FileManager.default.fileExists(atPath: folder.path))
 
         let file = folder.appendingPathComponent("received.txt")
         try Data("valid".utf8).write(to: file)
         try await receiver.deliver(file)
-        await settleShelf { !model.items.isEmpty }
-        #expect(model.items.map(\.name) == ["received.txt"])
+        await settleShelf { !shelf.model.items.isEmpty }
+        #expect(shelf.model.items.map(\.name) == ["received.txt"])
     }
 
     @Test("Failure to create the promise destination logs only safe text")
@@ -204,63 +181,52 @@ struct ShelfPromiseDeliveryTests {
 
     @Test("An incoming symlink cannot adopt, deduplicate or delete an active outgoing copy", arguments: [true, false])
     func incomingLinkLeavesReservedSource(stopped: Bool) async throws {
-        let scratch = try Scratch()
-        let recorder = try ContextRecorder(module: "shelf")
-        defer { recorder.tearDown() }
-        let storage = ShelfStorage(folder: scratch.shelf)
-        let module = ShelfModule(storage: storage)
-        try module.start(context: recorder.context)
-        defer { module.stop() }
-        let model = try #require(module.model)
-        let source = try storage.newPromiseFolder().appendingPathComponent("outgoing.txt")
+        let shelf = try RunningShelf()
+        defer { shelf.finish() }
+        let source = try shelf.storage.newPromiseFolder().appendingPathComponent("outgoing.txt")
         try Data("source".utf8).write(to: source)
-        #expect(model.addReceivedPromise(source, contentHash: ShelfStorage.contentHash(of: source)))
-        let item = try #require(model.items.first)
-        let provider = try #require(model.copyProvider(for: item.id))
+        #expect(shelf.model.addReceivedPromise(source, contentHash: ShelfStorage.contentHash(of: source)))
+        let item = try #require(shelf.model.items.first)
+        let provider = try #require(shelf.model.copyProvider(for: item.id))
 
         let receiver = ControlledPromiseReceiver()
-        model.receive([receiver])
+        shelf.model.receive([receiver])
         let folder = try #require(receiver.destination)
         let link = folder.appendingPathComponent("provider-link.txt")
         try FileManager.default.createSymbolicLink(at: link, withDestinationURL: source)
-        recorder.now = recorder.now.addingTimeInterval(60)
-        if stopped { module.stop() }
+        shelf.recorder.now = shelf.recorder.now.addingTimeInterval(60)
+        if stopped { shelf.module.stop() }
         try await receiver.deliver(link)
         await settleShelf { !FileManager.default.fileExists(atPath: folder.path) }
         #expect(!FileManager.default.fileExists(atPath: folder.path))
         #expect(FileManager.default.fileExists(atPath: source.path))
-        #expect(model.items == [item], "The link did not update or replace the original tile")
-        let destination = scratch.files.appendingPathComponent("outgoing.txt")
+        #expect(shelf.model.items == [item], "The link did not update or replace the original tile")
+        let destination = shelf.scratch.files.appendingPathComponent("outgoing.txt")
         try startCopy(provider, to: destination) { #expect($0 == nil) }
         #expect(FileManager.default.fileExists(atPath: destination.path))
     }
 
     @Test("Late cleanup of an already adopted delivery never queues deletion of its outgoing source")
     func lateCleanupRefusesReservedSource() async throws {
-        let scratch = try Scratch()
-        let recorder = try ContextRecorder(module: "shelf")
-        defer { recorder.tearDown() }
-        let storage = ShelfStorage(folder: scratch.shelf)
-        let module = ShelfModule(storage: storage)
-        try module.start(context: recorder.context)
-        let model = try #require(module.model)
+        let shelf = try RunningShelf()
+        defer { shelf.finish() }
         let receiver = ControlledPromiseReceiver()
-        model.receive([receiver])
+        shelf.model.receive([receiver])
         let folder = try #require(receiver.destination)
         let source = folder.appendingPathComponent("copy.txt")
         try Data("copy".utf8).write(to: source)
         try await receiver.deliver(source)
-        await settleShelf { !model.items.isEmpty }
-        let id = try #require(model.items.first?.id)
-        let provider = try #require(model.copyProvider(for: id))
-        let path = try #require(storage.storedPath(of: source))
-        let entry = try #require(storage.ownedEntry(at: path))
-        module.stop()
-        ShelfModel.finishPromise(entry, model: model)
+        await settleShelf { !shelf.model.items.isEmpty }
+        let id = try #require(shelf.model.items.first?.id)
+        let provider = try #require(shelf.model.copyProvider(for: id))
+        let path = try #require(shelf.storage.storedPath(of: source))
+        let entry = try #require(shelf.storage.ownedEntry(at: path))
+        shelf.module.stop()
+        ShelfModel.finishPromise(entry, model: shelf.model)
         #expect(FileManager.default.fileExists(atPath: source.path))
         // This duplicate callback is valid for the destination; the boundary still protects
         // the source until the provider writes, and leaves a saved tile's file in place.
-        let destination = scratch.files.appendingPathComponent("copy.txt")
+        let destination = shelf.scratch.files.appendingPathComponent("copy.txt")
         try startCopy(provider, to: destination) { #expect($0 == nil) }
         await settleShelf { !ShelfTransfer.protectsFolder(folder) }
         #expect(!ShelfTransfer.protectsFolder(folder))
@@ -270,46 +236,36 @@ struct ShelfPromiseDeliveryTests {
 
     @Test("A valid delivery after stop is removed from its own destination")
     func stoppedShelfDiscardsItsOwnDelivery() async throws {
-        let scratch = try Scratch()
-        let recorder = try ContextRecorder(module: "shelf")
-        defer { recorder.tearDown() }
-        let module = ShelfModule(storage: ShelfStorage(folder: scratch.shelf))
-        try module.start(context: recorder.context)
-        let model = try #require(module.model)
+        let shelf = try RunningShelf()
+        defer { shelf.finish() }
         let receiver = ControlledPromiseReceiver()
-        model.receive([receiver])
+        shelf.model.receive([receiver])
         let folder = try #require(receiver.destination)
         let late = folder.appendingPathComponent("late.txt")
         try Data("late".utf8).write(to: late)
-        module.stop()
+        shelf.module.stop()
         try await receiver.deliver(late)
         await settleShelf { !FileManager.default.fileExists(atPath: folder.path) }
         #expect(!FileManager.default.fileExists(atPath: folder.path))
-        #expect(model.items.isEmpty)
+        #expect(shelf.model.items.isEmpty)
     }
 
     @Test("A callback can only adopt or discard an entry from its own receiver's destination", arguments: [true, false])
     func receiverRefusesAnotherDestination(stopped: Bool) async throws {
-        let scratch = try Scratch()
-        let recorder = try ContextRecorder(module: "shelf")
-        defer { recorder.tearDown() }
-        let storage = ShelfStorage(folder: scratch.shelf)
-        let module = ShelfModule(storage: storage)
-        try module.start(context: recorder.context)
-        defer { module.stop() }
-        let model = try #require(module.model)
-        await model.loadTask?.value
+        let shelf = try RunningShelf()
+        defer { shelf.finish() }
+        await shelf.model.loadTask?.value
         let receiver = ControlledPromiseReceiver()
-        model.receive([receiver])
+        shelf.model.receive([receiver])
         let destination = try #require(receiver.destination)
-        let foreign = try storage.newPromiseFolder().appendingPathComponent("not-this-promise.txt")
+        let foreign = try shelf.storage.newPromiseFolder().appendingPathComponent("not-this-promise.txt")
         try Data("unrelated".utf8).write(to: foreign)
-        if stopped { module.stop() }
+        if stopped { shelf.module.stop() }
         try await receiver.deliver(foreign)
         await settleShelf { !FileManager.default.fileExists(atPath: destination.path) }
         #expect(!FileManager.default.fileExists(atPath: destination.path))
         #expect(FileManager.default.fileExists(atPath: foreign.path))
-        #expect(model.items.isEmpty)
+        #expect(shelf.model.items.isEmpty)
     }
 
     @Test("An abandoned provider releases the reservation and never owns the model")
@@ -344,27 +300,21 @@ struct ShelfPromiseDeliveryTests {
 
     @Test("The last independent outgoing reservation deletes a removed copy")
     func lastOutgoingReservationDeletesRemovedCopy() async throws {
-        let scratch = try Scratch()
-        let recorder = try ContextRecorder(module: "shelf")
-        defer { recorder.tearDown() }
-        let storage = ShelfStorage(folder: scratch.shelf)
-        let module = ShelfModule(storage: storage)
-        try module.start(context: recorder.context)
-        defer { module.stop() }
-        let model = try #require(module.model)
-        await model.loadTask?.value
-        let folder = try storage.newPromiseFolder()
+        let shelf = try RunningShelf()
+        defer { shelf.finish() }
+        await shelf.model.loadTask?.value
+        let folder = try shelf.storage.newPromiseFolder()
         let source = folder.appendingPathComponent("outgoing.txt")
         try Data("file".utf8).write(to: source)
-        #expect(model.addReceivedPromise(source))
-        let id = try #require(model.items.first?.id)
-        var abandoned = model.copyProvider(for: id)
+        #expect(shelf.model.addReceivedPromise(source))
+        let id = try #require(shelf.model.items.first?.id)
+        var abandoned = shelf.model.copyProvider(for: id)
         #expect(abandoned?.delegate != nil)
-        let writing = try #require(model.copyProvider(for: id))
-        model.remove(id)
+        let writing = try #require(shelf.model.copyProvider(for: id))
+        shelf.model.remove(id)
         abandoned = nil
         #expect(FileManager.default.fileExists(atPath: source.path))
-        let destination = scratch.files.appendingPathComponent("outgoing.txt")
+        let destination = shelf.scratch.files.appendingPathComponent("outgoing.txt")
         try startCopy(writing, to: destination) { error in
             #expect(error == nil)
             #expect(FileManager.default.fileExists(atPath: source.path))

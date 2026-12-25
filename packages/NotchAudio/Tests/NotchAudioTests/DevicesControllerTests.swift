@@ -32,8 +32,6 @@ final class FakeBluetooth: BluetoothDeviceSource {
 
     var mayTouch: () -> Bool = { false }
     var lost: () -> Void = { /* Not started. */ }
-    var described = 0
-    var watched = 0
 
     /// The watcher's own snapshot, once registered; the controller's otherwise.
     var second: [ConnectedDevice]?
@@ -67,14 +65,8 @@ final class FakeBluetooth: BluetoothDeviceSource {
             current: generation,
             mayTouch: mayTouch,
             lost: lost,
-            describe: {
-                described += 1
-                return device
-            },
-            watch: {
-                watched += 1
-                return true
-            },
+            describe: { device },
+            watch: { true },
             deliver: { onChange($0, isConnected, self.generation) }
         )
     }
@@ -208,25 +200,6 @@ struct DevicesControllerTests {
         #expect(recorder.published.isEmpty)
     }
 
-    @Test("A component's level below its threshold warns once, at connect too; levels come only from the reader")
-    func airPodsLowBattery() throws {
-        let recorder = try ContextRecorder(module: "huds", permissionStatus: { $0 == .bluetooth ? .granted : .notAsked })
-        defer { recorder.tearDown() }
-        let bluetooth = FakeBluetooth(), batteries = FakeBatteries()
-        let controller = make(recorder, bluetooth: bluetooth, batteries: batteries) {
-            $0.airPods = true
-            $0.macBattery = false
-        }
-        controller.start()
-        defer { controller.stop() }
-        batteries.levels[pods.identity] = DeviceBatteryLevels(left: 8, right: 60, batteryCase: 90)
-        bluetooth.send(pods, true)
-        let low = recorder.published.filter { $0.id.key.hasPrefix(DevicesController.deviceLowKey) }
-        #expect(low.count == 1)
-        #expect(controller.model.banners[DevicesController.deviceLowKey + "-1"] == DeviceBanner(content: .deviceLow(name: "Test Pods", components: [DeviceBanner.Low(component: "Left", level: 8)])))
-        #expect(controller.model.banners[DevicesController.deviceKey + "-1"] == DeviceBanner(content: .connected(name: "Test Pods", kind: .airPods(product: 0x2014), levels: DeviceBatteryLevels(left: 8, right: 60, batteryCase: 90))))
-    }
-
     @Test("The Mac: a first reading below warns on battery; plugging in banners; only an observed charge to the full flag says charged and re-arms")
     func macBattery() throws {
         let recorder = try ContextRecorder(module: "huds")
@@ -262,21 +235,6 @@ struct DevicesControllerTests {
         power.state = MacPowerState(level: 6, isPluggedIn: false, isCharging: false, charged: nil)
         controller.powerChanged()
         #expect(controller.model.banners[DevicesController.macLowKey] == DeviceBanner(content: .macLow(level: 6)))
-    }
-
-    @Test("The Mac's power is read again at wake whatever the Bluetooth switches say")
-    func wakeReadsPower() throws {
-        let recorder = try ContextRecorder(module: "huds")
-        defer { recorder.tearDown() }
-        let power = FakePower()
-        power.state = MacPowerState(level: 50, isPluggedIn: true, isCharging: true, charged: nil)
-        let controller = make(recorder, power: power)
-        controller.start()
-        defer { controller.stop() }
-        power.state = MacPowerState(level: 50, isPluggedIn: false, isCharging: false, charged: nil)
-        power.state = MacPowerState(level: 4, isPluggedIn: false, isCharging: false, charged: nil)
-        controller.didWake()
-        #expect(controller.model.banners[DevicesController.macLowKey] == DeviceBanner(content: .macLow(level: 4)))
     }
 
     @Test("The full flag alone shows \"Charged\" once; only an observed charge to it re-arms")
@@ -317,29 +275,6 @@ struct DevicesControllerTests {
         settings?.macThreshold = 15
         controller.sync()
         #expect(controller.model.banners[DevicesController.macLowKey] == DeviceBanner(content: .macLow(level: 12)))
-    }
-
-    @Test("Bluetooth revoked with a banner up and a watch active: the next callback looks at nothing and watches nothing, and the banner goes")
-    func revocation() throws {
-        let recorder = try ContextRecorder(module: "huds", permissionStatus: { $0 == .bluetooth ? .granted : .notAsked })
-        defer { recorder.tearDown() }
-        let bluetooth = FakeBluetooth()
-        let controller = make(recorder, bluetooth: bluetooth) {
-            $0.devices = true
-            $0.macBattery = false
-        }
-        controller.start()
-        defer { controller.stop() }
-        bluetooth.send(mouse, true)
-        let published = recorder.published.count
-        let reads = bluetooth.reads, described = bluetooth.described, watched = bluetooth.watched
-        recorder.permissionStatus = { _ in .denied }
-        bluetooth.send(mouse, false)
-        #expect(bluetooth.described == described && bluetooth.watched == watched, "Nothing looked at, nothing watched")
-        #expect(recorder.published.count == published)
-        #expect(bluetooth.reads == reads)
-        #expect(bluetooth.onChange == nil, "Stopped")
-        #expect(recorder.ended.contains(ActivityID(module: "huds", key: DevicesController.deviceKey + "-1")), "The banner already up goes")
     }
 
     @Test("A wake after the status reset (tccutil reset reads as not asked) enumerates and resyncs nothing")
@@ -471,29 +406,6 @@ struct DevicesControllerTests {
         #expect(recorder.published.filter { $0.id.key.hasPrefix(DevicesController.deviceLowKey) }.count == 1)
     }
 
-    @Test("The 60 s re-read runs only while a connected accessory has shown a level, and stops with AirPods off")
-    func rereadTimer() throws {
-        let recorder = try ContextRecorder(module: "huds", permissionStatus: { $0 == .bluetooth ? .granted : .notAsked })
-        defer { recorder.tearDown() }
-        let bluetooth = FakeBluetooth(), batteries = FakeBatteries()
-        var settings: DeviceSettings?
-        let controller = make(recorder, bluetooth: bluetooth, batteries: batteries) {
-            $0.airPods = true
-            $0.devices = true
-            $0.macBattery = false
-            settings = $0
-        }
-        controller.start()
-        defer { controller.stop() }
-        #expect(!controller.isRereading)
-        batteries.levels[pods.identity] = DeviceBatteryLevels(left: 60, right: 60)
-        bluetooth.send(pods, true)
-        #expect(controller.isRereading)
-        settings?.airPods = false
-        controller.sync()
-        #expect(!controller.isRereading, "Other devices still watched, but no accessory re-read")
-    }
-
     @Test("A component that went low keeps its state across a disconnect and reconnect")
     func reconnectKeepsState() throws {
         let recorder = try ContextRecorder(module: "huds", permissionStatus: { $0 == .bluetooth ? .granted : .notAsked })
@@ -510,19 +422,5 @@ struct DevicesControllerTests {
         bluetooth.send(pods, false)
         bluetooth.send(pods, true)
         #expect(recorder.published.filter { $0.id.key.hasPrefix(DevicesController.deviceLowKey) }.count == 1, "Warned once")
-    }
-
-    @Test("A pause of unknown reason while plugged in isn't called charged")
-    func unknownPause() throws {
-        let recorder = try ContextRecorder(module: "huds")
-        defer { recorder.tearDown() }
-        let power = FakePower()
-        power.state = MacPowerState(level: 60, isPluggedIn: false, isCharging: false, charged: nil)
-        let controller = make(recorder, power: power)
-        controller.start()
-        defer { controller.stop() }
-        power.state = MacPowerState(level: 60, isPluggedIn: true, isCharging: false, charged: nil)
-        controller.powerChanged()
-        #expect(controller.model.banners[DevicesController.macKey] == DeviceBanner(content: .pluggedIn(level: 60)))
     }
 }

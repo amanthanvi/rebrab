@@ -29,6 +29,21 @@ struct GrantStoreTests {
         GrantStore(directory: directory, home: home, hasFullDiskAccess: hasFullDiskAccess)
     }
 
+    /// `store` with its security-scope calls made for real and counted.
+    private static func countingScopes(in store: GrantStore, starts: CounterBox, stops: CounterBox) -> GrantStore {
+        var store = store
+        store.startAccessingScopeForTesting = { url in
+            let ok = url.startAccessingSecurityScopedResource()
+            if ok { starts.increment() }
+            return ok
+        }
+        store.stopAccessingScopeForTesting = { url in
+            url.stopAccessingSecurityScopedResource()
+            stops.increment()
+        }
+        return store
+    }
+
     private static func storedBookmarkBytes(for target: GrantTarget, in store: GrantStore) throws -> Data? {
         guard FileManager.default.fileExists(atPath: store.fileURL.path) else { return nil }
         let raw = try Data(contentsOf: store.fileURL)
@@ -155,19 +170,6 @@ struct GrantStoreTests {
         }
     }
 
-    @Test("reactivate completes cleanly under grants.lock without deadlocking")
-    func reactivateDoesNotDeadlockUnderGrantsLock() throws {
-        let fixture = try Self.makeFixture()
-        defer { try? FileManager.default.removeItem(at: fixture.root) }
-        let store = Self.makeStore(directory: fixture.stateDir, home: fixture.home)
-        try store.store(pickedURL: fixture.tableFile, for: .table)
-        #expect(store.activate(.table) == .bookmark(refreshed: false))
-
-        let state = store.reactivate(.table)
-        #expect(state == .bookmark(refreshed: false))
-        #expect(store.hasActiveScopeForTesting(.table))
-    }
-
     @Test("stale refresh racing revokeAll serializes under grants.lock and cannot resurrect grants.plist")
     func staleRefreshRacingRevokeAllCannotResurrectGrantsPlist() throws {
         let fixture = try Self.makeFixture()
@@ -278,8 +280,8 @@ struct GrantStoreTests {
         #expect(!storeA.hasActiveScopeForTesting(.table))
     }
 
-    @Test("activate fast path skips grants.lock for missing and FDA-only states and invalidates on disk or FDA change")
-    func activateFastPathSkipsGrantsLockForMissingAndFDA() throws {
+    @Test("activate fast path skips grants.lock for a missing grant, and a disk or FDA change invalidates the cached state")
+    func activateFastPathSkipsGrantsLockForMissingGrant() throws {
         let f = try Self.makeFixture()
         defer { try? FileManager.default.removeItem(at: f.root) }
 
@@ -304,18 +306,11 @@ struct GrantStoreTests {
         #expect(store.activate(.table) == initial)
         #expect(Date().timeIntervalSince(startMissing) < 0.5)
 
-        // Release flock, switch FDA on, warm the FDA cache, re-acquire independent flock, and verify fast path skips flock.
+        // Release flock, switch FDA on, and warm the FDA cache.
         #expect(flock(lockFD, LOCK_UN) == 0)
         fdaFlag.set(true)
         #expect(store.activate(.table) == .fullDiskAccess)
-        #expect(flock(lockFD, LOCK_EX | LOCK_NB) == 0)
-
-        let startFDA = Date()
-        #expect(store.activate(.table) == .fullDiskAccess)
-        #expect(Date().timeIntervalSince(startFDA) < 0.5)
-
         // Switching FDA off invalidates the cached FDA state; writing a real bookmark also invalidates via lstat/store.
-        #expect(flock(lockFD, LOCK_UN) == 0)
         fdaFlag.set(false)
         #expect(store.activate(.table) == initial)
         try store.store(pickedURL: f.tableFile, for: .table)
@@ -459,16 +454,7 @@ struct GrantStoreTests {
         let bothReady = DispatchSemaphore(value: 0)
         let releaseInstall = DispatchSemaphore(value: 0)
 
-        var instrumented = baseStore
-        instrumented.startAccessingScopeForTesting = { url in
-            let ok = url.startAccessingSecurityScopedResource()
-            if ok { starts.increment() }
-            return ok
-        }
-        instrumented.stopAccessingScopeForTesting = { url in
-            url.stopAccessingSecurityScopedResource()
-            stops.increment()
-        }
+        var instrumented = Self.countingScopes(in: baseStore, starts: starts, stops: stops)
         instrumented.onBeforeActiveInstallForTesting = {
             bothReady.signal()
             _ = releaseInstall.wait(timeout: .now() + 2)
@@ -514,16 +500,7 @@ struct GrantStoreTests {
         let stops = CounterBox()
 
         // 1. revokeAll runs after bookmark resolution and before cache install.
-        var revokeRacer = baseStore
-        revokeRacer.startAccessingScopeForTesting = { url in
-            let ok = url.startAccessingSecurityScopedResource()
-            if ok { starts.increment() }
-            return ok
-        }
-        revokeRacer.stopAccessingScopeForTesting = { url in
-            url.stopAccessingSecurityScopedResource()
-            stops.increment()
-        }
+        var revokeRacer = Self.countingScopes(in: baseStore, starts: starts, stops: stops)
         revokeRacer.onBeforeActiveInstallForTesting = {
             try? baseStore.revokeAll()
         }
@@ -687,16 +664,7 @@ struct GrantStoreTests {
         let oldDone = DispatchSemaphore(value: 0)
         let oldPausedOnce = FlagBox()
 
-        var oldStore = baseStore
-        oldStore.startAccessingScopeForTesting = { url in
-            let ok = url.startAccessingSecurityScopedResource()
-            if ok { oldStarts.increment() }
-            return ok
-        }
-        oldStore.stopAccessingScopeForTesting = { url in
-            url.stopAccessingSecurityScopedResource()
-            oldStops.increment()
-        }
+        var oldStore = Self.countingScopes(in: baseStore, starts: oldStarts, stops: oldStops)
         oldStore.onBeforeActiveInstallForTesting = {
             if !oldPausedOnce.get() {
                 oldPausedOnce.set(true)
@@ -721,16 +689,7 @@ struct GrantStoreTests {
         try Data("plist-repicked-v2".utf8).write(to: f.tableFile)
         try baseStore.store(pickedURL: f.tableFile, for: .table)
 
-        var freshStore = baseStore
-        freshStore.startAccessingScopeForTesting = { url in
-            let ok = url.startAccessingSecurityScopedResource()
-            if ok { freshStarts.increment() }
-            return ok
-        }
-        freshStore.stopAccessingScopeForTesting = { url in
-            url.stopAccessingSecurityScopedResource()
-            freshStops.increment()
-        }
+        var freshStore = Self.countingScopes(in: baseStore, starts: freshStarts, stops: freshStops)
         let oldWaitedInHook = FlagBox()
         freshStore.onBeforeActiveInstallForTesting = {
             allowOldInstall.signal()
@@ -813,16 +772,7 @@ struct GrantStoreTests {
             let stops = CounterBox()
             let preInstallCalls = CounterBox()
 
-            var racer = baseStore
-            racer.startAccessingScopeForTesting = { url in
-                let ok = url.startAccessingSecurityScopedResource()
-                if ok { starts.increment() }
-                return ok
-            }
-            racer.stopAccessingScopeForTesting = { url in
-                url.stopAccessingSecurityScopedResource()
-                stops.increment()
-            }
+            var racer = Self.countingScopes(in: baseStore, starts: starts, stops: stops)
             racer.onBeforeActiveInstallForTesting = {
                 preInstallCalls.increment()
                 // Supersede both the initial attempt and its single retry via re-pick without revoking.

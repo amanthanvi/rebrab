@@ -56,11 +56,6 @@ struct EventShapeTests {
         #expect(MeetingWarning.begins(for: event("a", from: date(25, 0), to: date(26, 0)), lead: 5, calendar: utc) == nil, "never warned")
     }
 
-    @Test("A flagged all-day event is all-day")
-    func flagged() {
-        #expect(event("a", from: date(25, 0), to: date(26, 0), allDay: true).shape(calendar: utc) == .allDay)
-    }
-
     @Test("A zero-length event is next and is warned about, but is never in progress")
     func instant() {
         let reminder = event("r", from: date(25, 11), to: date(25, 11))

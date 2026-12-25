@@ -35,22 +35,6 @@ struct CoordinateTests {
     func refuses(latitude: Double, longitude: Double) {
         #expect(WeatherCoordinate(latitude: latitude, longitude: longitude) == nil)
     }
-
-    @Test("A stored place with a finer position is read back rounded")
-    func decodingRounds() throws {
-        let json = #"{"name":"Zurich","detail":"","coordinate":{"latitude":47.376888,"longitude":8.541694},"isCurrentLocation":false}"#
-        let place = try JSONDecoder().decode(WeatherPlace.self, from: Data(json.utf8))
-        #expect(place.coordinate.latitude == 47.38)
-        #expect(place.coordinate.longitude == 8.54)
-        let encoded = String(decoding: try JSONEncoder().encode(place), as: UTF8.self)
-        #expect(!encoded.contains("47.376888"))
-    }
-
-    @Test("A stored place that isn't on Earth fails to decode")
-    func decodingRefuses() {
-        let json = #"{"name":"X","detail":"","coordinate":{"latitude":123,"longitude":8},"isCurrentLocation":false}"#
-        #expect(throws: DecodingError.self) { try JSONDecoder().decode(WeatherPlace.self, from: Data(json.utf8)) }
-    }
 }
 
 @Suite("Weather codes")

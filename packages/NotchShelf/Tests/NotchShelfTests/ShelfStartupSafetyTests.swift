@@ -70,19 +70,14 @@ struct ShelfStartupSafetyTests {
 
     @Test("Public file warnings omit private error messages and unknown supplier domains")
     func fileWarningsAreRedacted() throws {
-        let scratch = try Scratch()
-        let recorder = try ContextRecorder(module: "shelf")
-        defer { recorder.tearDown() }
-        let module = ShelfModule(storage: ShelfStorage(folder: scratch.shelf))
-        try module.start(context: recorder.context)
-        defer { module.stop() }
-        let model = try #require(module.model)
-        let missing = scratch.files.appendingPathComponent("private-file.txt")
-        #expect(model.add(fileURLs: [missing]) == 0)
+        let shelf = try RunningShelf()
+        defer { shelf.finish() }
+        let missing = shelf.scratch.files.appendingPathComponent("private-file.txt")
+        #expect(shelf.model.add(fileURLs: [missing]) == 0)
         let userInfo = [NSLocalizedDescriptionKey: "private-file.txt from a file supplier"]
-        model.logFileError("delivery failed", NSError(domain: NSCocoaErrorDomain, code: 42, userInfo: userInfo))
-        model.logFileError("delivery failed", NSError(domain: "private-supplier", code: 42, userInfo: userInfo))
-        let messages = recorder.logs.filter { $0.level == .warning }.map(\.message)
+        shelf.model.logFileError("delivery failed", NSError(domain: NSCocoaErrorDomain, code: 42, userInfo: userInfo))
+        shelf.model.logFileError("delivery failed", NSError(domain: "private-supplier", code: 42, userInfo: userInfo))
+        let messages = shelf.recorder.logs.filter { $0.level == .warning }.map(\.message)
         #expect(messages.count == 3)
         #expect(messages.first?.hasPrefix("couldn't bookmark a dropped file (NSCocoaErrorDomain ") == true)
         #expect(messages.suffix(2) == ["delivery failed (NSCocoaErrorDomain 42)", "delivery failed"])

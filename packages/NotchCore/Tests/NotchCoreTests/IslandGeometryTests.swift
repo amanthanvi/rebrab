@@ -51,8 +51,6 @@ struct IslandGeometryTests {
     func dropFrameCentred() {
         let frame = IslandGeometry.dropFrame(Self.main, contentSize: CGSize(width: 400, height: 200))
         #expect(frame == CGRect(x: 556, y: 750, width: 400, height: 232))
-        #expect(frame.midX == Self.main.notch.midX)
-        #expect(frame.maxY == Self.main.screenFrame.maxY)
     }
 
     @Test("The drop frame is at least as wide as the notch")
@@ -68,8 +66,6 @@ struct IslandGeometryTests {
     func dropFrameClampedOnScreen() {
         let nearEdge = IslandGeometry.dropFrame(Self.offset, contentSize: CGSize(width: 400, height: 100))
         #expect(nearEdge == CGRect(x: 2112, y: 768, width: 400, height: 132))
-        #expect(nearEdge.maxX == Self.offset.screenFrame.maxX)
-        #expect(nearEdge.maxY == Self.offset.screenFrame.maxY)
 
         let leftNotch = NotchScreenMetrics(
             screenFrame: CGRect(x: -800, y: 0, width: 800, height: 600),

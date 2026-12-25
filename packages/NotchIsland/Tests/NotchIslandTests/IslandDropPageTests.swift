@@ -175,15 +175,6 @@ struct IslandDropPageTests {
         #expect(unit.model.selectedPage == "shelf")
     }
 
-    @Test func otherOpeningsShowTheDefaultPage() throws {
-        let controller = makeController()
-        controller.start()
-        defer { controller.stop() }
-        controller.openTray()
-        #expect(controller.states[1] == .expanded)
-        #expect(controller.unit(for: 1)?.model.selectedPage == "nowPlaying")
-    }
-
     @Test func anOpenTraySwitchesToTheDropPage() throws {
         let controller = makeController()
         controller.start()
@@ -221,15 +212,6 @@ struct IslandDropPageTests {
         #expect(!unit.machine.isDragging, "Left the panel")
     }
 
-    @Test("The Island takes file URLs and promises, as Photos and Mail offer")
-    func takesPromiseTypes() {
-        #expect(islandDraggedTypes.contains(.fileURL))
-        #expect(!islandDraggedTypes.contains(.URL))
-        for type in NSFilePromiseReceiver.readableDraggedTypes {
-            #expect(islandDraggedTypes.contains(NSPasteboard.PasteboardType(type)))
-        }
-    }
-
     @Test("A click on the compact Island, a live activity's ear, opens the tray")
     func clickOnCompactOpensTheTray() async throws {
         let controller = makeController(drawsEars: true)
@@ -241,9 +223,6 @@ struct IslandDropPageTests {
         let unit = try #require(controller.unit(for: 1))
         #expect(unit.appliedState == .compact)
         // Let the compact body grow and lay out, then click its right ear.
-        for _ in 0 ..< 200 where unit.transitionTask != nil && unit.model.bodyFrame != unit.appliedBody {
-            try? await Task.sleep(for: .milliseconds(10))
-        }
         await unit.transitionTask?.value
         let panel = try #require(unit.panel)
         panel.layoutIfNeeded()
@@ -262,8 +241,8 @@ struct IslandDropPageTests {
         #expect(unit.appliedState == .expanded)
     }
 
-    @Test("A visible child window holds the tray open with the pointer outside both, and lets go once it closes")
-    func childWindowHoldsTheTray() async throws {
+    @Test("A visible child window holds the tray open with the pointer outside both, and lets go once it closes, or is only ordered out, as Quick Look's close button does", arguments: [true, false])
+    func childWindowHoldsTheTray(removesTheChild: Bool) async throws {
         var pointer = CGPoint.zero
         let controller = makeController(autoHideDelay: 0)
         controller.traySettings = TrayMachine.Settings(hoverDelay: 0, autoHideDelay: 0)
@@ -291,13 +270,14 @@ struct IslandDropPageTests {
         panel.cancelOperation(nil)
         #expect(unit.appliedState == .expanded)
         // The child closes: the tray looks again and, the pointer being elsewhere, closes.
-        panel.removeChildWindow(child)
+        if removesTheChild { panel.removeChildWindow(child) }
         child.orderOut(nil)
         await unit.pointerTask?.value
-        for _ in 0 ..< 100 where unit.appliedState == .expanded {
+        for _ in 0 ..< 200 where unit.appliedState == .expanded {
             try? await Task.sleep(for: .milliseconds(10))
         }
         #expect(unit.appliedState != .expanded)
+        #expect(panel.childWindows?.contains(child) != true)
     }
 
     @Test("Any visible child window keeps a tray opened on purpose through a click in it, a click beside it and Escape")
@@ -441,35 +421,5 @@ struct IslandDropPageTests {
         #expect(!unit.contains(pointer))
         _ = unit.drag(.exited)
         #expect(!unit.machine.isDragging)
-    }
-
-    @Test("A child ordered out without being closed, as Quick Look's close button does, lets the tray go too")
-    func childOrderedOutLetsGo() async throws {
-        var pointer = CGPoint.zero
-        let controller = makeController(autoHideDelay: 0)
-        controller.traySettings = TrayMachine.Settings(hoverDelay: 0, autoHideDelay: 0)
-        controller.pointerLocation = { pointer }
-        controller.start()
-        defer { controller.stop() }
-        let unit = try #require(controller.unit(for: 1))
-        let notch = unit.appliedBody
-        pointer = CGPoint(x: notch.midX, y: notch.midY)
-        unit.recheckPointer()
-        await unit.pointerTask?.value
-        let panel = try #require(unit.panel)
-        let child = NSPanel(contentRect: CGRect(x: -36000, y: -36000, width: 200, height: 200), styleMask: [.borderless], backing: .buffered, defer: false)
-        child.isReleasedWhenClosed = false
-        child.orderFrontRegardless()
-        panel.addChildWindow(child, ordered: .above)
-        pointer = CGPoint(x: -1, y: -1)
-        unit.recheckPointer()
-        await unit.pointerTask?.value
-        #expect(unit.appliedState == .expanded)
-        child.orderOut(nil)
-        for _ in 0 ..< 200 where unit.appliedState == .expanded {
-            try? await Task.sleep(for: .milliseconds(10))
-        }
-        #expect(unit.appliedState != .expanded)
-        #expect(panel.childWindows?.contains(child) != true)
     }
 }

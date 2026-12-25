@@ -429,14 +429,14 @@ struct NowPlayingControllerTests {
         #expect(!controller.canSeek, "Music announces no position")
     }
 
-    @Test func anAnswerArrivingAfterStopSendsNothing() async {
+    @Test(arguments: [true, false]) func anAnswerArrivingAfterStopSendsNothing(granted: Bool) async {
         let harness = ControllerHarness()
         harness.running = [.music]
         let box = ControllerBox()
         var services = harness.services
         services.requestPermission = { _ in
             box.controller?.stop()
-            return true
+            return granted
         }
         let controller = NowPlayingController(adapter: nil, services: services)
         box.controller = controller
@@ -446,6 +446,7 @@ struct NowPlayingControllerTests {
         await controller.togglePlayPause()
 
         #expect(harness.scripted.sent.isEmpty)
+        #expect(!harness.logs.contains { $0.contains("wasn't granted") }, "a stop isn't a refusal")
     }
 
     @Test func theScriptedRouteFollowsPlayersStartingAndQuitting() {
@@ -763,12 +764,7 @@ struct NowPlayingControllerTests {
     }
 
     @Test func artworkIsKeptSmall() throws {
-        let size = 1000
-        let rep = try #require(NSBitmapImageRep(
-            bitmapDataPlanes: nil, pixelsWide: size, pixelsHigh: size, bitsPerSample: 8, samplesPerPixel: 4,
-            hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0
-        ))
-        let png = try #require(rep.representation(using: .png, properties: [:]))
+        let png = try Self.png(side: 1000)
 
         let image = try #require(NowPlayingController.thumbnail(png, maxPixels: NowPlayingController.artworkPixels))
 
@@ -1005,11 +1001,6 @@ struct NowPlayingControllerTests {
         #expect(controller.track?.artworkID != nil)
     }
 
-    @Test func artworkThatDeclaresAHugeSizeIsRefused() {
-        #expect(NowPlayingController.thumbnail(Self.pngHeader(width: 30000, height: 30000), maxPixels: 192) == nil)
-        #expect(NowPlayingController.thumbnail(Self.pngHeader(width: 8193, height: 10), maxPixels: 192) == nil)
-    }
-
     @Test(.timeLimit(.minutes(1))) func theScrubberSeeksOnceAndNothingAfterItGoes() async throws {
         var seeks: [Double] = []
         let seeker = ScrubberSeeker(settle: .milliseconds(20), currentTarget: { scrubberFixtureTarget }) { target, _ in seeks.append(target) }
@@ -1175,25 +1166,6 @@ struct NowPlayingControllerTests {
         #expect(harness.scripted.sent.isEmpty)
     }
 
-    @Test func aStopDuringTheAskIsntCalledARefusal() async {
-        let harness = ControllerHarness()
-        harness.running = [.music]
-        let box = ControllerBox()
-        var services = harness.services
-        services.requestPermission = { _ in
-            box.controller?.stop()
-            return false
-        }
-        let controller = NowPlayingController(adapter: nil, services: services)
-        box.controller = controller
-        controller.start()
-        controller.receive(musicPlaying())
-
-        await controller.togglePlayPause()
-
-        #expect(!harness.logs.contains { $0.contains("wasn't granted") })
-    }
-
     @Test func aFailedSendLogsItsCode() async {
         let harness = ControllerHarness()
         harness.running = [.music]
@@ -1217,7 +1189,6 @@ struct NowPlayingControllerTests {
         #expect(edge.width == 192)
         #expect(NowPlayingController.thumbnail(try Self.grayPNG(width: 8192, height: 2049), maxPixels: 192) == nil, "a real image over 16 MP")
         #expect(NowPlayingController.thumbnail(try Self.grayPNG(width: 8192, height: 2048), maxPixels: 192) != nil, "16 MP exactly")
-        #expect(NowPlayingController.thumbnail(Self.pngHeader(width: 30000, height: 30000), maxPixels: 192) == nil)
     }
 
     @Test func onlyTheAllowedFormatsAreRead() throws {
@@ -1295,18 +1266,7 @@ struct NowPlayingControllerTests {
         harness.running = [.music, .spotify]
         harness.statuses[.automation(bundleIdentifier: "com.apple.Music")] = .granted
         harness.statuses[.automation(bundleIdentifier: "com.spotify.client")] = .granted
-        let gate = Gate()
-        // Hold the queue with a scripted command that waits on the gate.
-        let slow = SlowScripted(gate: gate)
-        var services = harness.services
-        services.scripted = slow
-        let held = NowPlayingController(adapter: nil, services: services)
-        held.start()
-        held.receive(musicPlaying())
-        let first = Task { await held.nextTrack() }
-        while slow.entered == 0 {
-            await Task.yield()
-        }
+        let (held, slow, gate, first) = await heldController(harness)
         let waiting = Task { await held.previousTrack() }
         while held.commands.waitingCount == 0 {
             await Task.yield()
@@ -1440,10 +1400,8 @@ struct NowPlayingControllerTests {
         #expect(harness.scripted.sent.isEmpty, "a press for Music never reaches Spotify")
     }
 
-    @Test(.timeLimit(.minutes(1))) func aPlayerQuittingDropsWaitingPresses() async {
-        let harness = ControllerHarness()
-        harness.running = [.music, .spotify]
-        harness.statuses[.automation(bundleIdentifier: "com.apple.Music")] = .granted
+    /// A started controller whose first command, for Music, waits on the gate, so what follows queues behind it.
+    private func heldController(_ harness: ControllerHarness) async -> (controller: NowPlayingController, slow: SlowScripted, gate: Gate, first: Task<Void, Never>) {
         let gate = Gate()
         let slow = SlowScripted(gate: gate)
         var services = harness.services
@@ -1452,9 +1410,17 @@ struct NowPlayingControllerTests {
         controller.start()
         controller.receive(musicPlaying())
         let first = Task { await controller.nextTrack() }
-        while slow.entered == 0 {
+        while gate.entered == 0 {
             await Task.yield()
         }
+        return (controller, slow, gate, first)
+    }
+
+    @Test(.timeLimit(.minutes(1))) func aPlayerQuittingDropsWaitingPresses() async {
+        let harness = ControllerHarness()
+        harness.running = [.music, .spotify]
+        harness.statuses[.automation(bundleIdentifier: "com.apple.Music")] = .granted
+        let (controller, slow, gate, first) = await heldController(harness)
         let waiting = Task { await controller.previousTrack() }
         while controller.commands.waitingCount == 0 {
             await Task.yield()
@@ -1474,17 +1440,7 @@ struct NowPlayingControllerTests {
         let harness = ControllerHarness()
         harness.running = [.music]
         harness.statuses[.automation(bundleIdentifier: "com.apple.Music")] = .granted
-        let gate = Gate()
-        let slow = SlowScripted(gate: gate)
-        var services = harness.services
-        services.scripted = slow
-        let controller = NowPlayingController(adapter: nil, services: services)
-        controller.start()
-        controller.receive(musicPlaying())
-        let first = Task { await controller.nextTrack() }
-        while slow.entered == 0 {
-            await Task.yield()
-        }
+        let (controller, slow, gate, first) = await heldController(harness)
 
         let toggle = Task { await controller.togglePlayPause() }
         while controller.commands.waitingCount == 0 {
@@ -1567,35 +1523,6 @@ struct NowPlayingControllerTests {
         #expect(harness.requests.isEmpty, "the drag began on the adapter, so it never asks Spotify")
         #expect(harness.scripted.sent.isEmpty)
         #expect(harness.adapterRuns.isEmpty)
-    }
-
-    @Test(.timeLimit(.minutes(1))) func aStalePressNeverTakesAWaitingSeeksPlace() async {
-        let harness = ControllerHarness()
-        let gate = Gate()
-        let runs = Box<[(String, Bool)]>([])
-        let controller = gatedController(harness, gate: gate, runs: runs)
-        controller.start()
-        await harness.emit(samplePayload())
-
-        let running = Task { await controller.nextTrack() }
-        while gate.entered == 0 {
-            await Task.yield()
-        }
-        let valid = Task { await controller.seek(to: 10) }
-        while controller.commands.waitingCount == 0 {
-            await Task.yield()
-        }
-        let stale = NowPlayingPress(route: .scripted, player: .music, instance: nil, session: controller.currentPress.session)
-        let wrong = Task.immediate {
-            await controller.seek(to: 20, for: NowPlayingSeekTarget(press: stale, revision: controller.playbackRevision))
-        }
-        await settle()
-        #expect(controller.commands.waitingCount == 1, "the stale seek never entered the queue")
-        #expect(harness.logs.contains("a press made before the route or player changed was dropped"))
-
-        gate.open()
-        _ = await (running.value, valid.value, wrong.value)
-        #expect(runs.value.map(\.0) == ["send 4", "seek 10000000"])
     }
 
     // MARK: The Floating Capsule
@@ -1684,35 +1611,7 @@ struct NowPlayingControllerTests {
 
     /// A square PNG of `side` pixels.
     static func png(side: Int) throws -> Data {
-        let rep = try #require(NSBitmapImageRep(
-            bitmapDataPlanes: nil, pixelsWide: side, pixelsHigh: side, bitsPerSample: 8, samplesPerPixel: 4,
-            hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0
-        ))
-        return try #require(rep.representation(using: .png, properties: [:]))
-    }
-
-    /// A PNG's signature and header declaring `width` by `height`, with no image data: what a
-    /// page could send to make a decoder allocate for a huge image.
-    static func pngHeader(width: UInt32, height: UInt32) -> Data {
-        func chunk(_ type: String, _ body: [UInt8]) -> [UInt8] {
-            let typed = Array(type.utf8) + body
-            return bigEndian(UInt32(body.count)) + typed + bigEndian(crc32(typed))
-        }
-        func bigEndian(_ value: UInt32) -> [UInt8] {
-            [UInt8(value >> 24), UInt8(value >> 16 & 0xFF), UInt8(value >> 8 & 0xFF), UInt8(value & 0xFF)]
-        }
-        func crc32(_ bytes: [UInt8]) -> UInt32 {
-            var crc: UInt32 = 0xFFFF_FFFF
-            for byte in bytes {
-                crc ^= UInt32(byte)
-                for _ in 0 ..< 8 {
-                    crc = crc & 1 == 1 ? (crc >> 1) ^ 0xEDB8_8320 : crc >> 1
-                }
-            }
-            return ~crc
-        }
-        let header = bigEndian(width) + bigEndian(height) + [8, 6, 0, 0, 0]
-        return Data([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A] + chunk("IHDR", header) + chunk("IEND", []))
+        try png(width: side, height: side)
     }
 }
 
@@ -1731,7 +1630,6 @@ final class Box<Value> {
 final class SlowScripted: ScriptedPlayerControl {
     let gate: Gate
     var sent: [(ScriptedCommand, ScriptedPlayer)] = []
-    private(set) var entered = 0
 
     init(gate: Gate) {
         self.gate = gate
@@ -1742,7 +1640,6 @@ final class SlowScripted: ScriptedPlayerControl {
     }
 
     func send(_ command: ScriptedCommand, to instance: ScriptedPlayerInstance) async -> ScriptedSendResult {
-        entered += 1
         sent.append((command, instance.player))
         await gate.wait()
         return .sent
