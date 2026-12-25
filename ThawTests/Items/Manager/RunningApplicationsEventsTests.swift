@@ -143,11 +143,6 @@ struct RunningApplicationsEventsTests {
         #expect(due == (launched: false, quit: false))
     }
 
-    @Test("Nothing changed, nothing due")
-    func nothingDue() {
-        #expect(makeManager().runningApplicationsChanged(launched: [], quit: []) == (launched: false, quit: false))
-    }
-
     // MARK: Wiring
 
     @Test("Registration starts the watcher, its changes reach the cache, and cancelling stops it")

@@ -85,57 +85,47 @@ struct ProfileOrderHoldTests {
         manager.mirrorSavedSectionOrderIfSettled(from: cache, placedByUser: placedByUser, displays: displays)
     }
 
-    /// Runs a body with a defaults store of its own, deleted afterwards, so the manager's saved order never reaches
-    /// Rebrab's defaults or another test's (#217).
-    private static func withSavedOrderDefaults(_ body: (UserDefaults) -> Void) {
-        let suites = ScratchSuites(prefix: "ProfileOrderHold")
-        body(suites.store())
-    }
+    /// Each test's managers save here, so a saved order never reaches Rebrab's defaults or another test's (#217).
+    private let suites = ScratchSuites(prefix: "ProfileOrderHold")
 
     @Test("While the hold lasts, the record keeps the profile's Visible order over the bar's")
     func recordKeepsTheProfileOrder() {
-        Self.withSavedOrderDefaults { defaults in
-            let manager = MenuBarItemManager(defaultsStore: defaults)
-            manager.savedSectionOrder = [Self.visibleKey: Self.profileOrder]
-            manager.profileOrderHold = ProfileOrderHold(startedAt: .now)
-            manager.missingRepublishMemo.noteMissing(["com.apple.TimeMachine:Item-0"])
+        let manager = MenuBarItemManager(defaultsStore: suites.store())
+        manager.savedSectionOrder = [Self.visibleKey: Self.profileOrder]
+        manager.profileOrderHold = ProfileOrderHold(startedAt: .now)
+        manager.missingRepublishMemo.noteMissing(["com.apple.TimeMachine:Item-0"])
 
-            Self.mirror(manager)
+        Self.mirror(manager)
 
-            #expect(manager.savedSectionOrder[Self.visibleKey] == Self.profileOrder)
-            #expect(manager.profileOrderHold != nil)
-        }
+        #expect(manager.savedSectionOrder[Self.visibleKey] == Self.profileOrder)
+        #expect(manager.profileOrderHold != nil)
     }
 
     @Test("Once a pass saw the members and none is left out, the hold ends and the record follows the bar")
     func recordFollowsTheBarAfterTheHold() {
-        Self.withSavedOrderDefaults { defaults in
-            let manager = MenuBarItemManager(defaultsStore: defaults)
-            manager.savedSectionOrder = [Self.visibleKey: Self.profileOrder]
-            manager.profileOrderHold = ProfileOrderHold(startedAt: .now)
-            manager.missingRepublishMemo.noteArrived(Self.profileOrder)
+        let manager = MenuBarItemManager(defaultsStore: suites.store())
+        manager.savedSectionOrder = [Self.visibleKey: Self.profileOrder]
+        manager.profileOrderHold = ProfileOrderHold(startedAt: .now)
+        manager.missingRepublishMemo.noteArrived(Self.profileOrder)
 
-            Self.mirror(manager)
+        Self.mirror(manager)
 
-            #expect(manager.savedSectionOrder[Self.visibleKey] == Self.partialBar.map(\.uniqueIdentifier))
-            #expect(manager.profileOrderHold == nil)
-        }
+        #expect(manager.savedSectionOrder[Self.visibleKey] == Self.partialBar.map(\.uniqueIdentifier))
+        #expect(manager.profileOrderHold == nil)
     }
 
     @Test("A left-out member moved out of Visible since doesn't keep the hold")
     func memberMovedOutOfVisibleEndsTheHold() {
-        Self.withSavedOrderDefaults { defaults in
-            let manager = MenuBarItemManager(defaultsStore: defaults)
-            manager.savedSectionOrder = [Self.visibleKey: Self.profileOrder]
-            manager.profileOrderHold = ProfileOrderHold(startedAt: .now)
-            manager.missingRepublishMemo.noteMissing(["com.example.movedToHidden:Item-0"])
-            manager.missingRepublishMemo.noteArrived(Self.profileOrder)
+        let manager = MenuBarItemManager(defaultsStore: suites.store())
+        manager.savedSectionOrder = [Self.visibleKey: Self.profileOrder]
+        manager.profileOrderHold = ProfileOrderHold(startedAt: .now)
+        manager.missingRepublishMemo.noteMissing(["com.example.movedToHidden:Item-0"])
+        manager.missingRepublishMemo.noteArrived(Self.profileOrder)
 
-            Self.mirror(manager)
+        Self.mirror(manager)
 
-            #expect(manager.profileOrderHold == nil)
-            #expect(manager.savedSectionOrder[Self.visibleKey] == Self.partialBar.map(\.uniqueIdentifier))
-        }
+        #expect(manager.profileOrderHold == nil)
+        #expect(manager.savedSectionOrder[Self.visibleKey] == Self.partialBar.map(\.uniqueIdentifier))
     }
 
     @Test("An arrival restore writes the order saved when it runs, and none while a layout is applied")
@@ -148,31 +138,27 @@ struct ProfileOrderHoldTests {
 
     @Test("A pass that read nothing leaves no one out, but the record still keeps the profile's order")
     func emptyReadKeepsTheRecord() {
-        Self.withSavedOrderDefaults { defaults in
-            let manager = MenuBarItemManager(defaultsStore: defaults)
-            manager.savedSectionOrder = [Self.visibleKey: Self.profileOrder]
-            manager.profileOrderHold = ProfileOrderHold(startedAt: .now)
-            manager.missingRepublishMemo.noteArrived([String]())
+        let manager = MenuBarItemManager(defaultsStore: suites.store())
+        manager.savedSectionOrder = [Self.visibleKey: Self.profileOrder]
+        manager.profileOrderHold = ProfileOrderHold(startedAt: .now)
+        manager.missingRepublishMemo.noteArrived([String]())
 
-            Self.mirror(manager)
+        Self.mirror(manager)
 
-            #expect(manager.savedSectionOrder[Self.visibleKey] == Self.profileOrder)
-            #expect(manager.profileOrderHold != nil)
-        }
+        #expect(manager.savedSectionOrder[Self.visibleKey] == Self.profileOrder)
+        #expect(manager.profileOrderHold != nil)
     }
 
     @Test("An item the user placed ends the hold, and the record follows the bar")
     func userPlacementEndsTheHold() {
-        Self.withSavedOrderDefaults { defaults in
-            let manager = MenuBarItemManager(defaultsStore: defaults)
-            manager.savedSectionOrder = [Self.visibleKey: Self.profileOrder]
-            manager.profileOrderHold = ProfileOrderHold(startedAt: .now)
-            manager.missingRepublishMemo.noteMissing(["com.apple.TimeMachine:Item-0"])
+        let manager = MenuBarItemManager(defaultsStore: suites.store())
+        manager.savedSectionOrder = [Self.visibleKey: Self.profileOrder]
+        manager.profileOrderHold = ProfileOrderHold(startedAt: .now)
+        manager.missingRepublishMemo.noteMissing(["com.apple.TimeMachine:Item-0"])
 
-            Self.mirror(manager, placedByUser: true)
+        Self.mirror(manager, placedByUser: true)
 
-            #expect(manager.savedSectionOrder[Self.visibleKey] == Self.partialBar.map(\.uniqueIdentifier))
-            #expect(manager.profileOrderHold == nil)
-        }
+        #expect(manager.savedSectionOrder[Self.visibleKey] == Self.partialBar.map(\.uniqueIdentifier))
+        #expect(manager.profileOrderHold == nil)
     }
 }

@@ -8,7 +8,6 @@
 import Testing
 @testable import Thaw
 
-/// The layout identifier each stand-in's status item gets.
 @MainActor
 @Suite("System extra stand-in identity")
 struct SystemExtraStandInIdentityTests {

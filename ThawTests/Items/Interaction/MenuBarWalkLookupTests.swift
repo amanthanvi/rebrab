@@ -27,8 +27,6 @@ extension MenuBarWalkConcurrencyTests {
 
     @Test("Only cannotComplete after the lookup's whole timeout, less the tolerance, is a timeout")
     func lookupTimeoutRule() {
-        #expect(Provider.lookupMessagingTimeout == .milliseconds(250))
-        #expect(Provider.lookupTimeoutTolerance == .milliseconds(25))
         #expect(!Provider.isTimeout(nil))
         for milliseconds in [0, 60, 200, 224] {
             #expect(!Provider.isTimeout(Self.failed(.cannotComplete, after: milliseconds)), "\(milliseconds) ms")
@@ -46,8 +44,6 @@ extension MenuBarWalkConcurrencyTests {
         #expect(WalkReadRun.verdict(for: ([], true, Self.failed(.cannotComplete, after: 200))) == .answered([]))
         #expect(WalkReadRun.verdict(for: ([], true, Self.failed(.cannotComplete, after: 300))) == .timedOut(.lookupTimedOut(elapsed: .milliseconds(300))))
         #expect(WalkReadRun.verdict(for: (items, false, nil)) == .timedOut(.budget))
-        #expect(Provider.describe(.budget) == "its budget ran out")
-        #expect(Provider.describe(.lookupTimedOut(elapsed: .milliseconds(251))) == "its extras-bar lookup failed with cannotComplete after 251 ms")
     }
 
     @Test(

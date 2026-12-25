@@ -13,8 +13,7 @@ import Testing
 /// #363: a dissolved folder keeps its style, and its picture stays on disk, so the dissolve's undo brings both back. A
 /// later prune of another folder would sweep that picture (`forgetStyles(keeping:)`), but nothing prunes a folder while
 /// such an undo is still on the stack: a profile's groups land only when its layout commits (#336), after the apply has
-/// cleared the layout undo, and a launch has no undo stack. These pin that, with Opus's repro from the #336/#337 council
-/// (F10). F = {A, B} has a picture; H = {X, Y} is another folder.
+/// cleared the layout undo, and a launch has no undo stack. F = {A, B} has a picture; H = {X, Y} is another folder.
 @MainActor
 @Suite("Folder picture through a dissolve's undo", .serialized, .scratchDefaults, .barReadable, .timeLimit(.minutes(1)))
 struct FolderPictureUndoTests {
@@ -27,28 +26,6 @@ struct FolderPictureUndoTests {
     private static let bravo = World.item("Bravo", "B")
     private static let xray = World.item("Xray", "X")
     private static let yankee = World.item("Yankee", "Y")
-
-    /// Holds the first wave until opened.
-    @MainActor
-    final class WaveGate {
-        private(set) var calls = 0
-        private var waiting: CheckedContinuation<Void, Never>?
-        private var isOpen = false
-
-        func run() async -> MenuBarItemSpacingManager.ApplyOutcome {
-            calls += 1
-            if calls == 1, !isOpen {
-                await withCheckedContinuation { waiting = $0 }
-            }
-            return .init(didRelaunch: false, recoveredBundleIDs: [], failedAppNames: [])
-        }
-
-        func open() {
-            isOpen = true
-            waiting?.resume()
-            waiting = nil
-        }
-    }
 
     @MainActor
     private struct Setup {
@@ -98,13 +75,7 @@ struct FolderPictureUndoTests {
         world.folder(other, true)
         try #require(world.isFolder(folder) && world.isFolder(other))
 
-        let source = icons.appending(path: "source.png")
-        let rep = try #require(NSBitmapImageRep(
-            bitmapDataPlanes: nil, pixelsWide: 8, pixelsHigh: 8, bitsPerSample: 8, samplesPerPixel: 4,
-            hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0
-        ))
-        try #require(rep.representation(using: .png, properties: [:])).write(to: source)
-        let name = try GroupFolderIcons.importImage(from: source, into: icons)
+        let name = try World.importPicture(into: icons)
         let style = GroupFolders.Style(imageName: name)
         world.folders.setStyle(style, for: folder)
         let picture = try #require(GroupFolderIcons.fileURL(forName: name, in: icons))
@@ -134,7 +105,7 @@ struct FolderPictureUndoTests {
         let world = setup.world
         try ungroup(setup)
         let profile = try setup.profile(groups: setup.droppingOther(), itemOrder: ["visible": [Self.xray.uniqueIdentifier]])
-        let gate = WaveGate()
+        let gate = World.WaveGate()
 
         let task: Task<ProfileApplyResult, Never> = try ProfileManager.$spacingApplyForTesting.withValue({ await gate.run() }) {
             _ = ProfileApplication.$testInput.withValue(.admitting(backupsIn: Self.applyBackups)) {
@@ -205,7 +176,7 @@ struct FolderPictureUndoTests {
         try ungroup(setup)
         // No item order: the groups would land here if they dropped no folder. H's do, so nothing lands.
         let profile = try setup.profile(groups: setup.droppingOther(), itemOrder: [:])
-        let gate = WaveGate()
+        let gate = World.WaveGate()
         gate.open()
 
         let task: Task<ProfileApplyResult, Never> = try ProfileManager.$spacingApplyForTesting.withValue({ await gate.run() }) {

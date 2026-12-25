@@ -130,6 +130,26 @@ final class FolderRestoreWorld {
         try #require(groups.createGroup(name: nil, items: items)).id
     }
 
+    /// items, from before, made a folder: in Hidden now.
+    func folder(_ items: [MenuBarItem], before: MenuBarSectionName = .visible) throws -> UUID {
+        for item in items {
+            place(before, item)
+        }
+        let id = try group(items)
+        folder(id, true)
+        for item in items {
+            try #require(section(item) == .hidden)
+        }
+        return id
+    }
+
+    /// Layout's Add to, as the selection, the item menu, the item editor and the Groups tab's drop run it.
+    func add(_ items: [MenuBarItem], to target: UUID, in section: [MenuBarItem]) throws {
+        let grouping = LayoutSelectionGrouping(items: items, sectionItems: section, manager: groups, undoManager: undoManager, folders: folders, screen: .open)
+        let resolved = try #require(grouping.joinableGroups.first { $0.origin == .user(target) })
+        grouping.add(to: resolved)
+    }
+
     /// Adds item to folder id and takes its app's items along, as Layout's Add to Group does, in one undo step.
     func join(_ item: MenuBarItem, to id: UUID) {
         folders.join([item], into: id, manager: groups, actionName: "Add to Folder", undoManager: undoManager) { _ in /* Read from the record. */ }
@@ -146,6 +166,27 @@ final class FolderRestoreWorld {
     /// The Groups tab's switch, which passes no members of its own here.
     func folder(_ id: UUID, _ isFolder: Bool, folders: GroupFolders? = nil) {
         (folders ?? self.folders).setFolder(isFolder, for: .user(id), members: [])
+    }
+
+    /// Layout's and the item editor's Show as a Folder, in one undo group.
+    func setFolder(_ isFolder: Bool, for origin: MenuBarItemGroupOrigin, members: [MenuBarItem], name: String) {
+        undoManager.beginUndoGrouping()
+        LayoutEditUndo.setFolder(
+            isFolder, for: origin, members: members, name: name,
+            manager: groups, folders: folders, undoManager: undoManager
+        )
+        undoManager.endUndoGrouping()
+    }
+
+    /// Imports a small PNG into icons as a folder's picture, and returns its name.
+    static func importPicture(into icons: URL) throws -> String {
+        let source = icons.appending(path: "source.png")
+        let rep = try #require(NSBitmapImageRep(
+            bitmapDataPlanes: nil, pixelsWide: 8, pixelsHigh: 8, bitsPerSample: 8, samplesPerPixel: 4,
+            hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0
+        ))
+        try #require(rep.representation(using: .png, properties: [:])).write(to: source)
+        return try GroupFolderIcons.importImage(from: source, into: icons)
     }
 
     /// Locks sections behind a scripted Touch ID, from here on.
@@ -178,6 +219,28 @@ final class FolderRestoreWorld {
             self.isFolder(id) == isFolder
         } tracking: {
             _ = self.isFolder(id)
+        }
+    }
+
+    /// Holds the first wave until opened; later waves pass at once.
+    @MainActor
+    final class WaveGate {
+        private(set) var calls = 0
+        private var waiting: CheckedContinuation<Void, Never>?
+        private var isOpen = false
+
+        func run() async -> MenuBarItemSpacingManager.ApplyOutcome {
+            calls += 1
+            if calls == 1, !isOpen {
+                await withCheckedContinuation { waiting = $0 }
+            }
+            return .init(didRelaunch: false, recoveredBundleIDs: [], failedAppNames: [])
+        }
+
+        func open() {
+            isOpen = true
+            waiting?.resume()
+            waiting = nil
         }
     }
 }

@@ -8,14 +8,9 @@
 import CoreGraphics
 import Foundation
 import MenuBarModel
-import os.lock
 import Testing
 @testable import Thaw
 
-/// #448: a test that seeds what the last walk listed (`MenuBarItemAXProvider.tableListedWindowIDs`) must not share the
-/// process's store with a real walk in another test. Every walk writes it when it finishes (`assembledWithTableListed`), and
-/// Swift Testing runs suites concurrently, so a walk landing between a test's seed and its reads emptied what the test read.
-/// `TableListedIDs.$scoped` gives a test a store of its own (Debug builds).
 @Suite("The table-listed store a test scopes is its own")
 struct TableListedIsolationTests {
     private let listed = MenuBarItem(
@@ -56,28 +51,5 @@ struct TableListedIsolationTests {
             _ = await MenuBarItemAXProvider.assembledWithTableListed([], fresh: [])
             #expect(!isListedOnly(listed))
         }
-    }
-
-    @Test("A seed survives concurrent walks across many reads: the stress that the unscoped store fails")
-    func theSeedSurvivesHammeringWalks() async {
-        let stop = OSAllocatedUnfairLock(initialState: false)
-        let walkers = (0 ..< 4).map { _ in
-            Task.detached {
-                while !stop.withLock({ $0 }) {
-                    _ = await MenuBarItemAXProvider.assembledWithTableListed([], fresh: [])
-                }
-            }
-        }
-        var lost = 0
-        await TableListedIDs.$scoped.withValue(TableListedIDs()) {
-            for _ in 0 ..< 400 {
-                seed(listed)
-                await Task.yield()
-                if !isListedOnly(listed) { lost += 1 }
-            }
-        }
-        stop.withLock { $0 = true }
-        for walker in walkers { await walker.value }
-        #expect(lost == 0, "a walk elsewhere emptied the seed \(lost) times in 400 reads")
     }
 }

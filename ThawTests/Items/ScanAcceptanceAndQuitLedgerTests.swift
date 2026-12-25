@@ -23,21 +23,20 @@ struct ScanAcceptanceAndQuitLedgerTests {
         bundle: String,
         title: String = "Item",
         pid: pid_t,
-        sourcePID: pid_t? = nil,
         width: CGFloat = 24
     ) -> MenuBarItem {
         MenuBarItem(
             tag: MenuBarItemTag(namespace: .string(bundle), title: title, windowID: CGWindowID(max(1, Int(pid))), instanceIndex: 0),
             windowID: CGWindowID(max(1, Int(pid))),
             ownerPID: pid,
-            sourcePID: sourcePID,
+            sourcePID: nil,
             bounds: CGRect(x: 900, y: 2, width: width, height: 24),
             title: title,
             isOnScreen: width > 0
         )
     }
 
-    private func makeContext(visible: [MenuBarItem], hidden: [MenuBarItem] = []) -> MenuBarItemManager.CacheContext {
+    private func makeContext(visible: [MenuBarItem]) -> MenuBarItemManager.CacheContext {
         let control = makeItem(bundle: "com.amanthanvi.rebrab-test", title: "HiddenControl", pid: 1, width: 10)
         var context = MenuBarItemManager.CacheContext(
             controlItems: MenuBarItemManager.ControlItemPair(hidden: control, alwaysHidden: nil),
@@ -49,7 +48,6 @@ struct ScanAcceptanceAndQuitLedgerTests {
             context.cache[section] = []
         }
         context.cache[.visible] = visible
-        context.cache[.hidden] = hidden
         return context
     }
 
@@ -60,12 +58,6 @@ struct ScanAcceptanceAndQuitLedgerTests {
         let manager = MenuBarItemManager()
         let unshown = makeItem(bundle: "com.example.unshown", title: "Ghost", pid: 401, width: 0)
         let other = makeItem(bundle: "com.example.other", title: "Other", pid: 402, width: 24)
-        let running = RunningApplicationSnapshot(
-            processIDs: [401, 402],
-            bundleIdentifiers: ["com.example.unshown", "com.example.other"]
-        )
-        let context = makeContext(visible: [unshown, other])
-        let freshIDs: Set = [unshown.uniqueIdentifier, other.uniqueIdentifier]
 
         // 1. Direct itemCache assignment and purgeItems NEVER increment notShownStreaks.
         manager.itemCache[.visible] = [unshown, other]
@@ -77,44 +69,32 @@ struct ScanAcceptanceAndQuitLedgerTests {
         let singleRunning = RunningApplicationSnapshot(processIDs: [401], bundleIdentifiers: ["com.example.unshown"])
         let singleContext = makeContext(visible: [unshown])
         let trustStart = AccessibilityTrustGeneration.current
-
-        BarReadGate.$override.withValue(BarReadGate.Override(trusted: true)) {
-            // 2. observationOnly (partial) scan never advances streak.
-            let acceptedPartial = manager.acceptPreparedCacheScan(
+        /// Accepts a scan of the one item, reading the generation and the quits when it's called.
+        func accept(trust: UInt64, observationOnly: Bool = false) -> Bool {
+            manager.acceptPreparedCacheScan(
                 context: singleContext,
                 running: singleRunning,
                 publicationGeneration: manager.layoutPublication.generation,
                 livenessQuitSeq: manager.recentQuits.sequence,
-                trustAtStart: trustStart,
+                trustAtStart: trust,
                 freshIdentifiers: [unshown.uniqueIdentifier],
-                observationOnly: true
+                observationOnly: observationOnly
             )
+        }
+
+        BarReadGate.$override.withValue(BarReadGate.Override(trusted: true)) {
+            // 2. observationOnly (partial) scan never advances streak.
+            let acceptedPartial = accept(trust: trustStart, observationOnly: true)
             #expect(acceptedPartial)
             #expect(manager.notShownStreaks[unshown.tag] == nil)
 
             // 3. Trust-spanning scan (trustAtStart != current OR trusted == false) never advances streak.
-            _ = manager.acceptPreparedCacheScan(
-                context: singleContext,
-                running: singleRunning,
-                publicationGeneration: manager.layoutPublication.generation,
-                livenessQuitSeq: manager.recentQuits.sequence,
-                trustAtStart: trustStart &+ 99,
-                freshIdentifiers: [unshown.uniqueIdentifier],
-                observationOnly: false
-            )
+            _ = accept(trust: trustStart &+ 99)
             #expect(manager.notShownStreaks[unshown.tag] == nil)
 
             // 4. First accepted fresh scan (even with unchangedCacheOwesDeferredWork == true) increments AT MOST ONCE.
             manager.publishedCacheAwaitsFullScan = true
-            let scan1 = manager.acceptPreparedCacheScan(
-                context: singleContext,
-                running: singleRunning,
-                publicationGeneration: manager.layoutPublication.generation,
-                livenessQuitSeq: manager.recentQuits.sequence,
-                trustAtStart: trustStart,
-                freshIdentifiers: [unshown.uniqueIdentifier],
-                observationOnly: false
-            )
+            let scan1 = accept(trust: trustStart)
             #expect(scan1)
             #expect(manager.notShownStreaks[unshown.tag] == 1, "deferred work path must increment at most once")
             #expect(manager.itemsNotShownOnBarTags.isEmpty)
@@ -128,15 +108,7 @@ struct ScanAcceptanceAndQuitLedgerTests {
                 manager.isRestoringItemOrderTimestamp = nil
             }
             for expectedStreak in 2 ... 3 {
-                _ = manager.acceptPreparedCacheScan(
-                    context: singleContext,
-                    running: singleRunning,
-                    publicationGeneration: manager.layoutPublication.generation,
-                    livenessQuitSeq: manager.recentQuits.sequence,
-                    trustAtStart: trustStart,
-                    freshIdentifiers: [unshown.uniqueIdentifier],
-                    observationOnly: false
-                )
+                _ = accept(trust: trustStart)
                 #expect(manager.notShownStreaks[unshown.tag] == expectedStreak)
                 #expect(manager.isRestoringItemOrder, "scan \(expectedStreak) didn't republish the equal cache")
             }
@@ -153,7 +125,6 @@ struct ScanAcceptanceAndQuitLedgerTests {
             )
         }
         #expect(!(await cancelledTask.value))
-        _ = (context, freshIDs, running)
     }
 
     // MARK: 02#8 Purge & tracked-quit invalidation (M20)
@@ -170,7 +141,7 @@ struct ScanAcceptanceAndQuitLedgerTests {
         #expect(!manager.layoutPublication.canPublish(generation: gen1))
 
         // 2. purgeNoProcessCopies invalidates layoutPublication.
-        let ownerless = makeItem(bundle: "com.example.two", pid: 0, sourcePID: nil)
+        let ownerless = makeItem(bundle: "com.example.two", pid: 0)
         manager.itemCache[.hidden] = [ownerless]
         let gen2 = manager.layoutPublication.generation
         #expect(manager.purgeNoProcessCopies(ofBundles: ["com.example.two"]))
@@ -269,7 +240,7 @@ struct ScanAcceptanceAndQuitLedgerTests {
         ledger.recordQuit(pid: 700, bundleIdentifier: "com.example.relaunch")
         ledger.recordLaunch(pid: 701, bundleIdentifier: "com.example.relaunch")
         let oldPIDItem = makeItem(bundle: "com.example.relaunch", pid: 700)
-        let ownerlessItem = makeItem(bundle: "com.example.relaunch", pid: 0, sourcePID: nil)
+        let ownerlessItem = makeItem(bundle: "com.example.relaunch", pid: 0)
         #expect(ledger.hasDepartedCandidate(among: [oldPIDItem], since: base), "new PID launch must not clear old PID quit")
         #expect(!ledger.hasDepartedCandidate(among: [ownerlessItem], since: base), "bundle relaunch supersedes ownerless quit")
 
