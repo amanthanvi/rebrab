@@ -153,7 +153,7 @@ struct DisplaySettingsManagerTests {
     @Test("Updating a display starts from its resolved configuration")
     func updateConfiguration() throws {
         let manager = try makeManager()
-        manager.globalConfiguration = DisplayThawBarConfiguration.defaultConfiguration.withGridColumns(5)
+        manager.globalConfiguration = DisplayThawBarConfiguration.defaultBeforeBar.withGridColumns(5)
         manager.updateConfiguration(forDisplayUUID: Self.uuid) { $0.withUseThawBar(true) }
         #expect(manager.configurations[Self.uuid]?.useThawBar == true)
         #expect(manager.configurations[Self.uuid]?.gridColumns == 5)

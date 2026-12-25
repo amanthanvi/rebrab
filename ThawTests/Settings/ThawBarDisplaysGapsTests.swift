@@ -92,7 +92,7 @@ struct ThawBarDisplaysGapsTests {
 
     @Test("Each per-display key sets, toggles and clamps its value, and a bad value changes nothing")
     func uriTable() {
-        let base = DisplayThawBarConfiguration.defaultConfiguration
+        let base = DisplayThawBarConfiguration.defaultBeforeBar
         func apply(_ key: String, _ info: [AnyHashable: Any]) -> DisplayThawBarConfiguration? {
             DisplaySettingsManager.update(forKey: key, userInfo: info).map { $0(base) }
         }

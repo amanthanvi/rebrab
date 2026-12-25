@@ -77,6 +77,7 @@ struct DisplaySettingsExternalChangeTests {
     @Test("useThawBar without a display acts on the one that has the menu bar")
     func useThawBarOnActiveDisplay() throws {
         let manager = try makeManager()
+        manager.globalConfiguration = .defaultBeforeBar
         let active = Bridging.getActiveMenuBarDisplayUUID()
 
         send(manager, key: "useThawBar", scope: "active", ["value": true])
