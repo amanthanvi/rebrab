@@ -809,7 +809,7 @@ Implementation: `MechanismPositionStore`. 25 requirements (`writePositions` repl
 | `applyOrder(desiredOrder:liveItems:experimentalSystemItemHiding:mayRewriteAroundUnplaceableItems:)` | MenuBarItemManager+Moving |
 | `respaceOrder(desiredOrder:liveItems:experimentalSystemItemHiding:mayRewriteAroundUnplaceableItems:)` | MenuBarItemManager+ManualMembership, MenuBarItemManager+Moving |
 | `breakTiedSiblingWeights(liveItems:)` | MenuBarItemManager+Moving |
-| `moveClusterAcrossDivider(_:to:liveItems:)` | MenuBarItemManager+Moving |
+| `moveClusterAcrossDivider(_:to:liveItems:)` | MenuBarItemManager+SettleRetry |
 | `applyControlItemOrder(desiredOrder:opaqueVisibleKeys:liveItems:)` | MenuBarItemManager+ControlItemOrder |
 | `positionsDomainIsAccessible()` | MenuBarItemManager+PreferredPositionTrust, StoredWeights, ReducedModeInventory+Live |
 | `readPositions()` | MenuBarItemManager+ManualMembership, MenuBarItemManager+PositionWriteTrace, PositionStoreHygiene, StrandedAlwaysHiddenDivider |

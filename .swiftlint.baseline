@@ -605,7 +605,7 @@
    "location": {
     "character": 5,
     "file": "Thaw/Items/Manager/MenuBarItemManager+ControlItemOrder.swift",
-    "line": 410
+    "line": 409
    },
    "reason": "Function body should span 50 lines or less excluding comments and whitespace: currently spans 64 lines",
    "ruleDescription": "Function bodies should not span too many lines",
@@ -620,9 +620,9 @@
    "location": {
     "character": 1,
     "file": "Thaw/Items/Manager/MenuBarItemManager+ControlItemOrder.swift",
-    "line": 496
+    "line": 495
    },
-   "reason": "File should contain 400 lines or less: currently contains 496",
+   "reason": "File should contain 400 lines or less: currently contains 495",
    "ruleDescription": "Files should not span too many lines.",
    "ruleIdentifier": "file_length",
    "ruleName": "File Length",
