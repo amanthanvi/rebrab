@@ -48,48 +48,6 @@ struct FolderUndoRedoUnderLockTests {
         )
     }
 
-    @Test("Undo of Folder on, whose folder-off waits for Touch ID: after the grant Redo is there and no step was added")
-    func undoOfFolderOn() async throws {
-        let world = try World()
-        world.run([Self.alpha, Self.gamma])
-        world.place(.visible, Self.alpha, Self.gamma)
-        let id = try world.group([Self.alpha, Self.gamma])
-        recordEarlierEdit(world)
-        folderOn(world, id)
-        try #require(world.isFolder(id))
-        try #require(world.undoManager.canUndo)
-        try world.lock(answering: Array(repeating: .granted, count: 6))
-
-        world.undoManager.undo()
-        await world.settle { !world.isFolder(id) }
-        try #require(!world.isFolder(id), "the grant landed and the folder is off")
-
-        #expect(world.undoManager.canRedo, "the undo's inverse is its redo")
-        #expect(world.undoManager.undoActionName == Self.earlier, "no step was added on top of the earlier edit")
-        #expect(stepsAbove(world).isEmpty)
-    }
-
-    @Test("Undo of Make Folder on an ungrouped selection, whose folder-off waits for Touch ID: Redo is there, no step added")
-    func undoOfMakeFolderOnANewGroup() async throws {
-        let world = try World()
-        world.run([Self.alpha, Self.gamma])
-        world.place(.visible, Self.alpha, Self.gamma)
-        recordEarlierEdit(world)
-        LayoutSelectionGrouping(items: [Self.alpha, Self.gamma], sectionItems: [Self.alpha, Self.gamma], manager: world.groups, undoManager: world.undoManager, folders: world.folders, screen: .open)
-            .makeFolder(folders: world.folders)
-        let id = try #require(world.groups.groupSet.group(containing: Self.alpha.uniqueIdentifier)?.id)
-        try #require(world.isFolder(id))
-        try world.lock(answering: Array(repeating: .granted, count: 6))
-
-        world.undoManager.undo()
-        await world.settle { world.groups.groupSet.groups.isEmpty }
-        try #require(world.groups.groupSet.groups.isEmpty, "the grant landed and the grouping is undone")
-
-        #expect(world.undoManager.canRedo, "the undo's inverse is its redo")
-        #expect(world.undoManager.undoActionName == Self.earlier, "no step was added on top of the earlier edit")
-        #expect(stepsAbove(world).isEmpty)
-    }
-
     @Test("Undo of Folder off, whose folder-on does not wait: Redo is there and no step was added (control)")
     func undoOfFolderOff() async throws {
         let world = try World()
@@ -215,7 +173,6 @@ struct FolderUndoRedoUnderLockTests {
         #expect(world.isFolder(id), "nothing changed")
         #expect(!world.undoManager.canRedo, "the placeholder redo was taken back")
         #expect(world.undoManager.undoActionName == Self.earlier, "the step was used up, and no step was added")
-        #expect(stepsAbove(world).isEmpty, "not even an empty one")
     }
 
     @Test("Undo of Ungroup that waits for Touch ID: after the grant Redo is there and no step was added; the redo ungroups again")

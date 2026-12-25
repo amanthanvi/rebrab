@@ -75,10 +75,9 @@ final class WalkBox<Value: Sendable>: Sendable {
 final class WalkGate: Sendable {
     private let group = DispatchGroup()
     private let isOpen = Atomic<Bool>(false)
-    private let safety: TimeInterval
+    private let safety: TimeInterval = 10
 
-    init(safety: TimeInterval = 10) {
-        self.safety = safety
+    init() {
         group.enter()
     }
 

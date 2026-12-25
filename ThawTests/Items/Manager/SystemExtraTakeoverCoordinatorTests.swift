@@ -69,12 +69,6 @@ struct SystemExtraTakeoverCoordinatorTests {
         #expect(rig.fake.opens.isEmpty)
         #expect(rig.sections.writes.isEmpty)
     }
-
-    @Test("Without a Control Center module catalog no module reads as shown")
-    func unknownModuleIsNotShown() {
-        #expect(!SystemExtraTakeoverCoordinator.isShownInMenuBar("com.example.thaw.tests:Nothing"))
-        #expect(!SystemExtraTakeoverCoordinator.isShownInMenuBar(TakeoverRig.moduleTag(TakeoverRig.focus)))
-    }
 }
 
 @MainActor

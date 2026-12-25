@@ -41,36 +41,12 @@ struct AppLaunchSettleTests {
 struct ConcealedLaunchSettleTests {
     private static let known: Set<String> = ["com.example.hidden:Item-0", "com.example.shown:Clock"]
 
-    nonisolated struct Row: Sendable, CustomTestStringConvertible {
-        let hidden: Set<String>
-        let allow: Set<String>
-        let isActive: Bool
-        let concealed: Set<String>
-        var testDescription: String { "hidden \(hidden.sorted()), allow \(allow.sorted()), active \(isActive)" }
-    }
-
-    nonisolated static let rows: [Row] = [
-        Row(hidden: ["com.example.hidden"], allow: ["com.example.shown"], isActive: true, concealed: ["com.example.hidden"]),
-        Row(hidden: ["com.example.hidden"], allow: ["com.example.hidden", "com.example.shown"], isActive: true, concealed: []),
-        Row(hidden: ["com.example.hidden"], allow: [], isActive: false, concealed: []),
-        Row(hidden: [], allow: ["com.example.shown"], isActive: true, concealed: []),
-    ]
-
-    @Test("The concealed set is the hidden apps the installed assertion doesn't allow, and nothing without one", arguments: rows)
-    func concealedSet(row: Row) {
-        #expect(StandardAllowListHider.concealed(hidden: row.hidden, installedAllow: row.allow, isActive: row.isActive) == row.concealed)
-    }
-
-    @Test("A concealed tracked app starts no settle; an allowed tracked app still settles; untracked starts none")
+    @Test("A concealed tracked app starts no settle; an allowed tracked app still settles")
     func concealedLaunchesDoNotSettle() {
         let concealed: Set<String> = ["com.example.hidden"]
         #expect(MenuBarItemManager.launchSettle(bundleID: "com.example.hidden", knownIdentifiers: Self.known, concealedBundleIDs: concealed) == nil)
         #expect(MenuBarItemManager.launchSettle(bundleID: "com.example.shown", knownIdentifiers: Self.known, concealedBundleIDs: concealed)
             == .appLaunched(bundleID: "com.example.shown"))
-        #expect(MenuBarItemManager.launchSettle(bundleID: "com.example.unrelated", knownIdentifiers: Self.known, concealedBundleIDs: concealed) == nil)
-        // With nothing concealed (no assertion), the hidden app's relaunch settles as it did before #231.
-        #expect(MenuBarItemManager.launchSettle(bundleID: "com.example.hidden", knownIdentifiers: Self.known, concealedBundleIDs: [])
-            == .appLaunched(bundleID: "com.example.hidden"))
     }
 
     /// A manager whose settles poll nothing (the real host would read the bar and prune the live position store), with

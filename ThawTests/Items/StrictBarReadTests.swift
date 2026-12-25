@@ -38,15 +38,6 @@ struct StrictBarReadTests {
         return AXStatusItemMatch(item: item, hasKnownSiblings: false, hasDuplicateSiblingTitle: false)
     }
 
-    /// A test's children answer, kept `Sendable` until a reader hands it to the executor.
-    private static func raw(_ answer: AXReadResult<[AXElement]>) -> AXReadResult<[AXUIElement]> {
-        switch answer {
-        case let .value(elements): .value(elements.map(\.raw))
-        case .absent: .absent
-        case let .error(status): .error(status)
-        }
-    }
-
     /// Labels that title `titled` and leave every other element unlabeled.
     private static func labelReader(titled: AXElement, title: String) -> @Sendable () -> AXLabelReader {
         {
@@ -80,7 +71,7 @@ struct StrictBarReadTests {
                     children: { element in
                         guard CFEqual(element, bar.raw) else { return .absent }
                         childrenReads.withLock { $0 += 1 }
-                        return Self.raw(children)
+                        return ProxyPressStrictReadTests.raw(children)
                     },
                     pid: { _ in .value(Self.ownPID) }
                 )
@@ -136,9 +127,9 @@ struct StrictBarReadTests {
                     children: { element in
                         if CFEqual(element, world.bar.raw) {
                             world.barChildrenReads.withLock { $0 += 1 }
-                            return StrictBarReadTests.raw(barChildren ?? .value([world.target, world.sibling]))
+                            return ProxyPressStrictReadTests.raw(barChildren ?? .value([world.target, world.sibling]))
                         }
-                        return CFEqual(element, world.target.raw) ? StrictBarReadTests.raw(targetChildren) : .absent
+                        return CFEqual(element, world.target.raw) ? ProxyPressStrictReadTests.raw(targetChildren) : .absent
                     },
                     pid: { element in
                         CFEqual(element, world.sibling.raw) ? siblingPID : .value(StrictBarReadTests.hostedPID)

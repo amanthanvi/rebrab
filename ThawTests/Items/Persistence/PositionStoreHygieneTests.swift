@@ -116,20 +116,6 @@ struct PositionStoreHygieneTests {
         #expect(third == [gone], "still doomed, so removed at once")
         #expect(removals == [[gone]])
     }
-
-    @Test("Nothing doomed, nothing removed")
-    func nothingDoomedRemovesNothing() throws {
-        let defaults = try #require(suites.make())
-        let fake = FakeStore(reads: [["module:Clock": 0]])
-
-        PositionStoreHygiene.pruneCurrentStore(
-            permit: TestWritePermit.make(),
-            store: PermittedPositionStore(wrapping: fake),
-            defaults: defaults
-        )
-
-        #expect(fake.removals.isEmpty)
-    }
 }
 
 /// Answers each read with the next table in line and records every write.

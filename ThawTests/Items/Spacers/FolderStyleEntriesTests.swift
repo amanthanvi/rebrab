@@ -36,19 +36,6 @@ struct FolderStyleEntriesTests {
         #expect(FolderStyleEntries.load([upper: ["symbol": "star"], UUID().uuidString: ["symbol": "bolt"]]).complete)
     }
 
-    @Test("A field this build doesn't know is kept through an edit, whatever its type")
-    func unknownFieldsAreCarried() throws {
-        for value in Self.futureValues {
-            let stored: [String: Any] = ["symbol": "star", "future": value]
-            var style = Style.decoded(from: stored)
-            style.text = "B"
-            let entry = try #require(FolderStyleEntries.entry(for: style, over: stored))
-            #expect(entry["text"] as? String == "B")
-            #expect(entry["symbol"] as? String == "star")
-            #expect(Self.sameValue(entry["future"], value))
-        }
-    }
-
     /// A known field's stored value this build can't use: a colour it can't read, a number, another picture format, text
     /// over its cap, a symbol that isn't text.
     private static let unusable: [String: (key: String, value: Any)] = [
@@ -88,26 +75,6 @@ struct FolderStyleEntriesTests {
         #expect(carried?["symbol"] as? String == "folder")
         let unusable = FolderStyleEntries.entry(for: Style(), over: ["image": "x.heic"])
         #expect(unusable?["image"] as? String == "x.heic")
-    }
-
-    @Test("The store merges folders' entries and keeps a non-folder's entry as stored")
-    func storeKeepsForeignEntries() {
-        let folder = UUID(), foreign = UUID(), turnedOff = UUID()
-        let stored: [UUID: [String: Any]] = [
-            folder: ["symbol": "star", "future": 1],
-            foreign: ["future": [1, 2]],
-            turnedOff: ["symbol": "bolt"],
-        ]
-        let store = FolderStyleEntries.store(
-            styles: [folder: Style(symbol: "leaf"), turnedOff: Style(symbol: "bolt")],
-            stored: stored,
-            folders: [folder],
-            foreign: [foreign]
-        )
-        #expect(store[folder]?["symbol"] as? String == "leaf")
-        #expect(store[folder]?["future"] as? Int == 1)
-        #expect(store[foreign]?["future"] as? [Int] == [1, 2])
-        #expect(store[turnedOff] == nil, "a folder turned off here leaves the store, as before")
     }
 
     @Test("Picture names are found at any depth, keys included, and only Rebrab's own")

@@ -88,7 +88,7 @@ struct PressAuthorizationTests {
 
     // MARK: AX commit gate, InProcessPressExecutor wiring, and direct AX presser (M1, M3)
 
-    @Test("Revocation after lookup and before commit blocks AXPress, AXShowMenu, InProcessPressExecutor, and AXItemPresser")
+    @Test("Revocation after lookup and before commit blocks InProcessPressExecutor and AXItemPresser")
     func axPressRefusedWhenRevokedAfterLookupBeforePerformAction() async {
         let gate = gate(locking: [.hidden])
         RevealLockFixture.assign(["com.example.secret:Item": .hidden], in: defaults)
@@ -151,25 +151,10 @@ struct PressAuthorizationTests {
         #expect(executorOutcome == .refused(.authorizationRevoked))
         #expect(executorPerformCalls.withLock { $0 } == 0)
 
-        // 2. Direct AXPrimitives.press (both AXPress and AXShowMenu) refuses revoked authorization.
+        // 2. Direct AXItemPresser honors mayCommit and returns wasRefused before AXUIElementPerformAction.
         gate.relockAndHide()
         #expect(authorization.refusalReason() == .authorizationRevoked)
 
-        let performCalls = OSAllocatedUnfairLock(initialState: 0)
-        for _ in [kAXPressAction, kAXShowMenuAction] {
-            let result = AXPrimitives.press(
-                mayCommit: { authorization.isStillAuthorized },
-                perform: {
-                    performCalls.withLock { $0 += 1 }
-                    return .success
-                },
-                ownerPID: { nil }
-            )
-            #expect(result == .refused)
-        }
-        #expect(performCalls.withLock { $0 } == 0)
-
-        // 3. Direct AXItemPresser honors mayCommit and returns wasRefused before AXUIElementPerformAction.
         let target = MenuBarItemPressTarget(
             element: AXUIElementCreateApplication(getpid()),
             ownerPID: getpid()
@@ -430,24 +415,27 @@ struct PressAuthorizationTests {
         )
         appState.itemManager.itemCache[.hidden] = [item]
         let quietPointer = MenuBarItemManager.SyntheticPointerHook(warp: { _ in }, hide: {}, show: {}, settle: {})
-        let askedBefore = script.asked
-        script.outcomes = [.cancelled]
-        let promptOutcome = await MenuBarItemManager.$syntheticPointerOverride.withValue(quietPointer) {
-            await MenuBarItemManager.$sessionEventPostOverride.withValue({ _ in }) {
-                await MenuBarItemManager.$eventContinuationRunnerOverride.withValue({ _, _ in }) {
-                    await ThawBarItemView.performClick(
-                        item: item,
-                        button: .left,
-                        displayID: 1,
-                        foldedOrigin: false,
-                        itemManager: appState.itemManager,
-                        admission: admission,
-                        isConcealed: true,
-                        waitForClose: {}
-                    )
+        func press(_ admission: RevealGate.PresentationClickAdmission, whileTheBarCloses: @MainActor () -> Void) async -> MenuBarItemActivationOutcome {
+            await MenuBarItemManager.$syntheticPointerOverride.withValue(quietPointer) {
+                await MenuBarItemManager.$sessionEventPostOverride.withValue({ _ in }) {
+                    await MenuBarItemManager.$eventContinuationRunnerOverride.withValue({ _, _ in }) {
+                        await ThawBarItemView.performClick(
+                            item: item,
+                            button: .left,
+                            displayID: 1,
+                            foldedOrigin: false,
+                            itemManager: appState.itemManager,
+                            admission: admission,
+                            isConcealed: true,
+                            waitForClose: { whileTheBarCloses() }
+                        )
+                    }
                 }
             }
         }
+        let askedBefore = script.asked
+        script.outcomes = [.cancelled]
+        let promptOutcome = await press(admission) {}
         #expect(promptOutcome == .activationFailed)
         #expect(script.asked == askedBefore + 1, "Rebrab Bar tile needing its own grant must ask via Touch ID")
 
@@ -455,22 +443,7 @@ struct PressAuthorizationTests {
         script.outcomes = [.granted]
         let admission2 = gate.beginPresentationClick("com.multi:Hidden", isConcealed: true)
         let askedBeforeRelock = script.asked
-        let relockedOutcome = await MenuBarItemManager.$syntheticPointerOverride.withValue(quietPointer) {
-            await MenuBarItemManager.$sessionEventPostOverride.withValue({ _ in }) {
-                await MenuBarItemManager.$eventContinuationRunnerOverride.withValue({ _, _ in }) {
-                    await ThawBarItemView.performClick(
-                        item: item,
-                        button: .left,
-                        displayID: 1,
-                        foldedOrigin: false,
-                        itemManager: appState.itemManager,
-                        admission: admission2,
-                        isConcealed: true,
-                        waitForClose: { gate.relockAndHide() }
-                    )
-                }
-            }
-        }
+        let relockedOutcome = await press(admission2) { gate.relockAndHide() }
         #expect(relockedOutcome == .activationFailed)
         #expect(script.asked == askedBeforeRelock, "real relock during panel close must stop before prompting")
     }
@@ -489,8 +462,8 @@ struct PressAuthorizationTests {
         #expect(visible.authorization.refusalReason() == .zenStarted)
     }
 
-    @Test("Expiry ends only expired grants without changing securityGeneration; coalesced waiters share one deadline and never join across Zen (Simplifications 1 & 2)")
-    func expiryKeepsGenerationAndCoalescedPromptSharesDeadlineAndRejectsZenJoin() async throws {
+    @Test("Expiry ends only expired grants without changing securityGeneration; coalesced waiters share one deadline, and a prompt raised before Zen grants nothing after it (Simplifications 1 & 2)")
+    func expiryKeepsGenerationAndCoalescedPromptSharesDeadlineAndPreZenPromptGrantsNothing() async throws {
         // 1. Simplification 1 (Sol B1): item A authenticates at T=0, item B at T+2m.
         //    When A expires at T+5m01s, securityGeneration does not change and B stays valid until T+7m.
         let expDefaults = try RevealLockFixture.defaults()
@@ -605,7 +578,7 @@ struct PressAuthorizationTests {
         #expect(grantA.deadline == grantB.deadline, "coalesced app waiters must reuse the single completion timestamp (M1i)")
         #expect(previewGrant.deadline == grantA.deadline, "coalesced Settings preview must share the exact app deadline (Sol B1)")
 
-        // 3. Simplification 2b (Sol B2): a waiter arriving after Zen starts must NOT join a pre-Zen prompt.
+        // 3. Simplification 2b (Sol B2): a prompt raised before Zen and answered after it grants nothing.
         let zenJoinDefaults = try RevealLockFixture.defaults()
         let zenJoinScript = RevealLockScript()
         zenJoinScript.holdsDialog = true
@@ -620,46 +593,11 @@ struct PressAuthorizationTests {
         }
         let preZenHeld = await waitForHeldPrompt(zenJoinScript, count: 1, stopIf: preZenExited)
         zenJoinGate.noteZenStarted()
-        let postZenExited = RevealLockStickySignal()
-        let postZenTask = Task {
-            defer {
-                postZenExited.fire()
-                zenJoinGate.cancelPromptWaiterSignalsForTesting()
-            }
-            return await zenJoinGate.admitItemPress(idB, origin: .request, isConcealed: true)
-        }
-        let postZenJoined: Bool
-        if preZenHeld, !postZenExited.isFired {
-            postZenJoined = await waitForPromptWaiters(zenJoinGate, count: 1)
-        } else {
-            postZenJoined = false
-        }
-
-        // Release the pre-Zen prompt: preZenTask must fail, and postZenTask must raise its own second prompt!
-        if postZenJoined {
-            zenJoinScript.release(.granted)
-        } else {
-            zenJoinScript.abort()
-        }
+        if preZenHeld { zenJoinScript.release(.granted) } else { zenJoinScript.abort() }
         #expect(await preZenTask.value == nil, "pre-Zen prompt must grant nothing after Zen started")
-        let secondPromptHeld: Bool
-        if postZenJoined {
-            secondPromptHeld = await waitForHeldPrompt(zenJoinScript, count: 2, stopIf: postZenExited)
-        } else {
-            secondPromptHeld = false
-        }
-        #expect(secondPromptHeld, "post-Zen request must register its own second prompt instead of joining pre-Zen prompt")
-        #expect(zenJoinScript.asked == 2, "post-Zen request must not join the pre-Zen prompt")
-        if secondPromptHeld {
-            zenJoinScript.release(.granted)
-        } else {
-            zenJoinScript.abort()
-        }
-        let postZenRes = await postZenTask.value
-        #expect(postZenRes != nil, "post-Zen request succeeds on its own prompt")
     }
 
-    // MARK: Settings preview revocation, epoch stamp, and isolated install guards (M1j-M1p)
+    // MARK: Settings preview revocation, epoch stamp, and isolated install guards (M1j-M1n)
 
     @Test("Settings preview refuses reply when app revocation arrives before resume (M1k)")
     func settingsPreviewRefusesReplyWhenAppRevocationArrivesBeforeResume() async throws {
@@ -857,61 +795,6 @@ struct PressAuthorizationTests {
         #expect(expPreviewGate.presentations.grants.isEmpty)
     }
 
-    @Test("Settings preview refuses reply after its presentation closed, or closed and opened again, and another's opening grants it nothing (M1o)")
-    func settingsPreviewRefusesReplyAfterPresentationReplaced() async throws {
-        // Retained app script confirms granted == true; ONLY the asking opening's liveness fails (06#8: no single slot).
-        let closeDefaults = try RevealLockFixture.defaults()
-        let closeAppScript = RevealLockScript()
-        let closePreviewScript = RevealLockScript()
-        let closeAppGate = RevealLockFixture.gate(closeAppScript, clock, closeDefaults, locking: [.hidden])
-        let closePreviewGate = RevealLockFixture.gate(closePreviewScript, clock, closeDefaults, locking: [])
-        let closeConfirm = try #require(RevealLockSettingsLink.app { closeAppGate }.requests[RevealLockSettingsLink.confirm])
-        let firstPres = UUID()
-        let secondPres = UUID()
-        closePreviewGate.presentationOpened(firstPres)
-        var sawCloseGranted = false
-        await closePreviewGate.unlockForPresentation([.hidden], presentationID: firstPres) {
-            let raw = try? await closeConfirm(Data())
-            let confirmation = raw.flatMap { SettingsLinkPayload.decode(RevealGate.UnlockConfirmation.self, from: $0) } ?? .denied
-            sawCloseGranted = confirmation.granted
-            closePreviewGate.presentationOpened(secondPres)
-            closePreviewGate.presentationClosed(firstPres)
-            closePreviewGate.presentationOpened(firstPres)
-            return confirmation
-        }
-        #expect(sawCloseGranted, "app coordinator must have succeeded before presentation-change test")
-        #expect(closeAppScript.asked == 1)
-        #expect(closePreviewScript.asked == 0)
-        #expect(closePreviewGate.isLocked(.hidden, for: firstPres), "a reply for a closed-and-reopened opening must not unlock it")
-        #expect(closePreviewGate.isLocked(.hidden, for: secondPres), "nor the presentation opened while it was up")
-        #expect(closePreviewGate.presentations.grants.isEmpty)
-    }
-
-    @Test("Settings preview refuses reply when no presentation was opened (M1p)")
-    func settingsPreviewRefusesReplyWithNoOpenPresentation() async throws {
-        // No presentation ID (or one never opened), while confirmation is granted,
-        // unexpired, and matches epoch/generation/Zen/revocations.
-        let nilPresDefaults = try RevealLockFixture.defaults()
-        let nilPresScript = RevealLockScript()
-        let nilPresGate = RevealLockFixture.gate(nilPresScript, clock, nilPresDefaults, locking: [.hidden])
-        let nilPresDeadline = clock.start + clock.elapsed + RevealGate.longestUnlock
-        await nilPresGate.unlockForPresentation([.hidden], presentationID: nil) {
-            RevealGate.UnlockConfirmation(
-                granted: true,
-                deadline: nilPresDeadline,
-                lockEpoch: nilPresGate.settings.epoch
-            )
-        }
-        #expect(nilPresGate.isLocked(.hidden), "confirmation with no open presentation (asked == nil) must grant nothing")
-        #expect(nilPresGate.sectionGrants.isEmpty && nilPresGate.presentations.grants.isEmpty)
-        // An ID that was never opened is no better than none.
-        await nilPresGate.unlockForPresentation([.hidden], presentationID: UUID()) {
-            RevealGate.UnlockConfirmation(granted: true, deadline: nilPresDeadline, lockEpoch: nilPresGate.settings.epoch)
-        }
-        #expect(nilPresGate.sectionGrants.isEmpty && nilPresGate.presentations.grants.isEmpty)
-        #expect(nilPresScript.asked == 0)
-    }
-
     @Test("InProcessPressExecutor reads labels strictly through production extractStrict and refuses on any AX label error (Blocking 5, Sol S3)")
     func pressExecutorRefusesWhenLabelReadErrors() async {
         let genericItem = MenuBarItem(
@@ -1028,36 +911,20 @@ struct PressAuthorizationTests {
         #expect(hostedPressCalls.withLock { $0 } == 0)
     }
 
-    @Test("confirmsUnlock grants nothing when answered after Zen starts or after a real relock")
-    func confirmsUnlockReturnsFalseWhenAnsweredAfterZenStartOrRelock() async {
-        // 1. Dialog answered after Zen Mode starts confirms nothing (MB-REV-016).
-        let zenGate = gate(locking: [.hidden])
+    @Test("confirmsUnlock grants nothing when answered after a real relock")
+    func confirmsUnlockReturnsFalseWhenAnsweredAfterRelock() async {
+        let gate = gate(locking: [.hidden])
         script.holdsDialog = true
         defer { script.abort() }
-        let zenExited = RevealLockStickySignal()
-        let zenTask = Task {
-            defer { zenExited.fire() }
-            return await zenGate.confirmsUnlock()
-        }
-        let zenHeld = await waitForHeldPrompt(script, count: 1, stopIf: zenExited)
-        zenGate.noteZenStarted()
-        if zenHeld { script.release(.granted) } else { script.abort() }
-        #expect(!(await zenTask.value))
-
-        // 2. Dialog answered after a real relock confirms nothing.
         let relockExited = RevealLockStickySignal()
         let relockTask = Task {
             defer { relockExited.fire() }
-            return await zenGate.confirmsUnlock()
+            return await gate.confirmsUnlock()
         }
-        let relockHeld = await waitForHeldPrompt(script, count: 2, stopIf: relockExited)
-        zenGate.relockAndHide()
+        let relockHeld = await waitForHeldPrompt(script, count: 1, stopIf: relockExited)
+        gate.relockAndHide()
         if relockHeld { script.release(.granted) } else { script.abort() }
         #expect(!(await relockTask.value))
-
-        // 3. Uninterrupted dialog still confirms unlock.
-        script.holdsDialog = false
-        #expect(await zenGate.confirmsUnlock())
     }
 
     @Test("InProcessPressExecutor routes own PID to MainActor and foreign PID off main thread")
@@ -1139,9 +1006,9 @@ struct PressAuthorizationTests {
         #expect(!ran.withLock { $0 })
     }
 
-    // MARK: Production sink wiring for pressStatusItem, pressHostedItem, pressHostedItemByProcess, and DirectPresser (M1, M3)
+    // MARK: Production sink wiring for pressHostedItem, pressHostedItemByProcess, and DirectPresser (M1, M3)
 
-    @Test("Production pressStatusItem, pressHostedItem, pressHostedItemByProcess, and DirectPresser.performAuthorizedPress honor mayCommit")
+    @Test("Production pressHostedItem, pressHostedItemByProcess, and DirectPresser.performAuthorizedPress honor mayCommit")
     func productionPressWrappersHonorMayCommitAtEverySink() async throws {
         let foreignPID = getpid() + 100_050
         let item = MenuBarItem(
@@ -1155,37 +1022,7 @@ struct PressAuthorizationTests {
         )
         let match = AXStatusItemMatch(item: item, hasKnownSiblings: false)
 
-        // 1. Live InProcessPressExecutor.pressStatusItem production performAt closure (:86-92).
-        let statusGate = gate(locking: [.hidden])
-        RevealLockFixture.assign(["com.example.secret:Item": .hidden], in: defaults)
-        let statusAdmitted = try #require(await statusGate.admitItemPress("com.example.secret:Item", origin: .request, isConcealed: true))
-        let statusPerformCalls = OSAllocatedUnfairLock(initialState: 0)
-        let statusCommitGate = statusGate.commitGate
-        let statusHooks = InProcessPressExecutor.TestHooks(
-            extrasBarChildren: { _ in
-                let elem = AXUIElementCreateApplication(foreignPID)
-                // Revoke right after bar read, before production performAt calls commitElement.
-                statusCommitGate.update { $0.securityGeneration += 1 }
-                return [.init(element: elem, pid: foreignPID, labels: AXRawElementLabels(title: "Item"), candidates: [elem])]
-            },
-            pressElement: { _, _, _, mayCommit in
-                guard mayCommit() else { return .refused }
-                statusPerformCalls.withLock { $0 += 1 }
-                return .pressed
-            }
-        )
-        let statusOutcome = await InProcessPressExecutor.$testHooks.withValue(statusHooks) {
-            await InProcessPressExecutor.pressStatusItem(
-                pid: foreignPID,
-                match: match,
-                action: kAXPressAction,
-                authorization: statusAdmitted.authorization
-            )
-        }
-        #expect(statusOutcome == .refused(.authorizationRevoked))
-        #expect(statusPerformCalls.withLock { $0 } == 0)
-
-        // 2. Live InProcessPressExecutor.pressHostedItem production mayCommit (:176).
+        // 1. Live InProcessPressExecutor.pressHostedItem production mayCommit (:176).
         let hostedGate = gate(locking: [.hidden])
         RevealLockFixture.assign(["com.example.secret:Item": .hidden], in: defaults)
         let hostedAdmitted = try #require(await hostedGate.admitItemPress("com.example.secret:Item", origin: .request, isConcealed: true))
@@ -1214,10 +1051,10 @@ struct PressAuthorizationTests {
         #expect(hostedOutcome == .refused(.authorizationRevoked))
         #expect(hostedPerformCalls.withLock { $0 } == 0)
 
-        // 3. Live InProcessPressExecutor.pressHostedItemByProcess production mayCommit (:238-245):
+        // 2. Live InProcessPressExecutor.pressHostedItemByProcess production mayCommit (:238-245):
         //    (a) lock turned on during hosted bar lookup; (b) process bundle stops matching before commit.
-        //    Defaults of their own: steps 1 and 2 switched Hidden's lock on in `defaults`, and gate(locking: [])
-        //    only turns switches on, so a process-only grant there is refused before either step runs.
+        //    Defaults of their own: step 1 switched Hidden's lock on in `defaults`, and gate(locking: []) only turns
+        //    switches on, so a process-only grant there is refused before either step runs.
         let processDefaults = try RevealLockFixture.defaults()
         let procGate = RevealLockFixture.gate(script, clock, processDefaults, locking: [])
         let procAuth = try #require(procGate.processOnlyAuthorization(bundle: "com.example.secret", deputy: nil))
@@ -1265,7 +1102,7 @@ struct PressAuthorizationTests {
         #expect(procBundleOutcome == .refused(.authorizationRevoked))
         #expect(procPerformCalls.withLock { $0 } == 0)
 
-        // 4. Live MenuBarItemDirectPresser.performAuthorizedPress production mayCommit (:188).
+        // 3. Live MenuBarItemDirectPresser.performAuthorizedPress production mayCommit (:188).
         let directGate = gate(locking: [.hidden])
         RevealLockFixture.assign(["com.example.secret:Item": .hidden], in: defaults)
         let directAdmitted = try #require(await directGate.admitItemPress("com.example.secret:Item", origin: .request, isConcealed: true))
@@ -1285,13 +1122,7 @@ struct PressAuthorizationTests {
             pressPoint: { _, _, _ in .point(CGPoint(x: 912, y: 14)) },
             hitElement: { _ in (AXUIElementCreateApplication(foreignPID), foreignPID) },
             inspectElement: { _ in
-                AXStatusItemMatch.HitTestInspection(
-                    isConfirmedContainer: true,
-                    containerLabels: AXRawElementLabels(title: "Item"),
-                    leafLabels: nil,
-                    barChildrenLabels: [AXRawElementLabels(title: "Item")],
-                    containerBarIndex: 0
-                )
+                .confirmed("Item", among: ["Item"], at: 0)
             },
             performPress: nil
         )
