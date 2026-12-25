@@ -443,6 +443,11 @@ struct NowPlayingFeedTests {
         #expect(rig.feed.value(for: .title) == .none)
     }
 
+    @Test("The limit on asking again is measured on the system's uptime")
+    func limitUsesUptime() {
+        #expect(abs(NowPlayingFeed.liveUptime() - ProcessInfo.processInfo.systemUptime) < 1)
+    }
+
     @Test("Stopping doesn't wait for the reader's queue, so a stalled read can't hold the main thread")
     func stopDoesNotBlock() {
         let rig = Rig()
@@ -789,8 +794,9 @@ struct NowPlayingFeedTests {
 
     // MARK: The words
 
-    @Test("The editor's caption says a title can come from a private window")
+    @Test("One caption says a crash turned it off, and the editor's says a title can come from a private window")
     func captions() {
+        #expect(NowPlayingCaption.off(.keptOffAfterCrash).contains("Turned off after a crash"))
         #expect(NowPlayingCaption.editor.contains("a private window included"), "The plan's disclosure that a title can come from a web page")
     }
 
