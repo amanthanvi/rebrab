@@ -12,7 +12,7 @@ import Testing
 
 /// The permission watch (ONB-016): transitions only, never a startup value; Screen Recording taken back only on a
 /// confirmed revocation or a refused capture; never a request. Fake reads, a private gate and private centers: no test
-/// reads TCC or hears the app's own notifications.
+/// hears the app's own notifications, and only liveSteadyRead reads TCC, by preflight.
 @MainActor
 @Suite("Permission watch", .serialized, .scratchDefaults)
 struct PermissionWatchTests {
@@ -154,6 +154,181 @@ struct PermissionWatchTests {
         rig.asks.expectNone()
     }
 
+    // MARK: A steady grant, read off the main thread
+
+    @Test("The live read of a steady grant needs no main thread: it answers while the main thread waits")
+    func liveSteadyRead() throws {
+        let read = try #require(PermissionWatch.Read.live.steadyPreflight)
+        let answered = DispatchSemaphore(value: 0)
+        Task.detached {
+            _ = await read()
+            answered.signal()
+        }
+        #expect(answered.wait(timeout: .now() + 5) == .success)
+    }
+
+    @Test("Only the first look at a grant reads on the main thread; steady ones don't, and true changes nothing")
+    func steadyGrant() async throws {
+        let rig = Rig(trusted: true, screenRecording: true, slow: SlowPreflight())
+        let collector = Collector(rig.watch.transitions())
+        rig.watch.readNow(screenRecordingWhileUngranted: false, cause: "tick")
+        #expect(rig.reads.preflightReads == 1 && rig.slow.started == 0)
+        for look in 1 ... 3 {
+            rig.watch.readNow(screenRecordingWhileUngranted: look == 2, cause: "tick")
+            try await rig.answer(true)
+            #expect(rig.slow.started == look)
+        }
+        #expect(rig.reads.preflightReads == 1)
+        #expect(rig.slow.onMainThread == 0)
+        #expect(rig.permissions.screenRecording.hasPermission)
+        #expect(collector.values.isEmpty && rig.capture.adopted.isEmpty && rig.sleeps.values.isEmpty)
+        rig.asks.expectNone()
+    }
+
+    @Test("Looks asked for during a slow read never start a second: they share one afterwards")
+    func oneAtATime() async throws {
+        let rig = Rig(trusted: true, screenRecording: true, slow: SlowPreflight())
+        for _ in 0 ..< 20 {
+            rig.watch.readNow(screenRecordingWhileUngranted: false, cause: "tick")
+        }
+        try await rig.answer(true)
+        #expect(rig.watch.steadyRead != nil, "the looks asked for meanwhile get theirs")
+        try await rig.answer(true)
+        #expect(rig.watch.steadyRead == nil)
+        #expect(rig.slow.started == 2 && rig.reads.preflightReads == 1)
+    }
+
+    @Test("A false answer decides nothing: the main actor reads again, and only its own false begins a confirmation")
+    func falseAnswerReadsAgain() async throws {
+        let rig = Rig(trusted: true, screenRecording: true, preflight: [true, true, false, false], slow: SlowPreflight())
+        let collector = Collector(rig.watch.transitions())
+        rig.watch.readNow(screenRecordingWhileUngranted: false, cause: "tick")
+        rig.watch.readNow(screenRecordingWhileUngranted: false, cause: "tick")
+        try await rig.answer(false)
+        #expect(rig.reads.preflightReads == 2)
+        #expect(rig.sleeps.values.isEmpty, "read again, it was true")
+
+        rig.watch.readNow(screenRecordingWhileUngranted: false, cause: "tick")
+        try await rig.answer(false)
+        await rig.watch.confirmationFinished()
+        #expect(rig.reads.preflightReads == 4, "this one and the confirming one, a second later")
+        #expect(rig.sleeps.values == [PermissionWatch.confirmDelay])
+        #expect(rig.capture.adopted == [false] && rig.capture.retired == 1)
+        try await collector.wait(for: 1)
+        #expect(collector.values == [Transition(grant: .screenRecording, granted: false)])
+    }
+
+    @Test("Turned on after a look that said no, then adopted by the app's own refresh: told, and a relaunch offered")
+    func regainBeforeTheAppsOwnRefresh() async throws {
+        let rig = Rig(trusted: true, screenRecording: true, preflight: [true, false, true], slow: SlowPreflight())
+        let collector = Collector(rig.watch.transitions())
+        rig.watch.readNow(screenRecordingWhileUngranted: false, cause: "tick")
+        rig.watch.captureDeclined()
+        rig.watch.readNow(screenRecordingWhileUngranted: true, cause: "activation")
+        #expect(!rig.permissions.screenRecording.hasPermission)
+        // The app becomes active: the watch hears it first, then Screen Recording's own refresh adopts what it reads.
+        rig.watch.readNow(screenRecordingWhileUngranted: true, cause: "activation")
+        rig.permissions.screenRecording.adopt(true)
+        #expect(rig.watch.lostWhileRunning.isEmpty && rig.watch.screenRecordingPendingRelaunch)
+        #expect(rig.capture.adopted == [false, true])
+        try await collector.wait(for: 2)
+        #expect(collector.values.map(\.granted) == [false, true])
+        #expect(rig.slow.started == 0, "with no grant, every read is the main actor's own")
+    }
+
+    @Test("A capture refused after a regain stands: no read that began before the grant is left to bring it back")
+    func refusalAfterARegain() async throws {
+        let rig = Rig(trusted: true, screenRecording: false, preflight: [true], slow: SlowPreflight())
+        let collector = Collector(rig.watch.transitions())
+        rig.watch.readNow(screenRecordingWhileUngranted: true, cause: "activation")
+        rig.permissions.screenRecording.adopt(true)
+        rig.watch.captureDeclined()
+        try await collector.wait(for: 2)
+        try await Task.sleep(for: .milliseconds(50))
+        #expect(collector.values.map(\.granted) == [true, false])
+        #expect(!rig.permissions.screenRecording.hasPermission)
+        #expect(rig.slow.started == 0)
+    }
+
+    @Test("A capture refused during a read stands, whatever the read says: no regain, no confirmation", arguments: [true, false])
+    func refusedDuringARead(answer: Bool) async throws {
+        let rig = Rig(trusted: true, screenRecording: true, preflight: [true], slow: SlowPreflight())
+        let collector = Collector(rig.watch.transitions())
+        rig.watch.readNow(screenRecordingWhileUngranted: false, cause: "tick")
+        rig.watch.readNow(screenRecordingWhileUngranted: true, cause: "activation")
+        rig.watch.readNow(screenRecordingWhileUngranted: true, cause: "resume")
+        rig.watch.captureDeclined()
+        try await rig.answer(answer)
+        #expect(!rig.permissions.screenRecording.hasPermission)
+        #expect(rig.watch.steadyRead == nil && rig.sleeps.values.isEmpty)
+        #expect(rig.reads.preflightReads == 1 && rig.slow.started == 1)
+        #expect(rig.capture.adopted == [false] && rig.capture.retired == 1)
+        try await collector.wait(for: 1)
+        #expect(collector.values.map(\.granted) == [false])
+    }
+
+    @Test("Lost and granted again elsewhere during a read: the late answer is dropped, and the look that replaces it judges by now", arguments: [true, false])
+    func changedDuringARead(answer: Bool) async throws {
+        let rig = Rig(trusted: true, screenRecording: true, preflight: [true, false], slow: SlowPreflight())
+        rig.watch.readNow(screenRecordingWhileUngranted: false, cause: "tick")
+        rig.watch.readNow(screenRecordingWhileUngranted: false, cause: "tick")
+        rig.watch.captureDeclined()
+        rig.watch.readNow(screenRecordingWhileUngranted: true, cause: "activation")
+        // As ScreenCaptureKit's probe does, while the preflight lags it.
+        rig.permissions.screenRecording.adopt(true)
+        try await rig.answer(answer)
+        #expect(rig.reads.preflightReads == 3, "looked again")
+        #expect(rig.permissions.screenRecording.hasPermission, "a preflight that lags the grant never takes it back")
+        #expect(rig.sleeps.values.isEmpty)
+        rig.watch.readNow(screenRecordingWhileUngranted: false, cause: "tick")
+        #expect(rig.reads.preflightReads == 4 && rig.slow.started == 1, "not steady, so read on the main actor")
+    }
+
+    @Test("A false answer dropped because the grant went still counts as read: a grant the preflight then lags behind is kept")
+    func droppedFalseAnswerCounts() async throws {
+        let rig = Rig(trusted: true, screenRecording: true, preflight: [true, false], slow: SlowPreflight())
+        rig.watch.readNow(screenRecordingWhileUngranted: false, cause: "tick")
+        rig.watch.readNow(screenRecordingWhileUngranted: false, cause: "tick")
+        rig.watch.captureDeclined()
+        try await rig.answer(false)
+        rig.permissions.screenRecording.adopt(true)
+        rig.watch.readNow(screenRecordingWhileUngranted: false, cause: "tick")
+        #expect(rig.reads.preflightReads == 2 && rig.slow.started == 1, "not steady, so read on the main actor")
+        #expect(rig.sleeps.values.isEmpty, "false before and false now begins no confirmation")
+        #expect(rig.permissions.screenRecording.hasPermission)
+    }
+
+    @Test("Unless something read true after it began: then a later revocation is still seen")
+    func droppedFalseAnswerIsOlder() async throws {
+        let rig = Rig(trusted: true, screenRecording: true, preflight: [true, true, false], slow: SlowPreflight())
+        rig.watch.readNow(screenRecordingWhileUngranted: false, cause: "tick")
+        rig.watch.readNow(screenRecordingWhileUngranted: false, cause: "tick")
+        rig.watch.captureDeclined()
+        rig.watch.readNow(screenRecordingWhileUngranted: true, cause: "activation")
+        #expect(rig.permissions.screenRecording.hasPermission, "back")
+        rig.watch.captureDeclined()
+        try await rig.answer(false)
+        rig.permissions.screenRecording.adopt(true)
+        rig.watch.readNow(screenRecordingWhileUngranted: false, cause: "tick")
+        try await rig.answer(false)
+        await rig.watch.confirmationFinished()
+        #expect(rig.sleeps.values == [PermissionWatch.confirmDelay])
+        #expect(!rig.permissions.screenRecording.hasPermission)
+    }
+
+    @Test("A slow read doesn't keep a watch that is gone")
+    func watchGone() async throws {
+        let slow = SlowPreflight()
+        var rig: Rig? = Rig(trusted: true, screenRecording: true, slow: slow)
+        weak let watch = rig?.watch
+        rig?.watch.readNow(screenRecordingWhileUngranted: false, cause: "tick")
+        rig?.watch.readNow(screenRecordingWhileUngranted: false, cause: "tick")
+        try await until { slow.waiting == 1 }
+        rig = nil
+        #expect(watch == nil)
+        slow.answer(false)
+    }
+
     // MARK: Fakes
 
     typealias Transition = PermissionWatch.Transition
@@ -189,6 +364,31 @@ private final class Reads {
     func nextPreflight() -> Bool {
         preflightReads += 1
         return preflight.count > 1 ? preflight.removeFirst() : preflight[0]
+    }
+}
+
+/// A steady grant's read that answers only when it's told to, as a slow one does.
+@MainActor
+private final class SlowPreflight {
+    private(set) var started = 0
+    private(set) var onMainThread = 0
+    private var continuations: [CheckedContinuation<Bool, Never>] = []
+
+    var waiting: Int { continuations.count }
+
+    /// onMain: the thread the watch called its read on.
+    func read(onMain: Bool) async -> Bool {
+        started += 1
+        onMainThread += onMain ? 1 : 0
+        return await withCheckedContinuation { continuations.append($0) }
+    }
+
+    func answer(_ granted: Bool) {
+        guard !continuations.isEmpty else {
+            Issue.record("no read is waiting for an answer")
+            return
+        }
+        continuations.removeFirst().resume(returning: granted)
     }
 }
 
@@ -272,14 +472,17 @@ private final class Rig {
     let sleeps: SleepLog
     let permissions: AppPermissions
     let watch: PermissionWatch
+    let slow: SlowPreflight
 
-    init(trusted: Bool, screenRecording: Bool, preflight: [Bool]? = nil) {
+    /// Without a slow read, every read is the main actor's own.
+    init(trusted: Bool, screenRecording: Bool, preflight: [Bool]? = nil, slow: SlowPreflight? = nil) {
         let reads = Reads(trusted: trusted, preflight: preflight ?? [screenRecording])
         let asks = Asks(), capture = CaptureLog(), sleeps = SleepLog()
         self.reads = reads
         self.asks = asks
         self.capture = capture
         self.sleeps = sleeps
+        self.slow = slow ?? SlowPreflight()
         permissions = AppPermissions(
             accessibility: AccessibilityPermission(stub: asks.stub(granted: trusted)),
             screenRecording: ScreenRecordingPermission(stub: asks.stub(granted: screenRecording)),
@@ -287,9 +490,11 @@ private final class Rig {
             controlCenterAppList: ControlCenterAppListPermission(stub: asks.stub(granted: true))
         )
         permissions.stopAllChecks()
+        var read = PermissionWatch.Read(accessibility: reads.accessibility, screenRecordingPreflight: reads.nextPreflight)
+        if let slow { read.steadyPreflight = { await slow.read(onMain: pthread_main_np() != 0) } }
         watch = PermissionWatch(
             permissions: permissions,
-            read: .init(accessibility: reads.accessibility, screenRecordingPreflight: reads.nextPreflight),
+            read: read,
             capture: .init(
                 adoptCache: { capture.adopted.append($0) },
                 notePreflightSeenTrue: { capture.seenTrue += 1 },
@@ -298,6 +503,14 @@ private final class Rig {
             sleep: { sleeps.values.append($0) },
             trustChanged: { sleeps.trustChanges += 1 }
         )
+    }
+
+    /// Answers the read under way and waits for the watch to have heard it.
+    func answer(_ granted: Bool) async throws {
+        try await until { slow.waiting == 1 }
+        let ended = watch.steadyRead
+        slow.answer(granted)
+        try await until { watch.steadyRead != ended }
     }
 
     func triggers(gate: IdleGate, interval: TimeInterval = 0.05) -> PermissionWatch.Triggers {
