@@ -26,6 +26,9 @@ import ThawCapture
 ///   read. A revocation counts only when the preflight that read true reads false twice, a second apart: a grant the
 ///   ScreenCaptureKit probe established while the preflight still lags it is never taken back. A capture the person
 ///   refused (ScreenCapture.noteCaptureFailure) counts too. A regain while running leaves the grant pending a relaunch.
+///   While the grant is steady (isSteady) the preflight runs off the main thread, since macOS checks a granted app's
+///   signature again at every read. It only ever says that nothing changed: for any other answer the main actor reads
+///   again and decides, as it does whenever the grant isn't steady.
 ///
 /// Owners hear transitions only, through transitions(); nothing is sent for the state at startup.
 @MainActor
@@ -45,10 +48,13 @@ final class PermissionWatch {
     struct Read {
         var accessibility: () -> Bool
         var screenRecordingPreflight: () -> Bool
+        /// The same preflight off the main thread, for a steady grant. Without one, every read is the one above.
+        var steadyPreflight: (@concurrent @Sendable () async -> Bool)?
 
         static let live = Read(
             accessibility: { AXIsProcessTrustedWithOptions(["AXTrustedCheckOptionPrompt": false] as CFDictionary) },
-            screenRecordingPreflight: { CGPreflightScreenCaptureAccess() }
+            screenRecordingPreflight: { CGPreflightScreenCaptureAccess() },
+            steadyPreflight: { CGPreflightScreenCaptureAccess() }
         )
     }
 
@@ -83,10 +89,19 @@ final class PermissionWatch {
     @ObservationIgnored private let sleep: @MainActor (Duration) async -> Void
     @ObservationIgnored private let trustChanged: () -> Void
     @ObservationIgnored var accessibilityRead: ((_ trusted: Bool, _ changed: Bool) -> Void)?
-    @ObservationIgnored private var lastPreflight: Bool?
+    @ObservationIgnored private var lastPreflight: Bool? {
+        didSet { steadyReadIsNewest = false }
+    }
+
     /// Independent Accessibility baseline so a direct refresh of the permissions state cannot swallow a watch transition (Sol SF2).
     @ObservationIgnored private var lastObservedAccessibility: Bool?
     @ObservationIgnored private var confirming: Task<Void, Never>?
+    /// The read of a steady grant under way. There is never a second one.
+    @ObservationIgnored private(set) var steadyRead: Task<Void, Never>?
+    /// Whether nothing has read since that one began.
+    @ObservationIgnored private var steadyReadIsNewest = false
+    /// The cause of the look asked for while that read was under way, which may have begun before the change.
+    @ObservationIgnored private var askedMeanwhile: String?
     @ObservationIgnored private var subscribers: [UUID: AsyncStream<Transition>.Continuation] = [:]
     @ObservationIgnored private var sinks: Set<AnyCancellable> = []
     @ObservationIgnored private var tick: AnyCancellable?
@@ -178,7 +193,7 @@ final class PermissionWatch {
         guard let permissions else { return }
         readAccessibility(permissions.accessibility, cause: cause)
         guard permissions.screenRecording.hasPermission || screenRecordingWhileUngranted else { return }
-        readScreenRecording(permissions.screenRecording, cause: cause)
+        look(at: permissions.screenRecording, cause: cause)
     }
 
     /// A capture failed with the person's refusal of Screen Recording.
@@ -209,6 +224,45 @@ final class PermissionWatch {
         diagLog.warning("Accessibility \(trusted ? "is back" : "is off") (\(cause))")
         accessibilityRead?(trusted, true)
         publish(Transition(grant: .accessibility, granted: trusted))
+    }
+
+    /// Granted, and read true last time: a read that is true again changes nothing.
+    private func isSteady(_ screenRecording: Permission) -> Bool {
+        screenRecording.hasPermission && lastPreflight == true
+    }
+
+    private func look(at screenRecording: Permission, cause: String) {
+        guard isSteady(screenRecording), let steadyPreflight = read.steadyPreflight else {
+            readScreenRecording(screenRecording, cause: cause)
+            return
+        }
+        guard steadyRead == nil else {
+            askedMeanwhile = askedMeanwhile ?? cause
+            return
+        }
+        steadyReadIsNewest = true
+        // Weak: a slow read doesn't keep a watch that is gone.
+        steadyRead = Task { [weak self] in
+            let granted = await steadyPreflight()
+            self?.steadyReadEnded(granted, cause: cause)
+        }
+    }
+
+    private func steadyReadEnded(_ granted: Bool, cause: String) {
+        let asked = askedMeanwhile
+        steadyRead = nil
+        askedMeanwhile = nil
+        guard let screenRecording = permissions?.screenRecording, screenRecording.hasPermission else {
+            // Gone meanwhile, as when a capture was refused. This look was at a grant, so it can't bring one back; that it
+            // read false still counts, or a grant the preflight lags behind would look revoked later.
+            if !granted, steadyReadIsNewest { lastPreflight = false }
+            return
+        }
+        if !granted || !isSteady(screenRecording) {
+            readScreenRecording(screenRecording, cause: cause)
+        } else if let asked {
+            look(at: screenRecording, cause: asked)
+        }
     }
 
     private func readScreenRecording(_ screenRecording: Permission, cause: String) {
