@@ -24,28 +24,6 @@ struct ProfileGroupsLandingTests {
     private static let xray = World.item("Xray", "X")
     private static let yankee = World.item("Yankee", "Y")
 
-    /// Holds the first wave until opened; later waves pass at once.
-    @MainActor
-    final class WaveGate {
-        private(set) var calls = 0
-        private var waiting: CheckedContinuation<Void, Never>?
-        private var isOpen = false
-
-        func run() async -> MenuBarItemSpacingManager.ApplyOutcome {
-            calls += 1
-            if calls == 1, !isOpen {
-                await withCheckedContinuation { waiting = $0 }
-            }
-            return .init(didRelaunch: false, recoveredBundleIDs: [], failedAppNames: [])
-        }
-
-        func open() {
-            isOpen = true
-            waiting?.resume()
-            waiting = nil
-        }
-    }
-
     /// The folder's state an apply that doesn't commit must leave as it was.
     @MainActor
     private struct Kept: Equatable {
@@ -101,13 +79,7 @@ struct ProfileGroupsLandingTests {
         world.folder(folder, true)
         try #require(world.section(Self.alpha) == .hidden)
 
-        let source = icons.appending(path: "source.png")
-        let rep = try #require(NSBitmapImageRep(
-            bitmapDataPlanes: nil, pixelsWide: 8, pixelsHigh: 8, bitsPerSample: 8, samplesPerPixel: 4,
-            hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0
-        ))
-        try #require(rep.representation(using: .png, properties: [:])).write(to: source)
-        let name = try GroupFolderIcons.importImage(from: source, into: icons)
+        let name = try World.importPicture(into: icons)
         world.folders.setStyle(GroupFolders.Style(imageName: name), for: folder)
         let picture = try #require(GroupFolderIcons.fileURL(forName: name, in: icons))
 
@@ -117,7 +89,7 @@ struct ProfileGroupsLandingTests {
 
     /// Runs an apply with the wave standing in for spacing, and waits for its task.
     /// input nil runs the production preflight and backup, as controllerNotWorking needs (B-3).
-    private func apply(_ profile: Profile, _ setup: Setup, gate: WaveGate = WaveGate(), stubbed: Bool = true) async throws {
+    private func apply(_ profile: Profile, _ setup: Setup, gate: World.WaveGate = World.WaveGate(), stubbed: Bool = true) async throws {
         let task = ProfileApplication.$testInput.withValue(stubbed ? testInput(setup) : nil) {
             ProfileManager.$spacingApplyForTesting.withValue({ await gate.run() }) {
                 setup.manager.applyProfile(profile, to: setup.world.appState, relaunchesApps: false)
@@ -145,7 +117,7 @@ struct ProfileGroupsLandingTests {
         defer { setup.cleanUp() }
         let before = setup.kept()
         let profile = try setup.profile(groups: .empty, itemOrder: Self.order)
-        let gate = WaveGate()
+        let gate = World.WaveGate()
 
         let task = ProfileApplication.$testInput.withValue(testInput(setup)) {
             ProfileManager.$spacingApplyForTesting.withValue({ await gate.run() }) {
@@ -171,7 +143,7 @@ struct ProfileGroupsLandingTests {
         let before = setup.kept()
         let older = try setup.profile(groups: .empty, itemOrder: Self.order)
         let newer = try setup.profile(groups: setup.world.groups.snapshot(), itemOrder: [:])
-        let gate = WaveGate()
+        let gate = World.WaveGate()
 
         try await ProfileApplication.$testInput.withValue(testInput(setup)) {
             try await ProfileManager.$spacingApplyForTesting.withValue({ await gate.run() }) {

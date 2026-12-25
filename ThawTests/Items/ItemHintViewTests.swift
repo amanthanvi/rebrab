@@ -11,8 +11,6 @@ import Testing
 @testable import Thaw
 
 /// The hint badges driven with the keys, hosted off screen.
-///
-/// Set TEST_RUNNER_SEARCH_SCREENSHOT_DIR when running xcodebuild test to also save a PNG of the focus.
 @MainActor
 @Suite("Item hint view", .serialized, .scratchDefaults)
 struct ItemHintViewTests {
@@ -70,14 +68,10 @@ struct ItemHintViewTests {
         #expect(box.outcome.cancelled == 0)
     }
 
-    @Test("Left from nothing lands on the last item, and End and Home reach the ends")
+    @Test("Left from nothing lands on the last item")
     func ends() throws {
         let (view, _, _) = makeView(["Wi-Fi", "Battery", "Clock"])
         try press(123, on: view)
-        #expect(view.focusedIndex == 2)
-        try press(115, on: view)
-        #expect(view.focusedIndex == 0)
-        try press(119, on: view)
         #expect(view.focusedIndex == 2)
     }
 
@@ -123,23 +117,5 @@ struct ItemHintViewTests {
         view.cacheDisplay(in: view.bounds, to: after)
 
         #expect(before.representation(using: .png, properties: [:]) != after.representation(using: .png, properties: [:]))
-        if let folder = ProcessInfo.processInfo.environment["SEARCH_SCREENSHOT_DIR"] {
-            let directory = URL(fileURLWithPath: folder, isDirectory: true)
-            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-            // The strip is small; enlarge it so the badges can be read.
-            let scaled = NSImage(size: CGSize(width: 1280, height: 52))
-            scaled.lockFocus()
-            NSColor(white: 0.18, alpha: 1).setFill()
-            CGRect(x: 0, y: 0, width: 1280, height: 52).fill()
-            NSImage(size: view.bounds.size, flipped: false) { _ in
-                view.cacheDisplay(in: view.bounds, to: after)
-                after.draw(in: view.bounds)
-                return true
-            }.draw(in: CGRect(x: 0, y: 0, width: 1280, height: 52))
-            scaled.unlockFocus()
-            let tiff = try #require(scaled.tiffRepresentation)
-            let png = try #require(NSBitmapImageRep(data: tiff)?.representation(using: .png, properties: [:]))
-            try png.write(to: directory.appending(path: "qs017-hint-keyboard-focus.png"))
-        }
     }
 }

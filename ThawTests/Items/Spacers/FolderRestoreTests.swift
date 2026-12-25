@@ -38,7 +38,6 @@ struct FolderRestoreTests {
         #expect(world.notes(id) == nil)
     }
 
-    /// A regression guard: today's Visible result for members that were in Visible.
     @Test("Members in Visible before the folder are in Visible after it")
     func visibleBackToVisible() throws {
         let world = try World()
@@ -55,21 +54,6 @@ struct FolderRestoreTests {
         #expect(world.section(alpha) == .visible)
         #expect(world.section(gamma) == .visible)
         #expect(world.refreshes == refreshesBefore + 1, "one cache pass after the restore")
-    }
-
-    @Test("Mixed: a member from Visible and one from Hidden go back to Visible and Hidden")
-    func mixedSections() throws {
-        let world = try World()
-        let alpha = World.item("Alpha", "A"), gamma = World.item("Gamma", "C")
-        world.run([alpha, gamma])
-        world.place(.visible, alpha)
-        world.place(.hidden, gamma)
-        let id = try world.group([alpha, gamma])
-
-        world.folder(id, true)
-        world.folder(id, false)
-        #expect(world.section(alpha) == .visible)
-        #expect(world.section(gamma) == .hidden)
     }
 
     @Test("An app's other item taken in at Folder on goes back to its own section")

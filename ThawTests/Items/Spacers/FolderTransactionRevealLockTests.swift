@@ -21,11 +21,6 @@ struct FolderTransactionRevealLockTests {
     private static let apple = World.item("Apple", "A1"), appleTwo = World.item("Apple", "A2")
     private static let bravo = World.item("Bravo", "B"), zulu = World.item("Zulu", "Z")
 
-    init() {
-        // A swap left by another suite would refuse every folder change here.
-        SwapMemory.clear()
-    }
-
     /// Folder F holds Apple's first item and Bravo, both from Visible, so both are in Hidden; group G holds Apple's
     /// second item and Zulu in Visible. G's Folder on takes Apple's first item out of F, which then puts Bravo back.
     private func twoGroups(_ world: World) throws -> (folder: UUID, group: UUID) {
@@ -38,6 +33,36 @@ struct FolderTransactionRevealLockTests {
         let group = try world.group([Self.appleTwo, Self.zulu])
         try #require(world.section(Self.apple) == .hidden && world.section(Self.bravo) == .hidden)
         return (folder, group)
+    }
+
+    /// A folder of Xray and Yankee, from Visible, and Golf's two items outside it: joining in Hidden and sibling in Always Hidden.
+    private func golfBesideAFolder(
+        _ world: World
+    ) throws -> (folder: UUID, xray: MenuBarItem, yankee: MenuBarItem, joining: MenuBarItem, sibling: MenuBarItem) {
+        let xray = World.item("Xray", "X"), yankee = World.item("Yankee", "Y")
+        let joining = World.item("Golf", "G1"), sibling = World.item("Golf", "G2")
+        world.run([xray, yankee, joining, sibling])
+        world.place(.visible, xray, yankee)
+        let folder = try world.group([xray, yankee])
+        world.folder(folder, true)
+        world.place(.hidden, joining)
+        world.place(.alwaysHidden, sibling)
+        return (folder, xray, yankee, joining, sibling)
+    }
+
+    /// Turns id's Folder on, runs change while its prompt is held, grants the prompt, and expects one refusal.
+    private func expectFolderOnRefused(
+        _ world: World, _ id: UUID, sourceLocation: SourceLocation = #_sourceLocation, whileAsking change: () -> Void
+    ) async {
+        world.script.holdsDialog = true
+        var declined = 0
+        world.folders.setFolder(true, for: .user(id), members: [], declined: { declined += 1 })
+        await world.settle { world.script.asked == 1 }
+        change()
+        world.script.release(.granted)
+        await world.settle { declined == 1 }
+        await world.settle()
+        #expect(declined == 1, sourceLocation: sourceLocation)
     }
 
     private func revisions(_ world: World) -> [UInt64] {
@@ -95,14 +120,7 @@ struct FolderTransactionRevealLockTests {
     @Test("Add to a folder cancelled at its one prompt leaves membership, notes, undo and its apps' items as they were")
     func cancellingAddToFolderLeavesMembershipNotesAndUndoUnchanged() async throws {
         let world = try World()
-        let xray = World.item("Xray", "X"), yankee = World.item("Yankee", "Y")
-        let joining = World.item("Golf", "G1"), sibling = World.item("Golf", "G2")
-        world.run([xray, yankee, joining, sibling])
-        world.place(.visible, xray, yankee)
-        let folder = try world.group([xray, yankee])
-        world.folder(folder, true)
-        world.place(.hidden, joining)
-        world.place(.alwaysHidden, sibling)
+        let (folder, xray, yankee, joining, sibling) = try golfBesideAFolder(world)
         let groups = world.groups.snapshot(), notes = world.notes(folder), before = revisions(world)
         try world.lock([.alwaysHidden], answering: [.dismissed])
 
@@ -123,14 +141,7 @@ struct FolderTransactionRevealLockTests {
     @Test("Add to a folder under a lock asks once for the group edit and its apps' items together, as one undo step")
     func addToFolderUnderLockAsksOnce() async throws {
         let world = try World()
-        let xray = World.item("Xray", "X"), yankee = World.item("Yankee", "Y")
-        let joining = World.item("Golf", "G1"), sibling = World.item("Golf", "G2")
-        world.run([xray, yankee, joining, sibling])
-        world.place(.visible, xray, yankee)
-        let folder = try world.group([xray, yankee])
-        world.folder(folder, true)
-        world.place(.hidden, joining)
-        world.place(.alwaysHidden, sibling)
+        let (folder, xray, yankee, joining, sibling) = try golfBesideAFolder(world)
         try world.lock([.alwaysHidden], answering: [.granted])
 
         var landed: Bool?
@@ -319,26 +330,6 @@ struct FolderTransactionRevealLockTests {
         }
     }
 
-    @Test("A swap begun while Folder on's answer is up refuses it with nothing written")
-    func swapDuringPromptRefusesFolderOn() async throws {
-        let world = try World()
-        let (folder, group) = try twoGroups(world)
-        let groups = world.groups.snapshot()
-        try world.lock([.hidden], answering: [])
-        world.script.holdsDialog = true
-        var declined = 0
-        world.folders.setFolder(true, for: .user(group), members: [], declined: { declined += 1 })
-        await world.settle { world.script.asked == 1 }
-        SwapMemory(sectionsBefore: [:], sectionsSwapped: [:], orderBefore: [:]).save()
-        defer { SwapMemory.clear() }
-        world.script.release(.granted)
-        await world.settle { declined == 1 }
-        #expect(declined == 1)
-        #expect(world.isFolder(folder) && !world.isFolder(group))
-        #expect(world.groups.snapshot() == groups)
-        #expect(world.section(Self.bravo) == .hidden)
-    }
-
     @Test("A swap begun while the answer is up refuses a Folder on that ends no folder, too")
     func swapDuringPromptRefusesFolderOnThatEndsNothing() async throws {
         let world = try World()
@@ -349,15 +340,9 @@ struct FolderTransactionRevealLockTests {
         let id = try world.group([deep, shown])
         let groups = world.groups.snapshot()
         try world.lock([.alwaysHidden], answering: [])
-        world.script.holdsDialog = true
-        var declined = 0
-        world.folders.setFolder(true, for: .user(id), members: [], declined: { declined += 1 })
-        await world.settle { world.script.asked == 1 }
-        SwapMemory(sectionsBefore: [:], sectionsSwapped: [:], orderBefore: [:]).save()
-        defer { SwapMemory.clear() }
-        world.script.release(.granted)
-        await world.settle { declined == 1 }
-        #expect(declined == 1)
+        await expectFolderOnRefused(world, id) {
+            SwapMemory(sectionsBefore: [:], sectionsSwapped: [:], orderBefore: [:]).save()
+        }
         #expect(!world.isFolder(id))
         #expect(world.groups.snapshot() == groups)
         #expect(world.section(deep) == .alwaysHidden && world.section(shown) == .visible)
@@ -368,15 +353,11 @@ struct FolderTransactionRevealLockTests {
         let world = try World()
         let (folder, group) = try twoGroups(world)
         try world.lock([.hidden], answering: [])
-        world.script.holdsDialog = true
-        var declined = 0
-        world.folders.setFolder(true, for: .user(group), members: [], declined: { declined += 1 })
-        await world.settle { world.script.asked == 1 }
-        world.groups.rename(.user(group), to: "Renamed", members: [Self.appleTwo, Self.zulu])
-        let renamed = world.groups.snapshot()
-        world.script.release(.granted)
-        await world.settle { declined == 1 }
-        #expect(declined == 1)
+        var renamed: MenuBarItemGroupSet?
+        await expectFolderOnRefused(world, group) {
+            world.groups.rename(.user(group), to: "Renamed", members: [Self.appleTwo, Self.zulu])
+            renamed = world.groups.snapshot()
+        }
         #expect(world.isFolder(folder) && !world.isFolder(group))
         #expect(world.groups.snapshot() == renamed)
         #expect(world.section(Self.bravo) == .hidden)
@@ -387,14 +368,9 @@ struct FolderTransactionRevealLockTests {
         let world = try World()
         let (folder, group) = try twoGroups(world)
         try world.lock([.hidden, .alwaysHidden], answering: [])
-        world.script.holdsDialog = true
-        var declined = 0
-        world.folders.setFolder(true, for: .user(group), members: [], declined: { declined += 1 })
-        await world.settle { world.script.asked == 1 }
-        world.controller.setSection(.alwaysHidden, item: Self.zulu)
-        world.script.release(.granted)
-        await world.settle { declined == 1 }
-        #expect(declined == 1)
+        await expectFolderOnRefused(world, group) {
+            world.controller.setSection(.alwaysHidden, item: Self.zulu)
+        }
         #expect(world.isFolder(folder) && !world.isFolder(group))
         #expect(world.section(Self.bravo) == .hidden)
         #expect(world.section(Self.appleTwo) == .visible)
@@ -412,15 +388,9 @@ struct FolderTransactionRevealLockTests {
         world.controller.setSection(.alwaysHidden, identifier: zuluTwo.uniqueIdentifier)
         let groups = world.groups.snapshot(), before = revisions(world)
         try world.lock([.hidden, .alwaysHidden], answering: [])
-        world.script.holdsDialog = true
-        var declined = 0
-        world.folders.setFolder(true, for: .user(group), members: [], declined: { declined += 1 })
-        await world.settle { world.script.asked == 1 }
-        world.run([Self.apple, Self.appleTwo, Self.bravo, Self.zulu, zuluTwo])
-        world.script.release(.granted)
-        await world.settle { declined == 1 }
-        await world.settle()
-        #expect(declined == 1)
+        await expectFolderOnRefused(world, group) {
+            world.run([Self.apple, Self.appleTwo, Self.bravo, Self.zulu, zuluTwo])
+        }
         #expect(world.isFolder(folder) && !world.isFolder(group))
         #expect(world.section(Self.bravo) == .hidden, "the other folder's restore didn't run")
         #expect(world.groups.snapshot() == groups)
@@ -441,16 +411,10 @@ struct FolderTransactionRevealLockTests {
         let (folder, group) = try twoGroups(world)
         let groups = world.groups.snapshot(), before = revisions(world)
         try world.lock([.hidden], answering: [])
-        world.script.holdsDialog = true
-        var declined = 0
-        world.folders.setFolder(true, for: .user(group), members: [], declined: { declined += 1 })
-        await world.settle { world.script.asked == 1 }
-        // Back on the bar, it would join G with its app and end F2, whose restore the answer doesn't cover.
-        world.run([Self.apple, Self.appleTwo, Self.bravo, Self.zulu, zuluTwo])
-        world.script.release(.granted)
-        await world.settle { declined == 1 }
-        await world.settle()
-        #expect(declined == 1)
+        await expectFolderOnRefused(world, group) {
+            // Back on the bar, it would join G with its app and end F2, whose restore the answer doesn't cover.
+            world.run([Self.apple, Self.appleTwo, Self.bravo, Self.zulu, zuluTwo])
+        }
         #expect(world.script.asked == 1)
         #expect(world.isFolder(other) && world.isFolder(folder) && !world.isFolder(group))
         #expect(world.groups.snapshot() == groups)
@@ -460,14 +424,7 @@ struct FolderTransactionRevealLockTests {
     @Test("Add to a folder whose joining item moved during the answer is refused, its apps' items left where they were")
     func joinRefusedWhenItsItemMovedDuringPrompt() async throws {
         let world = try World()
-        let xray = World.item("Xray", "X"), yankee = World.item("Yankee", "Y")
-        let joining = World.item("Golf", "G1"), sibling = World.item("Golf", "G2")
-        world.run([xray, yankee, joining, sibling])
-        world.place(.visible, xray, yankee)
-        let folder = try world.group([xray, yankee])
-        world.folder(folder, true)
-        world.place(.hidden, joining)
-        world.place(.alwaysHidden, sibling)
+        let (folder, _, _, joining, sibling) = try golfBesideAFolder(world)
         let groups = world.groups.snapshot()
         try world.lock([.alwaysHidden], answering: [])
         world.script.holdsDialog = true

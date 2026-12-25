@@ -96,7 +96,7 @@ struct ProfileApplyRoundTwoTests {
             h.manager.setAssociatedSpace(key: "space-B", forProfileID: h.id("P"))
             h.appState.itemManager.appState = h.appState
             h.appState.menuBarManager.sectionController = RecordingSectionController(order: [:])
-            let gate = ProfileGroupsLandingTests.WaveGate()
+            let gate = FolderRestoreWorld.WaveGate()
             let result = try await ProfileApplication.$testInput.withValue(.admitting(backupsIn: h.directory)) {
                 try await ProfileManager.$spacingApplyForTesting.withValue({ await gate.run() }) {
                     h.spaceKey = "space-B"

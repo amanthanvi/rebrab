@@ -84,21 +84,6 @@ struct ThawBarHiddenPartAdmissionTests {
         var posted: Int
     }
 
-    private static func safeRunner(manager: MenuBarItemManager, posted: OSAllocatedUnfairLock<Int>) -> @Sendable (
-        MenuBarItemManager.EventContinuationContext, MenuBarItemManager.EventContinuationState
-    ) async throws -> Void {
-        { context, state in
-            let entryTap = manager.makeInertEntryEventTapForTesting(context: context, state: state)
-            try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, any Error>) in
-                state.outcome.setContinuation(continuation)
-                MenuBarItemManager.$entryTapPostOverride.withValue({ posted.withLock { $0 += 1 } }) {
-                    _ = entryTap.invokeCallbackForTesting(context.entryEvent)
-                }
-                if state.didPost.withLock({ $0 }) { _ = entryTap.invokeCallbackForTesting(context.exitEvent) }
-            }
-        }
-    }
-
     /// The press of the item with `admission`, the Bar closing through `whileTheBarCloses`. Every sink is a counter.
     private func press(
         _ world: World, admission: RevealGate.PresentationClickAdmission, whileTheBarCloses: @MainActor () -> Void
@@ -134,7 +119,7 @@ struct ThawBarHiddenPartAdmissionTests {
         let outcome = await ConcealedPress.$skipInputPause.withValue(true) {
             await MenuBarItemManager.$syntheticPointerOverride.withValue(quiet) {
                 await MenuBarItemManager.$sessionEventPostOverride.withValue({ _ in posted.withLock { $0 += 1 } }) {
-                    await MenuBarItemManager.$eventContinuationRunnerOverride.withValue(Self.safeRunner(manager: state.itemManager, posted: posted)) {
+                    await MenuBarItemManager.$eventContinuationRunnerOverride.withValue(PositiveItemIdentityTests.makeSafeSyntheticRunner(manager: state.itemManager, postedCount: posted)) {
                         await ClickBoundsRead.$testReader.withValue(reader) {
                             await MenuBarItemDirectPresser.$testHooks.withValue(hooks) {
                                 await ThawBarItemView.performClick(

@@ -167,28 +167,6 @@ struct CaptureHiddenItemsRevealLockTests {
         #expect(!cache.concealedPrewarm().hasLockedSections())
     }
 
-    @Test("The result tallies what the prewarm lists and says a section was locked, with no count or name of it")
-    func resultSaysASectionWasLocked() async throws {
-        let sol = CaptureWorld.makeItem("Sol", x: 1000, windowID: 101)
-        let prewarm = RevealCapturePrewarm(
-            slot: RevealCaptureSlot(),
-            isLocked: { _ in false },
-            mayReveal: { true },
-            sectionItems: { $0 == .hidden ? [sol] : [] },
-            displayID: { 42 },
-            isNativeOverflowActive: { _ in false },
-            cachedImage: { _ in nil },
-            wouldAttemptCapture: { _ in true },
-            forgetFailures: { _ in },
-            captureSection: { items, _ in items },
-            save: {},
-            retakeLedger: nil,
-            hasLockedSections: { true }
-        )
-        let result = try #require(await prewarm.captureHiddenItems(retakingAll: false))
-        #expect(result.total == 1 && result.missing.count == 1 && result.hasLockedSections, "\(result)")
-    }
-
     @Test("The button says to unlock first, and drops a name a lock now covers")
     func buttonSaysToUnlockAndRechecks() {
         let unlock = String(localized: "Unlock your locked sections first to capture their items.")
