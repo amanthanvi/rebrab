@@ -101,6 +101,7 @@ public struct NotchModuleContext {
     private let request: (NotchPermission) async -> Bool
     private let networkGate: () -> NotchNetworkGate?
     private let networkChanges: (@escaping @MainActor () -> Void) -> () -> Void
+    private let networkRoute: (@escaping @MainActor (Bool) -> Void) -> () -> Void
     private let clock: () -> Date
     private let logger: (NotchLogLevel, String) -> Void
     private let pageToggle: () -> Void
@@ -115,6 +116,7 @@ public struct NotchModuleContext {
         requestPermission: @escaping (NotchPermission) async -> Bool,
         network: @escaping () -> NotchNetworkGate?,
         networkChanges: @escaping (@escaping @MainActor () -> Void) -> () -> Void = { _ in { /* Nothing to stop. */ } },
+        networkRoute: @escaping (@escaping @MainActor (Bool) -> Void) -> () -> Void = { _ in { /* Nothing to stop. */ } },
         now: @escaping () -> Date = Date.init,
         log: @escaping (NotchLogLevel, String) -> Void,
         toggleOwnPage: @escaping () -> Void = { /* No tray to open. */ },
@@ -128,6 +130,7 @@ public struct NotchModuleContext {
         self.request = requestPermission
         self.networkGate = network
         self.networkChanges = networkChanges
+        self.networkRoute = networkRoute
         self.clock = now
         self.logger = log
         self.pageToggle = toggleOwnPage
@@ -180,6 +183,12 @@ public struct NotchModuleContext {
     /// process (Settings), and returns a closure that stops it. The handler reads `network` to see which way it went.
     public func observeNetwork(_ handler: @escaping @MainActor () -> Void) -> () -> Void {
         networkChanges(handler)
+    }
+
+    /// Calls the handler with whether this Mac has a network each time that changes, and returns a closure that stops it. A
+    /// network found at the start isn't told; having none is. macOS reports the Mac's own route; nothing is sent.
+    public func observeNetworkRoute(_ handler: @escaping @MainActor (Bool) -> Void) -> () -> Void {
+        networkRoute(handler)
     }
 
     public var now: Date {

@@ -5,6 +5,7 @@
 //  Copyright (Thaw) © 2026 Toni Förster
 //  Licensed under the GNU GPLv3
 
+import NotchWeather
 import SwiftUI
 import ThawModuleKit
 import ThawUI
@@ -51,13 +52,19 @@ struct PrivacySettingsPane: View {
 
             CaptureInspectorSection()
 
-            // Only while the status icon is on: with it off nothing reads the
-            // connection, so there is nothing to account for.
-            if appState.moduleHost.isEnabled(.widgets) {
+            // Only while Widgets or the notch's Weather is on: with both off nothing
+            // reads the connection, so there is nothing to account for.
+            let hasWidgets = appState.moduleHost.isEnabled(.widgets)
+            let readers = ConnectionReader.active(hasWidgets: hasWidgets, notch: appState.notchSuite.settings)
+            if !readers.isEmpty {
                 ThawSection("Local connection status") {
-                    Text("The widget icon reads the connection type from macOS on this Mac. It does not contact a server or send network details, and it stops reading when you turn Widgets off in Modules.")
-                        .foregroundStyle(ThawInk.supporting)
+                    ForEach(readers, id: \.self) { reader in
+                        Text(reader.explanation)
+                            .foregroundStyle(ThawInk.supporting)
+                    }
                 }
+            }
+            if hasWidgets {
                 if NowPlayingReport.isOffered {
                     ThawSection("Now playing in widgets") {
                         Text("A widget's Now playing step shows what is playing. While a widget uses it, Rebrab writes the title, the artist or whether it is playing, whichever the widget uses, to a file that only your user account can open, for Rebrab Widgets to read. Other apps you run can read it too. The file is deleted when no widget uses the step and when Rebrab quits. A title can come from a web page, a private window included.")
@@ -73,6 +80,26 @@ struct PrivacySettingsPane: View {
                     .settingsSearchAnchor("privacy.updateChecks")
                 NotchNetworkRows()
                 WidgetsNetworkRow(settings: appState.settings.widgets)
+            }
+        }
+    }
+
+    /// What asks macOS about this Mac's own connection. NetworkAccessInventoryTests lists the code that does.
+    enum ConnectionReader {
+        case widgets
+        case weather
+
+        /// The ones that are on, in the order the pane shows them.
+        static func active(hasWidgets: Bool, notch: NotchSettings) -> [ConnectionReader] {
+            var readers: [ConnectionReader] = hasWidgets ? [.widgets] : []
+            if notch.isEnabled, notch.isModuleEnabled(WeatherModule.moduleID) { readers.append(.weather) }
+            return readers
+        }
+
+        var explanation: LocalizedStringResource {
+            switch self {
+            case .widgets: "The widget icon reads the connection type from macOS on this Mac. It does not contact a server or send network details, and it stops reading when you turn Widgets off in Modules."
+            case .weather: "After a failed request, Weather listens for macOS to report that this Mac lost its network or has one again, so it can try again sooner. Listening does not contact a server or send network details. It stops when a forecast arrives or when you turn off Weather or its network access."
             }
         }
     }

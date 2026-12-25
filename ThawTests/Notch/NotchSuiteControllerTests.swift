@@ -228,6 +228,36 @@ struct NotchSuiteControllerTests {
         store.dictionaryRepresentation().keys.filter { $0.hasPrefix("notch.") && $0.hasSuffix(".starting") }.sorted()
     }
 
+    @Test("A module hears the Mac's network go and come back through the controller, and nothing once it is stopped")
+    func networkRoute() throws {
+        defer { cleanUp() }
+        let controller = controller(["alpha"])
+        var route: (@MainActor (Bool) -> Void)?
+        var observed = 0
+        var stopped = 0
+        controller.observeNetworkRoute = { handler in
+            route = handler
+            observed += 1
+            return { stopped += 1 }
+        }
+        controller.startForTesting()
+        let context = try #require(recorder.contexts["alpha"])
+        #expect(observed == 0, "nothing listens until a module asks")
+        var told: [Bool] = []
+        let stop = context.observeNetworkRoute { told.append($0) }
+        #expect(observed == 1)
+        route?(false)
+        route?(true)
+        #expect(told == [false, true])
+        stop()
+        #expect(stopped == 1)
+        controller.stopModule("alpha")
+        route?(false)
+        #expect(told == [false, true], "a report already on its way to a stopped module")
+        _ = context.observeNetworkRoute { told.append($0) }
+        #expect(observed == 1, "a stopped module's context starts no listener")
+    }
+
     @Test("A module publishes and asks for a declared permission inside start")
     func registeredBeforeStart() async throws {
         defer { cleanUp() }
