@@ -119,7 +119,7 @@ struct RevealLockVisibleBarAndEditorTests {
     func assignmentMoveBehindALockReachesTheReaders() async throws {
         let lists = try RevealLockListsWorld()
         lists.name([Self.palLoose, Self.other])
-        let controller = RebrabSectionController(context: nil, hider: RevealLockListsNoopHider(), defaults: lists.defaults, ownBundleIDs: [])
+        let controller = RebrabSectionController(context: nil, hider: ListingHider(), defaults: lists.defaults, ownBundleIDs: [])
         lists.appState.menuBarManager.sectionController = controller
         let gate = lists.gate
         let loose = Self.palLoose.uniqueIdentifier

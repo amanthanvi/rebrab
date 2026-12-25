@@ -25,7 +25,7 @@ struct ProfileLayoutLedgerTests {
 
     @Test("A write refused because the table can't be written names the keys it was asked for, and the ledger proves it")
     func tableNotWritableIsProved() throws {
-        let (store, preferences, directory) = makeStore(trusted: TrustBox(false))
+        let (store, preferences, directory) = makeStore(trusted: WalkBox(false))
         defer { try? FileManager.default.removeItem(at: directory) }
         #expect(!store.mechanism.canWriteTable)
         let report = LayoutApplyReport()
@@ -51,7 +51,7 @@ struct ProfileLayoutLedgerTests {
 
     @Test("A write the live-trust guard refuses under the lock is proved the same way")
     func trustGuardRefusalIsProved() throws {
-        let trusted = TrustBox(true)
+        let trusted = WalkBox(true)
         let (store, preferences, directory) = makeStore(trusted: trusted)
         defer { try? FileManager.default.removeItem(at: directory) }
         // Accessibility goes after canWriteTable passed, as the writer reads the table under the lock (#434).
@@ -78,7 +78,7 @@ struct ProfileLayoutLedgerTests {
 
     @Test("With no usable read the verdict still fails on a proved refusal, and stays unknown without one")
     func verdictConsultsTheLedgerWithoutARead() async throws {
-        let (store, _, directory) = makeStore(trusted: TrustBox(false))
+        let (store, _, directory) = makeStore(trusted: WalkBox(false))
         defer { try? FileManager.default.removeItem(at: directory) }
         let refused = LayoutApplyReport()
         LayoutApplyReport.$current.withValue(refused) {
@@ -243,7 +243,7 @@ struct ProfileLayoutLedgerTests {
         }
     }
 
-    private func makeStore(trusted: TrustBox) -> (MechanismPositionStore, InMemoryPreferences, URL) {
+    private func makeStore(trusted: WalkBox<Bool>) -> (MechanismPositionStore, InMemoryPreferences, URL) {
         let directory = FileManager.default.temporaryDirectory.appending(path: "profile-ledger-\(UUID().uuidString)")
         try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         let table: [String: PlistValue] = [
@@ -262,17 +262,9 @@ struct ProfileLayoutLedgerTests {
             requiresGrants: false,
             confirmTimeout: 0.1
         )
-        let mechanism = MenuBarMechanism(testing: control, isAccessibilityTrusted: { trusted.get() })
+        let mechanism = MenuBarMechanism(testing: control, isAccessibilityTrusted: { trusted.value })
         return (MechanismPositionStore(mechanism: mechanism), preferences, directory)
     }
-}
-
-private final class TrustBox: @unchecked Sendable {
-    private let lock = NSLock()
-    private var value: Bool
-    init(_ value: Bool) { self.value = value }
-    func get() -> Bool { lock.withLock { value } }
-    func set(_ newValue: Bool) { lock.withLock { value = newValue } }
 }
 
 private struct DrawnReader: BarReading {

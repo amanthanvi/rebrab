@@ -13,7 +13,6 @@ import Testing
 /// An app state whose item cache holds items owned by the test process, so they count as running.
 @MainActor
 struct LayoutEditorWorld {
-    /// Its own defaults store, so the app state's records never reach Rebrab's defaults or another test's (#217).
     private let suites = ScratchSuites(prefix: "LayoutEditorWorld")
     let appState: AppState
     private static var nextWindowID: CGWindowID = 9000

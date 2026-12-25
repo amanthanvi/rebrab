@@ -160,9 +160,9 @@ struct SearchMoveSettlesTests {
     @Test("A move that didn't commit says so at once, with the apply still held")
     func uncommittedMoveDoesNotWaitForAHeldApply() async throws {
         let (world, item) = try world()
-        let gate = Gate()
+        let gate = AsyncGate()
         defer { gate.open() }
-        world.hider.suspend = { await gate.hold() }
+        world.hider.suspend = { await gate.wait() }
         let written = writes { _ = world.controller.setSection(.hidden, item: item) }
         let record = MenuBarSearchItemActions.MoveResultRecord()
         let shot = snapshot(world, item, keys: written.keys)
@@ -311,33 +311,12 @@ struct SearchMoveSettlesTests {
 
     // MARK: Waiting for the apply
 
-    /// A hider whose next apply holds until released, and what it has seen.
-    @MainActor
-    private final class Gate {
-        private(set) var entered = false
-        private var isOpen = false
-        private var release: CheckedContinuation<Void, Never>?
-
-        func hold() async {
-            entered = true
-            guard !isOpen else { return }
-            await withCheckedContinuation { release = $0 }
-        }
-
-        /// Lets the held apply go, now or when it arrives: a test that fails early still opens it.
-        func open() {
-            isOpen = true
-            release?.resume()
-            release = nil
-        }
-    }
-
     @Test("A report says nothing while the apply is held, and can't confirm the move when the wait expires")
     func waitExpires() async throws {
         let (world, item) = try world()
-        let gate = Gate()
+        let gate = AsyncGate()
         defer { gate.open() }
-        world.hider.suspend = { await gate.hold() }
+        world.hider.suspend = { await gate.wait() }
         let written = writes { _ = world.controller.setSection(.hidden, item: item) }
         let record = MenuBarSearchItemActions.MoveResultRecord()
         await MenuBarSearchItemActions.$resultsForTesting.withValue(record) {
@@ -360,9 +339,9 @@ struct SearchMoveSettlesTests {
     @Test("A move's commit completes without waiting for the apply, and its message follows the apply")
     func commitDoesNotWaitForTheApply() async throws {
         let (world, item) = try world()
-        let gate = Gate()
+        let gate = AsyncGate()
         defer { gate.open() }
-        world.hider.suspend = { await gate.hold() }
+        world.hider.suspend = { await gate.wait() }
         let record = MenuBarSearchItemActions.MoveResultRecord()
         let committed = await MenuBarSearchItemActions.$resultsForTesting.withValue(record) {
             await move(item, in: world)
@@ -442,14 +421,14 @@ struct SearchMoveSettlesTests {
     @Test("A report waits for the apply its commit requested and asks for no other, so a held second pass doesn't fail it")
     func noSecondPassIsRequested() async throws {
         let (world, item) = try world()
-        let gate = Gate()
+        let gate = AsyncGate()
         defer { gate.open() }
         var passes = 0
         defer { world.hider.suspend = nil }
         everyApply(world) {
             guard world.section(item) == .hidden else { return }
             passes += 1
-            if passes > 1 { await gate.hold() }
+            if passes > 1 { await gate.wait() }
         }
         var requested = 0
         let record = MenuBarSearchItemActions.MoveResultRecord()
@@ -472,9 +451,9 @@ struct SearchMoveSettlesTests {
     @Test("A cancelled report takes its waiter off and says nothing, and one cancelled before it starts asks for nothing")
     func cancelledReportUnregisters() async throws {
         let (world, item) = try world()
-        let gate = Gate()
+        let gate = AsyncGate()
         defer { gate.open() }
-        world.hider.suspend = { await gate.hold() }
+        world.hider.suspend = { await gate.wait() }
         let written = writes { _ = world.controller.setSection(.hidden, item: item) }
         let record = MenuBarSearchItemActions.MoveResultRecord()
         await MenuBarSearchItemActions.$resultsForTesting.withValue(record) {
@@ -508,7 +487,7 @@ struct SearchMoveSettlesTests {
         let (world, item) = try world()
         let other = World.item("Kilo", "K")
         world.place(.hidden, other)
-        let gate = Gate()
+        let gate = AsyncGate()
         defer { gate.open() }
         defer { world.hider.suspend = nil }
         var passes = 0
@@ -518,7 +497,7 @@ struct SearchMoveSettlesTests {
             if passes == 1 {
                 world.controller.scheduleApply()
             } else {
-                await gate.hold()
+                await gate.wait()
             }
         }
         let written = writes { _ = world.controller.setSection(.hidden, item: item) }
@@ -546,11 +525,11 @@ struct SearchMoveSettlesTests {
     @Test("Two moves of one item that overlap, the first held at its cache refresh, give only the newer result")
     func overlappingMovesGiveTheNewerResult() async throws {
         let (world, item) = try world()
-        let refresh = Gate()
+        let refresh = AsyncGate()
         defer { refresh.open() }
         let record = MenuBarSearchItemActions.MoveResultRecord()
         let (older, newer): (Task<Bool, Never>, Bool) = await MenuBarSearchItemActions.$resultsForTesting.withValue(record) {
-            let older = Task { await move(item, in: world, to: .hidden) { await refresh.hold() } }
+            let older = Task { await move(item, in: world, to: .hidden) { await refresh.wait() } }
             #expect(await settingsLinkWait(timeout: .seconds(10)) { refresh.entered }, "the first move committed and is refreshing")
             return (older, await move(item, in: world, to: .visible))
         }
@@ -576,10 +555,10 @@ struct SearchMoveSettlesTests {
     @Test("A superseded pass finishes nothing: the report waits for the pass that replaces it")
     func supersededPassFinishesNothing() async throws {
         let (world, item) = try world()
-        let gate = Gate()
+        let gate = AsyncGate()
         defer { gate.open() }
         world.hider.supersedeNext = true
-        world.hider.suspend = { await gate.hold() }
+        world.hider.suspend = { await gate.wait() }
         let written = writes { _ = world.controller.setSection(.hidden, item: item) }
         let record = MenuBarSearchItemActions.MoveResultRecord()
         let shot = snapshot(world, item, keys: written.keys)

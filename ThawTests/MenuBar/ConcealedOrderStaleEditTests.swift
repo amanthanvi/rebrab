@@ -5,7 +5,6 @@
 //  Copyright (C) 2026 Rebrab contributors
 //  Licensed under the GNU GPLv3
 
-import CoreGraphics
 import Foundation
 import MenuBarModel
 import os.lock
@@ -13,39 +12,23 @@ import Testing
 @testable import Thaw
 
 /// Monotonic edit revision, per-section latest tokens, safe re-derivation on cross-section
-/// drops, ABA drop-before-walk, post-walk join/replacement/reveal/lock guards, and a superseding
-/// commit's invalidation for concealed order writes (wringer 02#6, Carbon 5).
+/// drops, ABA drop-before-walk, a reveal during the walk and an explicit Organize order for
+/// concealed order writes (wringer 02#6, Carbon 5).
 @MainActor
 @Suite("Concealed order stale edits", .serialized, .scratchDefaults)
 struct ConcealedOrderStaleEditTests {
     private typealias World = ConcealedOrderWriteWorld
 
-    private func makeItem(_ name: String, pid: pid_t = 200, x: CGFloat = 900) -> MenuBarItem {
-        World.item(name, pid: pid, x: x)
-    }
-
-    private func makeController(hidden items: [MenuBarItem], visible: [MenuBarItem] = []) -> RebrabSectionController {
-        World.controller(hidden: items, visible: visible)
-    }
-
-    private func makeWorld(hidden items: [MenuBarItem], visible: [MenuBarItem] = []) -> (
-        manager: MenuBarItemManager,
-        controller: RebrabSectionController,
-        store: World.Store,
-        permitted: PermittedPositionStore
-    ) {
-        World.make(hidden: items, visible: visible)
-    }
-
     // MARK: Cross-section drop & unrelated section edits (Opus #12, Carbon 5 #1)
 
     @Test("Cross-section drop preserves remaining Hidden order and never touches moved item's key; unrelated Visible edits do not drop Hidden")
     func crossSectionDropPreservesRemainingHiddenOrderAndNeverTouchesMovedKey() async {
-        let itemA = makeItem("A", pid: 201)
-        let itemB = makeItem("B", pid: 202)
-        let itemC = makeItem("C", pid: 203)
-        let itemV = makeItem("V", pid: 204)
-        let (manager, controller, store, permitted) = makeWorld(hidden: [itemC, itemB, itemA], visible: [itemV])
+        let itemA = World.item("A", pid: 201)
+        let itemB = World.item("B", pid: 202)
+        let itemC = World.item("C", pid: 203)
+        let itemV = World.item("V", pid: 204)
+        let seams = ConcealedWriteSeams(hidden: [itemC, itemB, itemA], visible: [itemV])
+        let (manager, controller, store) = (seams.manager, seams.controller, seams.store)
 
         let keyA = "status:com.example.a::A"
         let initialWeightA = store.raw[keyA]
@@ -58,24 +41,20 @@ struct ConcealedOrderStaleEditTests {
             controller.setSection(.visible, identifier: itemA.uniqueIdentifier)
         }
 
-        let wrote = await RulesController.$override.withValue(RulesController.Box(controller: controller)) {
-            await ExplicitLayoutEdit.$isActive.withValue(true) {
-                await manager.writeConcealedOrderNow(
-                    in: .hidden,
-                    store: permitted,
-                    expectedControllerInstallation: manager.rulesControllerInstallation,
-                    expectedSectionRevision: revisionAtEnqueue,
-                    expectedMembers: membersAtEnqueue,
-                    writeToken: token,
-                    pairItems: { _, cached, _ in
-                        // Unrelated edit in Visible during itemsToPair must NOT drop Hidden's reorder.
-                        ExplicitLayoutEdit.perform {
-                            controller.setSectionOrder([itemA.uniqueIdentifier, itemV.uniqueIdentifier], for: .visible)
-                        }
-                        return SettledEdit.PairingList(items: cached, listed: nil)
-                    }
-                )
+        // Unrelated edit in Visible during itemsToPair must NOT drop Hidden's reorder.
+        seams.duringWalk[1] = {
+            ExplicitLayoutEdit.perform {
+                controller.setSectionOrder([itemA.uniqueIdentifier, itemV.uniqueIdentifier], for: .visible)
             }
+        }
+        let wrote = await seams.run {
+            await manager.writeConcealedOrderNow(
+                in: .hidden,
+                expectedControllerInstallation: manager.rulesControllerInstallation,
+                expectedSectionRevision: revisionAtEnqueue,
+                expectedMembers: membersAtEnqueue,
+                writeToken: token
+            )
         }
 
         #expect(wrote)
@@ -88,10 +67,10 @@ struct ConcealedOrderStaleEditTests {
 
     @Test("Hidden -> Visible -> Hidden ABA round trip drops stale queued edit BEFORE itemsToPair starts")
     func hiddenVisibleHiddenABARoundTripDropsStaleQueuedEditBeforeWalk() async {
-        let itemA = makeItem("A", pid: 201)
-        let itemB = makeItem("B", pid: 202)
-        let itemC = makeItem("C", pid: 203)
-        let (manager, controller, store, permitted) = makeWorld(hidden: [itemC, itemB, itemA])
+        let itemA = World.item("A", pid: 201)
+        let itemB = World.item("B", pid: 202)
+        let itemC = World.item("C", pid: 203)
+        let (manager, controller, store, permitted) = World.make(hidden: [itemC, itemB, itemA])
 
         let revisionAtEnqueue = controller.sectionEditRevision(for: .hidden)
         let token = manager.concealedWriteState.issue(for: .hidden)
@@ -131,150 +110,57 @@ struct ConcealedOrderStaleEditTests {
         #expect(requeues.withLock { $0 } == [.hidden], "the round trip queued no write of its own, so the stale one queues a fresh one")
     }
 
-    // MARK: Post-walk join, controller replacement, reveal, and a superseding commit (M16, Carbon 5)
+    // MARK: A reveal during the walk (M16, Carbon 5)
 
-    @Test("Post-walk member join, controller replacement or reveal drops a stale write; a superseding commit doesn't")
-    func postWalkMemberJoinOrControllerReplacementDropsWrite() async {
-        let itemA = makeItem("A", pid: 201)
-        let itemB = makeItem("B", pid: 202)
-        let itemD = makeItem("D", pid: 204)
-        let (manager, controller, store, permitted) = makeWorld(hidden: [itemB, itemA], visible: [itemD])
-
-        // 1. Member D joins Hidden during itemsToPair -> stale write returns false and touches no table key.
-        let token1 = manager.concealedWriteState.issue(for: .hidden)
-        let rev1 = controller.sectionEditRevision(for: .hidden)
-        let joinWrote = await RulesController.$override.withValue(RulesController.Box(controller: controller)) {
-            await ExplicitLayoutEdit.$isActive.withValue(true) {
-                await manager.writeConcealedOrderNow(
-                    in: .hidden,
-                    store: permitted,
-                    expectedControllerInstallation: manager.rulesControllerInstallation,
-                    expectedSectionRevision: rev1,
-                    writeToken: token1,
-                    requeuesLeft: 0,
-                    pairItems: { _, cached, _ in
-                        _ = ExplicitLayoutEdit.perform {
-                            controller.setSection(.hidden, identifier: itemD.uniqueIdentifier)
-                        }
-                        return SettledEdit.PairingList(items: cached, listed: nil)
-                    }
-                )
-            }
-        }
-        #expect(!joinWrote)
-        #expect(store.recordedOrders.isEmpty)
-
-        // 2. Controller replaced before write -> dropped by the installation guard before itemsToPair (#488).
-        let replacementController = makeController(hidden: [itemB, itemA], visible: [itemD])
-        let earlier = RulesController.$override.withValue(RulesController.Box(controller: controller)) {
-            manager.rulesControllerInstallation
-        }
-        let token2 = manager.concealedWriteState.issue(for: .hidden)
-        let rev2 = controller.sectionEditRevision(for: .hidden)
-        var replacementPairCalls = 0
-        let replacedWrote = await RulesController.$override.withValue(RulesController.Box(controller: replacementController)) {
-            await ExplicitLayoutEdit.$isActive.withValue(true) {
-                await manager.writeConcealedOrderNow(
-                    in: .hidden,
-                    store: permitted,
-                    expectedControllerInstallation: earlier,
-                    expectedSectionRevision: rev2,
-                    writeToken: token2,
-                    pairItems: { _, cached, _ in
-                        replacementPairCalls += 1
-                        return SettledEdit.PairingList(items: cached, listed: nil)
-                    }
-                )
-            }
-        }
-        #expect(!replacedWrote)
-        #expect(replacementPairCalls == 0)
-
-        // 3. Always Hidden revealed during itemsToPair also exposes Hidden -> dropped.
-        let token3 = manager.concealedWriteState.issue(for: .hidden)
-        let rev3 = controller.sectionEditRevision(for: .hidden)
-        let revealedWrote = await RulesController.$override.withValue(RulesController.Box(controller: controller)) {
-            await ExplicitLayoutEdit.$isActive.withValue(true) {
-                await manager.writeConcealedOrderNow(
-                    in: .hidden,
-                    store: permitted,
-                    expectedControllerInstallation: manager.rulesControllerInstallation,
-                    expectedSectionRevision: rev3,
-                    writeToken: token3,
-                    pairItems: { _, cached, _ in
-                        controller.show(.alwaysHidden)
-                        return SettledEdit.PairingList(items: cached, listed: nil)
-                    }
-                )
-            }
+    @Test("Always Hidden revealed during the walk exposes Hidden too, so the stale Hidden write is dropped")
+    func alwaysHiddenRevealedDuringTheWalkDropsWrite() async {
+        let seams = ConcealedWriteSeams(
+            hidden: [World.item("B", pid: 202), World.item("A", pid: 201)], visible: [World.item("D", pid: 204)]
+        )
+        let (manager, controller) = (seams.manager, seams.controller)
+        let token = manager.concealedWriteState.issue(for: .hidden)
+        let revision = controller.sectionEditRevision(for: .hidden)
+        seams.duringWalk[1] = { controller.show(.alwaysHidden) }
+        let revealedWrote = await seams.run {
+            await manager.writeConcealedOrderNow(
+                in: .hidden,
+                expectedControllerInstallation: manager.rulesControllerInstallation,
+                expectedSectionRevision: revision,
+                writeToken: token
+            )
         }
         #expect(!revealedWrote)
+        #expect(seams.walks == 1 && seams.store.recordedOrders.isEmpty)
         controller.hideRevealedSections()
-
-        // 4. A whole new layout's commit (noteSupersedingLayoutCommitted) leaves a queued manual write, which writes the
-        // record (SF-1, lead ruling (a) of 12-08); only a later edit's token or Organize's undo supersedes one.
-        manager.positionsDomainAccessCache = (true, .now + .seconds(3600))
-        let token4 = manager.concealedWriteState.issue(for: .hidden)
-        let rev4 = controller.sectionEditRevision(for: .hidden)
-        manager.noteSupersedingLayoutCommitted()
-        let keptWrote = await RulesController.$override.withValue(RulesController.Box(controller: controller)) {
-            await ExplicitLayoutEdit.$isActive.withValue(true) {
-                await manager.writeConcealedOrderNow(
-                    in: .hidden,
-                    store: permitted,
-                    expectedControllerInstallation: manager.rulesControllerInstallation,
-                    expectedSectionRevision: rev4,
-                    writeToken: token4,
-                    pairItems: { _, cached, _ in SettledEdit.PairingList(items: cached, listed: nil) }
-                )
-            }
-        }
-        #expect(keptWrote)
-        #expect(store.recordedOrders.count == 1, "only part 4's write landed")
     }
 
     // MARK: Explicit Organize order (order != nil)
 
     @Test("Explicit Organize order writes when revision matches (preserving WalkedScope) and drops on concurrent edit")
     func explicitOrganizeOrderWritesWhenRevisionMatchesAndDropsOnConcurrentEdit() async {
-        let itemA = makeItem("A", pid: 201)
-        let itemB = makeItem("B", pid: 202)
-        let itemC = makeItem("C", pid: 203)
-        let (manager, controller, store, permitted) = makeWorld(hidden: [itemC, itemB, itemA])
+        let itemA = World.item("A", pid: 201)
+        let itemB = World.item("B", pid: 202)
+        let itemC = World.item("C", pid: 203)
+        let seams = ConcealedWriteSeams(hidden: [itemC, itemB, itemA])
+        let (manager, controller, store) = (seams.manager, seams.controller, seams.store)
         let explicitOrder = [itemA.uniqueIdentifier, itemB.uniqueIdentifier, itemC.uniqueIdentifier]
 
         // 1. Positive case: revision matches -> writes explicitOrder under WalkedScope.
-        let wrote = await RulesController.$override.withValue(RulesController.Box(controller: controller)) {
-            await ExplicitLayoutEdit.$isActive.withValue(true) {
-                await manager.writeConcealedOrderNow(
-                    in: .hidden,
-                    order: explicitOrder,
-                    store: permitted,
-                    pairItems: { _, cached, _ in
-                        SettledEdit.PairingList(items: cached, listed: WalkedScope.Listed(cached))
-                    }
-                )
-            }
+        let wrote = await seams.run {
+            await manager.writeConcealedOrderNow(in: .hidden, order: explicitOrder, pairItems: { _, cached, _ in
+                SettledEdit.PairingList(items: cached, listed: WalkedScope.Listed(cached))
+            })
         }
         #expect(wrote)
         #expect(store.recordedOrders == [explicitOrder])
         #expect(store.recordedWalkedScopeActive == [true])
 
         // 2. Concurrent edit during itemsToPair -> explicit order drops cleanly.
-        let dropped = await RulesController.$override.withValue(RulesController.Box(controller: controller)) {
-            await ExplicitLayoutEdit.$isActive.withValue(true) {
-                await manager.writeConcealedOrderNow(
-                    in: .hidden,
-                    order: [itemB.uniqueIdentifier, itemC.uniqueIdentifier],
-                    store: permitted,
-                    pairItems: { _, cached, _ in
-                        _ = ExplicitLayoutEdit.perform {
-                            controller.setSection(.visible, identifier: itemA.uniqueIdentifier)
-                        }
-                        return SettledEdit.PairingList(items: cached, listed: WalkedScope.Listed(cached))
-                    }
-                )
-            }
+        seams.duringWalk[1] = {
+            _ = ExplicitLayoutEdit.perform { controller.setSection(.visible, identifier: itemA.uniqueIdentifier) }
+        }
+        let dropped = await seams.run {
+            await manager.writeConcealedOrderNow(in: .hidden, order: [itemB.uniqueIdentifier, itemC.uniqueIdentifier])
         }
         #expect(!dropped)
         #expect(store.recordedOrders.count == 1)

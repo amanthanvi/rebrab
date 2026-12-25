@@ -86,10 +86,7 @@ struct PerAppFallbackLogTests {
     private func lapsedMechanism() -> (MenuBarMechanism, URL) {
         let directory = FileManager.default.temporaryDirectory.appending(path: "PerAppFallbackLogTests-\(UUID().uuidString)")
         try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        let control = MenuBarController(
-            stateDirectory: directory, preferences: InMemoryPreferences([:]), home: "/nonexistent",
-            lock: MechanismLock.at(directory.appending(path: "mechanism.lock")), reader: EmptyBar(), requiresGrants: false
-        )
+        let control = MenuBarController.scratch(directory, reader: EmptyBar())
         let mechanism = MenuBarMechanism(testing: control)
         mechanism.noteAccessLapsed(.tracked)
         return (mechanism, directory)

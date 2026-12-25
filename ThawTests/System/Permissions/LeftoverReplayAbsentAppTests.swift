@@ -19,19 +19,6 @@ import Testing
 @MainActor
 @Suite("Per-app replay and an app missing from the tracked list", .serialized, .scratchDefaults)
 struct LeftoverReplayAbsentAppTests {
-    private static let container = AccessibilityRegainAndWatchTests.trackedContainer
-
-    /// The tracked list with exactly these apps (bundle ID and switch).
-    private func setList(_ rig: ReplayOrderingRig, _ apps: [String: Bool]) throws {
-        let pairs = apps.sorted { $0.key < $1.key }.map { bundleID, allowed in
-            TrackedApplications.Pair(
-                key: .dictionary(["bundle": .dictionary(["_0": .string(bundleID)])]),
-                value: .dictionary(["isAllowed": .bool(allowed)])
-            )
-        }
-        try rig.base.write(TrackedApplications(pairs: pairs).plist(), forKey: TrackedApplications.preferenceKey, in: Self.container)
-    }
-
     /// One replay pass, run to its end: the way an apply or a watch read does when it starts one.
     private func runPass(_ mechanism: MenuBarMechanism, keeping: @escaping @MainActor () -> Set<String> = { [] }) async {
         _ = await mechanism.reserveLeftoverReplay(keeping: keeping)?.value
@@ -55,7 +42,7 @@ struct LeftoverReplayAbsentAppTests {
         let mechanism = rig.makeMechanism()
         let lock = mechanism.control.journal.lock
         try mechanism.control.journal.update { $0.beginTrackedWrite(bundleID: rig.bundleA, previous: false, intended: true) }
-        try setList(rig, [rig.bundleB: true])
+        try rig.setList([rig.bundleB: true])
         await runPass(mechanism)
         #expect(mechanism.leftoverReplay.absentFromLastRead == [rig.bundleA], "the pass's read didn't list A")
         #expect(mechanism.pendingLeftoverPerAppReplay, "the intent is kept, so replay stays pending")
@@ -78,7 +65,7 @@ struct LeftoverReplayAbsentAppTests {
             $0.beginTrackedWrite(bundleID: rig.bundleA, previous: false, intended: true)
             $0.verifyTrackedValue(bundleID: rig.bundleA, value: true, resolve: false)
         }
-        try setList(rig, [rig.bundleB: true])
+        try rig.setList([rig.bundleB: true])
         let hidden: @MainActor () -> Set<String> = { [rig.bundleA] }
         await runPass(mechanism, keeping: hidden)
         #expect(mechanism.leftoverReplay.absentFromLastRead == [rig.bundleA])
@@ -99,13 +86,13 @@ struct LeftoverReplayAbsentAppTests {
         let mechanism = rig.makeMechanism()
         let lock = mechanism.control.journal.lock
         try mechanism.control.journal.update { $0.beginTrackedWrite(bundleID: rig.bundleA, previous: false, intended: true) }
-        try setList(rig, [rig.bundleB: true])
+        try rig.setList([rig.bundleB: true])
         await runPass(mechanism)
         #expect(mechanism.leftoverReplay.absentFromLastRead == [rig.bundleA])
         #expect(!startsAPass(mechanism))
 
         // A is back, and the backoff has ended: the next reservation runs a pass, once.
-        try setList(rig, [rig.bundleA: false, rig.bundleB: true])
+        try rig.setList([rig.bundleA: false, rig.bundleB: true])
         mechanism.leftoverReplay.retryNotBefore = .now - .seconds(1)
         let ran = mechanism.reservePendingLeftoverReplay(keeping: { [] })
         #expect(ran != nil, "the backoff ended, so a pass runs")

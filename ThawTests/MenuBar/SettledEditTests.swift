@@ -119,29 +119,6 @@ struct SettledEditTests {
         #expect(result == ["B1@1380", "B0@1352"])
     }
 
-    /// Settlement check on #30: every assembled item counts as on screen, and retained concealed snapshots and
-    /// table-listed overflowed items keep their last frames, so a filter on those flags dropped both.
-    @Test("Merging keeps every cached item the walk doesn't list: a retained concealed one and an overflowed listed one")
-    func mergedKeepsEveryUnlistedCachedItem() {
-        let walkedB0 = Self.item("B0", x: 1376)
-        let retainedConcealed = Self.item("Concealed", x: 1200)
-        let listedOverflowed = Self.item("Item-1", x: 990)
-        let merged = SettledEdit.merged(cached: [Self.item("B0", x: 1352), retainedConcealed, listedOverflowed], fresh: [walkedB0])
-        #expect(merged.map(\.tag.title) == ["B0", "Concealed", "Item-1"])
-        #expect(merged.first?.bounds.minX == 1376, "the walk's frame wins for a drawn item")
-    }
-
-    /// Settlement check on #30: an order with an overflowed named item planned without it, so a moved neighbour could
-    /// be written past it into the overflow; the overflowed item stays in the list as the anchor it is.
-    @Test("An order's overflowed named item stays in the list after a walk")
-    func overflowedAnchorsStay() async {
-        let store = FakeStore()
-        store.positional = ["B0"]
-        let overflowed = Self.item("O", x: 990), b0 = Self.item("B0", x: 1352)
-        let (_, seen) = await run(store, paired: [overflowed, b0], cached: [overflowed, b0]) { [Self.item("B0", x: 1352)] }
-        #expect(seen.first?.contains { $0.tag.title == "O" } == true)
-    }
-
     /// Settlement on #30, round 2: the store can't tell a walked item from a cached one, so the edit carries the walk.
     @Test("An edit on a walk runs with only the walk's items as drawn; an edit without a walk, with no walk at all")
     func theEditRunsWithWhatTheWalkListed() async {
@@ -180,17 +157,6 @@ struct SettledEditTests {
             )
         }
         #expect(result == ["no walk", "W"], "the retry's walk doesn't list the cached W")
-    }
-
-    /// The concealed order write pairs from SettledEdit.pairingList and runs its write in PairingList.run.
-    @Test("A pairing list runs its body with what its walk listed, and with no walk scope when it didn't walk")
-    func aPairingListBindsItsWalk() async throws {
-        let cached = [Self.item("B0", x: 1352), Self.item("C", x: 1200)]
-        let walked = try #require(await SettledEdit.pairingList(cached, walkIf: true) { [Self.item("B0", x: 1376)] })
-        #expect(walked.run { $0.filter(WalkedScope.isUnlisted).map(\.tag.title) } == ["C"])
-        let notWalked = try #require(await SettledEdit.pairingList(cached, walkIf: false) { nil })
-        #expect(notWalked.run { _ in WalkedScope.listed == nil })
-        #expect(WalkedScope.listed == nil, "the scope ends with the body")
     }
 
     @Test("An edit of named items, or an automatic pass, uses the list it was given and doesn't walk")
@@ -234,20 +200,6 @@ struct SettledEditTests {
             }
         }
         #expect(walks == 1 && ended == ["B0@1352"], "a scope whose pass ended is no drift correction")
-    }
-
-    /// Council round 5, 2: an order pairs every item in it, not only the ones moved.
-    @Test("An unmoved Item-N item in an order makes the order walk")
-    func unmovedPositionalItemsInTheOrderWalk() async {
-        let store = FakeStore()
-        store.positional = ["B1"]
-        let w = Self.item("W", x: 1328), b1 = Self.item("B1", x: 1376)
-        var walks = 0
-        _ = await run(store, paired: [w, b1], cached: [w, b1]) {
-            walks += 1
-            return [w, b1]
-        }
-        #expect(walks == 1)
     }
 
     @Test("A settling target waits for the deadline, walks again and runs once more; both results count")

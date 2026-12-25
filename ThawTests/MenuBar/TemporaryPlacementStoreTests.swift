@@ -44,13 +44,10 @@ struct TemporaryPlacementStoreTests {
         init(defaults: UserDefaults) throws {
             let reader = AutomaticWriteKeysTests.Bar()
             preferences = InMemoryPreferences([.menuBar(home: "/nonexistent"): [PositionTable.preferenceKey: initial.plist]])
-            let control = MenuBarController(
-                stateDirectory: directory, preferences: preferences, home: "/nonexistent",
-                lock: MechanismLock.at(directory.appending(path: "mechanism.lock")), reader: reader, requiresGrants: false
-            )
+            let control = MenuBarController.scratch(directory, preferences: preferences, reader: reader)
             writer = MechanismPositionStore(mechanism: MenuBarMechanism(testing: control, modeDefaults: defaults))
             controller = RebrabSectionController(
-                context: nil, hider: NativeOverflowRoundTwoTests.Hider(), defaults: defaults, ownBundleIDs: []
+                context: nil, hider: ListingHider(), defaults: defaults, ownBundleIDs: []
             )
             try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
             let snapshot = try reader.snapshot()

@@ -135,6 +135,11 @@ extension DrawnFramesTests {
             DrawnItem(kind: .other, frame: frame.offsetBy(dx: 40, dy: 0), ownerPID: 1, identifier: darkMode),
         ]
         #expect(MechanismPositionStore.drawnFrame(of: pinned, certainKey: nil, on: bar) == nil)
+        // Two instances of it, told apart only by their UUIDs: which is which can't be told.
+        bar.drawn = ["51AF06CF-28BB-497D-94A1-33DD3AFA9A3A", "93F5A0FD-661F-4CCB-919F-8AAB320E6380"].enumerated().map { index, uuid in
+            DrawnItem(kind: .systemItem, frame: frame.offsetBy(dx: -30 * CGFloat(index), dy: 0), ownerPID: 1, identifier: "\(darkMode):\(uuid)")
+        }
+        #expect(MechanismPositionStore.drawnFrame(of: pinned, certainKey: nil, on: bar) == nil)
     }
 
     @Test("A Live Activity pill, with the real capture's frames, is outlined only while no chevron shows")

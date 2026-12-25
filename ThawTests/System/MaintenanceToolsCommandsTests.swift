@@ -310,10 +310,7 @@ struct MaintenanceToolsCommandsTests {
     @MainActor
     func resetPermissionsHonorsCoexistenceBeforeWritingSharedJournal() async throws {
         let tracked = try TrackedApplications(pairs: [
-            TrackedApplications.Pair(
-                key: .dictionary(["bundle": .dictionary(["_0": .string("com.example.hidden")])]),
-                value: .dictionary(["isAllowed": .bool(false)])
-            ),
+            trackedPair("com.example.hidden", allowed: false),
         ]).plist()
         let prefs = InMemoryPreferences([.controlCenter(home: "/tmp"): [TrackedApplications.preferenceKey: tracked]])
         let (control, root, home) = try Self.makeControl(preferences: prefs)
@@ -340,22 +337,10 @@ struct MaintenanceToolsCommandsTests {
     @MainActor
     func resetPermissionsPerAppRestoreHandlesMixedEntriesPolicySkipVerificationFailureAndScope() async throws {
         let tracked = try TrackedApplications(pairs: [
-            TrackedApplications.Pair(
-                key: .dictionary(["bundle": .dictionary(["_0": .string("com.example.scoped")])]),
-                value: .dictionary(["isAllowed": .bool(false)])
-            ),
-            TrackedApplications.Pair(
-                key: .dictionary(["bundle": .dictionary(["_0": .string("com.example.outofscope")])]),
-                value: .dictionary(["isAllowed": .bool(false)])
-            ),
-            TrackedApplications.Pair(
-                key: .dictionary(["bundle": .dictionary(["_0": .string("com.example.startedoff")])]),
-                value: .dictionary(["isAllowed": .bool(false)])
-            ),
-            TrackedApplications.Pair(
-                key: .dictionary(["bundle": .dictionary(["_0": .string("com.example.temp")])]),
-                value: .dictionary(["isAllowed": .bool(true)])
-            ),
+            trackedPair("com.example.scoped", allowed: false),
+            trackedPair("com.example.outofscope", allowed: false),
+            trackedPair("com.example.startedoff", allowed: false),
+            trackedPair("com.example.temp", allowed: true),
         ]).plist()
         let prefs = InMemoryPreferences()
         let (control, root, home) = try Self.makeControl(preferences: prefs)
@@ -381,10 +366,7 @@ struct MaintenanceToolsCommandsTests {
 
         // Pure postcondition verification catches keptInJournal AND any eligible app still reading false (Carbon #5).
         let stillOffTracked = TrackedApplications(pairs: [
-            TrackedApplications.Pair(
-                key: .dictionary(["bundle": .dictionary(["_0": .string("com.example.stuck")])]),
-                value: .dictionary(["isAllowed": .bool(false)])
-            ),
+            trackedPair("com.example.stuck", allowed: false),
         ])
         let keptOutcome = AppAllowanceStore.RestoreOutcome(replayed: [], skipped: [], keptInJournal: ["com.example.kept"])
         #expect(

@@ -121,10 +121,7 @@ struct ProfileLayoutAdmissionTests {
     @Test("Access denied inside write evidence lapses the grant and preserves its changed keys")
     func accessLapsePreservesWriteEvidence() throws {
         let directory = FileManager.default.temporaryDirectory.appending(path: "profile-write-evidence-\(UUID())", directoryHint: .isDirectory)
-        let control = MenuBarController(
-            stateDirectory: directory, preferences: InMemoryPreferences(), home: "/nonexistent",
-            lock: MechanismLock.at(directory.appending(path: "mechanism.lock")), reader: EmptyBar(), requiresGrants: false
-        )
+        let control = MenuBarController.scratch(directory, reader: EmptyBar())
         let mechanism = MenuBarMechanism(testing: control, modeDefaults: Defaults.store)
         let change = PositionChange(key: .status(location: "com.example.test", name: "Item"), from: 310, to: 320)
         let evidence = WriteErrorEvidence(underlying: PreferenceError.accessDenied(path: "/nonexistent"), planned: [change], possiblyTouched: [change])
@@ -139,10 +136,7 @@ struct ProfileLayoutAdmissionTests {
         let directory = FileManager.default.temporaryDirectory.appending(path: "profile-preflight-\(UUID())", directoryHint: .isDirectory)
         defer { try? FileManager.default.removeItem(at: directory) }
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        let control = MenuBarController(
-            stateDirectory: directory, preferences: InMemoryPreferences(), home: "/nonexistent",
-            lock: MechanismLock.at(directory.appending(path: "mechanism.lock")), reader: EmptyBar(), requiresGrants: false
-        )
+        let control = MenuBarController.scratch(directory, reader: EmptyBar())
         let corrupt = Data("invalid journal".utf8)
         try corrupt.write(to: control.journal.url)
         let mechanism = MenuBarMechanism(testing: control, modeDefaults: Defaults.store)
@@ -158,10 +152,7 @@ struct ProfileLayoutAdmissionTests {
     @Test("The verifier pairs against the observed snapshot and does not reenter the store's AX reader")
     func verifierPairsWithoutSynchronousAX() {
         let directory = FileManager.default.temporaryDirectory.appending(path: "profile-pairing-\(UUID())", directoryHint: .isDirectory)
-        let control = MenuBarController(
-            stateDirectory: directory, preferences: InMemoryPreferences(), home: "/nonexistent",
-            lock: MechanismLock.at(directory.appending(path: "mechanism.lock")), reader: UnexpectedBarRead(), requiresGrants: false
-        )
+        let control = MenuBarController.scratch(directory, reader: UnexpectedBarRead())
         let store = MechanismPositionStore(mechanism: MenuBarMechanism(testing: control, modeDefaults: Defaults.store))
         let item = LayoutEditorWorld.item(MenuBarItemTag(namespace: .string("com.example.Paired"), title: "Paired"), ownerPID: 0)
         let key = ItemKey.status(location: "com.example.Paired", name: "Paired")

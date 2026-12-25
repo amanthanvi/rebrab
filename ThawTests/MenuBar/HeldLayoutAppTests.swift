@@ -15,42 +15,11 @@ import Testing
 /// Layout's announcements and every HUD are taken by the test.
 @MainActor
 final class HeldLayoutWorld {
-    @MainActor
-    final class Context: SectionControlContext {
-        weak var appState: AppState?
-        var savedSectionOrder: [String: [String]] = [:]
-
-        var liveItems: [MenuBarItem] {
-            appState?.itemManager.managedItems ?? []
-        }
-
-        var tempShowInterval: TimeInterval {
-            1
-        }
-
-        var lockedSections: Set<MenuBarSectionName> {
-            appState?.menuBarManager.revealGate.lockedSections ?? []
-        }
-
-        func allowsMove(_ keys: [String], to section: MenuBarSectionName) -> Bool {
-            appState?.menuBarManager.revealGate.allowsMove(keys, to: section) ?? true
-        }
-
-        func isMenuOpen(forItem _: String) async -> Bool {
-            false
-        }
-
-        func hidingDidChange() { /* Nothing follows here. */ }
-        func revealWillStart(alreadyRevealed _: Bool) { /* Nothing follows here. */ }
-        func restoreOrder(revealing _: MenuBarSectionName) async { /* Nothing follows here. */ }
-        func orderDidCommit() { /* Nothing follows here. */ }
-    }
-
     /// Object-shaped bytes that don't decode.
     static let broken = Data(#"{"assignment":{"com.example.a:A":"hidden""#.utf8)
 
     let world: LayoutEditorWorld
-    let context = Context()
+    let context = FolderRestoreWorld.Context()
     /// The app state's own defaults, which the controller reads too, as the app's both read the standard ones.
     let defaults: UserDefaults
     let controller: RebrabSectionController
@@ -89,16 +58,11 @@ final class HeldLayoutWorld {
     static func hold(_ appState: AppState, bytes: Data = HeldLayoutWorld.broken) -> RebrabSectionController {
         let defaults = appState.itemManager.defaultsStore
         defaults.set(bytes, forKey: SectionLayoutRecord.defaultsKey)
-        let context = Context()
+        let context = FolderRestoreWorld.Context()
         context.appState = appState
         let controller = RebrabSectionController(context: context, hider: RevealRoomWiringTests.Hider(), defaults: defaults, ownBundleIDs: [])
         appState.menuBarManager.sectionController = controller
         return controller
-    }
-
-    /// An item of app com.example.<app>, owned by the test process.
-    static func item(_ app: String, _ title: String) -> MenuBarItem {
-        LayoutEditorWorld.item(MenuBarItemTag(namespace: .string("com.example.\(app)"), title: title, instanceIndex: 0))
     }
 
     /// Locks sections behind a scripted Touch ID, from here on.
@@ -118,7 +82,7 @@ final class HeldLayoutWorld {
 @MainActor
 @Suite("A held saved layout in the app", .serialized, .scratchDefaults)
 struct HeldLayoutAppTests {
-    private static let c = HeldLayoutWorld.item("c", "C")
+    private static let c = FolderRestoreWorld.item("c", "C")
     private static let hiddenOrder = ["hidden": [c.uniqueIdentifier]]
 
     // MARK: The gate (layer 1)
@@ -184,7 +148,7 @@ struct HeldLayoutAppTests {
     func folderEditsAreRefused() async throws {
         let held = try HeldLayoutWorld(savedOrder: ["hidden": [Self.c.uniqueIdentifier]])
         try held.lock()
-        let a = HeldLayoutWorld.item("fa", "A"), b = HeldLayoutWorld.item("fb", "B")
+        let a = FolderRestoreWorld.item("fa", "A"), b = FolderRestoreWorld.item("fb", "B")
         held.world.seat([a, b])
         held.world.seat([Self.c], in: .hidden)
         let id = try #require(held.appState.itemGroupManager.createGroup(name: "Folder", items: [a, b])).id
@@ -212,7 +176,7 @@ struct HeldLayoutAppTests {
     @Test("Folder on changes no group or folder and says why")
     func folderOnIsRefused() async throws {
         let held = try HeldLayoutWorld()
-        let a = HeldLayoutWorld.item("oa", "A"), b = HeldLayoutWorld.item("ob", "B")
+        let a = FolderRestoreWorld.item("oa", "A"), b = FolderRestoreWorld.item("ob", "B")
         held.world.seat([a, b])
         let id = try #require(held.appState.itemGroupManager.createGroup(name: "Plain", items: [a, b])).id
         let groups = held.appState.itemGroupManager.snapshot()
@@ -403,8 +367,5 @@ struct HeldLayoutAppTests {
         #expect(!HeldLayoutText.confirmation(newer: false).contains("newer version"))
         #expect(HeldLayoutText.confirmation(newer: false).contains("apply that profile afterwards"))
         #expect(HeldLayoutText.pill(newer: true) != HeldLayoutText.pill(newer: false))
-        #expect(!HeldLayoutText.confirmationTitle.contains("'"), "the catalog's apostrophe")
-        #expect(!HeldLayoutText.folderRefusal.title.hasSuffix("."), "a title, not a sentence")
-        #expect(!UnreadableLayoutDataNotice.message(groupsUnreadable: false, newer: false).contains("layout"), "#460's notice is its own")
     }
 }

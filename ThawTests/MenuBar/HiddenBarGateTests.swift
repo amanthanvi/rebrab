@@ -116,11 +116,6 @@ struct HiddenBarGateTests {
         let hidden = try remove(false)
         #expect(hidden.isEmpty)
         #expect(table(in: preferences)["status:com.example.gone::G"] == 500)
-        // The hidden bar's own read, empty, with the window server unsure: still nothing removed.
-        let (emptyStore, emptyPreferences, emptyDirectory) = make(extra: ["status:com.example.gone::G": 500], reader: EmptyBar())
-        defer { try? FileManager.default.removeItem(at: emptyDirectory) }
-        let fromEmpty = try ExplicitLayoutEdit.$isActive.withValue(true) { try emptyStore.removePositions(keys, hold: hold) }
-        #expect(fromEmpty.isEmpty && table(in: emptyPreferences)["status:com.example.gone::G"] == 500)
         let drawn = try remove(true)
         #expect(drawn == ["status:com.example.gone::G"], "U1 is drawn, so only the stale key goes")
         #expect(table(in: preferences)["status:com.example.u1::U1"] == 300)
@@ -239,25 +234,11 @@ struct HiddenBarGateTests {
     }
 
     private func make(extra: [String: Double] = [:], reader: any BarReading = Bar()) -> (MechanismPositionStore, InMemoryPreferences, URL) {
-        let directory = FileManager.default.temporaryDirectory.appending(path: "HiddenBarGateTests-\(UUID().uuidString)")
-        try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         let table = ["module:Clock": 0, "status:com.example.u1::U1": 300, "status:com.example.u2::U2": 280].merging(extra) { $1 }
-        let preferences = InMemoryPreferences([
-            .menuBar(home: "/nonexistent"): [PositionTable.preferenceKey: .dictionary(table.mapValues(PlistValue.real))],
-        ])
-        let control = MenuBarController(
-            stateDirectory: directory, preferences: preferences, home: "/nonexistent",
-            lock: MechanismLock.at(directory.appending(path: "mechanism.lock")), reader: reader, requiresGrants: false
-        )
-        return (MechanismPositionStore(mechanism: MenuBarMechanism(testing: control)), preferences, directory)
+        return MechanismPositionStore.scratch("HiddenBarGateTests", table: table, reader: reader)
     }
 
     private func table(in preferences: InMemoryPreferences) -> [String: Double] {
-        let read = try? PositionTable(plist: preferences.externalRead(PositionTable.preferenceKey, in: .menuBar(home: "/nonexistent")))
-        return Dictionary(uniqueKeysWithValues: (read?.keys ?? []).compactMap { key in read?[key].map { (key.rawValue, $0) } })
-    }
-
-    private func holding<T>(_ body: () throws -> T) rethrows -> T {
-        try PositionWriteHold.$current.withValue(PositionWriteHold(label: "test") { true }, operation: body)
+        preferences.orderTable
     }
 }

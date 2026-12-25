@@ -361,7 +361,7 @@ struct AccessibilityReplayWriteAheadTests {
     }
 }
 
-private final class ReplayWritePreferences: PreferenceStore, Sendable {
+final class ReplayWritePreferences: PreferenceStore, Sendable {
     private let base: InMemoryPreferences
     private let bundleID: String
     private let onRead: @Sendable () throws -> Void

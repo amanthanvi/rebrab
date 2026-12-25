@@ -15,26 +15,6 @@ import Testing
 @MainActor
 @Suite("Show Menu Bar Item", .serialized, .scratchDefaults)
 struct ShowMenuBarItemIntentTests {
-    /// As in AppSectionControlContext, ending a token releases only its grant. No menu ever opens.
-    @MainActor
-    private final class Context: SectionControlContext {
-        let gate: RevealGate
-        init(_ gate: RevealGate) { self.gate = gate }
-        var liveItems: [MenuBarItem] { [] }
-        var savedSectionOrder: [String: [String]] { [:] }
-        var tempShowInterval: TimeInterval { 1 }
-        func isMenuOpen(forItem _: String) async -> Bool { false }
-        func hidingDidChange() {}
-        func revealWillStart(alreadyRevealed _: Bool) {}
-        func restoreOrder(revealing _: MenuBarSectionName) async {}
-        func orderDidCommit() {}
-        var lockedSections: Set<MenuBarSectionName> { gate.lockedSections }
-        func isOpenedItem(_ key: String) -> Bool { gate.isOpenedItem(key) }
-        func presentationEnded(_ key: String, grantID: UInt64?) {
-            if let grantID { gate.endItemGrant(key, id: grantID) }
-        }
-    }
-
     private let lists: RevealLockListsWorld
     private let controller: RebrabSectionController
     private let item = LayoutEditorWorld.item("Lamp")
@@ -43,7 +23,7 @@ struct ShowMenuBarItemIntentTests {
         let lists = try RevealLockListsWorld()
         lists.world.seat([item], in: .hidden)
         controller = lists.installLive([(item.uniqueIdentifier, .hidden)])
-        controller.context = Context(lists.gate)
+        controller.context = PressDispatchRevocationTests.LiveRevealContext(gate: lists.gate, tempShowInterval: 1)
         self.lists = lists
     }
 

@@ -185,7 +185,7 @@ struct AccessibilityReplayOrderingTests {
     }
 
     private func journalHiddenApp(in directory: URL) throws -> InMemoryPreferences {
-        let apps = TrackedApplications(pairs: [fixtures.trackedPair(bundleID, allowed: true)])
+        let apps = TrackedApplications(pairs: [trackedPair(bundleID, allowed: true)])
         let preferences = InMemoryPreferences([
             AccessibilityRegainAndWatchTests.trackedContainer: [TrackedApplications.preferenceKey: try apps.plist()],
         ])
@@ -209,11 +209,6 @@ final class ReplayPlanContext: SectionControlContext {
     }
     var savedSectionOrder: [String: [String]] = [:]
     var tempShowInterval: TimeInterval = 1
-    func isMenuOpen(forItem _: String) async -> Bool { false }
-    func hidingDidChange() {}
-    func revealWillStart(alreadyRevealed _: Bool) {}
-    func restoreOrder(revealing _: MenuBarSectionName) async {}
-    func orderDidCommit() {}
 }
 
 @MainActor

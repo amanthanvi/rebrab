@@ -31,14 +31,8 @@ struct ProfileLayoutVerdictTests {
         let (world, manager, folder, profile) = try savedWork()
         defer { try? FileManager.default.removeItem(at: folder) }
 
-        let previous = ProfileSwitchConfirmation.announce
-        let previousHUD = ProfileSwitchConfirmation.present
-        let previousSettings = ProfileSwitchConfirmation.isSettingsInFront
-        defer {
-            ProfileSwitchConfirmation.announce = previous
-            ProfileSwitchConfirmation.present = previousHUD
-            ProfileSwitchConfirmation.isSettingsInFront = previousSettings
-        }
+        let confirmation = SwitchConfirmationSeams()
+        defer { confirmation.restore() }
         var hooks: [ProfileSwitch] = []
         var confirmations: [String] = []
         ProfileSwitchConfirmation.announce = { hooks.append($0) }

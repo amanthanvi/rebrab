@@ -79,23 +79,17 @@ struct BarSettlingEndWorkTests {
 
     /// #473: Restore and Rebuild refuse in the lane while end work runs, though isSettling reads false then.
     @Test("A settle's end work counts as settling or ending while it runs, and other end work until that ends too")
-    func endWorkCountsWhileItRuns() async {
+    func endWorkCountsWhileItRuns() async throws {
         let endWork = SettleEndWorkProbe()
         let settling = makeSettling(endWork: endWork)
-        let deadline = ContinuousClock.now.advanced(by: .seconds(5))
 
         settling.note(.thawLaunched)
-        while !endWork.started, ContinuousClock.now < deadline {
-            try? await Task.sleep(for: .milliseconds(5))
-        }
-        #expect(endWork.started)
+        #expect(try await eventually { endWork.started })
         #expect(!settling.isSettling && settling.isSettlingOrEnding, "the settle ended and its end work runs")
 
         let other = settling.beginEndWork()
         endWork.release()
-        while settling.endWorkInFlight.count > 1, ContinuousClock.now < deadline {
-            try? await Task.sleep(for: .milliseconds(5))
-        }
+        _ = try await eventually { settling.endWorkInFlight.count <= 1 }
         #expect(settling.endWorkInFlight == [other] && settling.isSettlingOrEnding, "the first ended; the other still runs")
         settling.endEndWork(other)
         #expect(!settling.isSettlingOrEnding)

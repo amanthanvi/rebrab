@@ -19,6 +19,7 @@ struct AppleMenuItemsTests {
     let siri = "com.apple.systemuiserver:Siri"
     let timeMachine = "com.apple.systemuiserver:com.apple.menuextra.TimeMachine"
     let input = "com.apple.TextInputMenuAgent:Item-0"
+    private let folders = AppleFixtureFolders()
 
     @Test func matchesOnlyKnownItemsAndNeverInfersAnUnnamedSystemItem() {
         #expect(AppleMenuItems.identify(siri) == .siri)
@@ -106,12 +107,17 @@ struct AppleMenuItemsTests {
         )
     }
 
+    /// A controller over switches in container, with its state in a folder of its own.
+    private func fixture(
+        seeding switches: [String: PlistValue],
+        in container: PreferenceContainer = .controlCenter(home: "/nonexistent")
+    ) -> (control: MenuBarController, prefs: InMemoryPreferences, container: PreferenceContainer) {
+        let prefs = InMemoryPreferences([container: switches])
+        return (fixture(directory: folders.make(), preferences: prefs), prefs, container)
+    }
+
     @Test func currentConsentControlsBothTheHidingPassAndItsUndo() async throws {
-        let directory = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
-        defer { try? FileManager.default.removeItem(at: directory) }
-        let container = PreferenceContainer.controlCenter(home: "/nonexistent")
-        let prefs = InMemoryPreferences([container: ["showSiri": .bool(true)]])
-        let control = fixture(directory: directory, preferences: prefs)
+        let (control, prefs, container) = fixture(seeding: ["showSiri": .bool(true)])
         Defaults.store.set(HidingBackendMode.perApp.rawValue, forKey: MenuBarMechanism.modeDefaultsKey)
         let mechanism = MenuBarMechanism(testing: control, modeDefaults: Defaults.store, isAccessibilityTrusted: { true }, isHidingAllowed: true)
         let plan = HidingPlan.make(assignment: [siri: .hidden], revealed: nil, perApp: true)
@@ -131,11 +137,7 @@ struct AppleMenuItemsTests {
     }
 
     @Test func recoverySeparatesSystemSwitchesFromTheirSharedHostAndHonorsTheTestScope() async throws {
-        let directory = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
-        defer { try? FileManager.default.removeItem(at: directory) }
-        let container = PreferenceContainer.controlCenter(home: "/nonexistent")
-        let prefs = InMemoryPreferences([container: ["showSiri": .bool(true), "showTimeMachine": .bool(true)]])
-        let control = fixture(directory: directory, preferences: prefs)
+        let (control, prefs, container) = fixture(seeding: ["showSiri": .bool(true), "showTimeMachine": .bool(true)])
         _ = try control.reconcileAppleItems(hiding: [.siri, .timeMachine])
         let inventory = try NativeVisibilityRecoveryModel.inventory(tracked: TrackedApplications(pairs: []), journal: control.journal.load())
         let first = AppleMenuItems.recoveryID(.siri), second = AppleMenuItems.recoveryID(.timeMachine)
@@ -206,6 +208,22 @@ struct AppleMenuItemsTests {
     }
 }
 
+/// State folders for one test, removed when the test lets go of them.
+@MainActor
+private final class AppleFixtureFolders {
+    private var made: [URL] = []
+
+    isolated deinit {
+        for folder in made { try? FileManager.default.removeItem(at: folder) }
+    }
+
+    func make() -> URL {
+        let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        made.append(folder)
+        return folder
+    }
+}
+
 @MainActor
 private final class AppleHandoffAssessment: AssessmentControlling {
     var isActive = false
@@ -239,11 +257,6 @@ private final class AppleLockContext: SectionControlContext {
     }
 
     func isOpenedItem(_ key: String) -> Bool { granted.contains(key) }
-    func isMenuOpen(forItem _: String) async -> Bool { false }
-    func hidingDidChange() {}
-    func revealWillStart(alreadyRevealed _: Bool) {}
-    func restoreOrder(revealing _: MenuBarSectionName) async {}
-    func orderDidCommit() {}
 }
 
 extension AppleMenuItemsTests {
@@ -264,11 +277,7 @@ extension AppleMenuItemsTests {
 
     @Test("Both Standard failure reports leave Apple switches off until successful activation", arguments: [false, true])
     func failedHandoffAndRetry(wasActive: Bool) async throws {
-        let directory = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
-        defer { try? FileManager.default.removeItem(at: directory) }
-        let container = PreferenceContainer.controlCenter(home: "/nonexistent")
-        let prefs = InMemoryPreferences([container: ["showSiri": .bool(true)]])
-        let control = fixture(directory: directory, preferences: prefs)
+        let (control, prefs, container) = fixture(seeding: ["showSiri": .bool(true)])
         _ = try control.reconcileAppleItems(hiding: [.siri])
         Defaults.store.set(HidingBackendMode.perApp.rawValue, forKey: MenuBarMechanism.modeDefaultsKey)
         Defaults.set(false, forKey: .enableNativeAppHiding)
@@ -294,11 +303,7 @@ extension AppleMenuItemsTests {
     }
 
     @Test func changedPlanWhileStandardActivatesCannotRestoreThePreviousPlansSwitch() async throws {
-        let directory = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
-        defer { try? FileManager.default.removeItem(at: directory) }
-        let container = PreferenceContainer.controlCenter(home: "/nonexistent")
-        let prefs = InMemoryPreferences([container: ["showSiri": .bool(true)]])
-        let control = fixture(directory: directory, preferences: prefs)
+        let (control, prefs, container) = fixture(seeding: ["showSiri": .bool(true)])
         _ = try control.reconcileAppleItems(hiding: [.siri])
         let assessment = AppleHandoffAssessment()
         let mechanism = handoff(control, assessment: assessment)
@@ -325,11 +330,7 @@ extension AppleMenuItemsTests {
     }
 
     @Test func standardKeepsUncoveredSwitchesUntilAuthorizedRecovery() async throws {
-        let directory = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
-        defer { try? FileManager.default.removeItem(at: directory) }
-        let container = PreferenceContainer.controlCenter(home: "/nonexistent")
-        let prefs = InMemoryPreferences([container: ["showSiri": .bool(true), "showTimeMachine": .bool(true)]])
-        let control = fixture(directory: directory, preferences: prefs)
+        let (control, prefs, container) = fixture(seeding: ["showSiri": .bool(true), "showTimeMachine": .bool(true)])
         _ = try control.reconcileAppleItems(hiding: [.siri, .timeMachine])
         let mechanism = handoff(control, assessment: AppleHandoffAssessment())
         defer { mechanism.stopHiding() }
@@ -348,11 +349,7 @@ extension AppleMenuItemsTests {
 
     @Test("A protected Input menu needs an explicit move after switching to Standard or turning off Apple items", arguments: [false, true])
     func recoveryNeedsAnUnlockedMove(perApp: Bool) async throws {
-        let directory = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
-        defer { try? FileManager.default.removeItem(at: directory) }
-        let container = PreferenceContainer.textInputMenu(home: "/nonexistent")
-        let prefs = InMemoryPreferences([container: ["visible": .bool(true)]])
-        let control = fixture(directory: directory, preferences: prefs)
+        let (control, prefs, container) = fixture(seeding: ["visible": .bool(true)], in: .textInputMenu(home: "/nonexistent"))
         _ = try control.reconcileAppleItems(hiding: [.textInput])
         let mode: HidingBackendMode = perApp ? .perApp : .standard
         Defaults.store.set(mode.rawValue, forKey: MenuBarMechanism.modeDefaultsKey)
@@ -421,11 +418,7 @@ extension AppleMenuItemsTests {
     }
 
     @Test func mixedAliasesStayLockedUntilAGrantEvenAcrossConsentScopeAndStandDown() async throws {
-        let directory = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
-        defer { try? FileManager.default.removeItem(at: directory) }
-        let container = PreferenceContainer.controlCenter(home: "/nonexistent")
-        let prefs = InMemoryPreferences([container: ["showSiri": .bool(true)]])
-        let control = fixture(directory: directory, preferences: prefs)
+        let (control, prefs, container) = fixture(seeding: ["showSiri": .bool(true)])
         _ = try control.reconcileAppleItems(hiding: [.siri])
         Defaults.store.set(HidingBackendMode.perApp.rawValue, forKey: MenuBarMechanism.modeDefaultsKey)
         Defaults.set(true, forKey: .enableNativeAppHiding)
@@ -526,11 +519,7 @@ extension AppleMenuItemsTests {
     }
 
     @Test func standardRevealsAndRehidesTheOriginalThenRestoresOnlyItsSwitchesAtExit() async throws {
-        let directory = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
-        defer { try? FileManager.default.removeItem(at: directory) }
-        let container = PreferenceContainer.controlCenter(home: "/nonexistent")
-        let prefs = InMemoryPreferences([container: ["showSiri": .bool(true), "showTimeMachine": .bool(true), "showVPN": .bool(true)]])
-        let control = fixture(directory: directory, preferences: prefs)
+        let (control, prefs, container) = fixture(seeding: ["showSiri": .bool(true), "showTimeMachine": .bool(true), "showVPN": .bool(true)])
         let assessment = AppleHandoffAssessment()
         let mechanism = handoff(control, assessment: assessment)
         defer { mechanism.stopHiding() }
@@ -592,11 +581,7 @@ extension AppleMenuItemsTests {
 
     @Test("A Clock lift suspends only the assertion and keeps open items, switch evidence and locks")
     func clockWithApplePresentations() async throws {
-        let directory = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
-        defer { try? FileManager.default.removeItem(at: directory) }
-        let container = PreferenceContainer.controlCenter(home: "/nonexistent")
-        let prefs = InMemoryPreferences([container: ["showSiri": .bool(true)]])
-        let control = fixture(directory: directory, preferences: prefs)
+        let (control, prefs, container) = fixture(seeding: ["showSiri": .bool(true)])
         let assessment = AppleHandoffAssessment()
         let mechanism = handoff(control, assessment: assessment)
         defer { mechanism.stopHiding() }
@@ -676,11 +661,7 @@ extension AppleMenuItemsTests {
     }
 
     @Test func standardOptOutHonorsAConfiguredLockAndQuitLeavesPerAppEntriesAlone() async throws {
-        let directory = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
-        defer { try? FileManager.default.removeItem(at: directory) }
-        let container = PreferenceContainer.controlCenter(home: "/nonexistent")
-        let prefs = InMemoryPreferences([container: ["showSiri": .bool(true), "showTimeMachine": .bool(true), "showVPN": .bool(true)]])
-        let control = fixture(directory: directory, preferences: prefs)
+        let (control, prefs, container) = fixture(seeding: ["showSiri": .bool(true), "showTimeMachine": .bool(true), "showVPN": .bool(true)])
         _ = try control.reconcileAppleItems(hiding: [.vpn])
         let mechanism = handoff(control, assessment: AppleHandoffAssessment())
         defer { mechanism.stopHiding() }

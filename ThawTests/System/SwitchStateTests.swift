@@ -17,12 +17,7 @@ enum SwitchFixtures {
     static let home = "/nonexistent"
 
     static func tracked(_ allowed: [String: Bool]) throws -> TrackedApplications {
-        try TrackedApplications(plist: TrackedApplications(pairs: allowed.sorted { $0.key < $1.key }.map { bundleID, isAllowed in
-            TrackedApplications.Pair(
-                key: .dictionary(["bundle": .dictionary(["_0": .string(bundleID)])]),
-                value: .dictionary(["isAllowed": .bool(isAllowed)])
-            )
-        }).plist())
+        try TrackedApplications(plist: TrackedApplications(pairs: allowed.sorted { $0.key < $1.key }.map { trackedPair($0.key, allowed: $0.value) }).plist())
     }
 
     static func make(
@@ -32,13 +27,7 @@ enum SwitchFixtures {
         let directory = FileManager.default.temporaryDirectory.appending(path: "SwitchStateTests-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         let preferences = try InMemoryPreferences([.controlCenter(home: home): [TrackedApplications.preferenceKey: tracked(allowed).plist()]])
-        let control = MenuBarController(
-            stateDirectory: directory,
-            preferences: custom ?? preferences,
-            home: home,
-            lock: MechanismLock.at(directory.appending(path: "mechanism.lock")),
-            requiresGrants: false
-        )
+        let control = MenuBarController.scratch(directory, preferences: custom ?? preferences)
         return (MenuBarMechanism(testing: control), preferences, directory)
     }
 
@@ -123,16 +112,7 @@ struct SwitchStateTests {
 
     @Test("A refused read is recorded as a lapse, and nothing is told after it")
     func refusedReadLapses() throws {
-        struct Refusing: PreferenceStore {
-            func read(_: String, in container: PreferenceContainer) throws -> PlistValue? {
-                throw PreferenceError.accessDenied(path: container.plistPath)
-            }
-
-            func write(_: PlistValue?, forKey _: String, in container: PreferenceContainer) throws {
-                throw PreferenceError.accessDenied(path: container.plistPath)
-            }
-        }
-        let (mechanism, _, directory) = try SwitchFixtures.make([:], preferences: Refusing())
+        let (mechanism, _, directory) = try SwitchFixtures.make([:], preferences: RefusingPreferences())
         defer { try? FileManager.default.removeItem(at: directory) }
         #expect(MenuBarAllowState.live(mechanism: mechanism) == nil)
         #expect(mechanism.lapsedGrants == [.tracked])

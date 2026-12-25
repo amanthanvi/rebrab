@@ -103,22 +103,20 @@ struct ProfileApplyCoordinatorTests {
         #expect(coordinator.notice == nil && released == [first.attemptID, next.attemptID])
     }
 
-    @Test("An older result releases its own lease while a newer refusal keeps its notice and lease")
-    func olderSuccessCannotDismissNewerRefusal() async {
+    /// Nothing here waits on a lease's release, so a lease sent the wrong way fails the test instead of hanging it.
+    @Test("An older result outranked by a newer notice releases its own lease, once, and the newer notice keeps its own")
+    func outrankedResultReleasesOnlyItsOwnLease() async {
         let coordinator = ProfileApplyCoordinator()
         let older = request(), newer = request()
-        let work = Gate(), release = Gate()
+        let gate = Gate()
         var released: [UUID] = []
-        let task = coordinator.start(for: older) { request in
+        let olderTask = coordinator.start(for: older) { request in
             #expect(coordinator.admit(request))
-            await work.pause()
-            await coordinator.updateNotice(for: request.attemptID, notice: nil) {
-                await release.pause()
-                released.append(request.attemptID)
-            }
+            await gate.pause()
+            await coordinator.updateNotice(for: request.attemptID, notice: nil) { released.append(request.attemptID) }
             return request.result(settings: .applied(notchWarnings: []), layout: .applied(limits: []))
         }
-        await work.waitUntilPaused()
+        await gate.waitUntilPaused()
         let newerTask = coordinator.start(for: newer) { request in
             let notice = ProfileApplyCoordinator.Notice(
                 attemptID: request.attemptID, profileID: request.profileID, profileName: "Work", message: "Refused", canApplyAgain: true
@@ -127,14 +125,10 @@ struct ProfileApplyCoordinatorTests {
             return request.result(layout: .refused(.backupUnavailable))
         }
         _ = await newerTask.value
-
-        work.release()
-        await release.waitUntilPaused()
+        gate.release()
+        _ = await olderTask.value
+        #expect(released == [older.attemptID], "the older result's own lease goes; the newer notice keeps its own")
         #expect(coordinator.notice?.attemptID == newer.attemptID)
-        #expect(released.isEmpty)
-        release.release()
-        _ = await task.value
-        #expect(coordinator.notice?.attemptID == newer.attemptID && released == [older.attemptID])
         await coordinator.dismissNotice(for: newer.attemptID)
         #expect(released == [older.attemptID, newer.attemptID])
     }

@@ -287,7 +287,8 @@ func settingsAnnouncements(_ name: Notification.Name, during body: () -> Void) -
     return received
 }
 
-/// Throwaway suites made for one test, removed when the test lets go of them.
+/// Throwaway suites made for one test, removed when the test lets go of them. A manager or app state given one never
+/// writes Rebrab's defaults or another test's, so its suite needn't hold the scratch gate (#217).
 @MainActor
 final class ScratchSuites {
     private let prefix: String

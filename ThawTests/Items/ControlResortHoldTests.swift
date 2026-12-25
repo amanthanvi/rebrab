@@ -12,8 +12,6 @@ import Testing
 @MainActor
 @Suite("Control re-sort hold")
 struct ControlResortHoldTests {
-    /// A store of each test's own for its manager, so what it saves never reaches Rebrab's defaults or another
-    /// test's (#217).
     private let suites = ScratchSuites(prefix: "ControlResortHold")
 
     private let start = ContinuousClock.now

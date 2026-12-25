@@ -21,34 +21,19 @@ import Testing
 @MainActor
 @Suite(.serialized, .scratchDefaults, .timeLimit(.minutes(10)))
 struct BarObservationTests {
-    /// Holds reads until released, without blocking a thread: waiters suspend.
-    actor Gate {
-        private var isOpen = false
-        private var waiters: [CheckedContinuation<Void, Never>] = []
-
-        func wait() async {
-            guard !isOpen else { return }
-            await withCheckedContinuation { waiters.append($0) }
-        }
-
-        func open() {
-            isOpen = true
-            waiters.forEach { $0.resume() }
-            waiters = []
-        }
-    }
-
     /// Counts the read pairs taken, and those taken on the main thread; a read can be held until released.
     nonisolated final class CountingSource: Sendable {
         private let state = OSAllocatedUnfairLock(initialState: (reads: 0, onMain: 0))
-        let gate = Gate()
+        let gate: AsyncGate
         let holds: Bool
         let snapshot: MenuBarSnapshot?
         let table: PositionTable?
         var reads: Int { state.withLock { $0.reads } }
         var readsOnMain: Int { state.withLock { $0.onMain } }
 
+        @MainActor
         init(snapshot: MenuBarSnapshot?, table: PositionTable?, holds: Bool = false) {
+            gate = AsyncGate()
             self.snapshot = snapshot
             self.table = table
             self.holds = holds
@@ -115,10 +100,7 @@ struct BarObservationTests {
             presence.refresh(displays: [main]) { _ in true }
             let directory = FileManager.default.temporaryDirectory.appending(path: "BarObservationTests-\(UUID().uuidString)")
             defer { try? FileManager.default.removeItem(at: directory) }
-            let control = MenuBarController(
-                stateDirectory: directory, preferences: InMemoryPreferences(), home: "/nonexistent",
-                lock: MechanismLock.at(directory.appending(path: "mechanism.lock")), reader: NativeOverflowWiringTests.ChevronBar(), requiresGrants: false
-            )
+            let control = MenuBarController.scratch(directory, reader: NativeOverflowWiringTests.ChevronBar())
             let store = MechanismPositionStore(mechanism: MenuBarMechanism(testing: control))
             #expect(await NativeOverflowSignals.listingInputs(store) != nil, "the pass's read, not another")
             await presence.list([folded], store: store)?.value

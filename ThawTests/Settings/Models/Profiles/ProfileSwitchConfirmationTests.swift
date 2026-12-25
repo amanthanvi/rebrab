@@ -26,12 +26,8 @@ struct ProfileSwitchConfirmationTests {
         _ body: (ProfileManager, AppState) async throws -> Void
     ) async throws -> [String] {
         var shown: [String] = []
-        let present = ProfileSwitchConfirmation.present
-        let inFront = ProfileSwitchConfirmation.isSettingsInFront
-        defer {
-            ProfileSwitchConfirmation.present = present
-            ProfileSwitchConfirmation.isSettingsInFront = inFront
-        }
+        let confirmation = SwitchConfirmationSeams()
+        defer { confirmation.restore() }
         ProfileSwitchConfirmation.present = { shown.append($0) }
         ProfileSwitchConfirmation.isSettingsInFront = { settingsInFront }
 
@@ -205,16 +201,8 @@ struct ProfileSwitchConfirmationTests {
         profile.menuBarLayout.itemOrder = ["hidden": asked]
         profile.menuBarLayout.imported = legacy
         try manager.replaceProfile(profile)
-        let oldPresent = ProfileSwitchConfirmation.present
-        let oldSpacers = ProfileSwitchConfirmation.presentWithSpacerNotice
-        let oldFront = ProfileSwitchConfirmation.isSettingsInFront
-        let oldHook = ProfileSwitchConfirmation.announce
-        defer {
-            ProfileSwitchConfirmation.present = oldPresent
-            ProfileSwitchConfirmation.presentWithSpacerNotice = oldSpacers
-            ProfileSwitchConfirmation.isSettingsInFront = oldFront
-            ProfileSwitchConfirmation.announce = oldHook
-        }
+        let confirmation = SwitchConfirmationSeams()
+        defer { confirmation.restore() }
         Defaults.set(true, forKey: .confirmProfileSwitches)
         var shown: [String] = []
         var withSpacerNotice: [String] = []
@@ -251,16 +239,8 @@ struct ProfileSwitchConfirmationTests {
     @Test("The spacer notice joins the named confirmation only for a permitted human switch with a live correction")
     func spacerNoticeHonorsConfirmationGates() {
         var named: [String] = [], withNotice: [String] = []
-        let present = ProfileSwitchConfirmation.present
-        let presentWithNotice = ProfileSwitchConfirmation.presentWithSpacerNotice
-        let inFront = ProfileSwitchConfirmation.isSettingsInFront
-        let announce = ProfileSwitchConfirmation.announce
-        defer {
-            ProfileSwitchConfirmation.present = present
-            ProfileSwitchConfirmation.presentWithSpacerNotice = presentWithNotice
-            ProfileSwitchConfirmation.isSettingsInFront = inFront
-            ProfileSwitchConfirmation.announce = announce
-        }
+        let confirmation = SwitchConfirmationSeams()
+        defer { confirmation.restore() }
         ProfileSwitchConfirmation.present = { named.append($0) }
         ProfileSwitchConfirmation.presentWithSpacerNotice = { withNotice.append($0) }
         ProfileSwitchConfirmation.announce = { _ in }
@@ -301,5 +281,21 @@ struct ProfileSwitchConfirmationTests {
         }
         #expect(shown.isEmpty)
         #expect(announced == ["Work", "Home"])
+    }
+}
+
+/// ProfileSwitchConfirmation's replaceable closures as they are now, for a test to put back when it ends.
+@MainActor
+struct SwitchConfirmationSeams {
+    private let announce = ProfileSwitchConfirmation.announce
+    private let present = ProfileSwitchConfirmation.present
+    private let presentWithSpacerNotice = ProfileSwitchConfirmation.presentWithSpacerNotice
+    private let isSettingsInFront = ProfileSwitchConfirmation.isSettingsInFront
+
+    func restore() {
+        ProfileSwitchConfirmation.announce = announce
+        ProfileSwitchConfirmation.present = present
+        ProfileSwitchConfirmation.presentWithSpacerNotice = presentWithSpacerNotice
+        ProfileSwitchConfirmation.isSettingsInFront = isSettingsInFront
     }
 }

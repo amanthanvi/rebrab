@@ -137,6 +137,7 @@ struct MovePreflightGuardTests {
         }
         #expect(refreshes == 1, "no wait and no publication: no second walk, and no refusal from a read not taken")
         #expect(unchanged.liveItems == [seated, anchor])
+        #expect(unchanged.allowsEarlySuccess)
     }
 
     @Test("Whether the anchor was found comes from the read the move goes on with")

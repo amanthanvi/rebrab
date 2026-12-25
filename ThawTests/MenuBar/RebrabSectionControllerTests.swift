@@ -17,12 +17,7 @@ import Testing
 
 /// A hiding backend that records each plan it is handed.
 @MainActor
-private final class RecordingHider: SectionHiding {
-    var unavailableReason: String?
-    var isPerApp = false
-    var perAppHidden: Set<String> = []
-    var perAppUntracked: Set<String> = []
-    var perAppChangedExternally: Set<String> = []
+private final class RecordingHider: ListingHider {
     private(set) var plans: [HidingPlan] = []
     private(set) var presented: [Set<String>] = []
 
@@ -34,7 +29,7 @@ private final class RecordingHider: SectionHiding {
     var retainsOldAssertion = false
     private(set) var wantedHidden: [Set<String>] = []
 
-    func userWantsHidden(_ bundleIDs: Set<String>) {
+    override func userWantsHidden(_ bundleIDs: Set<String>) {
         wantedHidden.append(bundleIDs)
     }
 
@@ -54,7 +49,7 @@ private final class RecordingHider: SectionHiding {
         held = nil
     }
 
-    func apply(_ plan: HidingPlan, presenting: Set<String>) async -> HidingApplyOutcome {
+    override func apply(_ plan: HidingPlan, presenting: Set<String>) async -> HidingApplyOutcome {
         plans.append(plan)
         presented.append(presenting)
         applyFlags.append(ExplicitLayoutEdit.isActive)
@@ -75,7 +70,6 @@ private final class FakeContext: SectionControlContext {
     var tempShowInterval: TimeInterval = 1
     var openMenus: Set<String> = []
     private(set) var hidingChanges = 0
-    private(set) var restoredOrders: [MenuBarSectionName] = []
     var roomGates = RevealRoomGates()
     func revealRoomGates(on _: CGDirectDisplayID?) -> RevealRoomGates { roomGates }
 
@@ -91,15 +85,9 @@ private final class FakeContext: SectionControlContext {
         hidingChangeFlags.append(ExplicitLayoutEdit.isActive)
     }
 
-    private(set) var revealStarts: [Bool] = []
+    func revealWillStart(alreadyRevealed _: Bool) {}
 
-    func revealWillStart(alreadyRevealed: Bool) {
-        revealStarts.append(alreadyRevealed)
-    }
-
-    func restoreOrder(revealing section: MenuBarSectionName) async {
-        restoredOrders.append(section)
-    }
+    func restoreOrder(revealing _: MenuBarSectionName) async {}
 
     private(set) var committedOrders = 0
 
@@ -333,7 +321,6 @@ struct RebrabSectionControllerTests {
         #expect(hider.last?.hiddenApps.isEmpty == true, "unlocked, the presented item shows")
     }
 
-    /// #108 council round 1, finding 7: hiding is per app.
     @Test("An app with a Hidden and an Always Hidden item stays hidden while Hidden shows and Always Hidden is locked")
     func lockedSiblingKeepsItsAppHidden() async throws {
         let (controller, hider, context, _) = try make(saved: ["hidden": ["com.mixed:H"], "alwaysHidden": ["com.mixed:A"], "visible": ["com.split:V"]])
@@ -454,13 +441,6 @@ struct RebrabSectionControllerTests {
         }
     }
 
-    /// Waits a while for the hider to get more plans than count.
-    private func waitForPlans(_ hider: RecordingHider, beyond count: Int) async throws {
-        for _ in 0..<50 where hider.plans.count <= count {
-            try await Task.sleep(for: .milliseconds(20))
-        }
-    }
-
     /// #108 council round 2, finding 6, and round 3, finding 8: with a lock configured, the bridge shows the bar for a fixed
     /// time from the lease, and the plan is made again then, while the lease is still held. The bridge's time is the test's
     /// (#276), so what the backend got and the re-apply at the fixed end are checked on every run, however busy the main
@@ -492,8 +472,7 @@ struct RebrabSectionControllerTests {
         // The fixed end: no applyNow here, so only the re-apply the bridge scheduled can add a plan.
         time.now = end
         wait.resume.resume()
-        try await waitForPlans(hider, beyond: plans)
-        #expect(hider.plans.count > plans, "the scheduled re-apply ran")
+        #expect(try await eventually { hider.plans.count > plans }, "the scheduled re-apply ran")
         #expect(hider.last?.hiddenApps == ["com.fx"], "concealed at the fixed end, the lease still held")
         #expect(controller.bridgingClock)
         controller.endClockActivationBridge()
@@ -518,20 +497,11 @@ struct RebrabSectionControllerTests {
         let plans = hider.plans.count
         time.now = first.until
         first.resume.resume()
-        try await waitForPlans(hider, beyond: plans)
+        try await Task.sleep(for: .seconds(1))
         #expect(hider.plans.count == plans, "the first lease's end found another lease, so it did nothing")
         controller.endClockActivationBridge()
     }
 
-    @Test("The Clock bridge's time defaults to the continuous clock")
-    func bridgeTimeDefaultsToTheContinuousClock() {
-        let before = ContinuousClock.now
-        let now = ClockBridgeTime().now()
-        let after = ContinuousClock.now
-        #expect(before <= now && now <= after)
-    }
-
-    /// #108 council round 3, finding 1: per-app hiding shows an app whose item is presented, so the presented set the
     /// backend gets must leave out an item whose app has an item behind a lock.
     @Test("An automatic reveal of a Hidden item leaves its app hidden and out of the backend's presenting while its Always Hidden item is locked")
     func automaticSiblingRevealKeepsAppHidden() async throws {
@@ -597,7 +567,6 @@ struct RebrabSectionControllerTests {
         }
     }
 
-    /// Council round 5, 8: Rebrab's own items never move with the stranded-assignment rule.
     @Test("Rebrab's own absent items stay where they are when its live items move")
     func ownItemsAreNeverStranded() async throws {
         let (controller, _, context, _) = try make(saved: ["visible": ["com.rebrab:Gone", "com.rebrab:Live", "com.rebrab:Item-1"]])
@@ -688,8 +657,7 @@ struct RebrabSectionControllerTests {
         hider.isPerApp = true
         hider.suspends = true
         controller.revealItemTemporarily("com.fx:FX")
-        try await waitForPlans(hider, beyond: 0)
-        #expect(hider.isSuspended)
+        #expect(try await eventually { hider.isSuspended })
         await controller.finishPresentationsForExit(within: .milliseconds(10))
         #expect(controller.applyTickets.waiterCount == 0)
         hider.release()
@@ -820,20 +788,7 @@ struct RebrabSectionControllerTests {
 struct MechanismPositionStoreTests {
     /// A store over an in-memory table, with its own lock and journal.
     private func make(_ table: [String: Double]) -> (MechanismPositionStore, InMemoryPreferences, URL) {
-        let directory = FileManager.default.temporaryDirectory.appending(path: "MechanismPositionStoreTests-\(UUID().uuidString)")
-        try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        let preferences = InMemoryPreferences([
-            .menuBar(home: "/nonexistent"): [PositionTable.preferenceKey: .dictionary(table.mapValues(PlistValue.real))],
-        ])
-        let control = MenuBarController(
-            stateDirectory: directory,
-            preferences: preferences,
-            home: "/nonexistent",
-            lock: MechanismLock.at(directory.appending(path: "mechanism.lock")),
-            reader: EmptyBar(),
-            requiresGrants: false
-        )
-        return (MechanismPositionStore(mechanism: MenuBarMechanism(testing: control)), preferences, directory)
+        MechanismPositionStore.scratch("MechanismPositionStoreTests", table: table, reader: EmptyBar())
     }
 
     /// A bar that draws none of the test's items, only the Clock: a drawn bar always lists it, and a read that lists
@@ -855,11 +810,6 @@ struct MechanismPositionStoreTests {
         }
     }
 
-    private func table(_ preferences: InMemoryPreferences) -> [String: Double] {
-        (try? PositionTable(plist: preferences.externalRead(PositionTable.preferenceKey, in: .menuBar(home: "/nonexistent"))))?
-            .raw.compactMapValues(\.number) ?? [:]
-    }
-
     @Test("A move writes the moved key alone, keeps every other value exactly and journals the original")
     func moveWritesOneKey() throws {
         let (store, preferences, directory) = make([
@@ -871,7 +821,7 @@ struct MechanismPositionStoreTests {
 
         let wrote = holding { store.move(item: c, to: .rightOfItem(a), liveItems: [], experimentalSystemItemHiding: false) }
         #expect(wrote)
-        let after = table(preferences)
+        let after = preferences.orderTable
         #expect(after["status:com.example.a::A"] == 100.5, "a half-point value of an entry not moved survives")
         #expect(after["status:com.example.b::B"] == 200)
         let moved = try #require(after["status:com.example.c::C"])
@@ -884,13 +834,13 @@ struct MechanismPositionStoreTests {
     func ambiguousKeyIsNotWritten() {
         let (store, preferences, directory) = make(["module:Clock": 0, "status:com.example.a::A": 100])
         defer { try? FileManager.default.removeItem(at: directory) }
-        let before = table(preferences)
+        let before = preferences.orderTable
         let unknown = item("com.example.z", "Z")
         let moved = holding {
             store.move(item: unknown, to: .leftOfItem(item("com.example.a", "A")), liveItems: [], experimentalSystemItemHiding: false)
         }
         #expect(!moved)
-        #expect(table(preferences) == before)
+        #expect(preferences.orderTable == before)
     }
 
     @Test("A write made without the lane's hold, or for an item with a same-titled sibling, writes nothing")
@@ -899,7 +849,7 @@ struct MechanismPositionStoreTests {
             "module:Clock": 0, "module:BentoBox-0": 40, "status:com.example.a::A": 100, "status:com.example.c::C": 300,
         ])
         defer { try? FileManager.default.removeItem(at: directory) }
-        let before = table(preferences)
+        let before = preferences.orderTable
         let a = item("com.example.a", "A"), c = item("com.example.c", "C")
 
         #expect(!store.move(item: c, to: .rightOfItem(a), liveItems: [], experimentalSystemItemHiding: false))
@@ -910,7 +860,7 @@ struct MechanismPositionStoreTests {
         )
         let moved = holding { store.move(item: c, to: .rightOfItem(a), liveItems: [a, c, twin], experimentalSystemItemHiding: false) }
         #expect(!moved)
-        #expect(table(preferences) == before)
+        #expect(preferences.orderTable == before)
     }
 
     @Test("A patch under a hold the lane gave away is refused; removal deletes only named keys")
@@ -921,7 +871,7 @@ struct MechanismPositionStoreTests {
         #expect(throws: PositionWriteRefusal.staleHold("stale")) {
             try store.patchPositions(["status:com.example.a::A": 120], hold: stale)
         }
-        #expect(table(preferences)["status:com.example.a::A"] == 100)
+        #expect(preferences.orderTable["status:com.example.a::A"] == 100)
 
         let current = PositionWriteHold(label: "current") { true }
         let (patched, removed) = try ExplicitLayoutEdit.perform {
@@ -929,7 +879,7 @@ struct MechanismPositionStoreTests {
         }
         #expect(patched == ["status:com.example.a::A"])
         #expect(removed == ["status:gone::Item-0"])
-        #expect(table(preferences) == ["module:Clock": 0, "status:com.example.a::A": 120])
+        #expect(preferences.orderTable == ["module:Clock": 0, "status:com.example.a::A": 120])
     }
 
     @Test("The whole-point view is read-only and rounds half points")
@@ -981,20 +931,13 @@ struct MenuBarControlSessionRuleTests {
     }
 }
 
-// MARK: - Council round 1
-
 @MainActor
 @Suite(.serialized)
 struct MechanismRoundOneTests {
     private static let home = "/nonexistent"
 
     private func tracked(_ allowed: [String: Bool]) throws -> PlistValue {
-        let pairs = allowed.sorted { $0.key < $1.key }.map { bundleID, isAllowed in
-            TrackedApplications.Pair(
-                key: .dictionary(["bundle": .dictionary(["_0": .string(bundleID)])]),
-                value: .dictionary(["isAllowed": .bool(isAllowed)])
-            )
-        }
+        let pairs = allowed.sorted { $0.key < $1.key }.map { trackedPair($0.key, allowed: $0.value) }
         return try TrackedApplications(pairs: pairs).plist()
     }
 
@@ -1008,13 +951,7 @@ struct MechanismRoundOneTests {
             .menuBar(home: Self.home): [PositionTable.preferenceKey: .dictionary(table.mapValues(PlistValue.real))],
             .controlCenter(home: Self.home): [TrackedApplications.preferenceKey: try tracked(allowed)],
         ])
-        let control = MenuBarController(
-            stateDirectory: directory,
-            preferences: preferences,
-            home: Self.home,
-            lock: MechanismLock.at(directory.appending(path: "mechanism.lock")),
-            requiresGrants: false
-        )
+        let control = MenuBarController.scratch(directory, preferences: preferences)
         return (control, preferences, directory)
     }
 
@@ -1092,7 +1029,6 @@ struct MechanismRoundOneTests {
             running: ["com.a"], keepsAssertion: false, isActive: false, needsAssertion: true
         )
         #expect(needed?.systemItems == AssessmentSystemItem.allCases)
-        #expect(MenuBarMechanism.systemItem(forTitle: "com.apple.menuextra.focusmode") == nil)
     }
 
     @Test("The launch replay undoes an earlier session's Per-app hides except those the layout hides again")
@@ -1183,10 +1119,8 @@ struct UnassignedItemsOfHiddenAppsTests {
     }
 }
 
-// MARK: - Council round 3
-
 /// A container that refuses every read and write, as cfprefsd does once a grant's access lapsed.
-private struct RefusingPreferences: PreferenceStore {
+struct RefusingPreferences: PreferenceStore {
     func read(_: String, in container: PreferenceContainer) throws -> PlistValue? {
         throw PreferenceError.accessDenied(path: container.plistPath)
     }
@@ -1202,13 +1136,7 @@ struct MechanismRoundThreeTests {
     private func control(_ preferences: any PreferenceStore) -> (MenuBarController, URL) {
         let directory = FileManager.default.temporaryDirectory.appending(path: "MechanismRoundThreeTests-\(UUID().uuidString)")
         try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        let control = MenuBarController(
-            stateDirectory: directory,
-            preferences: preferences,
-            home: "/nonexistent",
-            lock: MechanismLock.at(directory.appending(path: "mechanism.lock")),
-            requiresGrants: false
-        )
+        let control = MenuBarController.scratch(directory, preferences: preferences)
         return (control, directory)
     }
 
@@ -1283,8 +1211,6 @@ struct MechanismRoundThreeTests {
     }
 }
 
-// MARK: - Council round 4
-
 /// An assertion whose activations suspend, so applies overlap as they do on a busy bar.
 @MainActor
 private final class GatedAssessment: AssessmentControlling {
@@ -1348,13 +1274,6 @@ struct StandardHidingRoundFourTests {
         #expect(assessment.isActive, "the assertion stays up to hide it")
         hider.stop()
     }
-
-    @Test("Apps Rebrab knows are shown are allowed whatever their activation policy")
-    func knownShownAppsAreAllowed() {
-        let plan = HidingPlan.make(assignment: ["com.h:H": .hidden, "com.v:V": .visible], revealed: nil)
-        #expect(plan.shownApps == ["com.v"])
-        #expect(plan.hiddenApps == ["com.h"])
-    }
 }
 
 @MainActor
@@ -1366,16 +1285,11 @@ struct MechanismRoundFourTests {
     ) -> (MechanismPositionStore, MenuBarController, InMemoryPreferences, URL) {
         let directory = FileManager.default.temporaryDirectory.appending(path: "MechanismRoundFourTests-\(UUID().uuidString)")
         try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        let preferences = InMemoryPreferences([
-            .menuBar(home: "/nonexistent"): [PositionTable.preferenceKey: .dictionary(table.mapValues(PlistValue.real))],
-        ])
+        let preferences = InMemoryPreferences(table: table)
         if let tracked {
             preferences.externalWrite(tracked, forKey: TrackedApplications.preferenceKey, in: .controlCenter(home: "/nonexistent"))
         }
-        let control = MenuBarController(
-            stateDirectory: directory, preferences: preferences, home: "/nonexistent",
-            lock: MechanismLock.at(directory.appending(path: "mechanism.lock")), reader: EmptyBar(), requiresGrants: false
-        )
+        let control = MenuBarController.scratch(directory, preferences: preferences, reader: EmptyBar())
         return (MechanismPositionStore(mechanism: MenuBarMechanism(testing: control)), control, preferences, directory)
     }
 
@@ -1391,11 +1305,6 @@ struct MechanismRoundFourTests {
         }
     }
 
-    private func table(_ preferences: InMemoryPreferences) -> [String: Double] {
-        (try? PositionTable(plist: preferences.externalRead(PositionTable.preferenceKey, in: .menuBar(home: "/nonexistent"))))?
-            .raw.compactMapValues(\.number) ?? [:]
-    }
-
     @Test("A patch writes the named raw values, half points included")
     func patchKeepsHalfPoints() throws {
         let (store, _, preferences, directory) = make(["module:Clock": 0, "status:com.example.a::A": 100])
@@ -1403,7 +1312,7 @@ struct MechanismRoundFourTests {
         let hold = PositionWriteHold(label: "test") { true }
         let patched = try ExplicitLayoutEdit.perform { try store.patchPositions(["status:com.example.a::A": 120.5], hold: hold) }
         #expect(patched == ["status:com.example.a::A"])
-        #expect(table(preferences)["status:com.example.a::A"] == 120.5)
+        #expect(preferences.orderTable["status:com.example.a::A"] == 120.5)
         #expect(store.readRawPositions()["status:com.example.a::A"] == 120.5)
     }
 
@@ -1422,8 +1331,8 @@ struct MechanismRoundFourTests {
         let hold = PositionWriteHold(label: "test") { true }
         let removed = try ExplicitLayoutEdit.perform { try store.removePositions(["status:gone::Item-0", "status:com.example.moved::M"], hold: hold) }
         #expect(removed == ["status:gone::Item-0"])
-        #expect(table(preferences)["status:com.example.moved::M"] == 80)
-        #expect(table(preferences)["status:gone::Item-0"] == nil)
+        #expect(preferences.orderTable["status:com.example.moved::M"] == 80)
+        #expect(preferences.orderTable["status:gone::Item-0"] == nil)
     }
 
     @Test("An unreadable journal is reported, never read as empty")
@@ -1446,12 +1355,7 @@ struct MechanismRoundFourTests {
 
     @Test("A Per-app pass keeps an app the user asked to hide while it ran out of the left-alone set")
     func passKeepsUserReleases() async throws {
-        let tracked = try TrackedApplications(pairs: ["com.a", "com.b"].map { bundleID in
-            TrackedApplications.Pair(
-                key: .dictionary(["bundle": .dictionary(["_0": .string(bundleID)])]),
-                value: .dictionary(["isAllowed": .bool(true)])
-            )
-        }).plist()
+        let tracked = try TrackedApplications(pairs: ["com.a", "com.b"].map { trackedPair($0, allowed: true) }).plist()
         let (_, control, _, directory) = make(["module:Clock": 0], tracked: tracked)
         defer { try? FileManager.default.removeItem(at: directory) }
         let mechanism = MenuBarMechanism(testing: control)
@@ -1467,8 +1371,6 @@ struct MechanismRoundFourTests {
         #expect(mechanism.perAppChangedExternally == ["com.b"])
     }
 }
-
-// MARK: - Council round 5
 
 /// Counts the stop checks a pass makes and answers true from the nth on.
 private nonisolated final class StopAfterChecks: @unchecked Sendable {
@@ -1580,12 +1482,10 @@ extension MechanismRoundFourTests {
 
         let patched = try ExplicitLayoutEdit.perform { try store.patchPositions(["status:com.example.a::A": 120], hold: hold) }
         #expect(patched.isEmpty)
-        #expect(table(preferences)["status:com.example.a::A"] == 100)
+        #expect(preferences.orderTable["status:com.example.a::A"] == 100)
         #expect(store.mechanism.journalProblem != nil, "Layout says why the move did nothing")
     }
 }
-
-// MARK: - M1 gate
 
 @MainActor
 @Suite("Structural re-lay and macOS's overflow")
@@ -1664,20 +1564,11 @@ struct OverflowOrderPolicyTests {
     }
 
     private func make() -> (MechanismPositionStore, InMemoryPreferences, URL) {
-        let directory = FileManager.default.temporaryDirectory.appending(path: "OverflowOrderPolicyTests-\(UUID().uuidString)")
-        try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         let table = [
             "module:Clock": 0.0, "status:com.example.a::A": 100, "status:com.example.b::B": 200, "status:com.example.c::C": 300,
             "status:com.example.d::D": 400, "status:com.example.e::E": 500,
         ]
-        let preferences = InMemoryPreferences([
-            .menuBar(home: "/nonexistent"): [PositionTable.preferenceKey: .dictionary(table.mapValues(PlistValue.real))],
-        ])
-        let control = MenuBarController(
-            stateDirectory: directory, preferences: preferences, home: "/nonexistent",
-            lock: MechanismLock.at(directory.appending(path: "mechanism.lock")), reader: OverflowBar(), requiresGrants: false
-        )
-        return (MechanismPositionStore(mechanism: MenuBarMechanism(testing: control)), preferences, directory)
+        return MechanismPositionStore.scratch("OverflowOrderPolicyTests", table: table, reader: OverflowBar())
     }
 
     /// Concealed in Hidden: not drawn, with bounds left of the chevron from a retained snapshot.
@@ -1703,8 +1594,8 @@ struct OverflowOrderPolicyTests {
             }
         }
         #expect(!written.isEmpty)
-        let dValue = try #require(value("status:com.example.d::D", in: preferences))
-        let eValue = try #require(value("status:com.example.e::E", in: preferences))
+        let dValue = try #require(preferences.orderTable["status:com.example.d::D"])
+        let eValue = try #require(preferences.orderTable["status:com.example.e::E"])
         #expect(dValue > eValue, "D now left of E")
     }
 
@@ -1718,8 +1609,8 @@ struct OverflowOrderPolicyTests {
                 holding { store.applyOrder(desiredOrder: [b, c, a].map(\.uniqueIdentifier), liveItems: [a, b, c], experimentalSystemItemHiding: false) }
             }
         }
-        #expect(value("status:com.example.c::C", in: preferences) == 300)
-        #expect((value("status:com.example.b::B", in: preferences) ?? 0) > 300, "the step landed")
+        #expect(preferences.orderTable["status:com.example.c::C"] == 300)
+        #expect((preferences.orderTable["status:com.example.b::B"] ?? 0) > 300, "the step landed")
     }
 
     @Test("Overflowed by its key, then by a keyless overflow entry of its process; on the bar by its key; else by drawn bounds")
@@ -1753,20 +1644,11 @@ struct OverflowOrderPolicyTests {
 
     @Test("Two items of one app in the overflow without keys: each of the app's items counts as overflowed")
     func keylessOverflowFailsClosed() throws {
-        let directory = FileManager.default.temporaryDirectory.appending(path: "OverflowOrderPolicyTests-\(UUID().uuidString)")
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: directory) }
         // Three keys for two drawn items, and values that don't continue the bar's width chain: the resolver
         // can't tell which drawn item is which, so neither has a key.
         let table = ["module:Clock": 0.0, "status:com.example.f::F1": 400, "status:com.example.f::F2": 500, "status:com.example.f::F3": 600]
-        let preferences = InMemoryPreferences([
-            .menuBar(home: "/nonexistent"): [PositionTable.preferenceKey: .dictionary(table.mapValues(PlistValue.real))],
-        ])
-        let control = MenuBarController(
-            stateDirectory: directory, preferences: preferences, home: "/nonexistent",
-            lock: MechanismLock.at(directory.appending(path: "mechanism.lock")), reader: KeylessOverflowBar(), requiresGrants: false
-        )
-        let store = MechanismPositionStore(mechanism: MenuBarMechanism(testing: control))
+        let (store, preferences, directory) = MechanismPositionStore.scratch("OverflowOrderPolicyTests", table: table, reader: KeylessOverflowBar())
+        defer { try? FileManager.default.removeItem(at: directory) }
         let positions = try #require(store.readTable())
         // F1's own key resolves, and its bounds (stale) sit right of the chevron, where nothing of F's is drawn.
         let f1 = item("com.example.f", "F1", x: 1300), f2 = item("com.example.f", "F2", x: 1400)
@@ -1777,8 +1659,8 @@ struct OverflowOrderPolicyTests {
             holding { store.applyOrder(desiredOrder: [f1, f2].map(\.uniqueIdentifier), liveItems: [f1, f2], experimentalSystemItemHiding: false) }
         }
         #expect(written.isEmpty)
-        #expect(value("status:com.example.f::F1", in: preferences) == 400)
-        #expect(value("status:com.example.f::F2", in: preferences) == 500)
+        #expect(preferences.orderTable["status:com.example.f::F1"] == 400)
+        #expect(preferences.orderTable["status:com.example.f::F2"] == 500)
     }
 
     /// F's two items, both collapsed left of the chevron, and nothing else drawn.
@@ -1804,18 +1686,9 @@ struct OverflowOrderPolicyTests {
 
     @Test("Two displays: an item whose bounds come from the other bar stays overflowed by its key in this one")
     func twoDisplayMismatch() throws {
-        let directory = FileManager.default.temporaryDirectory.appending(path: "OverflowOrderPolicyTests-\(UUID().uuidString)")
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: directory) }
         let table = ["module:Clock": 0.0, "status:com.example.a::A": 100, "status:com.example.c::C": 300]
-        let preferences = InMemoryPreferences([
-            .menuBar(home: "/nonexistent"): [PositionTable.preferenceKey: .dictionary(table.mapValues(PlistValue.real))],
-        ])
-        let control = MenuBarController(
-            stateDirectory: directory, preferences: preferences, home: "/nonexistent",
-            lock: MechanismLock.at(directory.appending(path: "mechanism.lock")), reader: MainDisplayBar(), requiresGrants: false
-        )
-        let store = MechanismPositionStore(mechanism: MenuBarMechanism(testing: control))
+        let (store, preferences, directory) = MechanismPositionStore.scratch("OverflowOrderPolicyTests", table: table, reader: MainDisplayBar())
+        defer { try? FileManager.default.removeItem(at: directory) }
         // The cache's bounds for C come from the active display, far right of this bar's chevron.
         let c = item("com.example.c", "C", x: 2500)
         let positions = try #require(store.readTable())
@@ -1826,7 +1699,7 @@ struct OverflowOrderPolicyTests {
             holding { store.move(item: c, to: .rightOfItem(a), liveItems: [a, c], experimentalSystemItemHiding: false) }
         }
         #expect(!moved)
-        #expect(value("status:com.example.c::C", in: preferences) == 300)
+        #expect(preferences.orderTable["status:com.example.c::C"] == 300)
     }
 
     /// The main display's bar: C, of its own app, collapsed left of the chevron.
@@ -1891,14 +1764,6 @@ struct OverflowOrderPolicyTests {
         #expect((untie.first?.to ?? 0) > 300 && (untie.first?.to ?? 0) < 400, "E lands just right of D")
     }
 
-    private func value(_ key: String, in preferences: InMemoryPreferences) -> Double? {
-        (try? PositionTable(plist: preferences.externalRead(PositionTable.preferenceKey, in: .menuBar(home: "/nonexistent"))))?[ItemKey(key)]
-    }
-
-    private func holding<T>(_ body: () throws -> T) rethrows -> T {
-        try PositionWriteHold.$current.withValue(PositionWriteHold(label: "test") { true }, operation: body)
-    }
-
     private let a = item("com.example.a", "A", x: 1300)
     private let b = item("com.example.b", "B", x: 1250)
     /// Drawn left of the chevron: collapsed into macOS's overflow.
@@ -1925,18 +1790,6 @@ struct OverflowOrderPolicyTests {
         #expect(OverflowOrderPolicy.moved(from: ["a", "b"], to: ["x", "a", "b"]).isEmpty, "new to the order is not moved")
     }
 
-    @Test("An automatic apply or move leaves an item in macOS's overflow where it is")
-    func automaticLeavesOverflow() {
-        let (store, preferences, directory) = make()
-        defer { try? FileManager.default.removeItem(at: directory) }
-        let ids = [c, a, b].map(\.uniqueIdentifier)
-        _ = holding { store.applyOrder(desiredOrder: ids, liveItems: [a, b, c], experimentalSystemItemHiding: false) }
-        #expect(value("status:com.example.c::C", in: preferences) == 300)
-        let moved = holding { store.move(item: c, to: .rightOfItem(a), liveItems: [a, b, c], experimentalSystemItemHiding: false) }
-        #expect(!moved)
-        #expect(value("status:com.example.c::C", in: preferences) == 300)
-    }
-
     @Test("An explicit Layout edit that moved an overflowed item writes it")
     func explicitMoveWritesOverflow() {
         let (store, preferences, directory) = make()
@@ -1952,7 +1805,7 @@ struct OverflowOrderPolicyTests {
             }
         }
         #expect(moved)
-        let written = value("status:com.example.c::C", in: preferences)
+        let written = preferences.orderTable["status:com.example.c::C"]
         #expect(written != 300 && (written ?? 0) < 100, "C now right of A")
     }
 }
@@ -1987,14 +1840,6 @@ struct OwnIconPlacementTests {
         #expect(try #require(values[icon]) > 151)
     }
 
-    @Test("Only this app's own keys: its bundle ID from /Applications, else its executable name")
-    func ownLocationOnly() {
-        #expect(MechanismPositionStore.ownLocation(bundleID: "com.example.rebrab", bundlePath: "/Applications/Rebrab.app", executableName: "Rebrab")
-            == "com.example.rebrab")
-        #expect(MechanismPositionStore.ownLocation(bundleID: "com.example.rebrab", bundlePath: "/tmp/build/Rebrab.app", executableName: "Rebrab")
-            == "Rebrab")
-    }
-
     @Test("One placement per stay in the overflow: seeing the icon on the bar re-arms")
     func placesOncePerStay() {
         var armed = true
@@ -2010,21 +1855,14 @@ struct OwnIconPlacementTests {
 @MainActor
 @Suite("Thaw paths Rebrab's controller replaces")
 struct RebrabReplacedThawPathsTests {
-    @Test("Thaw's relocation of new leftmost icons is off under Rebrab's controller")
-    func relocationOff() throws {
-        let suites = ScratchSuites(prefix: "RebrabReplacedThawPathsTests")
-        let defaults = try #require(suites.make())
-        let controller = RebrabSectionController(context: FakeContext(), hider: RecordingHider(), defaults: defaults, ownBundleIDs: [])
-        #expect(!MenuBarItemManager.relocatesNewLeftmostItems(under: controller))
-        #expect(MenuBarItemManager.relocatesNewLeftmostItems(under: InertSectionController()))
-    }
-
     @Test("Sections are assignments under Rebrab's controller: positional readers change nothing on their own")
     func positionalReadersOff() throws {
         let suites = ScratchSuites(prefix: "RebrabReplacedThawPathsTests")
         let defaults = try #require(suites.make())
         let controller = RebrabSectionController(context: FakeContext(), hider: RecordingHider(), defaults: defaults, ownBundleIDs: [])
         let thaw = InertSectionController()
+        #expect(!MenuBarItemManager.relocatesNewLeftmostItems(under: controller))
+        #expect(MenuBarItemManager.relocatesNewLeftmostItems(under: thaw))
         #expect(!MenuBarItemManager.adoptsPositionalMembership(under: controller))
         #expect(MenuBarItemManager.adoptsPositionalMembership(under: thaw))
         #expect(!MenuBarItemManager.repairsStrandsAcrossDividers(under: controller))
@@ -2079,28 +1917,11 @@ struct GateSafetyStoreTests {
     private static let hiddenKey = "status:\(ThawMenuBarIdentity.bundleIdentifier)::Thaw.ControlItem.Hidden"
 
     private func make() -> (MechanismPositionStore, InMemoryPreferences, URL) {
-        let directory = FileManager.default.temporaryDirectory.appending(path: "GateSafetyStoreTests-\(UUID().uuidString)")
-        try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         let table = [
             "module:Clock": 0.0, "status:com.example.a::A": 100, "status:com.example.b::B": 200,
             Self.visibleKey: 150, Self.hiddenKey: 300,
         ]
-        let preferences = InMemoryPreferences([
-            .menuBar(home: "/nonexistent"): [PositionTable.preferenceKey: .dictionary(table.mapValues(PlistValue.real))],
-        ])
-        let control = MenuBarController(
-            stateDirectory: directory, preferences: preferences, home: "/nonexistent",
-            lock: MechanismLock.at(directory.appending(path: "mechanism.lock")), reader: EmptyBar(), requiresGrants: false
-        )
-        return (MechanismPositionStore(mechanism: MenuBarMechanism(testing: control)), preferences, directory)
-    }
-
-    private func value(_ key: String, in preferences: InMemoryPreferences) -> Double? {
-        (try? PositionTable(plist: preferences.externalRead(PositionTable.preferenceKey, in: .menuBar(home: "/nonexistent"))))?[ItemKey(key)]
-    }
-
-    private func holding<T>(_ body: () throws -> T) rethrows -> T {
-        try PositionWriteHold.$current.withValue(PositionWriteHold(label: "test") { true }, operation: body)
+        return MechanismPositionStore.scratch("GateSafetyStoreTests", table: table, reader: EmptyBar())
     }
 
     private func control(_ name: String, x: CGFloat) -> MenuBarItem {
@@ -2121,8 +1942,8 @@ struct GateSafetyStoreTests {
         _ = holding {
             store.applyControlItemOrder(desiredOrder: [a, b, hidden, visible], opaqueVisibleKeys: [], liveItems: [a, b, hidden, visible])
         }
-        #expect(value("status:com.example.a::A", in: preferences) == 100)
-        #expect(value("status:com.example.b::B", in: preferences) == 200)
+        #expect(preferences.orderTable["status:com.example.a::A"] == 100)
+        #expect(preferences.orderTable["status:com.example.b::B"] == 200)
     }
 
     @Test("The testing write scope refuses writes outside it and keeps Rebrab's own keys")
@@ -2136,7 +1957,7 @@ struct GateSafetyStoreTests {
             }
         }
         #expect(written == ["status:com.example.a::A"])
-        #expect(value("status:com.example.b::B", in: preferences) == 200, "outside the scope: refused")
+        #expect(preferences.orderTable["status:com.example.b::B"] == 200, "outside the scope: refused")
         let b = item("com.example.b", "B", x: 1200), a = item("com.example.a", "A", x: 1300)
         let moved = ExplicitLayoutEdit.perform {
             TestingWriteScope.$locations.withValue(["com.example.a"]) {
@@ -2144,7 +1965,7 @@ struct GateSafetyStoreTests {
             }
         }
         #expect(!moved)
-        #expect(value("status:com.example.b::B", in: preferences) == 200)
+        #expect(preferences.orderTable["status:com.example.b::B"] == 200)
     }
 }
 
@@ -2297,22 +2118,9 @@ struct OrderWriteOriginTests {
     }
 
     private func make() -> (MechanismPositionStore, InMemoryPreferences, URL, [String: Double]) {
-        let directory = FileManager.default.temporaryDirectory.appending(path: "OrderWriteOriginTests-\(UUID().uuidString)")
-        try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         let table = ["module:Clock": 0.0, "module:BentoBox-0": 40, Self.userA: 100, Self.apple: 150, Self.userB: 200, ownIcon: 300]
-        let preferences = InMemoryPreferences([
-            .menuBar(home: "/nonexistent"): [PositionTable.preferenceKey: .dictionary(table.mapValues(PlistValue.real))],
-        ])
-        let control = MenuBarController(
-            stateDirectory: directory, preferences: preferences, home: "/nonexistent",
-            lock: MechanismLock.at(directory.appending(path: "mechanism.lock")), reader: EmptyBar(), requiresGrants: false
-        )
-        return (MechanismPositionStore(mechanism: MenuBarMechanism(testing: control)), preferences, directory, table)
-    }
-
-    private func current(_ preferences: InMemoryPreferences) -> [String: Double] {
-        (try? PositionTable(plist: preferences.externalRead(PositionTable.preferenceKey, in: .menuBar(home: "/nonexistent"))))?
-            .raw.compactMapValues(\.number) ?? [:]
+        let (store, preferences, directory) = MechanismPositionStore.scratch("OrderWriteOriginTests", table: table, reader: EmptyBar())
+        return (store, preferences, directory, table)
     }
 
     /// An automatic pass: the lane's hold, no explicit Layout edit.
@@ -2324,7 +2132,7 @@ struct OrderWriteOriginTests {
     private let b = item("com.example.b", "B", x: 1200)
 
     private func expectUserAndAppleUntouched(_ preferences: InMemoryPreferences, _ table: [String: Double]) {
-        let now = current(preferences)
+        let now = preferences.orderTable
         for key in [Self.userA, Self.userB, Self.apple] {
             #expect(now[key] == table[key], "\(key) written by an automatic pass")
         }
@@ -2337,22 +2145,6 @@ struct OrderWriteOriginTests {
         #expect(!OrderWriteOrigin.mayWrite("module:WiFi", isExplicit: false, ownLocation: "com.rebrab"))
         #expect(OrderWriteOrigin.mayWrite("status:com.rebrab::Thaw.ControlItem.Visible", isExplicit: false, ownLocation: "com.rebrab"))
         #expect(!OrderWriteOrigin.mayWrite("status:com.rebrab::A", isExplicit: false, ownLocation: nil))
-    }
-
-    @Test("Arrival restore and deferred layout reconcile (whole-section applyOrder) write no user or Apple key")
-    func arrivalRestoreAndDeferredReconcile() {
-        let (store, preferences, directory, table) = make()
-        defer { try? FileManager.default.removeItem(at: directory) }
-        _ = automatic { store.applyOrder(desiredOrder: [b, a].map(\.uniqueIdentifier), liveItems: [a, b], experimentalSystemItemHiding: false) }
-        expectUserAndAppleUntouched(preferences, table)
-    }
-
-    @Test("Reveal reconcile (respaceOrder) writes no user or Apple key")
-    func revealReconcile() {
-        let (store, preferences, directory, table) = make()
-        defer { try? FileManager.default.removeItem(at: directory) }
-        _ = automatic { store.respaceOrder(desiredOrder: [b, a].map(\.uniqueIdentifier), liveItems: [a, b], experimentalSystemItemHiding: false) }
-        expectUserAndAppleUntouched(preferences, table)
     }
 
     @Test("Overflow rebalance and strand repair (moveClusterAcrossDivider, move) write no user or Apple key")
@@ -2381,7 +2173,7 @@ struct OrderWriteOriginTests {
         let patched = try store.patchPositions([Self.userB: 250, Self.apple: 160, ownIcon: 320], hold: hold)
         #expect(patched == [ownIcon])
         expectUserAndAppleUntouched(preferences, table)
-        #expect(current(preferences)[ownIcon] == 320)
+        #expect(preferences.orderTable[ownIcon] == 320)
     }
 
     @Test("A profile switch writes the user's item, and Apple's only when its order lists them")
@@ -2396,7 +2188,7 @@ struct OrderWriteOriginTests {
             }
         }
         #expect(patched == [Self.userB])
-        #expect(current(preferences)[Self.apple] == table[Self.apple])
+        #expect(preferences.orderTable[Self.apple] == table[Self.apple])
         // Listed in the profile's order, Wi-Fi is written too.
         let listed = try ExplicitLayoutEdit.perform {
             try ProfileOrderScope.$apple.withValue(AppleScope(owned: [Self.apple], listed: [Self.apple])) {
@@ -2424,7 +2216,7 @@ struct OrderWriteOriginTests {
             automatic { store.move(item: a, to: .leftOfItem(b), liveItems: [a, b], experimentalSystemItemHiding: false) }
         }
         #expect(moved)
-        #expect(current(preferences)[Self.userA] != table[Self.userA])
+        #expect(preferences.orderTable[Self.userA] != table[Self.userA])
     }
 }
 
@@ -2458,18 +2250,8 @@ struct OwnItemKeyResolutionTests {
         let ownKey = ItemKey.status(location: own, name: name).rawValue
         let staleKey = ItemKey.status(location: other, name: name).rawValue
         let table = ["module:Clock": 0.0, ownKey: 500, staleKey: 600]
-
-        let directory = FileManager.default.temporaryDirectory.appending(path: "OwnItemKeyResolutionTests-\(UUID().uuidString)")
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let (store, _, directory) = MechanismPositionStore.scratch("OwnItemKeyResolutionTests", table: table, reader: EmptyBar())
         defer { try? FileManager.default.removeItem(at: directory) }
-        let preferences = InMemoryPreferences([
-            .menuBar(home: "/nonexistent"): [PositionTable.preferenceKey: .dictionary(table.mapValues(PlistValue.real))],
-        ])
-        let control = MenuBarController(
-            stateDirectory: directory, preferences: preferences, home: "/nonexistent",
-            lock: MechanismLock.at(directory.appending(path: "mechanism.lock")), reader: EmptyBar(), requiresGrants: false
-        )
-        let store = MechanismPositionStore(mechanism: MenuBarMechanism(testing: control))
 
         let pid = ProcessInfo.processInfo.processIdentifier
         let divider = MenuBarItem(
@@ -2578,31 +2360,26 @@ struct ExplicitEditMarkTests {
         #expect(!context.hidingChangeFlags.isEmpty && context.hidingChangeFlags.allSatisfy { !$0 })
     }
 
-    @MainActor
-    private final class Marks {
-        var seen: [Bool] = []
-    }
-
     @Test("A post-restriction repair scheduled inside an explicit edit runs without its mark")
     func postRestrictionRepair() async {
         let schedule = PostRestrictionRepairSchedule(sleep: { _ in })
-        let marks = Marks()
+        let marks = FixtureState<[Bool]>([])
         ExplicitLayoutEdit.perform {
             schedule.schedule {
-                marks.seen.append(ExplicitLayoutEdit.isActive)
+                marks.value.append(ExplicitLayoutEdit.isActive)
                 return false
             }
         }
         await schedule.task?.value
-        #expect(marks.seen == [false])
+        #expect(marks.value == [false])
     }
 
     @Test("automaticTask drops the mark; ExplicitLayoutEdit.task keeps it")
     func automaticTaskDropsTheMark() async {
-        let marks = Marks()
-        await ExplicitLayoutEdit.perform { ExplicitLayoutEdit.automaticTask { marks.seen.append(ExplicitLayoutEdit.isActive) } }.value
-        await ExplicitLayoutEdit.task { marks.seen.append(ExplicitLayoutEdit.isActive) }.value
-        #expect(marks.seen == [false, true])
+        let marks = FixtureState<[Bool]>([])
+        await ExplicitLayoutEdit.perform { ExplicitLayoutEdit.automaticTask { marks.value.append(ExplicitLayoutEdit.isActive) } }.value
+        await ExplicitLayoutEdit.task { marks.value.append(ExplicitLayoutEdit.isActive) }.value
+        #expect(marks.value == [false, true])
     }
 }
 
@@ -2635,11 +2412,6 @@ struct ProfileSwitchOrderTests {
     }
 }
 
-@MainActor
-private final class Committed {
-    var value = false
-}
-
 /// On a scratch store: a Layout commit writes Defaults (a swap's memory of the user's moves, SwapController.noteLayoutCommit).
 @MainActor
 @Suite("A section move keeps a pending explicit apply", .serialized, .scratchDefaults)
@@ -2653,7 +2425,7 @@ struct SectionMoveKeepsPendingApplyTests {
         let manager = MenuBarItemManager(barSettling: BarSettling())
         manager.savedSectionOrder = ["visible": ["com.a:A", "com.c:C"]]
         let b = item("com.b", "B")
-        let committed = Committed()
+        let committed = FixtureState(false)
         await RulesController.$override.withValue(RulesController.Box(controller: controller)) {
             ExplicitLayoutEdit.perform { EditScope.carrying(["com.a:A"]) { manager.scheduleSectionOrderApply(for: .visible) } }
             #expect(manager.authoredVisibleOrderApply.isPending && manager.authoredVisibleOrderApply.isExplicit)

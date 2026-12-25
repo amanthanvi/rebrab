@@ -13,16 +13,12 @@ import Testing
 @MainActor
 @Suite("Settings URI approval gate")
 struct SettingsURIApprovalGateTests {
-    /// A clock the test moves.
-    final class Clock {
-        var instant = ContinuousClock.now
-        func advance(_ seconds: Int) { instant = instant.advanced(by: .seconds(seconds)) }
-    }
+    typealias Clock = TestClock
 
     static let consoleSession: UInt32 = 100_015
 
     static func gate(_ clock: Clock, session: UInt32? = consoleSession, ownBundle: String? = "com.amanthanvi.rebrab") -> SettingsURIApprovalGate {
-        SettingsURIApprovalGate(now: { clock.instant }, ownSession: session, ownBundleIdentifier: ownBundle)
+        SettingsURIApprovalGate(now: { clock.now }, ownSession: session, ownBundleIdentifier: ownBundle)
     }
 
     static func sender(
@@ -56,9 +52,9 @@ struct SettingsURIApprovalGateTests {
         gate.dialogWillShow()
         gate.dialogDidEnd(.allow, sender: sender())
         #expect(gate.evaluate(sender: sender("com.example.other")) == .refuse(.tooSoon))
-        clock.advance(2)
+        clock.advance(by: .seconds(2))
         #expect(gate.evaluate(sender: sender("com.example.other")) == .refuse(.tooSoon))
-        clock.advance(1)
+        clock.advance(by: .seconds(1))
         #expect(gate.evaluate(sender: sender("com.example.other")) == .raise)
     }
 
@@ -72,9 +68,9 @@ struct SettingsURIApprovalGateTests {
             gate.dialogDidEnd(.deny, sender: sender("com.example.name\(n)"))
             #expect(gate.currentGap == .seconds(seconds), "after refusal \(n + 1)")
             let next = sender("com.example.fresh\(n)")
-            clock.advance(seconds - 1)
+            clock.advance(by: .seconds(seconds - 1))
             #expect(gate.evaluate(sender: next) == .refuse(.tooSoon), "after refusal \(n + 1), \(seconds - 1) s is too soon")
-            clock.advance(1)
+            clock.advance(by: .seconds(1))
             #expect(gate.evaluate(sender: next) == .raise, "after refusal \(n + 1), \(seconds) s is enough")
         }
     }
@@ -86,12 +82,12 @@ struct SettingsURIApprovalGateTests {
         let refused = sender("com.example.app", hash: "aa")
         gate.dialogWillShow()
         gate.dialogDidEnd(.deny, sender: refused)
-        clock.advance(4)
+        clock.advance(by: .seconds(4))
         #expect(gate.evaluate(sender: refused) == .refuse(.cooldown), "the gap has passed, the cooldown has not")
         #expect(gate.evaluate(sender: sender("com.example.app", hash: "bb")) == .raise, "another program is another identity")
-        clock.advance(55)
+        clock.advance(by: .seconds(55))
         #expect(gate.evaluate(sender: refused) == .refuse(.cooldown), "59 s after the Deny")
-        clock.advance(1)
+        clock.advance(by: .seconds(1))
         #expect(gate.evaluate(sender: refused) == .raise, "60 s after the Deny")
     }
 
@@ -102,7 +98,7 @@ struct SettingsURIApprovalGateTests {
         gate.dialogWillShow()
         gate.dialogDidEnd(.deny, sender: sender())
         #expect(gate.cooldownCount == 1)
-        clock.advance(61)
+        clock.advance(by: .seconds(61))
         _ = gate.evaluate(sender: sender("com.example.other"))
         #expect(gate.cooldownCount == 0)
     }
@@ -119,7 +115,7 @@ struct SettingsURIApprovalGateTests {
         #expect(gate.refusalsInARow == 2)
         #expect(gate.currentGap == .seconds(10))
         #expect(gate.cooldownCount == 0)
-        clock.advance(10)
+        clock.advance(by: .seconds(10))
         #expect(gate.evaluate(sender: who) == .raise, "no cooldown for the identity")
     }
 
@@ -135,7 +131,7 @@ struct SettingsURIApprovalGateTests {
         #expect(gate.refusalsInARow == 0)
         #expect(gate.cooldownCount == 0)
         #expect(gate.evaluate(sender: refused) == .refuse(.tooSoon), "the floor still holds")
-        clock.advance(3)
+        clock.advance(by: .seconds(3))
         #expect(gate.evaluate(sender: refused) == .raise)
     }
 

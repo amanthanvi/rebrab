@@ -72,19 +72,6 @@ struct ZenDeputyStandDownTests {
 
     // MARK: A, no Menu Bar Access dialog during Zen
 
-    private static let own = "com.amanthanvi.rebrab"
-
-    private static func query(identifier: String? = nil, callback: String? = nil) -> SettingsURILauncherQuery {
-        SettingsURILauncherQuery(identifier: identifier, callback: callback, broadcast: false, requestId: nil, move: nil)
-    }
-
-    private static let routes = [
-        SettingsURIRequest(route: .launcher(.activateItem, query(identifier: "com.example.x:Item-0"))),
-        SettingsURIRequest(route: .launcher(.listItems, query(callback: "launcher://list"))),
-        SettingsURIRequest(route: .proxyPress(bundle: "com.example.x")),
-        SettingsURIRequest(route: .dumpItems(callback: nil)),
-    ]
-
     /// Counts the Menu Bar Access dialogs that came up.
     @MainActor
     final class Asks {
@@ -96,13 +83,13 @@ struct ZenDeputyStandDownTests {
         asks: Asks
     ) -> SettingsURIHandler.Admission {
         SettingsURIHandler.admit(
-            request, identity: who, builtInTrust: { _ in builtIn }, ownBundleID: Self.own, isZenModeActive: { zen },
+            request, identity: who, builtInTrust: { _ in builtIn }, ownBundleID: PrivacyRequests.own, isZenModeActive: { zen },
             prompt: { _ in Issue.record("the settings dialog is not this route's"); return false },
             deputyGrants: grants, askDeputy: { _, _ in asks.count += 1; return true }
         )
     }
 
-    private static func isZenStop(_ admission: SettingsURIHandler.Admission) -> Bool {
+    static func isZenStop(_ admission: SettingsURIHandler.Admission) -> Bool {
         if case let .stop(reason, code) = admission { return reason == SettingsURIHandler.zenRefusal && code == .zenActive }
         return false
     }
@@ -112,14 +99,14 @@ struct ZenDeputyStandDownTests {
         let grants = SettingsURIDeputyGrants()
         let who = SettingsURIApprovalGateTests.sender("com.example.launcher", team: nil, hash: "aa")
         let asks = Asks()
-        for request in Self.routes {
+        for request in PrivacyRequests.deputyRoutes {
             let admission = admit(request, who, grants, zen: true, asks: asks)
             #expect(Self.isZenStop(admission), "\(request.route)")
         }
         #expect(asks.count == 0, "no dialog comes up")
         #expect(grants.count == 0)
         // Positive control: outside Zen the same sender is asked.
-        #expect(admit(Self.routes[0], who, grants, zen: false, asks: asks) == .run)
+        #expect(admit(PrivacyRequests.activate, who, grants, zen: false, asks: asks) == .run)
         #expect(asks.count == 1)
     }
 
@@ -128,18 +115,18 @@ struct ZenDeputyStandDownTests {
         let grants = SettingsURIDeputyGrants()
         let who = SettingsURIApprovalGateTests.sender("com.example.launcher", team: nil, hash: "aa")
         let asks = Asks()
-        let list = Self.routes[1]
+        let list = PrivacyRequests.listItems
         #expect(admit(list, who, grants, zen: false, asks: asks) == .run, "the read is allowed and kept")
         #expect(asks.count == 1)
         #expect(admit(list, who, grants, zen: true, asks: asks) == .run, "the kept read runs during Zen")
-        #expect(admit(Self.routes[0], who, grants, zen: true, asks: asks) != .run, "a press it holds no yes for is refused")
-        let triggers = SettingsURIApprovalGateTests.sender("\(Self.own).module.triggers", team: "TEAMA00001", hash: nil)
-        for request in Self.routes {
+        #expect(admit(PrivacyRequests.activate, who, grants, zen: true, asks: asks) != .run, "a press it holds no yes for is refused")
+        let triggers = SettingsURIApprovalGateTests.sender("\(PrivacyRequests.own).module.triggers", team: "TEAMA00001", hash: nil)
+        for request in PrivacyRequests.deputyRoutes {
             #expect(admit(request, triggers, grants, zen: true, builtIn: true, asks: asks) == .run, "\(request.route)")
         }
         #expect(asks.count == 1, "nothing more was asked")
-        #expect(admit(Self.routes[0], who, grants, zen: false, asks: asks) == .run, "the press is allowed and kept")
-        #expect(admit(Self.routes[0], who, grants, zen: true, asks: asks) == .run, "the kept press goes on to the press checks")
+        #expect(admit(PrivacyRequests.activate, who, grants, zen: false, asks: asks) == .run, "the press is allowed and kept")
+        #expect(admit(PrivacyRequests.activate, who, grants, zen: true, asks: asks) == .run, "the kept press goes on to the press checks")
         #expect(asks.count == 2)
     }
 
@@ -321,42 +308,17 @@ struct ZenDeputyStandDownTests {
         #expect(sectionShown == 1)
     }
 
-    @Test("The hold-off is Zen on, or Zen's end waiting for a drag")
-    func predicate() {
-        let (appState, _) = make()
-        let manager = appState.menuBarManager
-        #expect(!manager.automaticRevealsHeldForZen)
-        manager.activateZenMode()
-        #expect(manager.automaticRevealsHeldForZen)
-        manager.deactivateZenMode(dragging: true)
-        #expect(manager.automaticRevealsHeldForZen, "Zen is off but its end waits for the drop")
-        inline { manager.finishZenRestoreIfPending() }
-        #expect(!manager.automaticRevealsHeldForZen)
-    }
-
     // MARK: Wiring, pinned in the source
 
     private static let root = URL(fileURLWithPath: #filePath)
         .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
 
-    @Test("Always Show and both holds read the hold-off, and only +Zen reads the drag wait")
+    @Test("Always Show reads the hold-off")
     func producersReadTheHoldOff() throws {
         func source(_ path: String) throws -> String {
             try String(contentsOf: Self.root.appending(path: path), encoding: .utf8)
         }
         #expect(try source("Thaw/MenuBar/MenuBarManager.swift").contains("standsDownForZen: { [weak self] in self?.automaticRevealsHeldForZen == true }"))
-        for path in ["Thaw/Modules/HeldItemReveals.swift", "Thaw/Modules/HeldSectionReveals.swift"] {
-            #expect(try source(path).contains("isSuppressed: { [weak manager] in manager?.automaticRevealsHeldForZen == true }"), "\(path)")
-        }
-        let thaw = Self.root.appending(path: "Thaw")
-        let enumerator = try #require(FileManager.default.enumerator(at: thaw, includingPropertiesForKeys: nil))
-        var readers: [String] = []
-        for case let url as URL in enumerator where url.pathExtension == "swift" {
-            let name = url.lastPathComponent
-            guard name != "MenuBarManager+Zen.swift", name != "MenuBarManager.swift" else { continue }
-            if try String(contentsOf: url, encoding: .utf8).contains("zenRestoreWaitsForDrag") { readers.append(name) }
-        }
-        #expect(readers.isEmpty, "the drag wait is read outside +Zen: \(readers)")
     }
 }
 

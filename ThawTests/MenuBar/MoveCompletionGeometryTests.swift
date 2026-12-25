@@ -270,22 +270,7 @@ struct MoveCompletionGeometryTests {
         }
         #expect(!failedRefresh.allowsEarlySuccess)
 
-        // 3. No wait and unchanged generation -> reuses preWaitItems with zero redundant AX walk.
-        var noWaitRefreshes = 0
-        let noWaitPreflight = try await manager.resolvePostBufferMovePreflight(
-            preWaitItems: [itemA, itemB],
-            originalDestination: .leftOfItem(itemB),
-            item: itemA,
-            didWaitForBuffer: false,
-            generationBeforeWait: manager.layoutPublication.generation
-        ) {
-            noWaitRefreshes += 1
-            return nil
-        }
-        #expect(noWaitRefreshes == 0)
-        #expect(noWaitPreflight.allowsEarlySuccess)
-
-        // 4. Zero-wait guard in waitForMoveOperationBuffer(): elapsed > 25 ms returns false without suspending.
+        // 3. Zero-wait guard in waitForMoveOperationBuffer(): elapsed > 25 ms returns false without suspending.
         manager.moveActivity.noteMoveOperation()
         try await Task.sleep(for: .milliseconds(35))
         let waitedAfterGap = try await manager.waitForMoveOperationBuffer()

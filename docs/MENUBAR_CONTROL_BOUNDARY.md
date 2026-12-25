@@ -1622,8 +1622,8 @@ is made. It's a privacy screen, not a security boundary: quitting Rebrab shows e
     (`LayoutDashboardWindow`, at `show` and `windowWillClose`) and the Layout popover (`MenuBarLayoutEditorPanel`, in
     `makePopover` and at every close, `popoverDidClose` included unless it's an earlier popover's late close,
     `closeEndsPanel`) explicitly. `RevealLockPresentationHostScanTests` pins the hosts, every mount of a view that draws
-    a locked section, and the reads below; `RevealLockPresentationHostTests` checks the host type and the popover's
-    close with no window.
+    a locked section, and that the `PressCommitGate` mirror copies no presentation's grant; `LayoutPresentationGrantTests`
+    checks the reads below; `RevealLockPresentationHostTests` checks the host type and the popover's close with no window.
   - `unlockForPresentation(_:presentationID:confirm:)` keeps the grant in `RevealGate.presentations`
     (`RevealLockPresentations`), under the serial of the host's opening. Only the `(_:for: presentationID)` reads count
     it: `isLocked(_:for:)`, `lockedSections(for:)`, `lockedSections(revealing:for:)`, `isScreened(_:for:)` and

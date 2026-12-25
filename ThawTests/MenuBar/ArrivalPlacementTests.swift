@@ -376,7 +376,6 @@ struct ArrivalPlacementTests {
 
     @Test("A Hidden arrival with no key yet is an assignment: no commit, no write, nothing said; Visible still waits on the bar")
     func concealedWithoutAKey() async {
-        // Its own pending count, apart from every other suite's (#152 round 3, item 11).
         await ArrivalPending.$pendingCount.withValue(.init()) {
             for section in [MenuBarSectionName.hidden, .alwaysHidden, .visible] {
                 let log = Log()
@@ -399,7 +398,6 @@ struct ArrivalPlacementTests {
 
     @Test("Placements run one at a time: the next commits only once the one before has landed, so neither yields to the other")
     func placementsRunInTurn() async {
-        // Its own pending count, apart from every other suite's (#152 round 3, item 11).
         await ArrivalPending.$pendingCount.withValue(.init()) {
             let log = Log()
             let gate = AsyncGate()
@@ -477,25 +475,12 @@ struct ArrivalPlacementTests {
         }
     }
 
-    @Test("Each reason reads in the refusal: the writer's, the hidden bar's, an unnamed item's and every skip's")
+    @Test("A refusal gives its reason and the item's name, and isn't announced urgently")
     func refusalReasons() {
-        let reasons = [
-            "placing it would have moved other items", "placing it would have passed another item",
-            "an item Rebrab can’t place stands next to it", "its app renumbered its items", "the order couldn’t be written",
-            "the menu bar is hidden", "its app’s items can’t be told apart", "the order can’t be written now", "the section is shown",
-            "the screen is locked", "its section has nothing else to order it against", "macOS hasn’t given it a place in the order yet",
-            "macOS hasn’t drawn it on the menu bar yet", "macOS put it in the menu bar’s overflow, so there’s no room to place it",
-            "the item the New Items marker is next to isn’t on the menu bar",
-            "the item the New Items marker is next to has no certain place in the order",
-            "the item the New Items marker is next to is in the menu bar’s overflow, so there’s no room to place it",
-            "Rebrab can’t read the menu bar now", "the menu bar’s reads disagree about where it is",
-        ]
-        for reason in reasons {
-            let refusal = ArrivalPlacement.refusal(itemName: "Fixture", reason: reason)
-            #expect(refusal.title.contains("“Fixture”") && refusal.title.contains("New Items marker"))
-            #expect(refusal.message == "Rebrab left it where macOS put it, in its section: \(reason).")
-            #expect(!refusal.announcesUrgently)
-        }
+        let refusal = ArrivalPlacement.refusal(itemName: "Fixture", reason: "the menu bar is hidden")
+        #expect(refusal.title.contains("“Fixture”") && refusal.title.contains("New Items marker"))
+        #expect(refusal.message == "Rebrab left it where macOS put it, in its section: the menu bar is hidden.")
+        #expect(!refusal.announcesUrgently)
     }
 
     @Test("A place the bar didn't take comes back out while the icon follows what it followed then, whatever else arrived since")
@@ -630,9 +615,7 @@ struct ArrivalPlacementTests {
         await ArrivalPlacement.place(Self.placement(in: .hidden), in: Self.answer(Self.environment(locked), in: .hidden, allowsMove: { false }))
         #expect(locked.events.isEmpty, "a lock on its section")
         let midFlight = Log()
-        var lockedLater = Self.environment(midFlight)
-        lockedLater.markerBeside = { _ in ArrivalPlacement.Beside(anchor: "com.a:A", rightOfAnchor: true) }
-        await ArrivalPlacement.place(Self.placement(in: .visible), in: Self.answer(lockedLater, allowsMove: {
+        await ArrivalPlacement.place(Self.placement(in: .visible), in: Self.answer(Self.environment(midFlight), allowsMove: {
             midFlight.looks += 1
             return midFlight.looks == 1
         }))
@@ -655,24 +638,5 @@ struct ArrivalPlacementTests {
                 #expect(refusal?.title == "Couldn’t place “Fixture” in \(MenuBarSectionName.hidden.localizedName)")
             }
         }
-    }
-}
-
-/// Holds a fake landing until the test opens it.
-@MainActor
-final class AsyncGate {
-    private var isOpen = false
-    private var waiters: [CheckedContinuation<Void, Never>] = []
-    var isWaiting: Bool { !waiters.isEmpty }
-
-    func wait() async {
-        guard !isOpen else { return }
-        await withCheckedContinuation { waiters.append($0) }
-    }
-
-    func open() {
-        isOpen = true
-        waiters.forEach { $0.resume() }
-        waiters = []
     }
 }

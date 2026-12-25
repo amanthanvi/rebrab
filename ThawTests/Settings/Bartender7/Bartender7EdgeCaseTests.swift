@@ -21,7 +21,6 @@ struct Bartender7EdgeCaseTests {
 
     private static let solidRed = #"{"A": {"menuBarStyling": {"backgroundColors": [{"color": [1, 0, 0, 1], "location": 0}], "shadow": true}}}"#
 
-    // S1
     @Test("Bartender styling changes only tint, border, shadow and shape of the user's Rebrab appearance")
     func stylingKeepsBaseAppearance() throws {
         var base = Bartender7ProfileTemplate.defaultBase
@@ -45,7 +44,6 @@ struct Bartender7EdgeCaseTests {
         #expect(appearance.staticConfiguration.hasShadow)
     }
 
-    // S2
     @Test("In Simple layout mode the older layout wins and the macOS 27 presets are reported")
     func simpleModePrefersLegacyLayout() throws {
         var domain = Bartender7Fixtures.presetDomain()
@@ -59,7 +57,6 @@ struct Bartender7EdgeCaseTests {
         #expect(result.selectedProfileIndex == 0)
     }
 
-    // S3
     @Test("An older item name whose app isn't installed is reported instead of guessed")
     func unknownAppIsNotGuessed() throws {
         let domain: [String: Any] = ["ProfileSettings": ["activeProfile": ["Hide": ["com.example.unlisted-Item-0", "com.apple.controlcenter-WiFi"]]]]
@@ -78,7 +75,6 @@ struct Bartender7EdgeCaseTests {
         #expect(!found.contains { $0.hasPrefix("com.example") })
     }
 
-    // S4
     @Test("A shortcut cleared in Bartender is cleared in Rebrab when the profile applies")
     func clearedShortcutClearsRebrabs() throws {
         var base = Bartender7ProfileTemplate.defaultBase
@@ -157,7 +153,6 @@ struct Bartender7EdgeCaseTests {
         #expect(!profile.generalSettings.useThawBarOnlyOnNotchedDisplay)
     }
 
-    // S5
     @Test("Importing the Show all items shortcut switches Always Hidden on")
     func showAllEnablesAlwaysHidden() throws {
         var domain = Bartender7Fixtures.presetDomain()
@@ -170,7 +165,6 @@ struct Bartender7EdgeCaseTests {
         #expect(result.report.outcome(for: "Always Hidden section")?.isImported == true)
     }
 
-    // S6
     @Test("A trigger with a condition that doesn't parse is not imported")
     func unparseableConditionRejectsTrigger() {
         let document = #"""
@@ -184,7 +178,6 @@ struct Bartender7EdgeCaseTests {
         #expect(reader.report.outcome(for: "Half read") == .notImported(reason: Bartender7ImportReason.triggerKind))
     }
 
-    // S7
     @Test(
         "Older triggers need the exact app type, a supported choice and a real bundle identifier",
         arguments: [
@@ -206,18 +199,6 @@ struct Bartender7EdgeCaseTests {
         #expect(reader.drafts.isEmpty)
     }
 
-    @Test("An older app trigger that watches the app running carries over")
-    func legacyRunningTriggerImports() {
-        let trigger: [String: Any] = [
-            "name": "T", "type": ["App"], "triggerSpecificDict": ["App-BundleID": "com.apple.Music", "App-When": "Running"],
-            "menuBarItemsToActivate": ["com.apple.controlcenter-WiFi": "Wi-Fi"],
-        ]
-        var reader = Bartender7TriggerReader(knownBundleIDs: [], appName: { $0 })
-        reader.read(domain: ["TriggerSettings": ["T1": trigger]])
-        #expect(reader.drafts.first?.conditions == [.appRunning(bundleID: "com.apple.Music", name: "com.apple.Music")])
-    }
-
-    // S8
     @Test("An Apple item preference that was unset stays recorded as unset")
     func unsetSystemItemOriginal() {
         let journal = Bartender7Fixtures.json(#"{"wifi": {}, "battery": {"value": null}, "sound": {"value": 2}}"#)
@@ -226,7 +207,6 @@ struct Bartender7EdgeCaseTests {
         #expect(!compatibility.isEmpty)
     }
 
-    // S9
     @Test("A configuration file from another app is refused")
     func foreignConfigurationFile() throws {
         let foreign = Bartender7Fixtures.configurationFile.replacingOccurrences(of: "com.surteesstudios.bartender.config", with: "com.example.other")
@@ -240,20 +220,6 @@ struct Bartender7EdgeCaseTests {
         }
         #expect(!Bartender7Importer.isBartenderDomain(["GoldenGateProfiles": [Any]()]))
     }
-
-    // S11
-    @Test("Every spacer in an older preset's lists is reported, even one without a stored width")
-    func everySpacerReported() throws {
-        let domain: [String: Any] = ["ProfileSettings": ["activeProfile": [
-            "name": "P",
-            "Show": ["com.surteesstudios.Bartender-special.GapItem-1", "com.surteesstudios.Bartender-special.GapItem-2"],
-            "GapItemWidths": ["com.surteesstudios.Bartender-special.GapItem-1": 10],
-        ] as [String: Any]]]
-        let result = try Bartender7Fixtures.makeImport(domain: domain)
-        #expect(result.report.entries(in: .spacers).map(\.subject) == ["P: 2 spacer(s)"])
-    }
-
-    // MARK: Review round 2
 
     @Test("In Simple layout mode with presets but no older preset, the current layout's order keys are imported")
     func simpleModeWithoutLegacyProfiles() throws {

@@ -6,6 +6,7 @@
 //  Licensed under the GNU GPLv3
 
 import Foundation
+import os
 import Testing
 @testable import Thaw
 import ThawModuleKit
@@ -99,26 +100,18 @@ nonisolated struct WriterRig {
     let sink: FakeNowPlayingSink
     let clock = HandClock()
     let writer: NowPlayingFileWriter
-    let logged: LogBox
-
-    nonisolated final class LogBox: @unchecked Sendable {
-        private let lock = NSLock()
-        private var lines: [String] = []
-        func add(_ line: String) { lock.withLock { lines.append(line) } }
-        var all: [String] { lock.withLock { lines } }
-    }
+    let logged = OSAllocatedUnfairLock(initialState: [String]())
 
     init(sink: FakeNowPlayingSink = FakeNowPlayingSink()) {
         self.sink = sink
         let clock = clock
-        let logged = LogBox()
-        self.logged = logged
+        let logged = logged
         writer = NowPlayingFileWriter(
             host: Self.host,
             sink: sink,
             now: { clock.now },
             schedule: { delay, _, work in clock.schedule(after: delay, work: work) },
-            log: { logged.add($0) }
+            log: { line in logged.withLock { $0.append(line) } }
         )
     }
 
@@ -363,7 +356,7 @@ struct NowPlayingFileWriterTests {
             rig.writer.flush()
         }
         #expect(rig.file?.title == "Secret Title", "The last file stays")
-        let lines = rig.logged.all
+        let lines = rig.logged.withLock { $0 }
         #expect(lines.count == 2, "One for the write, one for the refusal, not one per attempt: \(lines)")
         #expect(!lines.contains { $0.contains("Secret") }, "No field is logged")
     }

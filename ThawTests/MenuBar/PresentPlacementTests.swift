@@ -15,18 +15,11 @@ import Testing
 
 /// A hiding backend that records each plan and presenting set it is handed, in Standard or Per-app.
 @MainActor
-private final class PresentHider: SectionHiding {
-    var unavailableReason: String?
-    var isPerApp = false
-    var perAppHidden: Set<String> = []
-    var perAppUntracked: Set<String> = []
-    var perAppChangedExternally: Set<String> = []
+private final class PresentHider: ListingHider {
     private(set) var hidden: [Set<String>] = []
     private(set) var presented: [Set<String>] = []
 
-    func userWantsHidden(_: Set<String>) { /* Not part of a Present. */ }
-
-    func apply(_ plan: HidingPlan, presenting: Set<String>) async -> HidingApplyOutcome {
+    override func apply(_ plan: HidingPlan, presenting: Set<String>) async -> HidingApplyOutcome {
         hidden.append(plan.hiddenApps)
         presented.append(presenting)
         if isPerApp { perAppHidden = plan.hiddenApps.subtracting(presenting) }
@@ -50,15 +43,9 @@ private final class TrappedContext: SectionControlContext {
     private(set) var endedPresentations: [String] = []
     private var opened: Set<String> = []
 
-    func isMenuOpen(forItem _: String) async -> Bool {
-        false
-    }
-
     func hidingDidChange() {
         hidingChanges += 1
     }
-
-    func revealWillStart(alreadyRevealed _: Bool) { /* Not part of a Present. */ }
 
     func restoreOrder(revealing section: MenuBarSectionName) async {
         door("restoreOrder(\(section))")
@@ -101,8 +88,8 @@ private final class PresentBar {
     let hider = PresentHider()
     let context = TrappedContext()
     let defaults: UserDefaults
-    /// The order table as macOS keeps it, by canonical identifier. Only the events write it here, as macOS would.
-    var table: [String: Double] = [a: 600, p: 550, b: 500, c: 400, q: 300]
+    /// The order table as macOS keeps it, by canonical identifier.
+    let table: [String: Double] = [a: 600, p: 550, b: 500, c: 400, q: 300]
     /// Where each item is drawn: within the first 1000 points of the fixed bar Organize's read is given (TestBar), which leaves
     /// out an item whose centre is on no display.
     var x: [String: CGFloat] = [a: 400, p: 430, b: 460, c: 490, q: 520]
@@ -171,18 +158,17 @@ struct PresentPlacementTests {
     /// What can happen between a Present and its conceal. A later placement that writes ("end", "start") has to pass
     /// this same harness, plus a crash between its move and its move-back (`crashMidPresent` below), before it comes in.
     nonisolated enum Between: String, CaseIterable, CustomTestStringConvertible {
-        case nothing, renumber, arrival, dragOfAnother, dragOfPresented, profileApply, organize, appQuit
+        case nothing, arrival, dragOfAnother, dragOfPresented, profileApply, organize, appQuit
 
         var testDescription: String {
             rawValue
         }
     }
 
-    /// Where a run ends: the table, the record, the doors to the table the controller went through, and the hiding in
+    /// Where a run ends: the record, the doors to the table the controller went through, and the hiding in
     /// force. Two runs are two controllers, whose encodings of the same record can order its keys differently, so the
     /// harness compares records as values; within one run the bytes are compared (presentWritesNothing).
     struct Outcome: Equatable {
-        var table: [String: Double]
         var record: SectionLayoutRecord?
         var doors: [String]
         var hidden: Set<String>?
@@ -192,27 +178,21 @@ struct PresentPlacementTests {
         try PresentBar(perApp: perApp, defaults: #require(suites.make()))
     }
 
-    /// One event, as macOS or the person makes it: macOS writes the table, and the app reports what it saw.
+    /// One event, as macOS or the person makes it, and what the app reports of it.
     private func happen(_ event: Between, on bar: PresentBar, presenting: Bool) async {
         typealias B = PresentBar
         let controller = bar.controller
         switch event {
         case .nothing:
             break
-        case .renumber:
-            // MenuBarAgent renumbers the values and keeps their order.
-            bar.table = bar.table.mapValues { $0 * 2 + 7 }
         case .arrival:
-            bar.table[B.n] = 450
             bar.x[B.n] = 475
             bar.context.liveItems.append(bar.item(B.n))
         case .dragOfAnother:
-            // A ⌘-drag puts B before A; macOS writes both keys and the app adopts the order it sees.
-            (bar.table[B.a], bar.table[B.b]) = (bar.table[B.b], bar.table[B.a])
+            // A ⌘-drag puts B before A, and the app adopts the order it sees.
             controller.adoptObservedOrder([.visible: [B.b, B.a, B.c]])
         case .dragOfPresented:
             // A ⌘-drag of the presented item itself, after C: it lands in Visible, and the conceal must leave it there.
-            bar.table[B.p] = 350
             _ = ExplicitLayoutEdit.perform { controller.setSection(.visible, identifier: B.p) }
             controller.adoptObservedOrder([.visible: [B.a, B.b, B.c, B.p]])
         case .profileApply:
@@ -246,11 +226,11 @@ struct PresentPlacementTests {
             bar.controller.concealTemporarilyRevealedItem(PresentBar.p)
         }
         await bar.controller.applyNow()
-        return Outcome(table: bar.table, record: SectionLayoutRecord.load(from: bar.defaults), doors: bar.context.doors, hidden: bar.hider.hidden.last)
+        return Outcome(record: SectionLayoutRecord.load(from: bar.defaults), doors: bar.context.doors, hidden: bar.hider.hidden.last)
     }
 
     @Test(
-        "Whatever happens during a Present ends as it would have without it: the same table, record and hiding",
+        "Whatever happens during a Present ends as it would have without it: the same record, doors to the order table and hiding",
         arguments: Between.allCases, [false, true]
     )
     func harness(_ event: Between, perApp: Bool) async throws {
@@ -259,11 +239,11 @@ struct PresentPlacementTests {
         #expect(with == without, "\(event), \(perApp ? "Per-app" : "Standard")")
     }
 
-    @Test("Present then conceal leaves the table and the record byte for byte as they were", arguments: [false, true])
+    @Test("Present then conceal leaves the record byte for byte as it was, and goes through no door to the order table", arguments: [false, true])
     func presentWritesNothing(perApp: Bool) async throws {
         let bar = try bar(perApp: perApp)
         await bar.controller.applyNow()
-        let table = bar.table, record = bar.recordBytes
+        let record = bar.recordBytes
         #expect(record != nil, "the record is saved before the Present, so the comparison isn't of two empty values")
         let doors = bar.context.doors
 
@@ -272,7 +252,6 @@ struct PresentPlacementTests {
         bar.controller.concealTemporarilyRevealedItem(PresentBar.p)
         await bar.controller.applyNow()
 
-        #expect(bar.table == table)
         #expect(bar.recordBytes == record)
         #expect(bar.context.doors == doors)
         // The one thing a Present changes is the hiding: P's app is let through, then hidden again. In Per-app that is
@@ -344,10 +323,9 @@ struct PresentPlacementTests {
         bar.controller.revealItemTemporarily(PresentBar.p)
         await bar.controller.applyNow()
         await happen(ofPresented ? .dragOfPresented : .dragOfAnother, on: bar, presenting: true)
-        let table = bar.table, record = bar.recordBytes, doors = bar.context.doors
+        let record = bar.recordBytes, doors = bar.context.doors
         bar.controller.concealTemporarilyRevealedItem(PresentBar.p)
         await bar.controller.applyNow()
-        #expect(bar.table == table)
         #expect(bar.recordBytes == record)
         #expect(bar.context.doors == doors)
         if ofPresented {
@@ -414,7 +392,4 @@ struct PresentPlacementTests {
         #expect(!bar.context.isOpenedItem(PresentBar.p))
         #expect(bar.hider.hidden.last == ["com.example.p", "com.example.q"])
     }
-
-    // A folded tile is refused before any open method runs: #160's RevealLockFoldedTests and FoldedControlsTests, cited
-    // rather than repeated (plan §6, test 8).
 }

@@ -16,7 +16,7 @@ struct SpacerRefusalPathTests {
     private typealias World = LayoutEditorWorld
 
     private func controller(in world: World) -> RebrabSectionController {
-        let controller = RebrabSectionController(context: nil, hider: QuietHider(), defaults: Defaults.store)
+        let controller = RebrabSectionController(context: nil, hider: ListingHider(), defaults: Defaults.store)
         world.appState.menuBarManager.sectionController = controller
         world.appState.itemManager.appState = world.appState
         return controller
@@ -100,18 +100,16 @@ struct SpacerRefusalPathTests {
         undo.beginUndoGrouping()
         LayoutSectionMoveUndo.registerUndo(of: added.layoutItem, from: .visible, to: .hidden, appState: app, undoManager: undo)
         undo.endUndoGrouping()
-        #if DEBUG
-            let record = LayoutSectionMoveUndo.TaskRecord()
-            MenuBarSearchItemActions.$resultsForTesting.withValue(.init()) {
-                MenuBarSearchItemActions.$cacheRefreshOverride.withValue({}) {
-                    LayoutSectionMoveUndo.$tasksForTesting.withValue(record) { undo.undo() }
-                }
+        let record = LayoutSectionMoveUndo.TaskRecord()
+        MenuBarSearchItemActions.$resultsForTesting.withValue(.init()) {
+            MenuBarSearchItemActions.$cacheRefreshOverride.withValue({}) {
+                LayoutSectionMoveUndo.$tasksForTesting.withValue(record) { undo.undo() }
             }
-            for task in record.tasks { await task.value }
-            #expect(controller.section(for: added.identifier) == .visible)
-            #expect(undo.canRedo)
-            #expect(manager.displayedIDs == [added.id])
-        #endif
+        }
+        for task in record.tasks { await task.value }
+        #expect(controller.section(for: added.identifier) == .visible)
+        #expect(undo.canRedo)
+        #expect(manager.displayedIDs == [added.id])
     }
 
     @Test("The live batch inventory admits a spacer in every enabled section")
@@ -128,16 +126,5 @@ struct SpacerRefusalPathTests {
         let plan = try move.plan(in: snapshot).get()
         #expect(await executor.run(move) == .moved(plan))
         #expect(committed == plan)
-    }
-
-    private final class QuietHider: SectionHiding {
-        let unavailableReason: String? = nil
-        let isPerApp = false
-        let perAppHidden: Set<String> = []
-        let perAppUntracked: Set<String> = []
-        let perAppChangedExternally: Set<String> = []
-
-        func userWantsHidden(_: Set<String>) { /* The test's hider has no external state. */ }
-        func apply(_ plan: HidingPlan, presenting _: Set<String>) async -> HidingApplyOutcome { .applied(plan) }
     }
 }

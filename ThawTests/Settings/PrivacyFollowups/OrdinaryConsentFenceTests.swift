@@ -73,7 +73,7 @@ struct OrdinaryConsentFenceTests {
             #expect(fresh.runs && dispatched == 1)
             #expect(SettingsURIHandler.isWhitelisted(sender: stranger, builtInTrust: { _ in false }))
 
-            stores.clock.advance(400)
+            stores.clock.advance(by: .seconds(400))
             let other = PrivacyRequests.stranger("ended")
             let afterEnd = PrivacyRequests.admitAndDispatch(
                 request, other, stores: stores,

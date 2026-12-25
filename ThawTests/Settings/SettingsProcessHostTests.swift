@@ -104,26 +104,6 @@ final class ControlledDrainSleeper {
     }
 }
 
-/// A deterministic async barrier used by tests to pause and release a task at a known entry point.
-@MainActor
-final class SettingsDrainTestGate {
-    private(set) var hasEntered = false
-    private var isReleased = false
-    private var waiter: CheckedContinuation<Void, Never>?
-
-    func enterAndWait() async {
-        hasEntered = true
-        guard !isReleased else { return }
-        await withCheckedContinuation { waiter = $0 }
-    }
-
-    func release() {
-        isReleased = true
-        waiter?.resume()
-        waiter = nil
-    }
-}
-
 /// The settings process as the host sees it, played by pipes in this process.
 @MainActor
 final class FakeSettingsChild {

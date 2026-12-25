@@ -30,7 +30,7 @@ struct NativeOverflowResetRaceTests {
 
     private func engine(context: (any SectionControlContext)?) throws -> RebrabSectionController {
         let defaults = try #require(UserDefaults(suiteName: "NativeOverflowResetRaceTests-\(UUID())"))
-        return RebrabSectionController(context: context, hider: NativeOverflowRoundTwoTests.Hider(), defaults: defaults, ownBundleIDs: ["com.rebrab"])
+        return RebrabSectionController(context: context, hider: ListingHider(), defaults: defaults, ownBundleIDs: ["com.rebrab"])
     }
 
     /// Runs body with the engine seeing the bar read `read` (begun at `started`) and, per display, an absent-chevron probe memo

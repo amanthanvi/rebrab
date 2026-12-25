@@ -213,13 +213,13 @@ struct HIDMonitorGatingTests {
 private struct Rig {
     let configuration: FakeEngineConfiguration
     let factory: FakeMonitorFactory
-    let clock: FakeClock
+    let clock: TestClock
     let manager: HIDEventManager
 
     init(showOnScroll: Bool) {
         let configuration = FakeEngineConfiguration()
         configuration.showOnScroll = showOnScroll
-        let factory = FakeMonitorFactory(), clock = FakeClock()
+        let factory = FakeMonitorFactory(), clock = TestClock()
         self.configuration = configuration
         self.factory = factory
         self.clock = clock
@@ -294,16 +294,6 @@ private final class FakeHIDMonitor: EventMonitorProtocol {
     /// macOS removing the monitor underneath it.
     func simulateRemoval() {
         isRunning = false
-    }
-}
-
-/// A clock the test moves.
-@MainActor
-private final class FakeClock {
-    private(set) var now = ContinuousClock.now
-
-    func advance(by duration: Duration) {
-        now = now.advanced(by: duration)
     }
 }
 

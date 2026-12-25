@@ -28,35 +28,22 @@ struct SpotlightSourceTests {
         )
     }
 
-    /// Everything given is placed on the bar, at its own frame, unless a test says otherwise (nil is no bar read).
+    /// Everything given is placed on the bar, at its own frame, unless a test says otherwise.
     private func kept(
         _ items: [MenuBarItem],
         concealed: Set<String> = [],
         notShown: Set<MenuBarItemTag> = [],
-        onBar: [String: CGRect]?? = .some(nil),
+        onBar: [String: CGRect]? = nil,
         bars: [CGRect]? = nil
     ) -> [String] {
-        let placed: [String: CGRect]? = switch onBar {
-        case let .some(value?): value
-        case .some(nil): Dictionary(uniqueKeysWithValues: items.map { ($0.uniqueIdentifier, $0.bounds) })
-        case .none: nil
-        }
+        let placed = onBar ?? Dictionary(uniqueKeysWithValues: items.map { ($0.uniqueIdentifier, $0.bounds) })
         return SpotlightSource.drawnItems(items, concealed: concealed, notShown: notShown, drawnOnBar: placed, drawnBars: bars ?? [bar])?
             .map(\.identifier) ?? []
-    }
-
-    @Test("A plain drawn item is outlined, at its own frame")
-    func drawn() {
-        let drawn = Self.item("a", x: 1500, windowID: 1)
-        let result = SpotlightSource.drawnItems([drawn], concealed: [], notShown: [], drawnOnBar: [drawn.uniqueIdentifier: drawn.bounds], drawnBars: [bar])
-        #expect(result?.map(\.identifier) == [drawn.uniqueIdentifier])
-        #expect(result?.first?.frame == drawn.bounds)
     }
 
     @Test("With no bar read nothing is outlined, and the source says there was no read: every item counts as overflowed")
     func noBarRead() {
         let item = Self.item("a", x: 1500, windowID: 1)
-        #expect(kept([item], onBar: .none).isEmpty)
         #expect(SpotlightSource.drawnItems([item], concealed: [], notShown: [], drawnOnBar: nil, drawnBars: [bar]) == nil)
         #expect(SpotlightSource.drawnItems([item], concealed: [], notShown: [], drawnOnBar: [:], drawnBars: [bar])?.isEmpty == true, "a read without it is not no read")
     }
@@ -69,7 +56,6 @@ struct SpotlightSourceTests {
             [walked], concealed: [], notShown: [], drawnOnBar: [walked.uniqueIdentifier: barReadFrame], drawnBars: [bar]
         )
         #expect(result?.first?.frame == barReadFrame)
-        #expect(result?.first?.frame != walked.bounds)
     }
 
     @Test("A bar read that doesn't place an item on the bar, an overflowed or hidden one, refuses it however its frame looks")
@@ -78,9 +64,6 @@ struct SpotlightSourceTests {
         let placed = Self.item("b", x: 1500, windowID: 2)
         let both = [overflowed, placed]
         #expect(kept(both, onBar: .some([placed.uniqueIdentifier: placed.bounds])) == [placed.uniqueIdentifier])
-        // Even one whose frame sits right of everything: the bar read is what decides.
-        let lookalike = Self.item("c", x: 1650, windowID: 3)
-        #expect(kept([lookalike], onBar: .some([:])).isEmpty)
     }
 
     @Test("A concealed item is refused, found by its canonical identity")

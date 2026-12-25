@@ -21,17 +21,6 @@ import ThawAXCore
 @MainActor
 @Suite("Positive item identity", .serialized, .scratchDefaults)
 struct PositiveItemIdentityTests {
-    @MainActor
-    private final class StubSectionHider: SectionHiding {
-        var unavailableReason: String?
-        var isPerApp: Bool { false }
-        var perAppHidden: Set<String> { [] }
-        var perAppUntracked: Set<String> { [] }
-        var perAppChangedExternally: Set<String> { [] }
-        func apply(_ plan: HidingPlan, presenting _: Set<String>) async -> HidingApplyOutcome { .applied(plan) }
-        func userWantsHidden(_: Set<String>) {}
-    }
-
     nonisolated private static let multiAppPID: pid_t = 8100
     nonisolated private static let singleAppPID: pid_t = 8200
 
@@ -154,7 +143,7 @@ struct PositiveItemIdentityTests {
         let defaults = UserDefaults(suiteName: "PositiveItemIdentityTests-\(UUID().uuidString)") ?? .standard
         let controller = RebrabSectionController(
             context: nil,
-            hider: StubSectionHider(),
+            hider: ListingHider(),
             defaults: defaults,
             ownBundleIDs: []
         )
@@ -385,7 +374,7 @@ struct PositiveItemIdentityTests {
         let defaults = UserDefaults(suiteName: "PositiveDispatch-\(UUID().uuidString)") ?? .standard
         let controller = RebrabSectionController(
             context: nil,
-            hider: StubSectionHider(),
+            hider: ListingHider(),
             defaults: defaults,
             ownBundleIDs: []
         )
@@ -510,7 +499,7 @@ struct PositiveItemIdentityTests {
         appState.menuBarManager.revealGate = gate
         let controller = RebrabSectionController(
             context: nil,
-            hider: StubSectionHider(),
+            hider: ListingHider(),
             defaults: defaults,
             ownBundleIDs: []
         )

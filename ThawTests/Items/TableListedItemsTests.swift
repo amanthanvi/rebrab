@@ -83,7 +83,6 @@ struct TableListedItemsTests {
         #expect(Provider.tableListedItems(besides: [], read: read, apps: [Self.lone]).isEmpty)
     }
 
-    /// Council round 1, 6: an app with no key was listed as an invented Item-0, and every key, stale or not, was listed.
     @Test("A switched-off app is listed under its one key, or the keys Rebrab has seen it under, never an invented one")
     func switchedOffAppsAreListedUnderRealKeys() {
         let read = Provider.TableListedRead(overflowed: [], table: Self.table, switchedOff: ["com.example.sleeper", "com.example.lone", "com.example.keyless"])
@@ -101,7 +100,6 @@ struct TableListedItemsTests {
         #expect(Provider.tableListedItems(besides: [], read: read, apps: [Self.sleeper, Self.lone]).isEmpty)
     }
 
-    /// Council round 1, 1: the source read both files with no grant check at all.
     @Test("Each file is read only with its grant: nothing without the table's, no switched-off apps without Control Center's")
     func readsOnlyWithConsent() async {
         let reads = Mutex<[String]>([])
@@ -121,27 +119,13 @@ struct TableListedItemsTests {
         #expect(await Provider.read(from: source(table: true, tracked: true))?.switchedOff == ["com.example.lone"])
     }
 
-    /// Council round 2, 2: the source read through MenuBarController.withAccess, which neither reports a lapsed
-    /// grant nor stops reading after one.
     @MainActor
     @Test("A container that refuses marks the grant lapsed, and the next read asks nothing")
     func aRefusedReadLapsesTheGrant() async throws {
-        struct Refusing: PreferenceStore {
-            func read(_: String, in container: PreferenceContainer) throws -> PlistValue? {
-                throw PreferenceError.accessDenied(path: container.plistPath)
-            }
-
-            func write(_: PlistValue?, forKey _: String, in container: PreferenceContainer) throws {
-                throw PreferenceError.accessDenied(path: container.plistPath)
-            }
-        }
         let directory = FileManager.default.temporaryDirectory.appending(path: "TableListedItemsTests-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: directory) }
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        let control = MenuBarController(
-            stateDirectory: directory, preferences: Refusing(), home: "/nonexistent",
-            lock: MechanismLock.at(directory.appending(path: "mechanism.lock")), reader: EmptyBar(), requiresGrants: false
-        )
+        let control = MenuBarController.scratch(directory, preferences: RefusingPreferences(), reader: EmptyBar())
         let mechanism = MenuBarMechanism(testing: control)
         #expect(mechanism.canReadTable)
         #expect(await Provider.read(from: .live(mechanism)) == nil)

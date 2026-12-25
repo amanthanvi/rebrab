@@ -376,7 +376,7 @@ struct NotificationCenterTapRevocationTests {
 // MARK: - Test Fakes
 
 @MainActor
-private final class TrustFlag {
+final class TrustFlag {
     var value: Bool
     var reads = 0
     init(_ value: Bool) { self.value = value }
@@ -407,7 +407,7 @@ private final class TapRig {
 }
 
 @MainActor
-private final class RecordingActiveTapFactory {
+final class RecordingActiveTapFactory {
     private(set) var made: [RecordingActiveTap] = []
 
     func make(_: HIDActiveTaps.Kind, handler: @escaping HIDActiveTaps.Handler) -> any ActiveTap {
@@ -418,7 +418,7 @@ private final class RecordingActiveTapFactory {
 }
 
 @MainActor
-private final class RecordingActiveTap: ActiveTap {
+final class RecordingActiveTap: ActiveTap {
     let handler: HIDActiveTaps.Handler
     private(set) var isEnabled = false
     private(set) var invalidated = false

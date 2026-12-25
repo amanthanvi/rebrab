@@ -14,12 +14,9 @@ import Testing
 @MainActor
 @Suite("Mirrored order recorded into the controller")
 struct ObservedOrderRecordingTests {
-    /// A store of each test's own for its manager, so what it saves never reaches Rebrab's defaults or another
-    /// test's (#217).
     private let suites = ScratchSuites(prefix: "ObservedOrderRecording")
 
     private static let displays = [CGRect(x: 0, y: 0, width: 1920, height: 1080)]
-    private static let defaultsKey = "MenuBarItemManager.savedSectionOrder"
 
     private static func item(x: CGFloat, windowID: CGWindowID) -> MenuBarItem {
         MenuBarItem(

@@ -15,8 +15,6 @@ import Testing
 @MainActor
 @Suite("Saved order mirror gate")
 struct SavedOrderMirrorGateTests {
-    /// A store of each test's own for its manager, so what it saves never reaches Rebrab's defaults or another
-    /// test's (#217).
     private let suites = ScratchSuites(prefix: "SavedOrderMirrorGate")
 
     private let start = ContinuousClock.now

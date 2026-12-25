@@ -584,8 +584,6 @@ struct NowPlayingControllerTests {
         #expect(NowPlayingCompactView.accessibilityText(for: NowPlayingTrack(title: "T", artist: "A", isPlaying: true)) == "Playing, T, A")
     }
 
-    // MARK: Council round 1
-
     @Test func aGapInTheStreamNeverClosesTheRoute() async {
         let harness = ControllerHarness()
         harness.running = [.music]
@@ -771,8 +769,6 @@ struct NowPlayingControllerTests {
         #expect(image.width == 192 && image.height == 192)
         #expect(NowPlayingController.thumbnail(Data([1, 2, 3]), maxPixels: 192) == nil)
     }
-
-    // MARK: Council round 2
 
     /// A controller whose adapter runs wait on `gate`, recording each run's arguments and
     /// whether it was cancelled.
@@ -1032,8 +1028,6 @@ struct NowPlayingControllerTests {
         #expect(seeks == [12, 50], "a settle still waiting dies with the scrubber")
     }
 
-    // MARK: Council round 3 follow-ups
-
     @Test(.timeLimit(.minutes(1))) func aSeekReleasedAsTheTrayClosesStillLands() async {
         let harness = ControllerHarness()
         let gate = Gate()
@@ -1164,6 +1158,7 @@ struct NowPlayingControllerTests {
 
         #expect(runs.value.map(\.0) == ["send 4"])
         #expect(harness.scripted.sent.isEmpty)
+        #expect(harness.requests.isEmpty, "a press for the adapter never asks Music for Automation")
     }
 
     @Test func aFailedSendLogsItsCode() async {
@@ -1235,32 +1230,6 @@ struct NowPlayingControllerTests {
         return try #require(rep.representation(using: .png, properties: [:]))
     }
 
-    // MARK: Council round 1 on the follow-ups
-
-    @Test(.timeLimit(.minutes(1))) func aPressNeverCrossesARouteChange() async {
-        let harness = ControllerHarness()
-        harness.running = [.music]
-        let gate = Gate()
-        var services = harness.services
-        services.runAdapter = { _ in
-            await gate.wait()
-            return .exited(0)
-        }
-        let controller = NowPlayingController(adapter: harness.supervisor(), services: services)
-        controller.start()
-        defer { controller.stop() }
-        await harness.emit(samplePayload())
-
-        let press = Task.immediate { await controller.nextTrack() }
-        #expect(await gate.entersBeforeTimeout())
-        controller.enterScriptedRoute(.adapterGaveUp)
-        gate.open()
-        await press.value
-
-        #expect(harness.requests.isEmpty, "a press for the adapter never asks Music for Automation")
-        #expect(harness.scripted.sent.isEmpty)
-    }
-
     @Test(.timeLimit(.minutes(1))) func aChangeOfScriptedPlayerDropsWaitingPresses() async {
         let harness = ControllerHarness()
         harness.running = [.music, .spotify]
@@ -1329,8 +1298,6 @@ struct NowPlayingControllerTests {
 
         #expect(runs.value.map(\.0) == ["send 4", "seek 45000000"])
     }
-
-    // MARK: Council round 2 on the follow-ups
 
     /// Spotify announcing it plays, with a length and a position, so it can seek.
     private func spotifyPlaying() -> PlayerAnnouncement {
@@ -1454,8 +1421,6 @@ struct NowPlayingControllerTests {
         controller.stop()
     }
 
-    // MARK: Council round 3 on the follow-ups
-
     @Test(.timeLimit(.minutes(1))) func aKeyboardStepIsForTheRouteItWasMadeOn() async throws {
         let harness = ControllerHarness()
         harness.running = [.spotify]
@@ -1498,8 +1463,6 @@ struct NowPlayingControllerTests {
         await controller.nextTrack()
         #expect(harness.adapterRuns == [["send", "4"]], "a press after the restart runs")
     }
-
-    // MARK: Council round 1 on this follow-up
 
     @Test(.timeLimit(.minutes(1))) func aDragIsForTheRouteItBeganOn() async throws {
         let harness = ControllerHarness()

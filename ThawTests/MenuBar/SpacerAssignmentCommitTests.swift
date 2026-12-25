@@ -42,7 +42,7 @@ struct SpacerAssignmentCommitTests {
         saved.save(to: Defaults.store)
         let world = LayoutEditorWorld()
         let context = AppSectionControlContext(appState: world.appState, revealAttribution: RevealAttribution())
-        let controller = RebrabSectionController(context: context, hider: QuietHider(), defaults: Defaults.store)
+        let controller = RebrabSectionController(context: context, hider: ListingHider(), defaults: Defaults.store)
         world.appState.menuBarManager.sectionController = controller
 
         controller.start()
@@ -73,7 +73,7 @@ struct SpacerAssignmentCommitTests {
         let spacer = LayoutEditorWorld.item(MenuBarItemTag(namespace: .thaw, title: MenuBarSpacerIdentity.autosavePrefix + ids[0].uuidString))
         let neighbor = LayoutEditorWorld.item("Neighbor")
         SectionLayoutRecord(savedOrder: ["hidden": [spacer.uniqueIdentifier, neighbor.uniqueIdentifier]]).save(to: Defaults.store)
-        let controller = RebrabSectionController(context: nil, hider: QuietHider(), defaults: Defaults.store)
+        let controller = RebrabSectionController(context: nil, hider: ListingHider(), defaults: Defaults.store)
         let world = LayoutEditorWorld()
         world.appState.menuBarManager.sectionController = controller
         let undo = UndoManager()
@@ -98,7 +98,7 @@ struct SpacerAssignmentCommitTests {
         let missing = current(UUID()), generic = "\(ThawMenuBarIdentity.bundleIdentifier):Item-0"
         let map = [hidden: "hidden", visible: "visible"]
         let order = ["visible": [other, visible, legacy(ids[0])], "hidden": [visibleAlias, foreign, missing, generic]]
-        let controller = RebrabSectionController(context: nil, hider: QuietHider(), defaults: Defaults.store)
+        let controller = RebrabSectionController(context: nil, hider: ListingHider(), defaults: Defaults.store)
 
         let preview = controller.previewProfile(itemSectionMap: map, itemOrder: order, input: .imported)
         let receipt = ExplicitLayoutEdit.perform { controller.commitProfileLayout(itemSectionMap: map, itemOrder: order, input: .imported) }
@@ -117,7 +117,7 @@ struct SpacerAssignmentCommitTests {
         let hidden = current(ids[0]), visible = current(ids[1])
         let originalOrder = ["hidden": [hidden], "visible": [visible]]
         SectionLayoutRecord(savedOrder: originalOrder).save(to: Defaults.store)
-        let controller = RebrabSectionController(context: nil, hider: QuietHider(), defaults: Defaults.store)
+        let controller = RebrabSectionController(context: nil, hider: ListingHider(), defaults: Defaults.store)
         let world = LayoutEditorWorld()
         let appState = world.appState
         appState.itemManager.appState = appState
@@ -217,7 +217,7 @@ struct SpacerAssignmentCommitTests {
         let world = LayoutEditorWorld()
         let appState = world.appState
         appState.itemManager.appState = appState
-        let controller = RebrabSectionController(context: nil, hider: QuietHider(), defaults: Defaults.store)
+        let controller = RebrabSectionController(context: nil, hider: ListingHider(), defaults: Defaults.store)
         appState.menuBarManager.sectionController = controller
 
         let order = OrderRecording.savedOrder(from: controller.sectionItemOrder)
@@ -242,7 +242,7 @@ struct SpacerAssignmentCommitTests {
         let world = LayoutEditorWorld()
         let appState = world.appState
         appState.itemManager.appState = appState
-        let controller = RebrabSectionController(context: nil, hider: QuietHider(), defaults: Defaults.store)
+        let controller = RebrabSectionController(context: nil, hider: ListingHider(), defaults: Defaults.store)
         appState.menuBarManager.sectionController = controller
         let folder = FileManager.default.temporaryDirectory.appending(path: "spacer-proof-\(UUID())", directoryHint: .isDirectory)
         defer { try? FileManager.default.removeItem(at: folder) }
@@ -269,7 +269,7 @@ struct SpacerAssignmentCommitTests {
         saved.setSection(.hidden, identifier: spacer)
         saved.setSection(.alwaysHidden, identifier: other)
         saved.save(to: Defaults.store)
-        let controller = RebrabSectionController(context: nil, hider: QuietHider(), defaults: Defaults.store)
+        let controller = RebrabSectionController(context: nil, hider: ListingHider(), defaults: Defaults.store)
         let order = ["visible": [neighbor], "alwaysHidden": [other]]
         let manager = MenuBarItemManager()
         let edit = manager.prepareProfileEdit(itemSectionMap: [:], itemOrder: order, controller: controller, override: nil, input: .local)
@@ -292,17 +292,5 @@ struct SpacerAssignmentCommitTests {
             itemSectionMap: [:], itemOrder: order, pinnedHidden: [], pinnedAlwaysHidden: [],
             table: nil, reason: .beforeProfileApply, build: "test"
         )
-    }
-
-    private final class QuietHider: SectionHiding {
-        let unavailableReason: String? = nil
-        let isPerApp = false
-        let perAppHidden: Set<String> = []
-        let perAppUntracked: Set<String> = []
-        let perAppChangedExternally: Set<String> = []
-
-        func userWantsHidden(_: Set<String>) { /* This fixture has no external visibility state. */ }
-
-        func apply(_ plan: HidingPlan, presenting _: Set<String>) async -> HidingApplyOutcome { .applied(plan) }
     }
 }

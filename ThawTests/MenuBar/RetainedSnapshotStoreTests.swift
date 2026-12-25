@@ -12,34 +12,6 @@ import MenuBarModel
 import Testing
 @testable import Thaw
 
-@MainActor
-private final class StoreHider: SectionHiding {
-    var unavailableReason: String?
-    var isPerApp = false
-    var perAppHidden: Set<String> = []
-    var perAppUntracked: Set<String> = []
-    var perAppChangedExternally: Set<String> = []
-    func userWantsHidden(_: Set<String>) { /* Not asked here. */ }
-    func apply(_ plan: HidingPlan, presenting _: Set<String>) async -> HidingApplyOutcome {
-        .applied(plan)
-    }
-}
-
-@MainActor
-private final class StoreContext: SectionControlContext {
-    var liveItems: [MenuBarItem] = []
-    var savedSectionOrder: [String: [String]] = [:]
-    var tempShowInterval: TimeInterval = 1
-    func isMenuOpen(forItem _: String) async -> Bool {
-        false
-    }
-
-    func hidingDidChange() { /* Nothing follows. */ }
-    func revealWillStart(alreadyRevealed _: Bool) { /* Nothing follows. */ }
-    func restoreOrder(revealing _: MenuBarSectionName) async { /* Nothing follows. */ }
-    func orderDidCommit() { /* Nothing follows. */ }
-}
-
 /// #460, item 2: the retained snapshots are read entry by entry, so one entry this build can't decode is carried rather
 /// than emptying the list; a store that can't be split, or dates that can't be read, are set aside by Rebrab itself
 /// before anything is saved over them, and without that copy nothing is saved or pruned.
@@ -77,9 +49,9 @@ struct RetainedSnapshotStoreTests {
     }
 
     private func makeController(_ defaults: UserDefaults, aside: URL?, assigning keys: [String]) -> RebrabSectionController {
-        let context = StoreContext()
+        let context = ListingContext()
         context.savedSectionOrder = ["hidden": keys]
-        let controller = RebrabSectionController(context: context, hider: StoreHider(), defaults: defaults, ownBundleIDs: [], setAsideFolder: aside)
+        let controller = RebrabSectionController(context: context, hider: ListingHider(), defaults: defaults, ownBundleIDs: [], setAsideFolder: aside)
         controller.pruneInputs.now = { Self.now }
         controller.pruneInputs.isAppInstalled = { _ in false }
         controller.pruneInputs.savedLayoutIdentifiers = { [] }

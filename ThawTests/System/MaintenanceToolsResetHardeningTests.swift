@@ -785,10 +785,7 @@ struct MaintenanceToolsResetHardeningTests {
         // 1. Conflict starts while reset waits on journal.lock -> write is aborted cleanly.
         do {
             let tracked = try TrackedApplications(pairs: [
-                TrackedApplications.Pair(
-                    key: .dictionary(["bundle": .dictionary(["_0": .string("com.example.hidden")])]),
-                    value: .dictionary(["isAllowed": .bool(false)])
-                ),
+                trackedPair("com.example.hidden", allowed: false),
             ]).plist()
             let prefs = InMemoryPreferences()
             let (control, root, home) = try Self.makeControl(preferences: prefs)
@@ -841,10 +838,7 @@ struct MaintenanceToolsResetHardeningTests {
         // `checkCoexistence()` aborts BEFORE re-entering `allowance.restore` (no 2nd preference read, no backup, no write).
         do {
             let tracked = try TrackedApplications(pairs: [
-                TrackedApplications.Pair(
-                    key: .dictionary(["bundle": .dictionary(["_0": .string("com.example.retry")])]),
-                    value: .dictionary(["isAllowed": .bool(false)])
-                ),
+                trackedPair("com.example.retry", allowed: false),
             ]).plist()
             let conflictFlag = Mutex(false)
             let backing = InMemoryPreferences()
@@ -877,10 +871,7 @@ struct MaintenanceToolsResetHardeningTests {
         // `beforeWrite` before preferences write aborts with zero preference writes and zero journal removals.
         do {
             let tracked = try TrackedApplications(pairs: [
-                TrackedApplications.Pair(
-                    key: .dictionary(["bundle": .dictionary(["_0": .string("com.example.beforewrite")])]),
-                    value: .dictionary(["isAllowed": .bool(false)])
-                ),
+                trackedPair("com.example.beforewrite", allowed: false),
             ]).plist()
             let conflictFlag = Mutex(false)
             let backing = InMemoryPreferences()

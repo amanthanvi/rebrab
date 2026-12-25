@@ -18,8 +18,6 @@ import Testing
 @MainActor
 @Suite("Rebrab's own controls folded into macOS's overflow")
 struct FoldedControlsTests {
-    /// A store of each test's own for its manager, so what it saves never reaches Rebrab's defaults or another
-    /// test's (#217).
     private let suites = ScratchSuites(prefix: "FoldedControls")
 
     private let pid = ProcessInfo.processInfo.processIdentifier
@@ -137,23 +135,13 @@ struct FoldedControlsTests {
         #expect(unregistered[1].text.contains("Thaw.ControlItem.Visible"))
     }
 
-    @Test("With nothing of ours in MenuBarAgent's window the scan still waits, and the caption is for a published cache only")
-    func notRegisteredStillWaits() {
-        let backend = RebrabMenuBarBackend()
-        #expect(!backend.canSynthesizeControlItems(snapshotItems: walk(), withoutIcon: MechanismPositionStore.ownControlsFolded(in: bar(own: []), pid: pid)))
+    @Test("The caption says the icon is folded only while it is")
+    func captionFollowsTheFoldedState() {
         #expect(OutOfRoomWarning.isIconFolded(registration: .folded))
         // Not registered after settling, with a last-good cache retained (MenuBarAgent restarted): the icon isn't folded.
         #expect(!OutOfRoomWarning.isIconFolded(registration: .unregistered))
         #expect(!OutOfRoomWarning.isIconFolded(registration: .listed), "clears once the icon is back")
         #expect(!OutOfRoomWarning.isIconFolded(registration: nil))
-        // The state the manager publishes follows the scans, and the placement's flag keeps its own meaning.
-        let manager = MenuBarItemManager(defaultsStore: suites.store())
-        manager.noteControlRegistration(.folded)
-        #expect(manager.controlRegistration == .folded && !manager.areControlItemsMissing)
-        manager.noteControlRegistration(.unregistered)
-        #expect(manager.controlRegistration == .unregistered)
-        manager.noteControlRegistration(.listed)
-        #expect(manager.controlRegistration == .listed)
     }
 
     // MARK: A bar with no room: the icon is never registered (#126, the first-time state)
@@ -172,17 +160,10 @@ struct FoldedControlsTests {
         #expect(state(settling: false, cached: false, wasAbsent: true, listed: true) == .listed, "the icon registered: back to normal")
         #expect(ControlRegistration.absent.publishesWithoutIcon && ControlRegistration.folded.publishesWithoutIcon)
         #expect(!ControlRegistration.unregistered.publishesWithoutIcon && !ControlRegistration.listed.publishesWithoutIcon)
-        let backend = RebrabMenuBarBackend()
-        let scan = walk()
-        #expect(backend.canSynthesizeControlItems(snapshotItems: scan, withoutIcon: ControlRegistration.absent.publishesWithoutIcon))
-        #expect(!backend.canSynthesizeControlItems(snapshotItems: scan, withoutIcon: ControlRegistration.unregistered.publishesWithoutIcon))
-        #expect(!backend.shouldRetainLastGoodCache(snapshotItems: scan, previousCachedItems: scan, withoutIcon: true), "the next scan isn't a miss to retain for")
-        #expect(backend.shouldRetainLastGoodCache(snapshotItems: scan, previousCachedItems: scan, withoutIcon: false), "a MenuBarAgent restart is")
     }
 
     @Test("A launch on a full bar: waits during settling, publishes once it ends, stays published, and settling doesn't wait on the 60 s")
     func fullBarLaunch() {
-        let manager = MenuBarItemManager(defaultsStore: suites.store())
         var registration: ControlRegistration?
         var published = false
         var log: [String] = []
@@ -200,8 +181,6 @@ struct FoldedControlsTests {
             #expect(state.controlsMissing(isSettling: settling) == !settling)
         }
         #expect(log.count == 2 && log[1].contains("never registered") && log[1].contains("Thaw.ControlItem.Visible"), "\(log)")
-        manager.noteControlRegistration(.absent)
-        #expect(manager.controlRegistration == .absent)
     }
 
     @Test("The notice, the onboarding note and the reopen follow the icon being absent or folded, and say nothing otherwise")

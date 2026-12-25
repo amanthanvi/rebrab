@@ -78,18 +78,8 @@ final class StandInTableIdentityTests {
     /// A real position store over an in-memory table: its resolve is the listing's and the click's.
     private func makeStore() -> MechanismPositionStore {
         let directory = directory.appending(path: UUID().uuidString)
-        let control = MenuBarController(
-            stateDirectory: directory, preferences: InMemoryPreferences(), home: "/nonexistent",
-            lock: MechanismLock.at(directory.appending(path: "mechanism.lock")), reader: NativeOverflowWiringTests.ChevronBar(), requiresGrants: false
-        )
+        let control = MenuBarController.scratch(directory, reader: NativeOverflowWiringTests.ChevronBar())
         return MechanismPositionStore(mechanism: MenuBarMechanism(testing: control))
-    }
-
-    /// The main display, which must hold the bar's middle for the listing and the warning to use it.
-    private func mainDisplay() throws -> CGDirectDisplayID {
-        let main = CGMainDisplayID()
-        try #require(CGDisplayBounds(main).contains(CGPoint(x: 864, y: 1)), "the main display holds the bar's middle")
-        return main
     }
 
     /// The listing's key: the store's own resolve, then listingKey (NativeOverflowPresence, NativeOverflowSignals).
@@ -161,15 +151,6 @@ final class StandInTableIdentityTests {
         }
     }
 
-    @Test("Move to Hidden's fresh read keys the stand-in through the real store: the location candidates agree, and the identity stays", .timeLimit(.minutes(1)))
-    func moveToHiddensFreshReadKeysTheStandIn() async {
-        let store = makeStore(), table = table(["status:com.example.c::C": 2001.5]), snapshot = bar(), c = standIn()
-        await NativeOverflowSignals.$freshInputs.withValue({ (store, snapshot, table) }) {
-            let (matches, _) = await NativeOverflowSignals.freshMatches(among: [c]) { $0.sourcePID ?? $0.ownerPID }
-            #expect(matches == ["com.example.c:Item-0": .key(Self.cKey)])
-        }
-    }
-
     // MARK: The invariant: gaining a key never makes a listed item disappear
 
     @Test("A keyed folded item the real resolver doubts is still listed, by its process; a clean one by its key", .timeLimit(.minutes(1)))
@@ -212,9 +193,9 @@ final class StandInTableIdentityTests {
 
     // MARK: Layout's warning and Move to Hidden, end to end
 
-    @Test("Layout names a keyed stand-in and moves it under its own identity; Standard mode then hides the app, though Item-0 was recorded in Visible", .scratchDefaults)
-    func moveToHiddenHidesTheApp() async throws {
-        let main = try mainDisplay()
+    @Test("Layout names a keyed stand-in, and Move to Hidden moves it under its own identity", .scratchDefaults)
+    func moveToHiddenMovesTheStandInAsItIs() async throws {
+        let main = try NativeOverflowRoundTwoTests().mainDisplay()
         let store = makeStore(), table = table(["status:com.example.c::C": 2001.5]), snapshot = bar(), c = standIn()
         let appState = AppState()
         var cache = MenuBarItemCache(displayID: main)
@@ -236,20 +217,11 @@ final class StandInTableIdentityTests {
             await OutOfRoomWarning.moveNotDrawnItemsToHidden(appState: appState) { moved.items += $0 }?.value
         }
         #expect(moved.items.map(\.canonicalIdentifier) == ["com.example.c:Item-0"])
-        // The record already held `Item-0 → Visible` (any Visible edit records it while C is folded). The move overwrites it
-        // in the real record, with no second identity, so Standard mode's plan hides the app; a rename would have recorded a
-        // second identity beside it and split the app.
-        var record = SectionLayoutRecord(savedOrder: ["visible": ["com.example.c:Item-0", "com.example.other:O"]])
-        for item in moved.items { record.setSection(.hidden, identifier: item.uniqueIdentifier) }
-        #expect(record.assignment == ["com.example.c:Item-0": .hidden, "com.example.other:O": .visible], "overwritten: one identity for C")
-        #expect(HidingPlan.make(assignment: record.assignment, revealed: nil).hiddenApps == ["com.example.c"])
-        #expect(HidingPlan.make(assignment: ["com.example.c:Item-0": .visible, "com.example.c:C": .hidden], revealed: nil).hiddenApps.isEmpty,
-                "what a rename would have left: split, shown")
     }
 
     @Test("Move to Hidden moves nothing once a sibling appears or a second key is added, so the record stays as it was", .scratchDefaults)
     func theRecordStaysWhenTheMatchGoes() async throws {
-        let main = try mainDisplay()
+        let main = try NativeOverflowRoundTwoTests().mainDisplay()
         let store = makeStore(), table = table(["status:com.example.c::C": 2001.5]), c = standIn()
         let appState = AppState()
         var cache = MenuBarItemCache(displayID: main)

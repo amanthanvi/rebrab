@@ -19,20 +19,13 @@ import Testing
 struct ZenGrantRevocationTests {
     /// Records what each apply presented, for the re-plan checks.
     @MainActor
-    private final class PresentingRecorder: SectionHiding {
-        var unavailableReason: String?
-        var isPerApp: Bool { false }
-        var perAppHidden: Set<String> { [] }
-        var perAppUntracked: Set<String> { [] }
-        var perAppChangedExternally: Set<String> { [] }
+    private final class PresentingRecorder: ListingHider {
         private(set) var presented: [Set<String>] = []
 
-        func apply(_ plan: HidingPlan, presenting: Set<String>) async -> HidingApplyOutcome {
+        override func apply(_ plan: HidingPlan, presenting: Set<String>) async -> HidingApplyOutcome {
             presented.append(presenting)
             return .applied(plan)
         }
-
-        func userWantsHidden(_: Set<String>) {}
 
         /// Whether an apply at index `from` or later presented what `accepts` takes, waiting up to `timeout`.
         func waitForApply(from: Int = 0, timeout: Duration = .seconds(2), _ accepts: (Set<String>) -> Bool) async -> Bool {
@@ -42,27 +35,6 @@ struct ZenGrantRevocationTests {
                 try? await Task.sleep(for: .milliseconds(10))
             }
             return presented.indices.contains { $0 >= from && accepts(presented[$0]) }
-        }
-    }
-
-    /// The controller's window onto the gate, as AppSectionControlContext gives it in the app.
-    @MainActor
-    private final class GateContext: SectionControlContext {
-        let gate: RevealGate
-        init(gate: RevealGate) { self.gate = gate }
-        var liveItems: [MenuBarItem] { [] }
-        var savedSectionOrder: [String: [String]] { [:] }
-        var tempShowInterval: TimeInterval { 15 }
-        func isMenuOpen(forItem _: String) async -> Bool { false }
-        func hidingDidChange() {}
-        func revealWillStart(alreadyRevealed _: Bool) {}
-        func restoreOrder(revealing _: MenuBarSectionName) async {}
-        func orderDidCommit() {}
-        var lockedSections: Set<MenuBarSectionName> { gate.lockedSections }
-        func isOpenedItem(_ key: String) -> Bool { gate.isOpenedItem(key) }
-        func presentationEnded(_ key: String, grantID: UInt64?) {
-            guard let grantID else { return }
-            gate.endItemGrant(key, id: grantID)
         }
     }
 
@@ -93,7 +65,7 @@ struct ZenGrantRevocationTests {
         let gate = RevealLockFixture.gate(script, clock, defaults, locking: [.hidden])
         manager.revealGate = gate
         let recorder = PresentingRecorder()
-        let controller = RebrabSectionController(context: GateContext(gate: gate), hider: recorder, defaults: defaults, ownBundleIDs: [])
+        let controller = RebrabSectionController(context: PressDispatchRevocationTests.LiveRevealContext(gate: gate), hider: recorder, defaults: defaults, ownBundleIDs: [])
         controller.setSection(.hidden, item: item)
         manager.sectionController = controller
         appState.itemManager.itemCache[.hidden] = [item]

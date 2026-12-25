@@ -13,8 +13,6 @@ import Testing
 @MainActor
 @Suite("Dividers for a settled normalization")
 struct SettledDividersTests {
-    /// A store of each test's own for its manager, so what it saves never reaches Rebrab's defaults or another
-    /// test's (#217).
     private let suites = ScratchSuites(prefix: "SettledDividers")
 
     private static func item(_ title: String, x: CGFloat, windowID: CGWindowID) -> MenuBarItem {

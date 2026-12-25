@@ -11,26 +11,24 @@ import MenuBarModel
 
 extension NativeOverflowSignals {
     /// Runs operation with the probe seam answering probe, each memo stamped as walked just now, and lastStampedRead
-    /// answering lastRead (no read unless given), so no hosted test reads the live store's cache (#306).
+    /// answering no read, so no hosted test reads the live store's cache (#306).
     @MainActor
     static func withProbe<R>(
         _ probe: @escaping @MainActor @Sendable (CGDirectDisplayID) -> NativeOverflowReading?,
-        lastRead: @escaping @MainActor @Sendable () -> StampedRead? = { nil },
         operation: () throws -> R
     ) rethrows -> R {
-        try $lastStampedRead.withValue(lastRead) {
+        try $lastStampedRead.withValue({ nil }) {
             try $probe.withValue({ display in probe(display).map { ($0, .now) } }, operation: operation)
         }
     }
 
-    /// withProbe(_:lastRead:operation:) for an async operation.
+    /// withProbe(_:operation:) for an async operation.
     @MainActor
     static func withProbe<R>(
         _ probe: @escaping @MainActor @Sendable (CGDirectDisplayID) -> NativeOverflowReading?,
-        lastRead: @escaping @MainActor @Sendable () -> StampedRead? = { nil },
         operation: () async throws -> R
     ) async rethrows -> R {
-        try await $lastStampedRead.withValue(lastRead) {
+        try await $lastStampedRead.withValue({ nil }) {
             try await $probe.withValue({ display in probe(display).map { ($0, .now) } }, operation: operation)
         }
     }

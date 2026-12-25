@@ -18,17 +18,9 @@ import Testing
 struct CacheOrderTests {
     private let fixture = ListingFixture(prefix: "CacheOrderTests")
 
-    private func controller(saved: [String: [String]], context: ListingContext = ListingContext()) throws -> RebrabSectionController {
-        try fixture.controller(saved: saved, context: context)
-    }
-
-    private func listed(_ controller: RebrabSectionController, _ cache: MenuBarItemCache, folded: @escaping (MenuBarItem) -> Bool = { _ in false }) -> [String] {
-        fixture.listed(controller, cache, folded: folded)
-    }
-
     @Test("The published cache, which the mirror and the arrival comparison read, still lists the recorded item first, as on main")
     func publishedCacheIsAuthored() throws {
-        let controller = try controller(saved: ["visible": ["com.c:C"]])
+        let controller = try fixture.controller(saved: ["visible": ["com.c:C"]])
         let bar = fixture.cache(["a", "b", "c", "d", "e"])
         fixture.observe(controller, bar, drawn: ["com.a:A", "com.b:B", "com.c:C", "com.d:D", "com.e:E"])
         let published = RebrabMenuBarBackend().rebucket(bar, hider: controller, allowsAlwaysHidden: false)
@@ -38,20 +30,20 @@ struct CacheOrderTests {
 
     @Test("Until the bar is read, the only recorded Visible item keeps its place among the unrecorded ones, rather than going to the front")
     func lonelyRankedItemStaysPut() throws {
-        let controller = try controller(saved: ["visible": ["com.c:C"]])
-        #expect(listed(controller, fixture.cache(["a", "b", "c", "d", "e"])) == ["com.a:A", "com.b:B", "com.c:C", "com.d:D", "com.e:E"])
+        let controller = try fixture.controller(saved: ["visible": ["com.c:C"]])
+        #expect(fixture.listed(controller, fixture.cache(["a", "b", "c", "d", "e"])) == ["com.a:A", "com.b:B", "com.c:C", "com.d:D", "com.e:E"])
     }
 
     @Test("Several recorded items take their recorded order among the places they hold; the others stay where they are")
     func rankedAmongThemselves() throws {
-        let controller = try controller(saved: ["visible": ["com.d:D", "com.b:B"]])
-        #expect(listed(controller, fixture.cache(["a", "b", "c", "d", "e"])) == ["com.a:A", "com.d:D", "com.c:C", "com.b:B", "com.e:E"])
+        let controller = try fixture.controller(saved: ["visible": ["com.d:D", "com.b:B"]])
+        #expect(fixture.listed(controller, fixture.cache(["a", "b", "c", "d", "e"])) == ["com.a:A", "com.d:D", "com.c:C", "com.b:B", "com.e:E"])
     }
 
     @Test("With nothing recorded the bar's order stands; a concealed section is listed as it is")
     func nothingRecorded() throws {
-        let controller = try controller(saved: ["hidden": ["com.c:C", "com.a:A"]])
-        #expect(listed(controller, fixture.cache(["a", "b", "c"])) == ["com.b:B"])
+        let controller = try fixture.controller(saved: ["hidden": ["com.c:C", "com.a:A"]])
+        #expect(fixture.listed(controller, fixture.cache(["a", "b", "c"])) == ["com.b:B"])
         var concealed = MenuBarItemCache(displayID: listingDisplay)
         concealed[.hidden] = [listingTile("a", x: 100), listingTile("b", x: 130), listingTile("c", x: 160)]
         let published = RebrabMenuBarBackend().rebucket(concealed, hider: controller, allowsAlwaysHidden: false)
@@ -60,39 +52,39 @@ struct CacheOrderTests {
 
     @Test("An item folded behind the overflow arrow takes no rank and no drawn item's place while the bar isn't known")
     func overflowedItemKeepsItsSlot() throws {
-        let controller = try controller(saved: ["visible": ["com.a:A", "com.b:B", "com.o:O"]])
+        let controller = try fixture.controller(saved: ["visible": ["com.a:A", "com.b:B", "com.o:O"]])
         let bar = fixture.cache(["u", "o", "a", "b"])
         let folded: (MenuBarItem) -> Bool = { ["U", "O"].contains($0.title ?? "") }
-        #expect(listed(controller, bar, folded: folded) == ["com.o:O", "com.u:U", "com.a:A", "com.b:B"], "the stack takes recorded order among its own slots")
-        #expect(listed(controller, bar) == ["com.u:U", "com.a:A", "com.b:B", "com.o:O"], "unfolded, O would take B's place")
+        #expect(fixture.listed(controller, bar, folded: folded) == ["com.o:O", "com.u:U", "com.a:A", "com.b:B"], "the stack takes recorded order among its own slots")
+        #expect(fixture.listed(controller, bar) == ["com.u:U", "com.a:A", "com.b:B", "com.o:O"], "unfolded, O would take B's place")
         controller.setOverflowHiddenIdentifiers(["com.o:O"])
-        #expect(listed(controller, bar) == ["com.u:U", "com.o:O", "com.a:A", "com.b:B"], "Rebrab's own fold too")
+        #expect(fixture.listed(controller, bar) == ["com.u:U", "com.o:O", "com.a:A", "com.b:B"], "Rebrab's own fold too")
     }
 
     @Test("Folded items: settled, a recorded one stays beside its recorded neighbours; unknown, the stack takes recorded order")
     func foldedStack() throws {
-        let controller = try controller(saved: ["visible": ["com.d1:D1", "com.s:S", "com.d2:D2"]])
+        let controller = try fixture.controller(saved: ["visible": ["com.d1:D1", "com.s:S", "com.d2:D2"]])
         var bar = MenuBarItemCache(displayID: listingDisplay)
         bar[.visible] = [listingTile("w", x: 10), listingTile("s", x: 12), listingTile("f", x: 14), listingTile("d1", x: 100), listingTile("u", x: 130), listingTile("d2", x: 160)]
         let folded: (MenuBarItem) -> Bool = { ["W", "F", "S"].contains($0.title ?? "") }
         let places: ListingPlaces = ["com.d1:D1": .bar, "com.u:U": .bar, "com.d2:D2": .bar, "com.w:W": .overflow, "com.f:F": .overflow, "com.s:S": .overflow]
         controller.listing.read = { _ in BarRead(places: places, barFrame: listingBar) }
         controller.cacheDidPublish(bar)
-        #expect(listed(controller, bar, folded: folded) == ["com.w:W", "com.f:F", "com.d1:D1", "com.s:S", "com.u:U", "com.d2:D2"])
+        #expect(fixture.listed(controller, bar, folded: folded) == ["com.w:W", "com.f:F", "com.d1:D1", "com.s:S", "com.u:U", "com.d2:D2"])
         controller.listing.drawn = nil
-        #expect(listed(controller, bar, folded: folded) == ["com.s:S", "com.w:W", "com.f:F", "com.d1:D1", "com.u:U", "com.d2:D2"])
+        #expect(fixture.listed(controller, bar, folded: folded) == ["com.s:S", "com.w:W", "com.f:F", "com.d1:D1", "com.u:U", "com.d2:D2"])
     }
 
     @Test("Settled, the items the bar draws are listed in the order it draws them, whatever the record says")
     func settledListsAsDrawn() throws {
         // The bar draws X, U, C (X was dragged left of C's old slot while C was away); the record, after C returned, says C, X.
-        let controller = try controller(saved: ["visible": ["com.c:C", "com.x:X"]])
+        let controller = try fixture.controller(saved: ["visible": ["com.c:C", "com.x:X"]])
         let bar = fixture.cache(["x", "u", "c"])
-        #expect(listed(controller, bar) == ["com.c:C", "com.u:U", "com.x:X"], "the bar isn't read yet")
+        #expect(fixture.listed(controller, bar) == ["com.c:C", "com.u:U", "com.x:X"], "the bar isn't read yet")
         fixture.observe(controller, bar, drawn: ["com.x:X", "com.u:U", "com.c:C"])
-        #expect(listed(controller, bar) == ["com.x:X", "com.u:U", "com.c:C"])
+        #expect(fixture.listed(controller, bar) == ["com.x:X", "com.u:U", "com.c:C"])
         controller.listing.drawn = nil
-        #expect(listed(controller, bar) == ["com.c:C", "com.u:U", "com.x:X"], "the bar can't be read: authored again")
+        #expect(fixture.listed(controller, bar) == ["com.c:C", "com.u:U", "com.x:X"], "the bar can't be read: authored again")
     }
 
     @Test("A recorded item that isn't drawn is listed by its recorded neighbours, not at its frame (x = −1), and the others keep the bar's order")
@@ -105,13 +97,13 @@ struct CacheOrderTests {
             (["com.s:S", "com.a:A", "com.b:B"], ["com.s:S", "com.a:A", "com.u:U", "com.b:B"]),
             (["com.a:A", "com.b:B", "com.s:S"], ["com.a:A", "com.u:U", "com.b:B", "com.s:S"]),
         ] {
-            let controller = try controller(saved: ["visible": record])
+            let controller = try fixture.controller(saved: ["visible": record])
             // The store places S nowhere (hidden), or on the bar though its frame is parked: neither draws it.
             for place in [MechanismPositionStore.BarPlace.hidden, .bar] {
                 let places: ListingPlaces = ["com.a:A": .bar, "com.u:U": .bar, "com.b:B": .bar, "com.s:S": place]
                 controller.listing.read = { _ in BarRead(places: places, barFrame: listingBar) }
                 controller.cacheDidPublish(bar)
-                #expect(listed(controller, bar) == expected, "record \(record), S placed \(place)")
+                #expect(fixture.listed(controller, bar) == expected, "record \(record), S placed \(place)")
             }
         }
     }
@@ -120,19 +112,19 @@ struct CacheOrderTests {
     func foldedRecordedItem() throws {
         // F's frame is stacked on the arrow at the left, so it sorts first; the store places it in the overflow.
         let bar = fixture.cache(["f", "a", "u", "b"])
-        let controller = try controller(saved: ["visible": ["com.a:A", "com.f:F", "com.b:B"]])
+        let controller = try fixture.controller(saved: ["visible": ["com.a:A", "com.f:F", "com.b:B"]])
         let places: ListingPlaces = ["com.a:A": .bar, "com.u:U": .bar, "com.b:B": .bar, "com.f:F": .overflow]
         controller.listing.read = { _ in BarRead(places: places, barFrame: listingBar) }
         controller.cacheDidPublish(bar)
-        #expect(listed(controller, bar) == ["com.a:A", "com.f:F", "com.u:U", "com.b:B"])
+        #expect(fixture.listed(controller, bar) == ["com.a:A", "com.f:F", "com.u:U", "com.b:B"])
     }
 
     @Test("An item the read didn't place (it appeared since) is not drawn yet: recorded, it is listed by its neighbours")
     func newItemIsUncertain() throws {
-        let controller = try controller(saved: ["visible": ["com.a:A", "com.n:N", "com.b:B"]])
+        let controller = try fixture.controller(saved: ["visible": ["com.a:A", "com.n:N", "com.b:B"]])
         fixture.observe(controller, fixture.cache(["a", "b"]), drawn: ["com.a:A", "com.b:B"])
         // N appears on the bar at the far left, after the read.
-        #expect(listed(controller, fixture.cache(["n", "a", "b"])) == ["com.a:A", "com.n:N", "com.b:B"])
+        #expect(fixture.listed(controller, fixture.cache(["n", "a", "b"])) == ["com.a:A", "com.n:N", "com.b:B"])
     }
 
     @Test("The observation is of one display: a bar window of another display, no display, or another display's cache lists the authored order")
@@ -147,7 +139,7 @@ struct CacheOrderTests {
         #expect(DrawnObservation.make(items: items, displayID: 1, read: nil, displayBounds: bounds) == nil)
         #expect(DrawnObservation.make(items: items, displayID: nil, read: own, displayBounds: bounds) == nil, "a cache with no display")
         // Drawn on display 1 but this cache is display 2's: the display-1 read isn't used.
-        let controller = try controller(saved: ["visible": ["com.b:B", "com.a:A"]])
+        let controller = try fixture.controller(saved: ["visible": ["com.b:B", "com.a:A"]])
         controller.listing.drawn = DrawnObservation.make(items: items, displayID: 1, read: own, displayBounds: bounds)
         let published = RebrabMenuBarBackend().rebucket(fixture.cache(["a", "b"]), hider: controller, allowsAlwaysHidden: false)
         #expect(listingIDs(controller.layoutOrdered(published[.visible], in: .visible, on: 2, isOverflowed: { _ in false })) == ["com.b:B", "com.a:A"], "authored")
@@ -157,7 +149,7 @@ struct CacheOrderTests {
 
     @Test("A failed read isn't tried again for a second, and the bar is looked at on every accepted scan, whether or not the cache changed")
     func failedReadAndEqualCaches() throws {
-        let controller = try controller(saved: [:])
+        let controller = try fixture.controller(saved: [:])
         let bar = fixture.cache(["a", "b"])
         var signals = 0
         let subscription = controller.listingChanges.sink { signals += 1 }
@@ -173,7 +165,7 @@ struct CacheOrderTests {
         #expect(reads == 1, "a failed read is not repeated within the second")
         #expect(controller.listing.drawn == nil)
         #expect(signals == 0)
-        clock.advance(2)
+        fixture.clock.advance(by: .seconds(2))
         // The bar can be read now, and the scan is of exactly the same cache.
         controller.cacheDidPublish(bar)
         #expect(reads == 2)
@@ -183,15 +175,13 @@ struct CacheOrderTests {
         #expect(signals == 1, "the same observation needs no relist")
     }
 
-    private var clock: ListingClock { fixture.clock }
-
     // MARK: An explicit edit waiting for the bar
 
     /// A controller whose bar draws X, U, C while the record says C, X.
     private func edited(pending: Bool = false) throws -> (RebrabSectionController, ListingContext, MenuBarItemCache) {
         let context = ListingContext()
         context.isOrderApplyPending = pending
-        let controller = try controller(saved: ["visible": ["com.c:C", "com.x:X"], "hidden": ["com.h1:H1", "com.h2:H2"]], context: context)
+        let controller = try fixture.controller(saved: ["visible": ["com.c:C", "com.x:X"], "hidden": ["com.h1:H1", "com.h2:H2"]], context: context)
         let bar = fixture.cache(["x", "u", "c"])
         fixture.observe(controller, bar, drawn: ["com.x:X", "com.u:U", "com.c:C"])
         return (controller, context, bar)
@@ -208,8 +198,8 @@ struct CacheOrderTests {
         defer { subscriptions.forEach { $0.cancel() } }
         explicitly { controller.setSectionOrder(["com.c:C", "com.u:U", "com.x:X"], for: .visible) }
         #expect(controller.isAuthoredOrderPending)
-        #expect(listed(controller, bar) == ["com.c:C", "com.u:U", "com.x:X"], "the edit's order")
-        clock.advance(10)
+        #expect(fixture.listed(controller, bar) == ["com.c:C", "com.u:U", "com.x:X"], "the edit's order")
+        fixture.clock.advance(by: .seconds(10))
         #expect(controller.isAuthoredOrderPending, "an apply longer than the bridge")
         #expect(!controller.endPendingIfSettled())
         // The apply ends (or was refused): the flag clears, Layout is told, and what it lists then is the bar's.
@@ -218,42 +208,42 @@ struct CacheOrderTests {
         #expect(controller.endPendingIfSettled())
         #expect(listingChanges == before.1 + 1, "listingChanges tells the views to list again")
         #expect(layoutChanges == before.0, "layoutChanges, which calls drift correction off and reconciles the stand-ins, stays quiet")
-        #expect(listed(controller, bar) == ["com.x:X", "com.u:U", "com.c:C"], "the bar's order")
+        #expect(fixture.listed(controller, bar) == ["com.x:X", "com.u:U", "com.c:C"], "the bar's order")
     }
 
     @Test("When pending ends, the observation is taken again, so the first settled listing uses the bar after the apply")
     func observationAtCompletion() throws {
         let (controller, context, bar) = try edited(pending: true)
         explicitly { controller.setSectionOrder(["com.x:X", "com.c:C", "com.u:U"], for: .visible) }
-        #expect(listed(controller, bar) == ["com.x:X", "com.c:C", "com.u:U"], "the edit's order while it is pending")
+        #expect(fixture.listed(controller, bar) == ["com.x:X", "com.c:C", "com.u:U"], "the edit's order while it is pending")
         // The apply ends with X off the bar, and no scan has been accepted since: the read made when pending ends says so.
         let places: ListingPlaces = ["com.u:U": .bar, "com.c:C": .bar, "com.x:X": .hidden]
         controller.listing.read = { _ in BarRead(places: places, barFrame: listingBar) }
         context.isOrderApplyPending = false
-        clock.advance(3)
+        fixture.clock.advance(by: .seconds(3))
         #expect(controller.endPendingIfSettled())
-        #expect(listed(controller, bar) == ["com.u:U", "com.x:X", "com.c:C"], "X isn't drawn now: it is beside its recorded neighbour C, not first by its frame")
+        #expect(fixture.listed(controller, bar) == ["com.u:U", "com.x:X", "com.c:C"], "X isn't drawn now: it is beside its recorded neighbour C, not first by its frame")
     }
 
     @Test("A flag that sticks is not believed for more than the limit")
     func pendingHasALimit() throws {
         let (controller, _, bar) = try edited(pending: true)
         explicitly { controller.setSectionOrder(["com.c:C", "com.u:U", "com.x:X"], for: .visible) }
-        clock.advance(31)
+        fixture.clock.advance(by: .seconds(31))
         #expect(!controller.isAuthoredOrderPending)
-        #expect(listed(controller, bar) == ["com.x:X", "com.u:U", "com.c:C"])
+        #expect(fixture.listed(controller, bar) == ["com.x:X", "com.u:U", "com.c:C"])
     }
 
     @Test("With no apply scheduled, the authored order is listed only for the bridge after the commit")
     func pendingBridge() throws {
         let (controller, _, bar) = try edited()
         explicitly { controller.setSectionOrder(["com.c:C", "com.u:U", "com.x:X"], for: .visible) }
-        #expect(listed(controller, bar) == ["com.c:C", "com.u:U", "com.x:X"])
-        clock.advance(1)
+        #expect(fixture.listed(controller, bar) == ["com.c:C", "com.u:U", "com.x:X"])
+        fixture.clock.advance(by: .seconds(1))
         #expect(controller.isAuthoredOrderPending)
-        clock.advance(2)
+        fixture.clock.advance(by: .seconds(2))
         #expect(!controller.isAuthoredOrderPending, "a store that ignored the edit: the record keeps it, the bar's order is listed")
-        #expect(listed(controller, bar) == ["com.x:X", "com.u:U", "com.c:C"])
+        #expect(fixture.listed(controller, bar) == ["com.x:X", "com.u:U", "com.c:C"])
     }
 
     @Test("An edit that changes nothing, or only a Hidden reorder, makes nothing pending; a second edit restarts the bridge")
@@ -270,11 +260,11 @@ struct CacheOrderTests {
         #expect(controller.sectionItemOrder[.hidden] == ["com.h2:H2", "com.h1:H1"], "a real Hidden reorder")
         #expect(!controller.isAuthoredOrderPending, "which doesn't change Visible")
         explicitly { controller.setSectionOrder(["com.c:C", "com.x:X"], for: .visible) }
-        clock.advance(1)
+        fixture.clock.advance(by: .seconds(1))
         explicitly { controller.setSectionOrder(["com.x:X", "com.c:C"], for: .visible) }
-        clock.advance(1)
+        fixture.clock.advance(by: .seconds(1))
         #expect(controller.isAuthoredOrderPending, "the second edit replaced the first: its bridge runs from its own commit")
-        clock.advance(2)
+        fixture.clock.advance(by: .seconds(2))
         #expect(!controller.isAuthoredOrderPending)
     }
 
@@ -286,7 +276,7 @@ struct CacheOrderTests {
         let context = ListingContext()
         let bar = fixture.cache(["c", "u", "a"])
         context.liveItems = bar[.visible]
-        let controller = try controller(saved: ["visible": ["com.a:A", "com.c:C"]], context: context)
+        let controller = try fixture.controller(saved: ["visible": ["com.a:A", "com.c:C"]], context: context)
         fixture.observe(controller, bar, drawn: ["com.c:C", "com.u:U", "com.a:A"])
         var signals = 0
         let subscription = controller.listingChanges.sink { signals += 1 }
@@ -298,7 +288,7 @@ struct CacheOrderTests {
         #expect(!controller.isAuthoredOrderPending, "no bridge")
         #expect(controller.listing.visibleEditAt == nil)
         #expect(controller.sectionItemOrder[.visible]?.starts(with: ["com.a:A", "com.c:C"]) == true, "and the record is not taken from the bar's order")
-        clock.advance(5)
+        fixture.clock.advance(by: .seconds(5))
         #expect(!controller.endPendingIfSettled())
         #expect(signals == 0, "no completion signal")
         // The same entry points inside an explicit edit do adopt, capture and bridge.
@@ -309,12 +299,12 @@ struct CacheOrderTests {
 
     @Test("An explicit edit after a ⌘-drag starts from what Layout lists; a step in the pending window keeps the drag")
     func explicitEditStartsFromTheListing() throws {
-        let controller = try controller(saved: ["visible": ["com.a:A", "com.c:C"], "hidden": ["com.h:H"]])
+        let controller = try fixture.controller(saved: ["visible": ["com.a:A", "com.c:C"], "hidden": ["com.h:H"]])
         let bar = fixture.cache(["c", "u", "a"])
         fixture.observe(controller, bar, drawn: ["com.c:C", "com.u:U", "com.a:A"])
         explicitly { controller.setSection(.visible, identifier: "com.h:H") }
         #expect(controller.isAuthoredOrderPending)
-        #expect(listed(controller, bar) == ["com.c:C", "com.u:U", "com.a:A"], "the drag is kept")
+        #expect(fixture.listed(controller, bar) == ["com.c:C", "com.u:U", "com.a:A"], "the drag is kept")
         let shown = controller.layoutOrdered(RebrabMenuBarBackend().rebucket(bar, hider: controller, allowsAlwaysHidden: false)[.visible], in: .visible, on: listingDisplay, isOverflowed: { _ in false })
         var stepped = shown
         stepped.swapAt(0, 1)
@@ -329,7 +319,7 @@ struct CacheOrderTests {
     func slotIgnoresParkedItem() throws {
         let context = ListingContext()
         context.liveItems = [parkedTile("p")] + ["u", "c", "x"].enumerated().map { listingTile($1, x: CGFloat($0) * 30 + 100) }
-        let controller = try controller(saved: ["visible": ["com.x:X", "com.p:P"]], context: context)
+        let controller = try fixture.controller(saved: ["visible": ["com.x:X", "com.p:P"]], context: context)
         var bar = fixture.cache(["u", "c", "x"])
         bar[.visible].insert(parkedTile("p"), at: 0)
         fixture.observe(controller, bar, drawn: ["com.u:U", "com.c:C", "com.x:X"], elsewhere: ["com.p:P"])
@@ -345,15 +335,15 @@ struct CacheOrderTests {
         let context = ListingContext()
         let bar = fixture.cache(["a", "x", "g1", "g2", "d"])
         context.liveItems = bar[.visible]
-        let controller = try controller(saved: ["visible": ["com.x:X"]], context: context)
+        let controller = try fixture.controller(saved: ["visible": ["com.x:X"]], context: context)
         fixture.observe(controller, bar, drawn: ["com.a:A", "com.x:X", "com.g1:G1", "com.g2:G2", "com.d:D"])
         for _ in 0 ..< 2 {
             explicitly {
                 controller.setSection(.hidden, identifier: "com.g2:G2")
                 controller.setSection(.visible, identifier: "com.g2:G2")
             }
-            clock.advance(60)
-            #expect(listed(controller, bar) == listingIDs(bar[.visible]))
+            fixture.clock.advance(by: .seconds(60))
+            #expect(fixture.listed(controller, bar) == listingIDs(bar[.visible]))
         }
         for _ in 0 ..< 2 {
             explicitly {
@@ -361,8 +351,8 @@ struct CacheOrderTests {
                 controller.setSection(.visible, identifier: "com.g1:G1")
             }
         }
-        clock.advance(60)
-        #expect(listed(controller, bar) == listingIDs(bar[.visible]))
+        fixture.clock.advance(by: .seconds(60))
+        #expect(fixture.listed(controller, bar) == listingIDs(bar[.visible]))
     }
 
     @Test("The in-place ordering is stable for the items without a rank and handles an empty list")

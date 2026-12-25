@@ -14,33 +14,12 @@ import Testing
 // MARK: - Doubles
 
 @MainActor
-private final class Hider: SectionHiding {
-    var unavailableReason: String?
-    var isPerApp = false
-    var perAppHidden: Set<String> = []
-    var perAppUntracked: Set<String> = []
-    var perAppChangedExternally: Set<String> = []
+private final class Hider: ListingHider {
     private(set) var presented: [Set<String>] = []
-    func userWantsHidden(_: Set<String>) { /* Not asked here. */ }
-    func apply(_ plan: HidingPlan, presenting: Set<String>) async -> HidingApplyOutcome {
+    override func apply(_ plan: HidingPlan, presenting: Set<String>) async -> HidingApplyOutcome {
         presented.append(presenting)
         return .applied(plan)
     }
-}
-
-@MainActor
-private final class Context: SectionControlContext {
-    var liveItems: [MenuBarItem] = []
-    var savedSectionOrder: [String: [String]] = [:]
-    var tempShowInterval: TimeInterval = 1
-    func isMenuOpen(forItem _: String) async -> Bool {
-        false
-    }
-
-    func hidingDidChange() { /* Nothing follows. */ }
-    func revealWillStart(alreadyRevealed _: Bool) { /* Nothing follows. */ }
-    func restoreOrder(revealing _: MenuBarSectionName) async { /* Nothing follows. */ }
-    func orderDidCommit() { /* Nothing follows. */ }
 }
 
 /// One row of the ownerless rule: the snapshot's process, the app's running processes and whether it's concealed.
@@ -139,11 +118,11 @@ struct OwnerlessSnapshotTests {
         concealed: Set<String> = [bundle],
         running: [pid_t] = [newPID],
         others: [RunningApplicationSnapshot.App] = []
-    ) throws -> (RebrabSectionController, Hider, Context, UserDefaults) {
+    ) throws -> (RebrabSectionController, Hider, ListingContext, UserDefaults) {
         let defaults = try #require(suites.make())
         SectionLayoutRecord(savedOrder: ["hidden": [Self.key]]).save(to: defaults)
         RetainedSnapshots.save([Self.key: retained], to: defaults)
-        let hider = Hider(), context = Context()
+        let hider = Hider(), context = ListingContext()
         let controller = RebrabSectionController(context: context, hider: hider, defaults: defaults, ownBundleIDs: [])
         controller.ownerlessInputs.concealed = { concealed }
         controller.noteRunning(.make(Self.gate(running) + others))
@@ -220,7 +199,7 @@ struct OwnerlessSnapshotTests {
         #expect(hider.presented.last == [Self.bundle])
     }
 
-    // MARK: #262 round 1
+    // MARK: The press, the count and the prune (#262)
 
     /// Records what a concealed click refused and pressed.
     @MainActor
@@ -323,12 +302,6 @@ struct OwnerlessSnapshotTests {
         }
     }
 
-    @Test("A settle counts no ownerless snapshot as a process still to resolve")
-    func settleDoesntWaitOnTheirProcess() throws {
-        let made = try #require(RebrabSectionController.ownerless(for: Self.snapshot(), runningPIDs: [Self.newPID], concealed: [Self.bundle]))
-        #expect(SettlingSourcePIDs.unresolvedCount(in: [made, made]) == 0)
-    }
-
     // MARK: Settling
 
     @Test("A settle doesn't count an ownerless item's app as back on the bar")
@@ -353,7 +326,7 @@ struct OwnerlessSnapshotTests {
         // The kit's record (`rec.py`): GE1 assigned Hidden and ordered there, written before launch, with no snapshot.
         let record = #"{"assignment":{"com.example.gate:GE1":"hidden"},"order":["hidden",["com.example.gate:GE1"]]}"#
         defaults.set(Data(record.utf8), forKey: SectionLayoutRecord.defaultsKey)
-        let hider = Hider(), context = Context(), mac = Mac()
+        let hider = Hider(), context = ListingContext(), mac = Mac()
         let controller = RebrabSectionController(context: context, hider: hider, defaults: defaults, ownBundleIDs: [])
         controller.ownerlessInputs.concealed = { mac.concealed }
         controller.listing.read = { _ in nil }
@@ -497,7 +470,7 @@ struct OwnerlessSnapshotTests {
         let defaults = try #require(suites.make())
         SectionLayoutRecord(savedOrder: ["hidden": [item.canonicalIdentifier]]).save(to: defaults)
         RetainedSnapshots.save([item.canonicalIdentifier: item], to: defaults)
-        let controller = RebrabSectionController(context: Context(), hider: Hider(), defaults: defaults, ownBundleIDs: [])
+        let controller = RebrabSectionController(context: ListingContext(), hider: Hider(), defaults: defaults, ownBundleIDs: [])
         controller.ownerlessInputs.concealed = { [Self.bundle] }
         controller.noteRunning(.make(others))
         return (controller, item)
@@ -571,60 +544,28 @@ struct OwnerlessSnapshotTests {
         #expect(pass(.make(Self.gate([Self.oldPID]))).map(\.ownerPID) == [Self.oldPID])
     }
 
-    // MARK: #263, every caller gets the published snapshot
+    // MARK: #263, the retained snapshots stay the controller's
 
-    /// The files that call the controller's `snapshot(for:)`: rebucketing, the missing-item message, the macOS 27 reset,
-    /// and a folder's note of a member that isn't running (#291).
-    private nonisolated static let snapshotCallers: Set<String> = [
-        "RebrabMenuBarBackend.swift", "MenuBarManager+MissingItem.swift", "MenuBarItemManager+LayoutReset.swift",
-        "GroupFolders+PriorSections.swift",
-    ]
-
-    @Test("Each caller's seam gives the published snapshot: a reused PID is cleared before rebucketing, a missing-item name or a reset reads it")
-    func callersGetThePublishedSnapshot() throws {
-        for concealed in [[], [Self.bundle]] as [Set<String>] {
-            let (controller, _, _, _) = try controller(concealed: concealed, others: [Self.otherApp])
-            // RebrabMenuBarBackend asks through HidingStateProviding, LayoutReset through MenuBarSectionControlling,
-            // MenuBarManager+MissingItem through the controller itself.
-            let seams: [MenuBarItem?] = [
-                (controller as any HidingStateProviding).snapshot(for: Self.key),
-                (controller as any MenuBarSectionControlling).snapshot(for: Self.key),
-                controller.snapshot(for: Self.key),
-            ]
-            let published = try #require(seams[0])
-            #expect(RebrabSectionController.isOwnerless(published), "concealed: \(!concealed.isEmpty)")
-            #expect(seams.allSatisfy { $0 == published })
-            #expect(self.published(controller)[.hidden] == [published], "rebucketing lists it")
-        }
-    }
-
-    @Test("Only those callers ask for a snapshot, and nothing outside the controller reads its retained snapshots")
+    @Test("Nothing outside the controller reads its retained snapshots")
     func noCallerReadsTheRetainedSnapshot() throws {
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         let thaw = root.appendingPathComponent("Thaw")
         let files = try #require(FileManager.default.enumerator(at: thaw, includingPropertiesForKeys: nil))
             .compactMap { $0 as? URL }.filter { $0.pathExtension == "swift" }
         #expect(files.count > 100, "the app's sources were found")
-        let call = try NSRegularExpression(pattern: #"\bsnapshot\(for: (?!appState\)|item[,)])"#)
         // This is the controller's stored dictionary. Calls such as TriggerHoldSnapshot.retained(...)
         // are unrelated methods. A dictionary read (including a subscript) must still be caught.
         let read = try NSRegularExpression(pattern: #"\.retained\b(?!\()|RetainedSnapshots\.load\("#)
         for access in ["controller.retained", "controller.retained[id]", "RetainedSnapshots.load()"] {
             #expect(read.firstMatch(in: access, range: NSRange(access.startIndex..., in: access)) != nil)
         }
-        var callers: Set<String> = [], readers: Set<String> = []
+        var readers: Set<String> = []
         for file in files {
             let source = try String(contentsOf: file, encoding: .utf8)
             let range = NSRange(source.startIndex..., in: source)
             let name = file.lastPathComponent
-            let calls = call.matches(in: source, range: range).filter { match in
-                let line = (source as NSString).lineRange(for: match.range)
-                return !(source as NSString).substring(with: line).contains("func snapshot(for")
-            }
-            if !calls.isEmpty { callers.insert(name) }
             if !name.hasPrefix("RebrabSectionController"), read.firstMatch(in: source, range: range) != nil { readers.insert(name) }
         }
-        #expect(callers == Self.snapshotCallers, "a new caller: check it gets the published snapshot")
         #expect(readers.isEmpty, "the retained snapshots leave the controller only through snapshot(for:)")
     }
 

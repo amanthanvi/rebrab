@@ -179,12 +179,8 @@ extension UnnamedItemOrderTests {
         #expect(!plan.ordered.contains(key))
     }
 
-    /// Fable's case on 203b31681: X at 246, the overflowed Item-1 at 262, Y moved leftmost; with the overflowed item
-    /// out of the plan, the open-ended spread wrote Y to 266, past it into macOS's overflow (the base wrote 254).
-    /// Here X is W (248), the overflowed item O's Item-1 (254), and Y B's paired Item-1 (224, drawn at 1352). On this
-    /// fixture the planner lands Y between W and the next value in the table, the overflowed key's, even with that key
-    /// out of the plan (251 with 203b31681's guards), so this pins the result rather than reproducing the spread; the
-    /// plan's own keeping of the anchor is anOverflowedItemNItemStillAnchors.
+    /// X is W (248), the anchor O's overflowed Item-1 (254). The planner stops there even with the anchor out of the plan, so
+    /// this pins the result; anOverflowedItemNItemStillAnchors covers the plan.
     @Test("After a walk, an item moved leftmost isn't written past an overflowed Item-N item into the overflow")
     func aMovedItemStopsAtTheOverflowedAnchor() throws {
         var table = Self.withO

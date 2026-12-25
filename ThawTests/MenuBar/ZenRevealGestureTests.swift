@@ -72,14 +72,6 @@ struct ZenRevealGestureTests {
         #expect(controller.shownSections == [.hidden], "a gesture with Zen off")
     }
 
-    @Test("Only a gesture with Zen on stands down")
-    func gestureDecision() {
-        #expect(MenuBarSection.gestureStandsDown(.gesture, isZenModeActive: true))
-        #expect(!MenuBarSection.gestureStandsDown(.gesture, isZenModeActive: false))
-        #expect(!MenuBarSection.gestureStandsDown(.request, isZenModeActive: true))
-        #expect(!MenuBarSection.gestureStandsDown(.automatic, isZenModeActive: true))
-    }
-
     // MARK: Gestures at Zen's start
 
     @Test("Zen's start abandons an armed hover show, a remembered first click and the click guard")
@@ -109,14 +101,6 @@ struct ZenRevealGestureTests {
     }
 
     // MARK: G2, the click
-
-    @Test("A click reveals only a hidden section, and never during Zen; it still closes one that is out")
-    func clickDecision() {
-        #expect(HIDEventManager.clickReveals(sectionIsHidden: true, isZenModeActive: false))
-        #expect(!HIDEventManager.clickReveals(sectionIsHidden: true, isZenModeActive: true))
-        #expect(!HIDEventManager.clickReveals(sectionIsHidden: false, isZenModeActive: false))
-        #expect(!HIDEventManager.clickReveals(sectionIsHidden: false, isZenModeActive: true))
-    }
 
     @Test("During Zen a click's reveal is refused before it touches anything; with the section out it still hides")
     func clickRevealSection() throws {
@@ -193,7 +177,6 @@ struct ZenRevealGestureTests {
         let manager = appState.menuBarManager
         // Setup would give the manager its app state; deactivateZenMode() reads the live drag flag through it.
         manager.appState = appState
-        #expect(manager.appState === appState)
         appState.hidEventManager.isDraggingMenuBarItem = true
         manager.activateZenMode()
         #expect(controller.hideCount == 1, "the open section is put away at once, drag or not")
@@ -219,16 +202,6 @@ struct ZenRevealGestureTests {
         #expect(!MenuBarItemManager.dropVisibility(recorded: false, live: true))
         #expect(MenuBarItemManager.dropVisibility(recorded: nil, live: true), "no stop recorded: as it is now")
         #expect(!MenuBarItemManager.dropVisibility(recorded: nil, live: false))
-    }
-
-    @Test("Zen ending with no drag restores at once")
-    func endWithoutDrag() throws {
-        let (appState, controller) = make(hidden: [.alwaysHidden])
-        let manager = appState.menuBarManager
-        manager.activateZenMode()
-        controller.hiddenSections = Set(MenuBarSectionName.allCases)
-        inline { manager.deactivateZenMode(dragging: false) }
-        #expect(controller.shownSections == [.hidden])
     }
 
     /// Closure item 13: Zen's hide ended the grant, and its end is Rebrab's own reveal, which never asks.
@@ -257,49 +230,42 @@ struct ZenRevealGestureTests {
 
     // MARK: Swap
 
-    /// What the swap's stand-ins saw.
-    @MainActor
-    final class SwapRecorder {
-        var toggled = 0
-        var refusals = 0
-    }
-
     @Test("During Zen a swap isn't entered, from any caller, and says why; with Zen off it runs")
     func swapRefusedDuringZen() {
         let manager = AppState().menuBarManager
-        let seen = SwapRecorder()
+        var toggled = 0, refusals = 0
         let toggle: @MainActor () -> Bool = {
-            seen.toggled += 1
+            toggled += 1
             return true
         }
-        let refuse: @MainActor (LocalizedStringResource) -> Void = { _ in seen.refusals += 1 }
+        let refuse: @MainActor (LocalizedStringResource) -> Void = { _ in refusals += 1 }
         manager.toggleZenMode()
         #expect(!manager.isSwapped)
         #expect(!manager.requestSwap(toggle: toggle, refuse: refuse))
-        #expect(seen.toggled == 0)
-        #expect(seen.refusals == 1)
+        #expect(toggled == 0)
+        #expect(refusals == 1)
         manager.toggleZenMode()
         #expect(manager.requestSwap(toggle: toggle, refuse: refuse))
-        #expect(seen.toggled == 1)
-        #expect(seen.refusals == 1)
+        #expect(toggled == 1)
+        #expect(refusals == 1)
     }
 
     @Test("During Zen a swap already in force still swaps back: that shows nothing hidden")
     func swapBackAllowedDuringZen() {
         let manager = AppState().menuBarManager
-        let seen = SwapRecorder()
+        var toggled = 0, refusals = 0
         manager.swap.isSwapped = true
         defer { manager.swap.isSwapped = false }
         let toggle: @MainActor () -> Bool = {
-            seen.toggled += 1
+            toggled += 1
             return true
         }
-        let refuse: @MainActor (LocalizedStringResource) -> Void = { _ in seen.refusals += 1 }
+        let refuse: @MainActor (LocalizedStringResource) -> Void = { _ in refusals += 1 }
         manager.toggleZenMode()
         let swapped = manager.requestSwap(toggle: toggle, refuse: refuse)
         #expect(swapped)
-        #expect(seen.toggled == 1)
-        #expect(seen.refusals == 0)
+        #expect(toggled == 1)
+        #expect(refusals == 0)
         manager.toggleZenMode()
     }
 

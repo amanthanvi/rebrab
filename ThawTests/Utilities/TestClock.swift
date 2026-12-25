@@ -13,6 +13,10 @@
 final class TestClock {
     var now = ContinuousClock.now
 
+    func advance(by duration: Duration) {
+        now = now.advanced(by: duration)
+    }
+
     func sleep(for duration: Duration) async throws {
         try Task.checkCancellation()
         now = now.advanced(by: duration)

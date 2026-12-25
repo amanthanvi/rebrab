@@ -159,7 +159,7 @@ struct IntentDeputyTests {
         #expect(try list(grants, gate, dialog) == nil, "too soon")
         #expect(dialog.runs == 0)
         #expect(grants.intentsCount == 0)
-        clock.advance(60)
+        clock.advance(by: .seconds(60))
         #expect(try list(grants, gate, dialog) != nil, "after the gap it asks")
         #expect(dialog.runs == 1)
     }
@@ -322,7 +322,7 @@ struct IntentDeputyTests {
         dialog.outcome = .timedOut
         #expect(try list(grants, gate, dialog) == nil)
         #expect(gate.refusalsInARow == 1, "one unanswered dialog before")
-        clock.advance(600)
+        clock.advance(by: .seconds(600))
         dialog.whileUp = { _ in grants.clear(because: "Privacy cleared the grants under the dialog") }
         dialog.outcome = button
         #expect(try list(grants, gate, dialog) == nil)
@@ -342,24 +342,18 @@ struct IntentDeputyTests {
         #expect(IntentDeputy.answer(IntentDeputy.settled(.allow, withdrawn: false, quit: true), quit: true) == .closedUnanswered)
     }
 
-    /// A clock the test moves inside the modal's stand-in.
-    @MainActor
-    private final class FakeNow {
-        var instant = ContinuousClock.now
-    }
-
     @Test("An Allow that comes back after the bound, before any timer fired, is timed out and recorded unanswered")
     func lateAllow() {
-        let now = FakeNow()
-        let start = now.instant
-        let late = SettingsURIApprovalAlert.runBounded(IntentDeputy.display, timeout: 60, now: { now.instant }, modal: { _ in
-            now.instant = start + .seconds(61)
+        let now = FixtureState(ContinuousClock.now)
+        let start = now.value
+        let late = SettingsURIApprovalAlert.runBounded(IntentDeputy.display, timeout: 60, now: { now.value }, modal: { _ in
+            now.value = start + .seconds(61)
             return SettingsURIApprovalAlert.allowResponse
         }, shouldClose: { false })
         #expect(late == .timedOut)
         #expect(IntentDeputy.answer(late, quit: false) == .closedUnanswered)
-        let inTime = SettingsURIApprovalAlert.runBounded(IntentDeputy.display, timeout: 60, now: { now.instant }, modal: { _ in
-            now.instant += .seconds(59)
+        let inTime = SettingsURIApprovalAlert.runBounded(IntentDeputy.display, timeout: 60, now: { now.value }, modal: { _ in
+            now.value += .seconds(59)
             return SettingsURIApprovalAlert.allowResponse
         }, shouldClose: { false })
         #expect(inTime == .allow)
@@ -379,18 +373,18 @@ struct IntentDeputyTests {
     func lateDeny() throws {
         let grants = SettingsURIDeputyGrants()
         let gate = try gate()
-        let now = FakeNow()
+        let now = FixtureState(ContinuousClock.now)
         let lateDeny: (SettingsURIApprovalAlert.Display, TimeInterval, @escaping @MainActor () -> Bool) -> SettingsURIApprovalAlert.Outcome = { display, timeout, shouldClose in
             SettingsURIApprovalAlert.endedByQuit = false
-            return SettingsURIApprovalAlert.runBounded(display, timeout: timeout, now: { now.instant }, modal: { _ in
-                now.instant += .seconds(61)
+            return SettingsURIApprovalAlert.runBounded(display, timeout: timeout, now: { now.value }, modal: { _ in
+                now.value += .seconds(61)
                 return SettingsURIApprovalAlert.denyResponse
             }, shouldClose: shouldClose)
         }
         #expect(!IntentDeputy.ask(gate: gate, grants: grants, session: .open, run: lateDeny))
         #expect(gate.cooldownCount == 0, "not the person's Deny")
         #expect(gate.refusalsInARow == 1, "unanswered, which counts toward the backoff")
-        clock.advance(600)
+        clock.advance(by: .seconds(600))
         let dialog = Dialog()
         #expect(IntentDeputy.ask(gate: gate, grants: grants, session: .open, run: dialog.run))
         #expect(dialog.runs == 1, "the next run asks")

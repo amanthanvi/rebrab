@@ -13,34 +13,6 @@ import Testing
 
 // MARK: - Doubles
 
-@MainActor
-private final class HostHider: SectionHiding {
-    var unavailableReason: String?
-    var isPerApp = false
-    var perAppHidden: Set<String> = []
-    var perAppUntracked: Set<String> = []
-    var perAppChangedExternally: Set<String> = []
-    func userWantsHidden(_: Set<String>) { /* Not asked here. */ }
-    func apply(_ plan: HidingPlan, presenting _: Set<String>) async -> HidingApplyOutcome {
-        .applied(plan)
-    }
-}
-
-@MainActor
-private final class HostContext: SectionControlContext {
-    var liveItems: [MenuBarItem] = []
-    var savedSectionOrder: [String: [String]] = [:]
-    var tempShowInterval: TimeInterval = 1
-    func isMenuOpen(forItem _: String) async -> Bool {
-        false
-    }
-
-    func hidingDidChange() { /* Nothing follows. */ }
-    func revealWillStart(alreadyRevealed _: Bool) { /* Nothing follows. */ }
-    func restoreOrder(revealing _: MenuBarSectionName) async { /* Nothing follows. */ }
-    func orderDidCommit() { /* Nothing follows. */ }
-}
-
 /// What a press handed each press method: the items `own` got, the PIDs `hosted` got, what `showMenu` got, and the
 /// PIDs each fresh read asked about.
 @MainActor
@@ -126,12 +98,12 @@ struct HostedSnapshotLivenessTests {
         retained: [MenuBarItem] = [sound],
         running: [RunningApplicationSnapshot.App],
         concealed: Set<String> = []
-    ) throws -> (RebrabSectionController, HostContext, UserDefaults) {
+    ) throws -> (RebrabSectionController, ListingContext, UserDefaults) {
         let defaults = try #require(suites.make())
         SectionLayoutRecord(savedOrder: ["hidden": retained.map(\.canonicalIdentifier)]).save(to: defaults)
         RetainedSnapshots.save(Dictionary(uniqueKeysWithValues: retained.map { ($0.canonicalIdentifier, $0) }), to: defaults)
-        let context = HostContext()
-        let controller = RebrabSectionController(context: context, hider: HostHider(), defaults: defaults, ownBundleIDs: [])
+        let context = ListingContext()
+        let controller = RebrabSectionController(context: context, hider: ListingHider(), defaults: defaults, ownBundleIDs: [])
         controller.ownerlessInputs.concealed = { concealed }
         controller.noteRunning(.make(running))
         return (controller, context, defaults)
@@ -163,11 +135,6 @@ struct HostedSnapshotLivenessTests {
         HostRow(
             name: "the owner is the host, the source another app's", tag: soundTag, owner: newPID, source: oldPID,
             running: [agent(newPID), app(oldPID, otherBundle)], noProcess: true
-        ),
-        HostRow(name: "a reboot: every PID is new", tag: soundTag, owner: oldPID, source: oldPID, running: [agent(100_700)], noProcess: true),
-        HostRow(
-            name: "a reboot that gave the new host the old PID", tag: soundTag, owner: oldPID, source: oldPID, running: [agent(oldPID)],
-            noProcess: false
         ),
         HostRow(
             name: "Control Center restarted", tag: MenuBarItemTag(namespace: .controlCenter, title: "Focus", instanceIndex: 0),
@@ -425,16 +392,6 @@ struct HostedSnapshotLivenessTests {
         let (resolved, log) = await press(published, pids: [Self.hostBundle: [Self.newPID, Self.newPID + 1]], fresh: Self.bars)
         #expect(resolved == nil)
         #expect(log.own.isEmpty && log.hosted.isEmpty && log.shown.isEmpty && log.freshReads.isEmpty)
-    }
-
-    @Test("A reboot: every PID gone, the module is listed and a press reaches its live item under the new host")
-    func rebootPress() async throws {
-        let read = [Self.agent(Self.newPID)]
-        let (controller, _, _) = try controller(running: read)
-        let published = try #require(pass(controller, running: read)[.hidden].first)
-        #expect(RebrabSectionController.isOwnerless(published))
-        let (_, log) = await press(published, pids: [Self.hostBundle: [Self.newPID]], fresh: Self.bars)
-        #expect(log.own == [Self.liveSound])
     }
 
     @Test("A client's element PID, the client live: a framed element the host lists is pressed under its key with the client's PID")

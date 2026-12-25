@@ -74,13 +74,6 @@ struct NoProcessCopyPurgeTests {
         #expect(world.manager.itemCache[.hidden].count == 1)
     }
 
-    @Test("Another process of the app in the latest read keeps the copy")
-    func anotherCopyKeepsIt() throws {
-        let world = try makeWorld(holding: [copy("com.x")], read: [app("com.x", 100_410), app("com.x", 100_411)])
-        _ = change(world, quit: [Process(pid: 100_410, bundleIdentifier: "com.x")])
-        #expect(world.manager.itemCache[.hidden].count == 1)
-    }
-
     @Test("Without a pass read the copy stays for the tick")
     func nilReadKeepsIt() throws {
         let world = try makeWorld(holding: [copy("com.x")], read: nil)

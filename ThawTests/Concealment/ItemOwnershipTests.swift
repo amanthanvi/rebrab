@@ -27,22 +27,7 @@ struct ItemOwnershipTests {
         var menuOpen = false
         var ended: [(key: String, grantID: UInt64?)] = []
         func isMenuOpen(forItem _: String) async -> Bool { menuOpen }
-        func hidingDidChange() { /* Not used. */ }
-        func revealWillStart(alreadyRevealed _: Bool) { /* Not used. */ }
-        func restoreOrder(revealing _: MenuBarSectionName) async { /* Not used. */ }
-        func orderDidCommit() { /* Not used. */ }
         func presentationEnded(_ key: String, grantID: UInt64?) { ended.append((key, grantID)) }
-    }
-
-    /// A hider that applies every plan and shows nothing.
-    private final class Hider: SectionHiding {
-        var unavailableReason: String?
-        var isPerApp = false
-        var perAppHidden: Set<String> = []
-        var perAppUntracked: Set<String> = []
-        var perAppChangedExternally: Set<String> = []
-        func userWantsHidden(_: Set<String>) { /* Nothing to hide. */ }
-        func apply(_ plan: HidingPlan, presenting _: Set<String>) async -> HidingApplyOutcome { .applied(plan) }
     }
 
     private let tag = MenuBarItemTag(namespace: .string("com.example.alert"), title: "A", instanceIndex: 0)
@@ -60,7 +45,7 @@ struct ItemOwnershipTests {
 
     private func world() -> (AppState, RebrabSectionController, Context, HeldItemReveals) {
         let context = Context()
-        let controller = RebrabSectionController(context: context, hider: Hider())
+        let controller = RebrabSectionController(context: context, hider: ListingHider())
         controller.setSection(.hidden, identifier: identifier)
         let appState = AppState()
         kept.states.append(appState)
@@ -165,7 +150,7 @@ struct ItemOwnershipTests {
     @Test("A hold made while suppressed owns no presentation, and its release during suppression ends nothing")
     func suppressedHoldOwnsNothing() throws {
         let context = Context()
-        let controller = RebrabSectionController(context: context, hider: Hider())
+        let controller = RebrabSectionController(context: context, hider: ListingHider())
         let appState = AppState()
         kept.states.append(appState)
         appState.menuBarManager.sectionController = controller
@@ -186,7 +171,7 @@ struct ItemOwnershipTests {
         let held = entries(controller).map(\.token)
         #expect(held.count == 1)
         // Another controller, then the first again: the stand-in for a later controller at a freed one's address.
-        appState.menuBarManager.sectionController = RebrabSectionController(context: Context(), hider: Hider())
+        appState.menuBarManager.sectionController = RebrabSectionController(context: Context(), hider: ListingHider())
         appState.menuBarManager.sectionController = controller
         holds.release(identifier, for: "com.example.trigger")
         #expect(entries(controller).map(\.token) == held, "the release ends nothing on a controller installed since")

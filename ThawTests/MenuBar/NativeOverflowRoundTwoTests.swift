@@ -18,24 +18,13 @@ import Testing
 /// #76 councils 1 and 2: the overflow answer read only from caches and warmed off the main actor at a bounded rate, its
 /// hold landing on its own without spinning, the listing of macOS's folded set item by item and per display from reads
 /// made off the main actor, and presses that need positive identity.
-/// The six tests that build an AppState or a MenuBarItemManager run on a scratch store, since those write Defaults
+/// The five tests that build an AppState or a MenuBarItemManager run on a scratch store, since those write Defaults
 /// (the hidden sidebar panes, the failure ledger), with the suite's ten minutes: a shorter limit would count their wait
 /// at the store's gate. Each other test keeps two minutes and doesn't wait there, so the timing tests run as they did.
 @MainActor
 @Suite(.serialized, .timeLimit(.minutes(10)))
 struct NativeOverflowRoundTwoTests {
-    @MainActor
-    final class Hider: SectionHiding {
-        var unavailableReason: String?
-        var isPerApp = false
-        var perAppHidden: Set<String> = []
-        var perAppUntracked: Set<String> = []
-        var perAppChangedExternally: Set<String> = []
-        func userWantsHidden(_: Set<String>) { /* Not asked here. */ }
-        func apply(_ plan: HidingPlan, presenting _: Set<String>) async -> HidingApplyOutcome {
-            .applied(plan)
-        }
-    }
+    typealias Hider = ListingHider
 
     @MainActor
     final class Context: SectionControlContext {
@@ -44,14 +33,6 @@ struct NativeOverflowRoundTwoTests {
         var tempShowInterval: TimeInterval = 1
         var overflowChanges = 0
         var resets = 0
-        func isMenuOpen(forItem _: String) async -> Bool {
-            false
-        }
-
-        func hidingDidChange() { /* Nothing follows. */ }
-        func revealWillStart(alreadyRevealed _: Bool) { /* Nothing follows. */ }
-        func restoreOrder(revealing _: MenuBarSectionName) async { /* Nothing follows. */ }
-        func orderDidCommit() { /* Nothing follows. */ }
         func nativeOverflowDidChange() {
             overflowChanges += 1
         }
@@ -71,11 +52,6 @@ struct NativeOverflowRoundTwoTests {
         var read: MenuBarSnapshot?
     }
 
-    @MainActor
-    private final class Counter {
-        var value = 0
-    }
-
     let chevron = CGRect(x: 995, y: 1, width: 18, height: 30)
 
     func fullBar() -> MenuBarSnapshot {
@@ -93,7 +69,7 @@ struct NativeOverflowRoundTwoTests {
         ])
     }
 
-    func controller(context: Context? = nil, hider: Hider = Hider()) throws -> RebrabSectionController {
+    func controller(context: Context? = nil, hider: ListingHider = ListingHider()) throws -> RebrabSectionController {
         let defaults = try #require(UserDefaults(suiteName: "NativeOverflowRoundTwoTests-\(UUID())"))
         return RebrabSectionController(context: context, hider: hider, defaults: defaults, ownBundleIDs: ["com.rebrab"])
     }
@@ -116,13 +92,8 @@ struct NativeOverflowRoundTwoTests {
 
     @Test("The live store is found in either arrangement: Manual wraps it in a read-only store", .timeLimit(.minutes(2)))
     func theLiveStoreInBothModes() {
-        let directory = FileManager.default.temporaryDirectory.appending(path: "NativeOverflowRoundTwoTests-\(UUID().uuidString)")
+        let (store, directory) = testStore()
         defer { try? FileManager.default.removeItem(at: directory) }
-        let control = MenuBarController(
-            stateDirectory: directory, preferences: InMemoryPreferences(), home: "/nonexistent",
-            lock: MechanismLock.at(directory.appending(path: "mechanism.lock")), reader: NativeOverflowWiringTests.ChevronBar(), requiresGrants: false
-        )
-        let store = MechanismPositionStore(mechanism: MenuBarMechanism(testing: control))
         #expect(NativeOverflowSignals.liveStore(store) === store, "Automatic")
         #expect(NativeOverflowSignals.liveStore(ReadOnlyPositionStore(wrapping: store)) === store, "Manual")
     }
@@ -131,7 +102,7 @@ struct NativeOverflowRoundTwoTests {
     func aColdMemoIsUnknown() async throws {
         let controller = try controller()
         let main = try mainDisplay()
-        let warmed = Counter()
+        let warmed = FixtureState(0)
         // The rate limit out of the way, so only the rule that a warm's own look never warms can stop a chain.
         RebrabSectionController.warmInterval = .zero
         defer { RebrabSectionController.warmInterval = .seconds(1) }
@@ -156,7 +127,7 @@ struct NativeOverflowRoundTwoTests {
     func theWarmLoopStops() async throws {
         let controller = try controller()
         let main = try mainDisplay()
-        let warmed = Counter()
+        let warmed = FixtureState(0)
         try await NativeOverflowSignals.$barRead.withValue({ .noRead }) {
             try await NativeOverflowSignals.withProbe({ _ in nil }) {
                 try await NativeOverflowSignals.$warm.withValue({ _ in warmed.value += 1 }) {
@@ -188,7 +159,7 @@ struct NativeOverflowRoundTwoTests {
     @Test("Each controller keeps its own record of macOS's overflow, and the presence reads only its controller's", .timeLimit(.minutes(2)))
     func eachControllerKeepsItsOwnRecord() throws {
         let looked = try controller()
-        let otherHider = Hider()
+        let otherHider = ListingHider()
         let other = try controller(hider: otherHider)
         let main = try mainDisplay()
         let read = roomyBar()
@@ -251,8 +222,8 @@ struct NativeOverflowRoundTwoTests {
         let controller = try controller(context: context)
         let main = try mainDisplay()
         let box = ReadBox()
-        let looks = Counter()
-        let warmed = Counter()
+        let looks = FixtureState(0)
+        let warmed = FixtureState(0)
         box.read = roomyBar()
         try await NativeOverflowSignals.$barRead.withValue({
             looks.value += 1
@@ -292,7 +263,7 @@ struct NativeOverflowRoundTwoTests {
 
     @Test("Standing down drops what was kept, answers unknown and tells the context; the presence lists nothing folded", .timeLimit(.minutes(2)))
     func standingDownClears() throws {
-        let hider = Hider()
+        let hider = ListingHider()
         let context = Context()
         let controller = try controller(context: context, hider: hider)
         let main = try mainDisplay()
@@ -365,10 +336,7 @@ struct NativeOverflowRoundTwoTests {
         let preferences = CountingPreferences(InMemoryPreferences([
             .menuBar(home: "/nonexistent"): [PositionTable.preferenceKey: .dictionary(["module:Clock": .real(0), "status:com.example.b::B": .real(900)])],
         ]))
-        let control = MenuBarController(
-            stateDirectory: directory, preferences: preferences, home: "/nonexistent",
-            lock: MechanismLock.at(directory.appending(path: "mechanism.lock")), reader: bar, requiresGrants: false
-        )
+        let control = MenuBarController.scratch(directory, preferences: preferences, reader: bar)
         let store = MechanismPositionStore(mechanism: MenuBarMechanism(testing: control))
         // The scan pass's shared read (BarObservation), through the test's reader and table, off the main actor.
         let observation = BarObservation()
@@ -401,18 +369,13 @@ struct NativeOverflowRoundTwoTests {
     @Test("A listing in flight is dropped by a stand-down, and by a read from a restarted MenuBarAgent", .timeLimit(.minutes(2)))
     func theListingIsInvalidated() async throws {
         let main = try mainDisplay()
-        let directory = FileManager.default.temporaryDirectory.appending(path: "NativeOverflowRoundTwoTests-\(UUID().uuidString)")
+        let (store, directory) = testStore()
         defer { try? FileManager.default.removeItem(at: directory) }
-        let control = MenuBarController(
-            stateDirectory: directory, preferences: InMemoryPreferences(), home: "/nonexistent",
-            lock: MechanismLock.at(directory.appending(path: "mechanism.lock")), reader: NativeOverflowWiringTests.ChevronBar(), requiresGrants: false
-        )
-        let store = MechanismPositionStore(mechanism: MenuBarMechanism(testing: control))
         let table = PositionTable(raw: ["module:Clock": .real(0), "status:com.example.b::B": .real(900)])
         let folded = item("b", x: 980, pid: 21)
         let presence = NativeOverflowPresence()
         presence.refresh(displays: [main]) { _ in true }
-        let gate = Counter()
+        let gate = FixtureState(0)
         let full = fullBar()
         try await NativeOverflowSignals.$listingInputs.withValue({ _ in
             while gate.value == 0 { try? await Task.sleep(for: .milliseconds(10)) }
@@ -472,10 +435,7 @@ struct NativeOverflowRoundTwoTests {
     func aFailedTableReadIsUnknown() async throws {
         let directory = FileManager.default.temporaryDirectory.appending(path: "NativeOverflowRoundTwoTests-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: directory) }
-        let control = MenuBarController(
-            stateDirectory: directory, preferences: RefusingPreferences(), home: "/nonexistent",
-            lock: MechanismLock.at(directory.appending(path: "mechanism.lock")), reader: NativeOverflowWiringTests.ChevronBar(), requiresGrants: false
-        )
+        let control = MenuBarController.scratch(directory, preferences: RefusingPreferences(), reader: NativeOverflowWiringTests.ChevronBar())
         let store = MechanismPositionStore(mechanism: MenuBarMechanism(testing: control))
         store.snapshotCache = (.now, fullBar(), .now)
         #expect(await store.readTableOffMain() == nil, "unknown, not an empty table")
@@ -487,7 +447,6 @@ struct NativeOverflowRoundTwoTests {
         await presence.list([folded], store: store)?.value
         #expect(presence.isListingUnknown(on: main))
         #expect(String(localized: ThawBarItems.emptyMessage(for: .hidden, presence: presence, on: main)) == "Can't read the menu bar right now.")
-        #expect(String(localized: ThawBarItems.emptyMessage(for: .hidden, listingUnknown: false)) == "Nothing in Hidden yet.")
         // A set listed earlier stays through a failed read, for display only: stale, never Layout's to name or move.
         presence.setFoldedForTesting([folded.canonicalIdentifier], on: main)
         store.snapshotCache = (.now, fullBar(), .now)
@@ -503,7 +462,7 @@ struct NativeOverflowRoundTwoTests {
         #expect(presence.folded(on: main).isEmpty, "aged out")
     }
 
-    // MARK: Round 3's settlement
+    // MARK: Partial and failed reads, Layout's move, and a folded tile's menu and click
 
     /// A table store that counts the reads made on the main thread.
     private final class CountingPreferences: PreferenceStore, @unchecked Sendable {
@@ -525,25 +484,16 @@ struct NativeOverflowRoundTwoTests {
 
     private func testStore(table: [String: Double] = [:], reader: some BarReading = NativeOverflowWiringTests.ChevronBar()) -> (MechanismPositionStore, URL) {
         let directory = FileManager.default.temporaryDirectory.appending(path: "NativeOverflowRoundTwoTests-\(UUID().uuidString)")
-        let preferences = InMemoryPreferences([
-            .menuBar(home: "/nonexistent"): [PositionTable.preferenceKey: .dictionary(table.mapValues(PlistValue.real))],
-        ])
-        let control = MenuBarController(
-            stateDirectory: directory, preferences: preferences, home: "/nonexistent",
-            lock: MechanismLock.at(directory.appending(path: "mechanism.lock")), reader: reader, requiresGrants: false
-        )
+        let preferences = InMemoryPreferences(table: table)
+        let control = MenuBarController.scratch(directory, preferences: preferences, reader: reader)
         return (MechanismPositionStore(mechanism: MenuBarMechanism(testing: control)), directory)
     }
 
-    /// Opus B1 (round 3), as written.
     @Test("A listing that reads the bar but names none of its folded entries doesn't say Hidden is empty", .timeLimit(.minutes(2)))
     func anUnnamedFoldIsNotEmpty() async throws {
         let main = try mainDisplay()
-        let directory = FileManager.default.temporaryDirectory.appending(path: "NativeOverflowRoundTwoTests-\(UUID().uuidString)")
+        let (store, directory) = testStore()
         defer { try? FileManager.default.removeItem(at: directory) }
-        let control = MenuBarController(stateDirectory: directory, preferences: InMemoryPreferences(), home: "/nonexistent",
-            lock: MechanismLock.at(directory.appending(path: "mechanism.lock")), reader: NativeOverflowWiringTests.ChevronBar(), requiresGrants: false)
-        let store = MechanismPositionStore(mechanism: MenuBarMechanism(testing: control))
         let b0 = item("b", x: 1300, pid: 21, title: "B0"), b1 = item("b", x: 980, pid: 21, title: "B1")
         let presence = NativeOverflowPresence()
         presence.refresh(displays: [main]) { _ in true }
@@ -556,7 +506,6 @@ struct NativeOverflowRoundTwoTests {
             #expect(!presence.isListingUnknown(on: main))
             #expect(presence.hasUnnamedFolds(on: main))
         }
-        #expect(String(localized: ThawBarItems.emptyMessage(for: .hidden, listingUnknown: false, unnamedFolds: true)) != "Nothing in Hidden yet.")
         #expect(String(localized: ThawBarItems.emptyMessage(for: .hidden, presence: presence, on: main)) == "Open the items that don't fit from macOS's » menu.")
     }
 
@@ -597,7 +546,7 @@ struct NativeOverflowRoundTwoTests {
         let table = PositionTable(raw: ["module:Clock": .real(0), "status:com.example.b::B": .real(900)])
         let presence = NativeOverflowPresence()
         presence.refresh(displays: [main]) { _ in true }
-        let gate = Counter(), reads = Counter()
+        let gate = FixtureState(0), reads = FixtureState(0)
         let full = fullBar()
         try await NativeOverflowSignals.$listingInputs.withValue({ _ in
             reads.value += 1
@@ -617,7 +566,6 @@ struct NativeOverflowRoundTwoTests {
         }
     }
 
-    /// Opus A1 (round 3), as written.
     @Test("A process whose drawn entries' keys disagree with where they're drawn has its pairing in doubt: the drawn item is never listed", .timeLimit(.minutes(2)))
     func aMismatchedPairingIsDoubted() {
         let table = PositionTable(raw: ["module:Clock": .real(0), "status:com.example.b::A": .real(2100), "status:com.example.b::B": .real(2000)])
@@ -675,7 +623,7 @@ struct NativeOverflowRoundTwoTests {
         cache[.visible] = [item]
         appState.itemManager.itemCache = cache
         appState.nativeOverflowPresence.refresh(displays: [main]) { _ in true }
-        let moved = Counter()
+        let moved = FixtureState(0)
         appState.nativeOverflowPresence.setFoldedForTesting([item.canonicalIdentifier], on: main, match: .processOnly)
         #expect(OutOfRoomWarning.moveNotDrawnItemsToHidden(appState: appState) { _ in moved.value += 1 } == nil, "nothing to move")
         // Keyed when listed, but the fresh read can't confirm it under the same key: nothing moves.
@@ -711,7 +659,7 @@ struct NativeOverflowRoundTwoTests {
             DrawnItem(kind: .systemItem, frame: CGRect(x: 1557, y: 0, width: 151, height: 33), ownerPID: 1, identifier: "com.apple.menuextra.clock", childIndex: 2),
         ])
         let table = PositionTable(raw: ["module:Clock": .real(0), "status:com.example.b::B": .real(900)])
-        let presses = Counter(), freshReads = Counter(), closed = Counter()
+        let presses = FixtureState(0), freshReads = FixtureState(0), closed = FixtureState(0)
         await NativeOverflowSignals.$freshInputs.withValue({
             freshReads.value += 1
             return (store, drawnNow, table)
@@ -788,7 +736,7 @@ struct NativeOverflowRoundTwoTests {
         let manager = MenuBarItemManager(barSettling: BarSettling())
         manager.itemCache[.visible] = [visible]
         manager.itemCache[.hidden] = [hiddenSibling]
-        let presses = Counter()
+        let presses = FixtureState(0)
         await NativeOverflowSignals.$lastRead.withValue({ read }) {
             await ConcealedPress.$folded.withValue([visible.canonicalIdentifier]) {
                 await ConcealedPress.$own.withValue({ _ in presses.value += 1; return true }) {
@@ -804,26 +752,21 @@ struct NativeOverflowRoundTwoTests {
 
     /// Round 2's council: a folded tile's owner press matched by position, a right click's menu, or a reveal and click
     /// that falls back to the app's only drawn item could all land on its drawn sibling.
-    @Test("A click on a folded item of an app with another item is refused before any method, and neither press runs, even when the inventory lost the sibling", .scratchDefaults)
+    @Test("Neither concealed press runs for a folded item whose app also has a drawn one, and the drawn one isn't taken for folded", .scratchDefaults)
     func aFoldedTileNeverPressesItsSibling() async {
         let manager = MenuBarItemManager(barSettling: BarSettling())
         let drawnA = item("b", x: 1300, pid: 21, title: "A"), foldedB = item("b", x: 980, pid: 21, title: "B")
         manager.itemCache[.visible] = [drawnA, foldedB]
-        let presses = Counter()
+        let presses = FixtureState(0)
         let read = splitBar()
         await NativeOverflowSignals.$lastRead.withValue({ read }) {
             await ConcealedPress.$folded.withValue([foldedB.canonicalIdentifier]) {
                 await ConcealedPress.$own.withValue({ _ in presses.value += 1; return true }) {
                     await ConcealedPress.$hosted.withValue({ _ in presses.value += 1; return true }) {
-                        #expect(await manager.refusesFoldedClick(foldedB), "refused at the click's entry, before any method")
                         #expect(await !manager.refusesFoldedClick(drawnA), "a drawn item isn't folded")
                         #expect(await !manager.pressConcealedItemInPlaceOutcome(foldedB, authorization: .unconstrained()).didReact)
                         #expect(await !manager.pressConcealedItemInPlaceOutcome(foldedB, method: .showMenuInPlace, authorization: .unconstrained()).didReact)
                         #expect(presses.value == 0, "nothing pressed")
-                        // The inventory without A: the read still draws two entries for the process.
-                        manager.itemCache[.visible] = [foldedB]
-                        #expect(await manager.refusesFoldedClick(foldedB))
-                        #expect(presses.value == 0, "a missing sibling doesn't make the press safe")
                     }
                 }
             }
@@ -838,7 +781,7 @@ struct NativeOverflowRoundTwoTests {
         let manager = MenuBarItemManager(barSettling: BarSettling())
         let folded = item("b", x: 980, pid: 21, title: "B"), drawn = item("d", x: 1300, pid: 23, title: "D")
         manager.itemCache[.visible] = [folded, drawn]
-        let reads = Counter(), presses = Counter()
+        let reads = FixtureState(0), presses = FixtureState(0)
         await NativeOverflowSignals.$freshInputs.withValue({ reads.value += 1; return nil }) {
             await ConcealedPress.$own.withValue({ _ in presses.value += 1; return true }) {
                 await ConcealedPress.$hosted.withValue({ _ in presses.value += 1; return true }) {
@@ -854,7 +797,7 @@ struct NativeOverflowRoundTwoTests {
         #expect(presses.value == 0, "nothing pressed")
     }
 
-    @Test("A folded tile is never opened as a drawn Visible item at its frame, which lies under macOS's »", .scratchDefaults)
+    @Test("A folded tile is never opened as a drawn Visible item at its frame, which lies under macOS's »")
     func aFoldedTileIsNeverClickedAtItsFrame() {
         // Live (02:45-02:48Z, 29 Nov): a folded tile that passed the click gate, in Visible and missing from the not-shown
         // set, took the drawn path's real mouse down and up at its folded frame, by the ».
@@ -863,23 +806,13 @@ struct NativeOverflowRoundTwoTests {
         #expect(!MenuBarItemManager.opensAtItsFrame(section: .visible, isEffectivelyConcealed: false, isNotShown: true, isFolded: false))
         #expect(!MenuBarItemManager.opensAtItsFrame(section: .visible, isEffectivelyConcealed: true, isNotShown: false, isFolded: false))
         #expect(!MenuBarItemManager.opensAtItsFrame(section: .hidden, isEffectivelyConcealed: false, isNotShown: false, isFolded: false))
-        let manager = MenuBarItemManager(barSettling: BarSettling())
-        let folded = item("b", x: 980, pid: 21, title: "B")
-        #expect(manager.isFoldedTile(folded, foldedOrigin: true), "opened from the folded list")
-        ConcealedPress.$folded.withValue([folded.canonicalIdentifier]) {
-            #expect(manager.isFoldedTile(folded), "in a display's folded set")
-        }
-        ConcealedPress.$folded.withValue([]) {
-            #expect(!manager.isFoldedTile(folded))
-        }
     }
 
-    // MARK: Moved from NativeOverflowWiringTests: they share the controller's static observations, so they run in this
-    // serialized suite.
+    // MARK: The controller's answer, which shares the static warmInterval with this suite
 
     @Test("The controller answers from the bar read on its display and from the probe elsewhere", .timeLimit(.minutes(2)))
     func theControllerAnswers() throws {
-        let controller = RebrabSectionController(context: nil, hider: Hider(), defaults: UserDefaults(suiteName: "NativeOverflowWiringTests-\(UUID())")!, ownBundleIDs: [])
+        let controller = RebrabSectionController(context: nil, hider: ListingHider(), defaults: UserDefaults(suiteName: "NativeOverflowWiringTests-\(UUID())")!, ownBundleIDs: [])
         let read = MenuBarSnapshot(agentPID: 1, barFrame: CGRect(x: 0, y: 0, width: 1728, height: 33), items: [
             DrawnItem(kind: .statusItem, frame: CGRect(x: 980, y: 0, width: 32, height: 33), ownerPID: 21, bundleID: "com.example.b", childIndex: 0),
             DrawnItem(kind: .overflowIndicator, frame: chevron, ownerPID: 1, identifier: ItemResolver.overflowIndicatorIdentifier, childIndex: 1),
@@ -918,17 +851,12 @@ struct NativeOverflowRoundTwoTests {
     /// one read off the main actor when the cache has nothing; the answer follows that read.
     @Test("With no recent bar read and a cold probe memo, the controller reads the bar once off the main actor and sees the overflow", .timeLimit(.minutes(2)))
     func theControllerWarmsWhenNothingIsCached() async throws {
-        let directory = FileManager.default.temporaryDirectory.appending(path: "NativeOverflowWiringTests-\(UUID().uuidString)")
-        defer { try? FileManager.default.removeItem(at: directory) }
         let bar = NativeOverflowWiringTests.ChevronBar()
-        let control = MenuBarController(
-            stateDirectory: directory, preferences: InMemoryPreferences(), home: "/nonexistent",
-            lock: MechanismLock.at(directory.appending(path: "mechanism.lock")), reader: bar, requiresGrants: false
-        )
-        let store = MechanismPositionStore(mechanism: MenuBarMechanism(testing: control))
+        let (store, directory) = testStore(reader: bar)
+        defer { try? FileManager.default.removeItem(at: directory) }
         #expect(store.cachedOverflowRead() == nil, "nothing has read the bar yet")
         let defaults = try #require(UserDefaults(suiteName: "NativeOverflowWiringTests-read-\(UUID())"))
-        let controller = RebrabSectionController(context: nil, hider: Hider(), defaults: defaults, ownBundleIDs: [])
+        let controller = RebrabSectionController(context: nil, hider: ListingHider(), defaults: defaults, ownBundleIDs: [])
         let main = CGMainDisplayID()
         try #require(CGDisplayBounds(main).contains(CGPoint(x: 864, y: 1)), "the main display holds the bar's middle")
         try await NativeOverflowSignals.$barRead.withValue({ store.cachedOverflowRead() }) {

@@ -22,11 +22,10 @@ struct StartupRecoveryAcknowledgementTests {
         Defaults.set(true, forKey: .hasCompletedFirstLaunch)
         Defaults.set(true, forKey: .hasSeenOnboarding)
         Defaults.set(Constants.currentOnboardingVersion, forKey: .onboardingVersion)
-        ReducedModeController.isChosen = false
 
-        let stubbed = StubPermissions(granted: false)
+        let permissions = OnboardingPreview.permissions()
         let launches = AppState.LaunchRecord()
-        await AppPermissions.$forTesting.withValue(stubbed.permissions) {
+        await AppPermissions.$forTesting.withValue(permissions) {
             await AppState.$launchesForTesting.withValue(launches) {
                 let appState = AppState()
                 appState.launch(withPermissions: false)
@@ -34,7 +33,7 @@ struct StartupRecoveryAcknowledgementTests {
                 #expect(launches.asked == [false])
 
                 // Grant arrives BEFORE the recovery window appears.
-                stubbed.setGranted(true)
+                permissions.accessibility.performRequest()
                 #expect(
                     appState.onboardingStage() == .recovery,
                     "pendingAccessRecovery keeps stage at .recovery so startup recovery finishes and launches the engine"
@@ -61,7 +60,7 @@ struct StartupRecoveryAcknowledgementTests {
                 )
             }
         }
-        stubbed.permissions.stopAllChecks()
+        permissions.stopAllChecks()
     }
 
     @Test("Rejected host acknowledgement keeps window and pendingAccessRecovery, clears only inFlight, and succeeds on re-grant")
@@ -69,11 +68,10 @@ struct StartupRecoveryAcknowledgementTests {
         Defaults.set(true, forKey: .hasCompletedFirstLaunch)
         Defaults.set(true, forKey: .hasSeenOnboarding)
         Defaults.set(Constants.currentOnboardingVersion, forKey: .onboardingVersion)
-        ReducedModeController.isChosen = false
 
-        let stubbed = StubPermissions(granted: false)
+        let permissions = OnboardingPreview.permissions()
         let launches = AppState.LaunchRecord()
-        await AppPermissions.$forTesting.withValue(stubbed.permissions) {
+        await AppPermissions.$forTesting.withValue(permissions) {
             await AppState.$launchesForTesting.withValue(launches) {
                 let appState = AppState()
                 appState.launch(withPermissions: false)
@@ -96,7 +94,7 @@ struct StartupRecoveryAcknowledgementTests {
                 let rearmedFired = autoFinish.note(Inputs(granted: true, held: false))
                 #expect(rearmedFired, "rearmed after host rejection")
 
-                stubbed.setGranted(true)
+                permissions.accessibility.performRequest()
                 let secondAck = await appState.requestAccessRecoveryFinish(automatic: true)
                 autoFinish.completeAttempt(secondAck ? .acknowledged : .rejected)
                 #expect(secondAck)
@@ -107,7 +105,7 @@ struct StartupRecoveryAcknowledgementTests {
                 #expect(!afterAckFired, "stays permanently finished once acknowledged")
             }
         }
-        stubbed.permissions.stopAllChecks()
+        permissions.stopAllChecks()
     }
 
     @Test("Cross-process Reduced Mode choice applies synchronously in completeFinish without waiting for defaults debounce (RC6)")
@@ -118,9 +116,9 @@ struct StartupRecoveryAcknowledgementTests {
         ReducedModeController.isChosen = false
         defer { ReducedModeController.isChosen = false }
 
-        let stubbed = StubPermissions(granted: false)
+        let permissions = OnboardingPreview.permissions()
         let launches = AppState.LaunchRecord()
-        try await AppPermissions.$forTesting.withValue(stubbed.permissions) {
+        try await AppPermissions.$forTesting.withValue(permissions) {
             try await AppState.$launchesForTesting.withValue(launches) {
                 let appState = AppState()
                 appState.launch(withPermissions: false)
@@ -141,19 +139,14 @@ struct StartupRecoveryAcknowledgementTests {
                 #expect(launches.asked == [false, false])
             }
         }
-        stubbed.permissions.stopAllChecks()
+        permissions.stopAllChecks()
     }
 
     @Test("First-run and upgrade onboarding are never hijacked into recovery and always persist seen state (RC6)")
     func onboardingPreservedWithoutDuplicateEngineLaunch() {
-        Defaults.set(false, forKey: .hasCompletedFirstLaunch)
-        Defaults.set(false, forKey: .hasSeenOnboarding)
-        Defaults.set(0, forKey: .onboardingVersion)
-        ReducedModeController.isChosen = false
-
-        let stubbed = StubPermissions(granted: true)
+        let permissions = OnboardingPreview.permissions(granted: [.accessibility])
         let launches = AppState.LaunchRecord()
-        AppPermissions.$forTesting.withValue(stubbed.permissions) {
+        AppPermissions.$forTesting.withValue(permissions) {
             AppState.$launchesForTesting.withValue(launches) {
                 let appState = AppState()
                 #expect(appState.notePendingAccessRecoveryIfNeeded(), "first-run owes tour")
@@ -173,7 +166,7 @@ struct StartupRecoveryAcknowledgementTests {
                 #expect(launches.asked == [true], "already-requested engine launch is not duplicated")
             }
         }
-        stubbed.permissions.stopAllChecks()
+        permissions.stopAllChecks()
     }
 
     @Test("Reduced Mode startup skips pendingAccessRecovery")
@@ -182,11 +175,10 @@ struct StartupRecoveryAcknowledgementTests {
         Defaults.set(true, forKey: .hasSeenOnboarding)
         Defaults.set(Constants.currentOnboardingVersion, forKey: .onboardingVersion)
         ReducedModeController.isChosen = true
-        defer { ReducedModeController.isChosen = false }
 
-        let stubbed = StubPermissions(granted: false)
+        let permissions = OnboardingPreview.permissions()
         let launches = AppState.LaunchRecord()
-        AppPermissions.$forTesting.withValue(stubbed.permissions) {
+        AppPermissions.$forTesting.withValue(permissions) {
             AppState.$launchesForTesting.withValue(launches) {
                 let appState = AppState()
                 appState.launch(withPermissions: false)
@@ -199,7 +191,7 @@ struct StartupRecoveryAcknowledgementTests {
                 #expect(!appState.accessRecoveryWindowOpened)
             }
         }
-        stubbed.permissions.stopAllChecks()
+        permissions.stopAllChecks()
     }
 
     @Test("A rejected held reply retries against a fresh grant, including with no delivered transition", arguments: [false, true])
@@ -295,10 +287,10 @@ struct StartupRecoveryAcknowledgementTests {
 
     @Test("Late Reduced Mode finish after engine admission cannot persist Reduced Mode")
     func staleReducedModeFinishIsIgnored() {
-        let stubbed = StubPermissions(granted: true)
-        defer { stubbed.permissions.stopAllChecks() }
+        let permissions = OnboardingPreview.permissions(granted: [.accessibility])
+        defer { permissions.stopAllChecks() }
         ReducedModeController.isChosen = false
-        AppPermissions.$forTesting.withValue(stubbed.permissions) {
+        AppPermissions.$forTesting.withValue(permissions) {
             AppState.$launchesForTesting.withValue(AppState.LaunchRecord()) {
                 let appState = AppState()
                 appState.launch(withPermissions: true)
@@ -346,50 +338,5 @@ private final class HeldRecoveryReply {
         let reply = held
         held = nil
         reply?.resume(returning: .rejected)
-    }
-}
-
-/// Minimal stubbed `AppPermissions` that flips Accessibility grant without touching TCC.
-@MainActor
-private final class StubPermissions {
-    let permissions: AppPermissions
-    private let checkBox: GrantedBox
-
-    init(granted: Bool) {
-        let checkBox = GrantedBox(granted)
-        self.checkBox = checkBox
-        let axStub = PermissionStub(
-            check: { checkBox.value },
-            request: { completion in completion(false, true) },
-            asyncCheck: { checkBox.value },
-            openURL: { _ in }
-        )
-        let deniedStub = PermissionStub(
-            check: { false },
-            request: { completion in completion(false, true) },
-            asyncCheck: { false },
-            openURL: { _ in }
-        )
-        permissions = AppPermissions(
-            accessibility: AccessibilityPermission(stub: axStub),
-            screenRecording: ScreenRecordingPermission(stub: deniedStub),
-            fullDiskAccess: FullDiskAccessPermission(stub: deniedStub),
-            controlCenterAppList: ControlCenterAppListPermission(stub: deniedStub)
-        )
-    }
-
-    func setGranted(_ value: Bool) {
-        checkBox.value = value
-        permissions.refreshPermissionsState()
-    }
-}
-
-private final class GrantedBox: @unchecked Sendable {
-    private let lock = NSLock()
-    private var storage: Bool
-    init(_ value: Bool) { storage = value }
-    var value: Bool {
-        get { lock.withLock { storage } }
-        set { lock.withLock { storage = newValue } }
     }
 }

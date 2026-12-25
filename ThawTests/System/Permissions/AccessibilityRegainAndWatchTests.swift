@@ -219,24 +219,27 @@ struct AccessibilityRegainAndWatchTests {
         return url
     }
 
-    func trackedPair(_ bundleID: String, allowed: Bool) -> TrackedApplications.Pair {
-        .init(
-            key: .dictionary(["bundle": .dictionary(["_0": .string(bundleID)])]),
-            value: .dictionary(["isAllowed": .bool(allowed)])
-        )
-    }
-
-    func makeController(directory: URL, preferences: any PreferenceStore, requiresGrants: Bool = false) -> MenuBarController {
+    func makeController(
+        directory: URL, preferences: any PreferenceStore, reader: any BarReading = RegainEmptyBarReader(), requiresGrants: Bool = false
+    ) -> MenuBarController {
         MenuBarController(
             stateDirectory: directory,
             preferences: preferences,
             home: "/nonexistent",
             lock: MechanismLock.at(directory.appending(path: "mechanism.lock")),
-            reader: RegainEmptyBarReader(),
+            reader: reader,
             requiresGrants: requiresGrants,
             confirmTimeout: 0.1
         )
     }
+}
+
+/// One app's entry in Control Center's list, switched on or off.
+func trackedPair(_ bundleID: String, allowed: Bool) -> TrackedApplications.Pair {
+    .init(
+        key: .dictionary(["bundle": .dictionary(["_0": .string(bundleID)])]),
+        value: .dictionary(["isAllowed": .bool(allowed)])
+    )
 }
 
 final class RegainTrustBox: @unchecked Sendable {

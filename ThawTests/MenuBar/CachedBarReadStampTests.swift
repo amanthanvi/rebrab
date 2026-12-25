@@ -20,10 +20,7 @@ import Testing
 struct CachedBarReadStampTests {
     private func store() -> MechanismPositionStore {
         let directory = FileManager.default.temporaryDirectory.appending(path: "CachedBarReadStampTests-\(UUID().uuidString)")
-        let control = MenuBarController(
-            stateDirectory: directory, preferences: InMemoryPreferences(), home: "/nonexistent",
-            lock: MechanismLock.at(directory.appending(path: "mechanism.lock")), reader: NativeOverflowWiringTests.ChevronBar(), requiresGrants: false
-        )
+        let control = MenuBarController.scratch(directory, reader: NativeOverflowWiringTests.ChevronBar())
         return MechanismPositionStore(mechanism: MenuBarMechanism(testing: control))
     }
 

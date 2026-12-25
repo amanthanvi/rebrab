@@ -15,12 +15,6 @@ import ThawModuleKit
 @Suite("Profile apply: replies, backups and reapplies", .serialized, .scratchDefaults, .barReadable)
 struct ProfileApplyRepliesTests {
     typealias Harness = ProfileManagerFocusRestoreTests.Harness
-    typealias Count = ProfileApplyReviewFixTests.Count
-
-    @MainActor
-    final class Recorded<Value> {
-        var values: [Value] = []
-    }
 
     // MARK: A trigger's waiting retry
 
@@ -39,7 +33,7 @@ struct ProfileApplyRepliesTests {
         let automatic = await ProfileApplication.$testInput.withValue(.unreadableBar(in: setup.backups)) {
             await setup.apply(origin: .automatic(focus))
         }
-        try #require(automatic.retryPending && coordinator.pendingRetry(for: trigger) == first && replies.values.isEmpty)
+        try #require(automatic.retryPending && coordinator.pendingRetry(for: trigger) == first && replies.value.isEmpty)
 
         let manual = Profile(name: "Personal", content: setup.profile.content)
         let input = ProfileApplication.TestInput.unreadableBar(in: setup.backups) {
@@ -53,8 +47,8 @@ struct ProfileApplyRepliesTests {
         #expect(notice.attemptID == refused.attemptID && notice.profileID == manual.id && notice.canApplyAgain)
         #expect(notice.message == refused.notice && !notice.message.contains("It will try again"))
         #expect(coordinator.pendingRetry(for: trigger) == nil && coordinator.pendingRetry(for: focus) == nil)
-        try #require(replies.values.count == 1)
-        #expect(replies.values[0].layout == .superseded && replies.values[0].attemptID == first.attemptID)
+        try #require(replies.value.count == 1)
+        #expect(replies.value[0].layout == .superseded && replies.value[0].attemptID == first.attemptID)
         #expect(!coordinator.retryAtReadableSettle())
         #expect(setup.manager.activeProfileID == previous && coordinator.notice == notice)
 
@@ -63,7 +57,7 @@ struct ProfileApplyRepliesTests {
             await setup.apply(origin: .automatic(next))
         }
         #expect(applied.fullyApplied && setup.manager.activeProfileID == setup.profile.id)
-        #expect(replies.values.count == 1)
+        #expect(replies.value.count == 1)
     }
 
     @Test("Turning Profiles off answers the waiting trigger once, superseded, with nothing changed")
@@ -75,8 +69,8 @@ struct ProfileApplyRepliesTests {
         Defaults.set(false, forKey: .profilesEnabled)
         setup.manager.profilesFeatureChanged()
         Defaults.set(true, forKey: .profilesEnabled)
-        try #require(replies.values.count == 1)
-        let reply = replies.values[0]
+        try #require(replies.value.count == 1)
+        let reply = replies.value[0]
         #expect(reply.layout == .superseded && reply.settings == .untouched && !reply.retryPending)
         #expect(reply.attemptID == first.attemptID)
         #expect(!setup.manager.applyCoordinator.retryAtReadableSettle(), "the retry went with Profiles off")
@@ -90,11 +84,11 @@ struct ProfileApplyRepliesTests {
         setup.manager.applyCoordinator.triggerRetryWindow = .milliseconds(20)
         let (first, replies, captures) = await setup.startTriggerRefusedAsUnreadable()
         #expect(first.retryPending)
-        for _ in 0 ..< 200 where replies.values.isEmpty {
+        for _ in 0 ..< 200 where replies.value.isEmpty {
             try await Task.sleep(for: .milliseconds(5))
         }
-        try #require(replies.values.count == 1)
-        #expect(replies.values[0].layout == .superseded && replies.values[0].settings == .untouched)
+        try #require(replies.value.count == 1)
+        #expect(replies.value[0].layout == .superseded && replies.value[0].settings == .untouched)
         #expect(!setup.manager.applyCoordinator.retryAtReadableSettle())
         #expect(captures.value == 1, "nothing applied after the window")
 
@@ -113,7 +107,7 @@ struct ProfileApplyRepliesTests {
         defer { setup.cleanUp() }
         let (first, replies, _) = await setup.startTriggerRefusedAsUnreadable()
         let key = try #require(first.origin.automaticKey)
-        let gone = Count()
+        let gone = FixtureState(0)
         let previous = ProfileSwitchAnnouncer.triggersGone
         defer { ProfileSwitchAnnouncer.triggersGone = previous }
         ProfileSwitchAnnouncer.triggersGone = {
@@ -124,7 +118,7 @@ struct ProfileApplyRepliesTests {
         #expect(gone.value == 0 && setup.manager.applyCoordinator.pendingRetry(for: key) != nil)
         ProfileSwitchAnnouncer.peerDidDisconnect(.triggers)
         #expect(gone.value == 1 && setup.manager.applyCoordinator.pendingRetry(for: key) == nil)
-        #expect(replies.values.isEmpty, "a reply would open the module's URL")
+        #expect(replies.value.isEmpty, "a reply would open the module's URL")
         ProfileSwitchAnnouncer.disconnect(module: .triggers)
         #expect(gone.value == 2)
     }
@@ -198,31 +192,28 @@ struct ProfileApplyRepliesTests {
     func reappliesNeverRestartApps() async throws {
         let harness = try Harness(seeding: ["P", "S"])
         defer { try? FileManager.default.removeItem(at: harness.directory) }
-        let present = ProfileSwitchConfirmation.present, inFront = ProfileSwitchConfirmation.isSettingsInFront
-        defer {
-            ProfileSwitchConfirmation.present = present
-            ProfileSwitchConfirmation.isSettingsInFront = inFront
-        }
+        let confirmation = SwitchConfirmationSeams()
+        defer { confirmation.restore() }
         ProfileSwitchConfirmation.present = { harness.shown.append($0) }
         ProfileSwitchConfirmation.isSettingsInFront = { false }
         harness.manager.activeProfileID = harness.id("P")
-        let reapplies = Recorded<Bool>()
-        await ProfileManager.$reapplyRecorder.withValue({ reapplies.values.append($1) }) {
+        let reapplies = FixtureState<[Bool]>([])
+        await ProfileManager.$reapplyRecorder.withValue({ reapplies.value.append($1) }) {
             harness.manager.reapplyActiveProfile()
             await harness.settle()
             harness.manager.reapplyActiveProfile(source: .settle)
             await harness.settle()
         }
-        #expect(reapplies.values == [false, false])
+        #expect(reapplies.value == [false, false])
 
         harness.manager.setAssociatedSpace(key: "space-B", forProfileID: harness.id("S"))
-        let switches = Recorded<Bool>()
-        await ProfileManager.$automaticSwitchRecorder.withValue({ switches.values.append($1) }) {
+        let switches = FixtureState<[Bool]>([])
+        await ProfileManager.$automaticSwitchRecorder.withValue({ switches.value.append($1) }) {
             harness.spaceKey = "space-B"
             await harness.manager.checkSpaceAndAutoSwitch()
             await harness.settle()
         }
-        #expect(switches.values == [true], "the recorder sees a switch that may restart apps")
+        #expect(switches.value == [true], "the recorder sees a switch that may restart apps")
     }
 
     // MARK: Support
@@ -258,13 +249,13 @@ struct ProfileApplyRepliesTests {
         }
 
         /// A trigger's apply refused because the bar can't be read for its backup, with its retry's replies recorded.
-        func startTriggerRefusedAsUnreadable() async -> (ProfileApplyResult, Recorded<ProfileApplyResult>, Count) {
-            let replies = Recorded<ProfileApplyResult>()
-            let captures = Count()
+        func startTriggerRefusedAsUnreadable() async -> (ProfileApplyResult, FixtureState<[ProfileApplyResult]>, FixtureState<Int>) {
+            let replies = FixtureState<[ProfileApplyResult]>([])
+            let captures = FixtureState(0)
             var input = ProfileApplication.TestInput.unreadableBar(in: backups)
             input.beforeBackup = { captures.value += 1 }
             let key = ProfileApplyEpisode.Key(profileID: profile.id, source: .trigger, conditionGeneration: UUID())
-            let options = ProfileApplication.Options(origin: .automatic(key), onReadableRetryCompletion: { replies.values.append($0) })
+            let options = ProfileApplication.Options(origin: .automatic(key), onReadableRetryCompletion: { replies.value.append($0) })
             let first = await ProfileApplication.$testInput.withValue(input) {
                 await ProfileApplication(manager: manager, appState: world.appState).start(profile, options: options).value
             }

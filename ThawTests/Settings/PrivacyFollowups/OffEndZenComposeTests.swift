@@ -49,7 +49,7 @@ struct OffEndZenComposeTests {
                 #expect(stores.grants.allows(stranger, .press))
                 try revoke(stores)
                 #expect(stores.grants.count == 0 && SettingsURIHandler.isEnabled(), "\(name): the switch admits the URL")
-                stores.clock.advance(400)
+                stores.clock.advance(by: .seconds(400))
                 #expect(stores.gate.evaluate(sender: stranger) == .raise, "\(name): no cooldown masks the Zen branch")
 
                 let inZen = PrivacyRequests.admitAndDispatch(
@@ -86,7 +86,7 @@ struct OffEndZenComposeTests {
 
         // In Zen, with the yes ended, nothing is asked, though the gate would allow a dialog by now.
         try stores.commit(.endAccess)
-        stores.clock.advance(400)
+        stores.clock.advance(by: .seconds(400))
         appState.menuBarManager.isZenModeActive = true
         defer { appState.menuBarManager.isZenModeActive = false }
         #expect(throws: ThawIntentError.zenModeIsOn) {

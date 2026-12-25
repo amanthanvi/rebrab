@@ -14,24 +14,17 @@ import Testing
 
 /// A hiding backend that records each plan it is handed.
 @MainActor
-final class StandInMergeHider: SectionHiding {
-    var unavailableReason: String?
-    var isPerApp = false
-    var perAppHidden: Set<String> = []
-    var perAppUntracked: Set<String> = []
-    var perAppChangedExternally: Set<String> = []
+final class StandInMergeHider: ListingHider {
     private(set) var plans: [HidingPlan] = []
 
     var hidden: Set<String> {
         plans.last?.hiddenApps ?? []
     }
 
-    func apply(_ plan: HidingPlan, presenting _: Set<String>) async -> HidingApplyOutcome {
+    override func apply(_ plan: HidingPlan, presenting _: Set<String>) async -> HidingApplyOutcome {
         plans.append(plan)
         return .applied(plan)
     }
-
-    func userWantsHidden(_: Set<String>) { /* Not used. */ }
 }
 
 /// The app side of the controller, answered from fields.
@@ -43,10 +36,6 @@ final class StandInMergeContext: SectionControlContext {
     var isOrderApplyPending = false
     var openMenus: Set<String> = []
     func isMenuOpen(forItem identifier: String) async -> Bool { openMenus.contains(SectionLayoutRecord.key(identifier)) }
-    func hidingDidChange() { /* Not used. */ }
-    func revealWillStart(alreadyRevealed _: Bool) { /* Not used. */ }
-    func restoreOrder(revealing _: MenuBarSectionName) async { /* Not used. */ }
-    func orderDidCommit() { /* Not used. */ }
 }
 
 /// One app with one icon on the bar, titled PA, and its walk's stand-in key `Item-0` in the record beside PA's (#296).

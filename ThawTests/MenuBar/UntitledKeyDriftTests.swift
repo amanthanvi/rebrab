@@ -42,10 +42,6 @@ enum DriftWorld {
         items.enumerated().map { entry(x: $1.bounds.minX, bundle: $1.tag.namespace.bundleIdentifier ?? bundle, pid: $1.ownerPID, index: $0) }
     }
 
-    static func record(_ saved: [String: [String]]) -> SectionLayoutRecord {
-        SectionLayoutRecord(savedOrder: saved)
-    }
-
     static func running(_ byPID: [pid_t: String] = [pid: bundle]) -> RunningApplicationSnapshot {
         RunningApplicationSnapshot(processIDs: Set(byPID.keys), bundleIdentifiers: Set(byPID.values), bundleIdentifiersByPID: byPID)
     }
@@ -67,7 +63,7 @@ struct UntitledKeyDriftTests {
     private typealias World = DriftWorld
 
     /// Item-0 Visible, Item-1 and Item-2 Hidden.
-    private let record = DriftWorld.record(["visible": [DriftWorld.key("Item-0")], "hidden": [DriftWorld.key("Item-1"), DriftWorld.key("Item-2")]])
+    private let record = SectionLayoutRecord(savedOrder: ["visible": [DriftWorld.key("Item-0")], "hidden": [DriftWorld.key("Item-1"), DriftWorld.key("Item-2")]])
     /// Two untitled items: the walk wears Item-0 and Item-1.
     private let two = [DriftWorld.walked("Item-0", x: 800), DriftWorld.walked("Item-1", x: 850)]
 
@@ -114,7 +110,7 @@ struct UntitledKeyDriftTests {
     @Test("A titled sibling must match an entry, but isn't one of the untitled items the walk counts")
     func titledSibling() {
         let walked = [World.walked("Meter", x: 800), World.walked("Item-0", x: 850)]
-        let withTitled = DriftWorld.record([
+        let withTitled = SectionLayoutRecord(savedOrder: [
             "visible": [World.key("Meter"), World.key("Item-0")],
             "hidden": [World.key("Item-1")],
         ])
@@ -124,11 +120,11 @@ struct UntitledKeyDriftTests {
 
     @Test("Only apps with two or more Item-K keys, not Apple's, not Rebrab's own, on a read at most a second old")
     func eligibility() {
-        let one = DriftWorld.record(["hidden": [World.key("Item-3")]])
+        let one = SectionLayoutRecord(savedOrder: ["hidden": [World.key("Item-3")]])
         #expect(find(two, World.facts(World.entries(for: two)), record: one).isEmpty)
         let apple = "com.apple.example"
         let appleWalk = [World.walked("Item-0", x: 800, bundle: apple)]
-        let appleRecord = DriftWorld.record(["hidden": [World.key("Item-1", bundle: apple), World.key("Item-2", bundle: apple)]])
+        let appleRecord = SectionLayoutRecord(savedOrder: ["hidden": [World.key("Item-1", bundle: apple), World.key("Item-2", bundle: apple)]])
         #expect(UntitledKeyDrift.find(
             walked: appleWalk, record: appleRecord, facts: World.facts(World.entries(for: appleWalk), running: World.running([World.pid: apple])), own: []
         ).isEmpty)
@@ -155,9 +151,9 @@ struct UntitledKeyDriftTests {
     @Test("Layout names a drifted app only when its Item-K keys sit in two or more sections")
     func noticeGate() {
         #expect(UntitledKeyDrift.needsNotice(World.bundle, record: record))
-        let oneSection = DriftWorld.record(["hidden": [World.key("Item-0"), World.key("Item-1"), World.key("Item-2")]])
+        let oneSection = SectionLayoutRecord(savedOrder: ["hidden": [World.key("Item-0"), World.key("Item-1"), World.key("Item-2")]])
         #expect(!UntitledKeyDrift.needsNotice(World.bundle, record: oneSection))
-        let titledElsewhere = DriftWorld.record(["visible": [World.key("Meter")], "hidden": [World.key("Item-0"), World.key("Item-1")]])
+        let titledElsewhere = SectionLayoutRecord(savedOrder: ["visible": [World.key("Meter")], "hidden": [World.key("Item-0"), World.key("Item-1")]])
         #expect(!UntitledKeyDrift.needsNotice(World.bundle, record: titledElsewhere), "titled keys don't count")
     }
 }

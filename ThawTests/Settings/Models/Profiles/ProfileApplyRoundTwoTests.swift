@@ -15,7 +15,6 @@ import ThawModuleKit
 @Suite("Profile apply: review round two", .serialized, .scratchDefaults, .barReadable)
 struct ProfileApplyRoundTwoTests {
     typealias Harness = ProfileManagerFocusRestoreTests.Harness
-    typealias Count = ProfileApplyReviewFixTests.Count
 
     // MARK: A retry keeps its own condition (A-B1)
 
@@ -24,7 +23,7 @@ struct ProfileApplyRoundTwoTests {
         try await run(seeding: ["P0", "F"]) { h in
             h.manager.activeProfileID = h.id("P0")
             try arrange(h, "F")
-            let captures = Count()
+            let captures = FixtureState(0)
             var input = ProfileApplication.TestInput.unreadableBar(in: h.directory)
             input.beforeBackup = { captures.value += 1 }
             await ProfileApplication.$testInput.withValue(input) {
@@ -58,7 +57,7 @@ struct ProfileApplyRoundTwoTests {
     func settleReapplyRunsEachTime() async throws {
         try await run(seeding: ["P"]) { h in
             h.manager.activeProfileID = h.id("P")
-            let announced = Count()
+            let announced = FixtureState(0)
             let announce = ProfileSwitchConfirmation.announce
             defer { ProfileSwitchConfirmation.announce = announce }
             ProfileSwitchConfirmation.announce = { _ in announced.value += 1 }
@@ -134,7 +133,7 @@ struct ProfileApplyRoundTwoTests {
         let previous = UUID()
         manager.activeProfileID = previous
         let settings = world.appState.settings.visibility.showOnHover
-        let hidden = Count()
+        let hidden = FixtureState(0)
         // The checks before the backup pass; only the bar's own state changes while it is saved.
         let input = ProfileApplication.TestInput(preflight: { nil }, backupFolder: folder, beforeBackup: { hidden.value = 1 })
         let result = await HiddenBarGate.$barDrawn.withValue({ hidden.value == 0 }) {
@@ -197,54 +196,55 @@ struct ProfileApplyRoundTwoTests {
         #expect(ProfileApplication.noticeKeepsBackup(request.result(settings: .applied(notchWarnings: []), layout: .unverified(limits: []))))
         #expect(!ProfileApplication.noticeKeepsBackup(request.result(settings: .applied(notchWarnings: []), layout: .applied(limits: []))))
     }
+}
 
-    // MARK: Support
+// MARK: - Support, shared with the other review suites
 
-    /// Gives the profile an arrangement, so its apply takes a backup.
-    private func arrange(_ h: Harness, _ name: String) throws {
-        var profile = try h.manager.loadProfile(id: h.id(name))
-        profile.menuBarLayout.itemOrder = ["visible": ["com.example.work:Work"]]
-        try h.manager.replaceProfile(profile)
-    }
+/// Gives the profile an arrangement, so its apply takes a backup.
+@MainActor
+func arrange(_ h: ProfileManagerFocusRestoreTests.Harness, _ name: String) throws {
+    var profile = try h.manager.loadProfile(id: h.id(name))
+    profile.menuBarLayout.itemOrder = ["visible": ["com.example.work:Work"]]
+    try h.manager.replaceProfile(profile)
+}
 
-    /// An app with a layout engine of sorts and a profile whose pins need the lane.
-    private func laneFixture() throws -> (LayoutEditorWorld, ProfileManager, URL, Profile) {
-        let world = LayoutEditorWorld()
-        world.appState.itemManager.appState = world.appState
-        world.appState.menuBarManager.sectionController = RecordingSectionController(order: [:])
-        let folder = try ProfileTestDirectory.make(seeding: [])
-        let manager = ProfileManager(profilesDirectory: folder)
-        manager.place = { ("test-space", "test-display") }
-        let id = try manager.saveProfile(name: "Work", from: world.appState)
-        var profile = try manager.loadProfile(id: id)
-        profile.menuBarLayout.pinnedHiddenBundleIDs = ["com.example.pin"]
-        return (world, manager, folder, profile)
-    }
+/// An app with a layout engine of sorts and a profile whose pins need the lane.
+@MainActor
+func laneFixture() throws -> (LayoutEditorWorld, ProfileManager, URL, Profile) {
+    let world = LayoutEditorWorld()
+    world.appState.itemManager.appState = world.appState
+    world.appState.menuBarManager.sectionController = RecordingSectionController(order: [:])
+    let folder = try ProfileTestDirectory.make(seeding: [])
+    let manager = ProfileManager(profilesDirectory: folder)
+    manager.place = { ("test-space", "test-display") }
+    let id = try manager.saveProfile(name: "Work", from: world.appState)
+    var profile = try manager.loadProfile(id: id)
+    profile.menuBarLayout.pinnedHiddenBundleIDs = ["com.example.pin"]
+    return (world, manager, folder, profile)
+}
 
-    /// Passes the checks before the backup and after it, and finds the bar unreadable in the lane.
-    private func laneInput(_ folder: URL) -> ProfileApplication.TestInput {
-        var checks = 0
-        return ProfileApplication.TestInput(preflight: {
-            checks += 1
-            return checks == 3 ? .barUnreadableInLane : nil
-        }, backupFolder: folder)
-    }
+/// Passes the checks before the backup and after it, and finds the bar unreadable in the lane.
+@MainActor
+func laneInput(_ folder: URL) -> ProfileApplication.TestInput {
+    var checks = 0
+    return ProfileApplication.TestInput(preflight: {
+        checks += 1
+        return checks == 3 ? .barUnreadableInLane : nil
+    }, backupFolder: folder)
+}
 
-    /// Runs body with the HUD recorded and put back after.
-    private func run(seeding names: [String], _ body: (Harness) async throws -> Void) async throws {
-        let harness = try Harness(seeding: names)
-        defer { try? FileManager.default.removeItem(at: harness.directory) }
-        let present = ProfileSwitchConfirmation.present, inFront = ProfileSwitchConfirmation.isSettingsInFront
-        defer {
-            ProfileSwitchConfirmation.present = present
-            ProfileSwitchConfirmation.isSettingsInFront = inFront
-        }
-        ProfileSwitchConfirmation.present = { harness.shown.append($0) }
-        ProfileSwitchConfirmation.isSettingsInFront = { false }
-        try await body(harness)
-        harness.manager.applyCoordinator.discardReadableRetries()
-        if let notice = harness.manager.applyCoordinator.notice {
-            await harness.manager.applyCoordinator.dismissNotice(for: notice.attemptID)
-        }
+/// Runs body with the HUD recorded and put back after.
+@MainActor
+func run(seeding names: [String], _ body: (ProfileManagerFocusRestoreTests.Harness) async throws -> Void) async throws {
+    let harness = try ProfileManagerFocusRestoreTests.Harness(seeding: names)
+    defer { try? FileManager.default.removeItem(at: harness.directory) }
+    let confirmation = SwitchConfirmationSeams()
+    defer { confirmation.restore() }
+    ProfileSwitchConfirmation.present = { harness.shown.append($0) }
+    ProfileSwitchConfirmation.isSettingsInFront = { false }
+    try await body(harness)
+    harness.manager.applyCoordinator.discardReadableRetries()
+    if let notice = harness.manager.applyCoordinator.notice {
+        await harness.manager.applyCoordinator.dismissNotice(for: notice.attemptID)
     }
 }

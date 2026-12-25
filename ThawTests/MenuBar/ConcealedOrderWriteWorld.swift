@@ -186,22 +186,12 @@ enum ConcealedOrderWriteWorld {
         )
     }
 
-    final class StubSectionHider: SectionHiding {
-        var unavailableReason: String?
-        var isPerApp: Bool { false }
-        var perAppHidden: Set<String> { [] }
-        var perAppUntracked: Set<String> { [] }
-        var perAppChangedExternally: Set<String> { [] }
-        func apply(_ plan: HidingPlan, presenting _: Set<String>) async -> HidingApplyOutcome { .applied(plan) }
-        func userWantsHidden(_: Set<String>) {}
-    }
-
     /// A controller over the scratch Defaults.store (callers' suites carry `.scratchDefaults`), with `items` in Hidden in
     /// that order and `visible` in Visible. Its setup edits aren't explicit, so no spacer is corrected.
     static func controller(hidden items: [MenuBarItem], visible: [MenuBarItem] = []) -> RebrabSectionController {
         let controller = RebrabSectionController(
             context: nil,
-            hider: StubSectionHider(),
+            hider: ListingHider(),
             defaults: Defaults.store,
             ownBundleIDs: []
         )

@@ -73,7 +73,6 @@ struct RevealLockCallSiteTests {
         #expect(script.asked == 0)
     }
 
-    /// Council round 1, finding 2.
     @Test("A swap asks while Hidden is locked and doesn't run unanswered")
     func swapAsks() async {
         #expect(!appState.menuBarManager.requestSwap())

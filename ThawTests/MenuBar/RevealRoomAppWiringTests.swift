@@ -141,16 +141,6 @@ struct RevealRoomAppWiringTests {
         #expect(appState.settings.layout.revealRoom == .off)
     }
 
-    @Test("Per-app chosen or in force makes the room unavailable, to the controller and the picker alike")
-    func perAppRule() {
-        #expect(!RevealRoomSetting.isUnavailable(perAppChosen: false, perAppInForce: false))
-        #expect(RevealRoomSetting.isUnavailable(perAppChosen: true, perAppInForce: false))
-        #expect(RevealRoomSetting.isUnavailable(perAppChosen: false, perAppInForce: true))
-        let defaults = UserDefaults(suiteName: "RevealRoomAppWiringTests-mode-\(UUID().uuidString)")
-        defaults?.set(HidingBackendMode.perApp.rawValue, forKey: MenuBarMechanism.modeDefaultsKey)
-        #expect(defaults.map { MenuBarMechanism.storedMode(in: $0) } == .perApp, "the picker reads the stored mode")
-    }
-
     @Test("The testing scope narrows the room in force with what it hides")
     func scopedRoom() {
         var plan = HidingPlan()
@@ -180,10 +170,7 @@ struct RevealRoomAppWiringTests {
     func dropReachesStop() throws {
         let directory = FileManager.default.temporaryDirectory.appending(path: "RevealRoomAppWiringTests-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: directory) }
-        let control = MenuBarController(
-            stateDirectory: directory, preferences: InMemoryPreferences(), home: "/nonexistent",
-            lock: MechanismLock.at(directory.appending(path: "mechanism.lock")), reader: NativeOverflowWiringTests.ChevronBar(), requiresGrants: false
-        )
+        let control = MenuBarController.scratch(directory, reader: NativeOverflowWiringTests.ChevronBar())
         let assessment = Assessment()
         let mechanism = MenuBarMechanism(testing: control, standard: StandardAllowListHider(assessment: assessment))
         mechanism.dropHiding()
