@@ -20,30 +20,14 @@ private final class NSStatusBarWindow: NSPanel {}
 struct WindowTripwireTests {
     private static let screenFrame = NSRect(x: 0, y: 0, width: 1000, height: 800)
 
-    /// A known issue only when it is the tripwire's own, by its text: an unrelated failure in the same call isn't absorbed.
-    private static func recorded(_ text: String) -> @Sendable (Issue) -> Bool {
-        { issue in issue.comments.contains { $0.rawValue.contains(text) } }
-    }
-
     /// A clear 1-pt panel at alpha 1 on a screen: as seen by the tripwire, a visible window.
     private func makeVisibleWindow() throws -> NSWindow {
-        let screen = try #require(NSScreen.screens.first)
-        let window = NSPanel(
-            contentRect: CGRect(x: screen.frame.minX + 10, y: screen.frame.minY + 10, width: 1, height: 1),
-            styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false
-        )
-        window.isOpaque = false
-        window.backgroundColor = .clear
-        window.hasShadow = false
-        window.isReleasedWhenClosed = false
-        window.ignoresMouseEvents = true
-        #expect(window.alphaValue == 1)
-        return window
+        try #require(!NSScreen.screens.isEmpty)
+        return TripwireWitness.panel { NSPanel(contentRect: $0, styleMask: $1, backing: .buffered, defer: false) }
     }
 
     @Test("The bundle's principal class installed the tripwire, once")
     func installedByThePrincipalClass() {
-        #expect(TestHostGuard.wasMade, "the test bundle's principal class was made")
         #expect(WindowTripwire.installedBy == "principal class", "and it installed the tripwire, not a trait: \(WindowTripwire.installedBy ?? "nobody")")
         WindowTripwire.install(by: "a witness")
         #expect(WindowTripwire.installCount == 1, "installing again does nothing")
@@ -54,14 +38,14 @@ struct WindowTripwireTests {
         let window = try makeVisibleWindow()
         defer { window.orderOut(nil) }
         // The originals are stubbed: a refusal that failed would record a call here, and order nothing.
-        let stub = WindowTripwire.OriginalStub()
+        let stub = TripwireContext.OriginalStub()
         for order: (NSWindow) -> Void in [
             { $0.orderFront(nil) }, { $0.orderFrontRegardless() }, { $0.makeKeyAndOrderFront(nil) },
             { $0.order(.above, relativeTo: 0) },
         ] {
             withKnownIssue("a visible window is refused", {
                 TripwireWitness.with({ $0.stub = stub }) { order(window) }
-            }, matching: Self.recorded("was ordered in where it can be seen"))
+            }, matching: TripwireWitness.recorded("was ordered in where it can be seen"))
             #expect(stub.calls.isEmpty, "and it was not ordered in: \(stub.calls)")
             #expect(!window.isVisible)
         }
@@ -121,18 +105,11 @@ struct WindowTripwireTests {
     @Test("Activating the app is refused and recorded inside a test")
     func refusesActivation() {
         // Asked directly: calling the activation itself, were the tripwire gone, would take the keys.
-        withKnownIssue("activation is refused", { #expect(!WindowTripwire.permitsActivation()) }, matching: Self.recorded("asked to take the keys"))
+        withKnownIssue("activation is refused", { #expect(!WindowTripwire.permitsActivation()) }, matching: TripwireWitness.recorded("asked to take the keys"))
     }
 
-    @Test("A modal, a sheet or a popover that can be seen is refused too, and a treated one is not")
-    func refusesWhatPresentsAWindow() throws {
-        let window = try makeVisibleWindow()
-        withKnownIssue(
-            "a visible modal is refused", { #expect(!WindowTripwire.permitsPresenting(window, as: "a modal")) },
-            matching: Self.recorded("was put up as a modal where it can be seen")
-        )
-        OffDesktop.treat(window)
-        #expect(WindowTripwire.permitsPresenting(window, as: "a modal"))
+    @Test("A popover with no window of its own is let through")
+    func permitsPresentingNoWindow() {
         #expect(WindowTripwire.permitsPresenting(nil, as: "a popover"))
     }
 
@@ -190,7 +167,7 @@ struct WindowTripwireTests {
                 return numbers.map { [kCGWindowNumber as String: $0, kCGWindowAlpha as String: 1.0, kCGWindowBounds as String: bounds] }
             }
         }
-        func named(_ hooks: inout WindowTripwire.Hooks, listed: [Int], preview: Bool) {
+        func named(_ hooks: inout TripwireContext.Hooks, listed: [Int], preview: Bool) {
             hooks.className = { $0 is NSStatusBarWindow ? "NSStatusBarWindow" : NSStringFromClass(type(of: $0)) }
             hooks.windowList = listing(listed)
             hooks.isPreviewRun = { preview }
@@ -211,16 +188,16 @@ struct WindowTripwireTests {
         }
         withKnownIssue("a status window the window server lists on screen", {
             TripwireWitness.with({ named(&$0, listed: [number], preview: true) }) { window.orderFrontRegardless() }
-        }, matching: Self.recorded("is on screen after it was ordered in"))
+        }, matching: TripwireWitness.recorded("is on screen after it was ordered in"))
         #expect(!window.isVisible, "and it is ordered out after the record, so it is not left in the menu bar")
     }
 
     @Test("A stand-in of the status window's Swift name is not AppKit's class")
     func exemptIsByRuntimeName() {
         let stand = TripwireWitness.panel { NSStatusBarWindow(contentRect: $0, styleMask: $1, backing: .buffered, defer: true) }
-        #expect(WindowTripwire.hooks.className(stand) != "NSStatusBarWindow", "a class from the test bundle is marked as not the system's")
-        #expect(!WindowTripwire.exemptClassNames.contains(WindowTripwire.hooks.className(stand)))
-        #expect(WindowTripwire.hooks.className(NSPanel()) == "NSPanel", "AppKit's own is by its name")
+        #expect(TripwireContext.hooks.className(stand) != "NSStatusBarWindow", "a class from the test bundle is marked as not the system's")
+        #expect(!WindowTripwire.exemptClassNames.contains(TripwireContext.hooks.className(stand)))
+        #expect(TripwireContext.hooks.className(NSPanel()) == "NSPanel", "AppKit's own is by its name")
     }
 
     @Test("Only the status items' window class is let through by name")

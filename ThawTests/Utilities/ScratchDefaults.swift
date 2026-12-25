@@ -116,8 +116,7 @@ final nonisolated class ScratchSpacingValues: Sendable {
 /// Defaults.store is one global: a suite without .scratchDefaults that writes it while a scratch test holds
 /// it writes that test's store. On #152, OrderPassGuardTests' placements noted a move in
 /// SwapLayoutApplyTests' swap memory across an await, so restoreRefusesSwaps read another memory back.
-/// The trait fails the test that held the store when another test wrote a key it wrote too, and warns of
-/// the other keys others wrote. A write from no test (an observer's) isn't noted.
+/// The trait fails the test that held the store when another test wrote it. A write from no test (an observer's) isn't noted.
 final nonisolated class ScratchStore: UserDefaults {
     /// Who is writing now: the test the store was made for, another test (by name), or no test.
     var writer: @Sendable () -> StoreWriter = { .none }
@@ -144,32 +143,19 @@ nonisolated enum StoreWriter: Equatable, Sendable {
     case none
 }
 
-/// What a scratch store was written with, by whom: its own test's keys, and each key another test wrote, once per writer.
+/// What other tests wrote a scratch store with: each key, once per writer.
 final nonisolated class StoreWrites: Sendable {
-    private let state = OSAllocatedUnfairLock<(own: Set<String>, foreign: [String])>(initialState: ([], []))
+    private let state = OSAllocatedUnfairLock<[String]>(initialState: [])
 
     /// Each key another test wrote, and that test's name.
     var foreign: [String] {
-        state.withLock { $0.foreign }
-    }
-
-    /// The keys another test wrote that the store's own test wrote too: a clash the test may read back.
-    var clashes: [String] {
-        state.withLock { state in state.foreign.filter { entry in state.own.contains { entry.hasPrefix("\($0), by ") } } }
+        state.withLock { $0 }
     }
 
     func note(_ key: String, by writer: StoreWriter) {
-        state.withLock { state in
-            switch writer {
-            case .own:
-                state.own.insert(key)
-            case let .other(test):
-                let entry = "\(key), by “\(test)”"
-                if !state.foreign.contains(entry) { state.foreign.append(entry) }
-            case .none:
-                break
-            }
-        }
+        guard case let .other(test) = writer else { return }
+        let entry = "\(key), by “\(test)”"
+        state.withLock { if !$0.contains(entry) { $0.append(entry) } }
     }
 }
 
@@ -258,14 +244,12 @@ nonisolated struct ScratchDefaultsTrait: TestTrait, SuiteTrait, TestScoping {
         } catch {
             thrown = error
         }
-        let clashes = writes.clashes, foreign = writes.foreign
+        let foreign = writes.foreign
         await ScratchDefaults.restoreStore(removing: name)
         await gate.release()
         // Another test wrote this test's store: the suite it belongs to writes Defaults without the trait or a store of its
-        // own. Either fails the holder: a key this test wrote too, or any other (#217; a full run on main showed none).
-        if !clashes.isEmpty {
-            Issue.record("Another test wrote a key this test wrote, while this test held Defaults.store: \(clashes.joined(separator: "; "))")
-        } else if !foreign.isEmpty {
+        // own (#217; a full run on main showed none).
+        if !foreign.isEmpty {
             Issue.record("Other tests wrote Defaults.store while this test held it: \(foreign.joined(separator: "; "))")
         }
         if let thrown { throw thrown }

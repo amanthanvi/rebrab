@@ -16,13 +16,6 @@ import Testing
 ///
 /// Part of the view suite, which runs one test at a time, because its tests look for a Swap Bar panel on screen.
 extension SwapBarViewTests {
-    private func waitUntil(_ condition: () -> Bool) async {
-        let deadline = ContinuousClock.now.advanced(by: .seconds(5))
-        while !condition(), ContinuousClock.now < deadline {
-            try? await Task.sleep(for: .milliseconds(10))
-        }
-    }
-
     @Test("On screen the bar settles at its own frame, and is fitted again, by its manager, when its content narrows", .requiresDrawing)
     func settlesOnScreen() async throws {
         let profiles = try ProfileTestDirectory.make(seeding: [])
@@ -45,7 +38,7 @@ extension SwapBarViewTests {
         }
 
         appState.settings.visibility.enableSwapBar = true
-        await waitUntil { manager.panel?.isVisible == true }
+        _ = try await eventually { manager.panel?.isVisible == true }
         let panel = try #require(manager.panel)
         try #require(panel.isVisible && OffDesktop.isInvisible(panel))
         #expect(!panel.isKeyWindow)
@@ -58,7 +51,7 @@ extension SwapBarViewTests {
 
         // Without profiles the bar drops its profile menu, so it is narrower.
         appState.profilesFeature.isOn = false
-        await waitUntil { panel.frame.width < shown.width }
+        _ = try await eventually { panel.frame.width < shown.width }
         let fitted = panel.frame
         #expect(fitted.width < shown.width, "the manager fitted the panel to the narrower bar")
         #expect(fitted == fitted.integral)
