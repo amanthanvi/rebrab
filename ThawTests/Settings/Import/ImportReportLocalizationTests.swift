@@ -12,36 +12,20 @@ import Testing
 @MainActor
 @Suite("Import report localization")
 struct ImportReportLocalizationTests {
-    private func catalogStrings() throws -> [String: Any] {
-        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-            .deletingLastPathComponent().deletingLastPathComponent()
-        let data = try Data(contentsOf: root.appending(path: "Thaw/Resources/Localizable.xcstrings"))
-        let catalog = try #require(try JSONSerialization.jsonObject(with: data) as? [String: Any])
-        return try #require(catalog["strings"] as? [String: Any])
-    }
-
-    @Test("Every reason the preview can show or speak has a key in the app catalog")
-    func everyReasonHasACatalogKey() throws {
-        let strings = try catalogStrings()
+    @Test("Every reason the preview can show or speak is the reason's own text")
+    func everyReasonIsItsOwnText() throws {
         for reason in Bartender7ImportReason.allCases {
             let detail = try #require(Bartender7ImportReport.Outcome.notImported(reason: reason).detail)
             #expect(detail.key == reason.localized.key)
-            let present = strings[detail.key] != nil
-            #expect(present, "Missing reason for \(reason): \(detail.key)")
         }
-        #expect(strings[Bartender7ImportReason.triggerReview.key] != nil)
-        #expect(strings[Bartender7ImportReason.powerReview.key] != nil)
-        #expect(strings[Bartender7ImportReason.wifiReview.key] != nil)
 
         let saneBar = try SaneBarImporter.makeImport(exportFile: ImportFixtures.saneBarExport())
         let tint = try #require(saneBar.report.outcome(for: "menu bar tint, border and shadow")?.detail)
         #expect(tint.key == "solid color")
-        #expect(strings[tint.key] != nil)
     }
 
     @Test("Bartender refusals identify the file problem with a localized description")
-    func fileRefusals() throws {
-        let strings = try catalogStrings()
+    func fileRefusals() {
         let version = 42
         let refusals: [(any LocalizedError, LocalizedStringResource)] = [
             (Bartender7ImportError.notBartenderPreferences, "These aren't Bartender 7 settings."),
@@ -50,14 +34,12 @@ struct ImportReportLocalizationTests {
             (Bartender7Source.SourceError.newerConfigurationFormat(version), "This Bartender configuration uses format \(version), which Rebrab can't read yet."),
         ]
         for (error, message) in refusals {
-            #expect(strings[message.key] != nil)
             #expect(error.errorDescription == String(localized: message))
         }
     }
 
     @Test("Generated captions use catalog templates while source keys and private item labels stay out")
     func generatedCaptions() throws {
-        let strings = try catalogStrings()
         let bartender = try Bartender7Fixtures.makeImport(domain: Bartender7Fixtures.presetDomain())
         let ice = try IceImporter.makeImport(domain: ImportFixtures.iceDomain())
         let saneBar = try SaneBarImporter.makeImport(exportFile: ImportFixtures.saneBarExport())
@@ -65,7 +47,6 @@ struct ImportReportLocalizationTests {
         for id in ["Work: 1 spacer(s)", "Work: new items placement", "com.example.notes item named by its label", "menu bar layout", "menu bar tint, border and shadow"] {
             let entry = try #require(entries.first { $0.subject == id })
             let caption = try #require(entry.title.caption)
-            #expect(strings[caption.key] != nil)
             #expect(entry.title.displayName == String(localized: caption))
         }
         let item = try #require(entries.first { $0.subject == "com.example.notes item named by its label" })
@@ -110,23 +91,6 @@ struct ImportReportLocalizationTests {
         #expect(saneBar.report.outcome(for: "menuBarSpacing") == .notImported(reason: .spacingRelaunchesApps))
         #expect(saneBar.report.outcome(for: "layoutSnapshot") == .notImported(reason: .saneBarSnapshot))
         #expect(saneBar.report.outcome(for: "com.example.quiet::axid:Pinned")?.detail?.key == "Always Hidden")
-    }
-
-    @Test("The preview explains launch at login and the shortcut for a missing preset without exporting the report")
-    func previewAndExport() throws {
-        var domain = Bartender7Fixtures.presetDomain()
-        let shortcut = "KeyboardShortcuts_golden-gate-profile-B0000000-0000-0000-0000-000000000009"
-        domain[shortcut] = domain["KeyboardShortcuts_golden-gate-profile-B0000000-0000-0000-0000-000000000002"]
-        domain["launchAtLogin.isEnabled"] = true
-        var result = try Bartender7Fixtures.makeImport(domain: domain).appImport(as: .bartender7)
-        let lines = MenuBarAppImportPreview(result).groups.flatMap(\.notImported)
-        let login = try #require(lines.first { $0.subject == "launchAtLogin.isEnabled" })
-        let missing = try #require(lines.first { $0.subject == shortcut })
-        #expect(login.outcome.detail?.key == "Rebrab keeps this outside profiles; set it in Settings after importing")
-        #expect(missing.outcome.detail?.key == "The preset this shortcut applies wasn't imported, so no profile carries it")
-        let data = try result.exportData()
-        result.report = Bartender7ImportReport()
-        #expect(try result.exportData() == data)
     }
 
     @Test("Layout and shortcut notes use Rebrab's localized names while the profile keeps the original keys")

@@ -199,6 +199,7 @@ final class ToolsResetHarness {
 final class PrivacyPipe {
     typealias Link = ApprovalsSettingsLink
     var sent: [SettingsLinkMessage] = []
+    var rows: [Link.SnapshotRow] = []
     lazy var remote = SettingsRemote { [weak self] in self?.sent.append($0) }
 
     /// The requests sent so far, by name, in order.
@@ -240,4 +241,47 @@ final class PrivacyPipe {
         coordinator.sessionDidStart()
         return coordinator
     }
+}
+
+/// A stand-in settings process's end of the pipes, counting the replies it reads.
+@MainActor
+final class PrivacyPeer {
+    let toPeer = Pipe()
+    let fromPeer = Pipe()
+    private(set) var end: SettingsLinkEndpoint?
+    private(set) var replies = 0
+    /// The host's end handler for this process, once it has launched.
+    private(set) var onEnd: (@Sendable (Int32) -> Void)?
+
+    func connect(onEnd: (@Sendable (Int32) -> Void)? = nil) {
+        self.onEnd = onEnd
+        end = SettingsLinkEndpoint(input: toPeer.fileHandleForReading, output: fromPeer.fileHandleForWriting) { [weak self] message in
+            if case .reply = message { self?.replies += 1 }
+        }
+    }
+
+    func close() {
+        end?.close()
+    }
+}
+
+/// A host whose launches connect these stand-in settings processes, in order.
+@MainActor
+func privacyHost(launching peers: [PrivacyPeer], feature: SettingsAppFeature) -> SettingsProcessHost {
+    var waiting = peers
+    return SettingsProcessHost(
+        app: .init(
+            reloadSettings: {}, openInApp: { _ in }, pageChanged: { _ in }, quit: {},
+            features: [feature]
+        ),
+        isEnabled: { true },
+        launch: { _, onEnd in
+            let peer = waiting.removeFirst()
+            peer.connect(onEnd: onEnd)
+            return .init(
+                processIdentifier: -1, isRunning: { true },
+                fromChild: peer.fromPeer.fileHandleForReading, toChild: peer.toPeer.fileHandleForWriting
+            )
+        }
+    )
 }

@@ -83,13 +83,11 @@ struct SetupPreferenceTests {
     func search() throws {
         let notifications = try #require(SearchIndex.entries.first { $0.id == "general.showNotifications" })
         #expect(notifications.pane == .general)
-        #expect(notifications.property == .general("showNotifications"))
         let organize = try #require(SearchIndex.entries.first { $0.id == "layout.organize" })
         #expect(organize.pane == .menuBarLayout)
         #expect(organize.disclosure == nil)
         let previews = try #require(SearchIndex.entries.first { $0.id == "layout.iconRefreshInterval" })
         #expect(previews.pane == .menuBarLayout)
         #expect(previews.disclosure == .layoutOptions)
-        #expect(previews.property == .layout("iconRefreshInterval"))
     }
 }

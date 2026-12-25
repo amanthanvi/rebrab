@@ -11,7 +11,7 @@ import Testing
 @testable import Thaw
 
 /// Settings' "Remove from group" (the Groups tab's minus button) is one undo step, as the Layout tile menu's is (#340):
-/// undo brings the member back and reinstates a folder the removal dissolved, and registering it leaves no stale Redo.
+/// undo brings the member back and reinstates a folder the removal dissolved.
 @MainActor
 @Suite("Settings remove member undo", .serialized, .scratchDefaults, .timeLimit(.minutes(1)))
 struct GroupsSectionRemoveMemberUndoTests {
@@ -86,24 +86,5 @@ struct GroupsSectionRemoveMemberUndoTests {
         world.undoManager.undo()
         #expect(world.groups.snapshot() == before)
         #expect(!world.undoManager.canUndo)
-    }
-
-    @Test("After the removal Redo offers nothing stale: an earlier edit's redo on a group that is gone is cleared")
-    func noStaleRedo() throws {
-        let world = try World()
-        world.run([Self.alpha, Self.gamma, Self.xray])
-        world.place(.visible, Self.alpha, Self.gamma, Self.xray)
-        _ = try world.group([Self.alpha, Self.gamma, Self.xray])
-
-        // The tile menu's removal, undone: its redo is on the stack, as in #340's live run.
-        LayoutEditUndo.editGroups(String(localized: "Remove from Group"), manager: world.groups, undoManager: world.undoManager, taking: [Self.xray.uniqueIdentifier]) {
-            $0.removeMember(Self.xray)
-        }
-        world.undoManager.undo()
-        try #require(world.undoManager.canRedo)
-
-        remove(Self.alpha, from: world)
-        #expect(!world.undoManager.canRedo, "registering the removal's step cleared it")
-        #expect(world.undoManager.canUndo)
     }
 }

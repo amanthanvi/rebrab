@@ -75,9 +75,7 @@ extension ProfileSyncTests {
             }
             let setup = try ProfileSyncSetup(settings: local.settings, profiles: profiles)
             let peer = try SyncRevision.next(author: UUID(), setup: setup, after: [])
-            try SyncDirectory(folder).save(peer)
-            await sync.perform(.connect(try SyncFolder(folder)))
-            let review = try #require(sync.status.review)
+            let review = try await connectedReview(of: peer, in: folder, sync)
             await sync.perform(.receive(review: review, author: peer.author))
             #expect(sync.status.state == .invalid)
             #expect(sync.status.recovery == previous)
@@ -141,9 +139,7 @@ extension ProfileSyncTests {
                 }
                 let setup = try ProfileSyncSetup(settings: local.settings, profiles: profiles)
                 let peer = try SyncRevision.next(author: UUID(), setup: setup, after: [])
-                try SyncDirectory(folder).save(peer)
-                await sync.perform(.connect(try SyncFolder(folder)))
-                let review = try #require(sync.status.review)
+                let review = try await connectedReview(of: peer, in: folder, sync)
                 await ProfileManager.$beforeImportWrite.withValue({ name in
                     if firstWriteFails || name == "Work" { throw SyncFailure.invalid }
                 }, operation: {
@@ -230,9 +226,7 @@ extension ProfileSyncTests {
             let before = try local.snapshot()
             let incoming = try remoteSetup(changing: desk, from: local)
             let peer = try SyncRevision.next(author: UUID(), setup: incoming, after: [])
-            try SyncDirectory(folder).save(peer)
-            await sync.perform(.connect(try SyncFolder(folder)))
-            let review = try #require(sync.status.review)
+            let review = try await connectedReview(of: peer, in: folder, sync)
             #expect(sync.status.choices.first?.additions == ["Home"])
             #expect(sync.status.choices.first?.updates == [desk.name])
             #expect(try local.snapshot() == before)
@@ -262,9 +256,7 @@ extension ProfileSyncTests {
             let id = try #require(local.manager.profiles.first?.id)
             let incoming = try remoteSetup(changing: local.manager.loadProfile(id: id), from: local)
             let peer = try SyncRevision.next(author: UUID(), setup: incoming, after: [])
-            try SyncDirectory(folder).save(peer)
-            await sync.perform(.connect(try SyncFolder(folder)))
-            let token = try #require(sync.status.review)
+            let token = try await connectedReview(of: peer, in: folder, sync)
             try FileManager.default.createSymbolicLink(at: local.recovery, withDestinationURL: folder)
             await sync.perform(.receive(review: token, author: peer.author))
             #expect(sync.status.state == .backup)
@@ -325,6 +317,13 @@ extension ProfileSyncTests {
         var added = desk
         added.name = "Home"
         return try ProfileSyncSetup(settings: settings, profiles: [replacement, added])
+    }
+
+    /// Saves peer's revision in folder, connects sync to it and returns the review it asks for.
+    func connectedReview(of peer: SyncRevision, in folder: URL, _ sync: ProfileSync) async throws -> UUID {
+        try SyncDirectory(folder).save(peer)
+        await sync.perform(.connect(try SyncFolder(folder)))
+        return try #require(sync.status.review)
     }
 
     func withFolder(_ test: (URL, ProfileSync, ProfileSyncLocal) async throws -> Void) async throws {

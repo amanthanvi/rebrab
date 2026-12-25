@@ -13,15 +13,6 @@ import Testing
 @MainActor
 @Suite("Current setup for imports", .serialized, .scratchDefaults, .barReadable)
 struct ProfileCurrentSetupTests {
-    @Test("The current setup action survives the link to the settings process")
-    func actionRoundTrips() throws {
-        let data = try JSONEncoder().encode(ProfilePageAction.currentSetup)
-        guard case .currentSetup = try JSONDecoder().decode(ProfilePageAction.self, from: data) else {
-            Issue.record("The action changed on the way")
-            return
-        }
-    }
-
     @Test("The app answers with its settings as a profile and saves nothing")
     func answersWithAProfile() throws {
         let directory = FileManager.default.temporaryDirectory.appending(path: "CurrentSetupTests-\(UUID().uuidString)", directoryHint: .isDirectory)

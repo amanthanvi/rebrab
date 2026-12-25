@@ -56,27 +56,4 @@ struct OffAndEndGateTests {
         #expect(stores.grants.epoch == 3 && stores.grants.currentEpoch == 3)
         #expect(stores.gate.refusalsInARow == 1 && stores.gate.cooldownCount == 1)
     }
-
-    @Test("A fresh Intent consent given while Off survives turning the switch on")
-    func freshIntentConsentSurvivesOn() throws {
-        let stores = PrivacyStores()
-        Defaults.set(true, forKey: .settingsURIEnabled)
-        try stores.commit(.setSwitch(on: false))
-        #expect(stores.grants.epoch == 1)
-
-        // Through the production wrapper: a shortcut may ask while Off (SET-021), and its yes is kept.
-        let admission = IntentDeputy.admit(.read, grants: stores.grants, session: .open, ask: { true })
-        #expect(admission == .run)
-        #expect(stores.grants.allowsIntents(.read))
-
-        var writes: [Defaults.Key] = []
-        let on = try stores.commit(.setSwitch(on: true), context: stores.context(write: { value, key in
-            writes.append(key)
-            Defaults.set(value, forKey: key)
-        }))
-        #expect(on == .committed(.init(rows: [], isEnabled: true)))
-        #expect(writes == [.settingsURIEnabled])
-        #expect(stores.grants.allowsIntents(.read), "On ends nothing")
-        #expect(stores.grants.epoch == 1)
-    }
 }

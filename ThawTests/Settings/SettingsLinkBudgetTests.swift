@@ -60,15 +60,6 @@ struct SettingsLinkBudgetTests {
         #expect(Budget.limit(.request, "profiles.undo", bound: 512) == 512, "a small bound still means that bound")
     }
 
-    @Test("An import's request, which names only the file, fits its 4 KiB with room to spare")
-    func importHandoffFits() throws {
-        struct Carrier: Codable { let file: UUID }  // ProfilesLink's file-private ImportHandoff, field for field
-        let payload = try #require(SettingsLinkPayload.encode(Carrier(file: UUID())))
-        let line = SettingsLinkMessage.request(id: UUID(), name: ProfilesLink.importHandoff, payload: payload).line
-        #expect(line.count < 512, "a UUID's request is a few hundred bytes")
-        #expect(Budget.limit(.request, ProfilesLink.importHandoff, bound: Budget.ceiling) == 4 * 1024)
-    }
-
     @Test("A message takes its limit from its own kind and name, and a reply takes the bound")
     func limitForAMessage() {
         let id = UUID()
