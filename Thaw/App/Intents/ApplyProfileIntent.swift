@@ -74,6 +74,12 @@ enum ThawIntentError: Swift.Error, CustomLocalizedStringResourceConvertible {
         if ZenTriggerRefusal.refusesNow(.intent(intent), wouldOpen: wouldOpen, appState: appState) { throw ThawIntentError.zenModeIsOn }
     }
 
+    /// Throws hidingUnavailable when Rebrab can't hide or show items now.
+    @MainActor
+    static func requireHiding(_ appState: AppState) throws {
+        guard appState.menuBarManager.sectionController.isHidingAvailable else { throw ThawIntentError.hidingUnavailable }
+    }
+
     static func requireAccessibility() throws {
         guard trustOverride ?? AXHelpers.isProcessTrusted() else { throw ThawIntentError.accessibilityOff }
     }
