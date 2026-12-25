@@ -212,7 +212,7 @@ struct ModuleHostQuitTests {
     }
 
     @Test("Carbon R1: peer enrollment refuses disabled modules for all three roles and awaits in-flight launches")
-    func disabledModuleEnrollmentRefusedForAllRolesAndAwaitsInFlightLaunch() async {
+    func disabledModuleEnrollmentRefusedForAllRolesAndAwaitsInFlightLaunch() async throws {
         let system = ModuleHostTests.FakeSystem()
         system.nextPID = 200
         let triggers = system.addModule("triggers")

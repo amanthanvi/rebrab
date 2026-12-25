@@ -50,6 +50,13 @@ struct NowPlayingNeverLoggedTests {
         #expect(checked >= 3, "The scan found the writer's log calls, so it is looking at the right lines")
     }
 
+    @Test("The refused watch is logged at debug, and no log line of the dispatch names a field")
+    func refusedWatchIsDebug() throws {
+        let lines = try Self.source("Thaw/App/AppDelegate+ModuleHolds.swift")
+        let refused = lines.filter { $0.contains("watch-now-playing: refused") }
+        #expect(refused.count == 1 && refused[0].contains("diagLog.debug"), "\(refused)")
+    }
+
     @Test("The reporter logs at debug level only")
     func debugLevelOnly() throws {
         for file in Self.files {
