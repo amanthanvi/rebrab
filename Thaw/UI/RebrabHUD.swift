@@ -98,10 +98,7 @@ enum RebrabHUD {
         }
 
         let host = NSHostingView(rootView: RebrabHUDCard(symbol: symbol, text: text, tint: tint))
-        // Only this function sizes the panel. As the panel's content view the hosting view also resized
-        // the panel after each layout pass, and for some texts the two never agreed: AppKit gave up the
-        // constraint pass and the app crashed (M1 gate). So it is measured, then hosted inside a plain
-        // view that fills the panel, where it sizes nothing.
+        // Only this function sizes the panel. The host is measured first, because PanelContent stops it sizing anything.
         let fitted = host.fittingSize
         panel.contentView = PanelContent(hosting: host)
         panel.setFrame(frame(fitting: fitted, placement: placement, on: screen), display: true)

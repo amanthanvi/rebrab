@@ -50,9 +50,7 @@ extension SettingsURIHandler {
                     ProfileApplyOrigin.automatic(.init(profileID: profileID, source: .trigger, conditionGeneration: $0))
                 } ?? .manual(.uri)
                 let applied = try await ProfileApplication.$triggerRequestID.withValue(episode == nil ? nil : requestId) {
-                    try await ProfileSwitchConfirmation.$externalRequest.withValue(true) {
-                        try await environment.applyProfile(profileID, origin, episode == nil ? nil : retryCompleted)
-                    }
+                    try await environment.applyProfile(profileID, origin, episode == nil ? nil : retryCompleted)
                 }
                 result = applied
                 outcome = LauncherProfileApplyOutcome(result: applied)

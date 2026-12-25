@@ -150,12 +150,7 @@ enum LayoutItemListDrop {
 
     struct Destination {
         let section: MenuBarSectionName
-        let beforeRowID: String?
-
-        init(section: MenuBarSectionName, beforeRowID: String? = nil) {
-            self.section = section
-            self.beforeRowID = beforeRowID
-        }
+        var beforeRowID: String?
 
         func command(for ids: [String], in snapshot: LayoutBatchMoveSnapshot) -> LayoutBatchMove? {
             guard !ids.isEmpty, Set(ids).count == ids.count, ids.allSatisfy({ snapshot.entry($0) != nil }),

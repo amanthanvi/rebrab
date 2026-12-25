@@ -29,15 +29,10 @@ extension ThawBarPanel {
         else { return }
         guard ideal != frame.size || targetScreen != nil else { return }
         if ideal != frame.size {
-            setFrame(NSRect(origin: frame.origin, size: ideal), for: binding)
+            showing.environment.setFrame(self, NSRect(origin: frame.origin, size: ideal))
         }
         // Reopening on another screen still needs placement when size is unchanged.
         updateOrigin(for: screen, binding: binding)
-    }
-
-    private func setFrame(_ frame: NSRect, for binding: ThawBarShowing.Binding) {
-        guard showing.isCurrent(binding) else { return }
-        showing.environment.setFrame(self, frame)
     }
 
     /// The live status window can move displays before the AX cache catches up.

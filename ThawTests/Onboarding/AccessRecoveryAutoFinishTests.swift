@@ -52,12 +52,6 @@ struct AccessRecoveryAutoFinishTests {
         answered.permissions.stopAllChecks()
     }
 
-    @Test("Only the access screen finishes by itself; the welcome waits for Continue")
-    func onlyRecovery() {
-        #expect(ThawPermissionsView.finishesByItself(.recovery))
-        #expect(!ThawPermissionsView.finishesByItself(.onboarding))
-    }
-
     @Test("The automatic finish launches the engine once and opens no Settings window; a later finish starts nothing")
     func automaticFinish() {
         let stubbed = Permissions(granted: true)

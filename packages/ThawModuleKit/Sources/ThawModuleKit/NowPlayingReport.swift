@@ -351,6 +351,11 @@ public struct NowPlayingReport: Codable, Equatable, Sendable {
         host: Host,
         ownerUID: uid_t = getuid()
     ) -> NowPlayingReport? {
+        checkedBytes(at: url, ownerUID: ownerUID).flatMap { decode($0, host: host) }
+    }
+
+    /// The file's bytes under every check `read(at:host:ownerUID:)` makes except the version and the host's.
+    public static func checkedBytes(at url: URL, ownerUID: uid_t = getuid()) -> Data? {
         let descriptor = open(url.path, O_RDONLY | O_NONBLOCK | O_CLOEXEC | O_NOFOLLOW)
         guard descriptor >= 0 else { return nil }
         let handle = FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
@@ -361,7 +366,6 @@ public struct NowPlayingReport: Codable, Equatable, Sendable {
               info.st_mode & 0o066 == 0,
               info.st_size > 0, info.st_size <= off_t(maximumFileBytes)
         else { return nil }
-        guard let data = try? handle.read(upToCount: maximumFileBytes + 1) else { return nil }
-        return decode(data, host: host)
+        return try? handle.read(upToCount: maximumFileBytes + 1)
     }
 }

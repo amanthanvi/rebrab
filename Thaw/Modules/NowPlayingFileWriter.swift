@@ -31,14 +31,7 @@ nonisolated struct NowPlayingFileSystemSink: NowPlayingFileSink {
     /// group or other access, within the cap), so an `==` here means the module would read the same: a file it would
     /// refuse is written over, not skipped.
     func currentBytes() -> Data? {
-        let descriptor = open(url.path, O_RDONLY | O_NONBLOCK | O_CLOEXEC | O_NOFOLLOW)
-        guard descriptor >= 0 else { return nil }
-        let handle = FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
-        var info = stat()
-        guard fstat(descriptor, &info) == 0, (info.st_mode & S_IFMT) == S_IFREG, info.st_uid == getuid(),
-              info.st_mode & 0o066 == 0, info.st_size <= off_t(NowPlayingReport.maximumFileBytes)
-        else { return nil }
-        return try? handle.read(upToCount: NowPlayingReport.maximumFileBytes + 1)
+        NowPlayingReport.checkedBytes(at: url)
     }
 
     @discardableResult

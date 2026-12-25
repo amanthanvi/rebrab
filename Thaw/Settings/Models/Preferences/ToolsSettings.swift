@@ -111,7 +111,12 @@ final class ToolsSettings: SettingsURIHandling {
     ) {
         let policy = persistedRotationPolicy(in: defaults)
         setRotationPolicy(policy)
-        _ = pruneItemDumpsAtLaunch(in: logDirectory, policy: policy, now: now)
+        DiagnosticLogger.pruneItemDumps(
+            in: logDirectory,
+            retentionDays: min(policy.retentionDays, DiagnosticLogger.itemDumpRetentionDays),
+            maxCount: DiagnosticLogger.itemDumpMaxCount,
+            now: now
+        )
         #if DEBUG
             // Debug builds always log, so development doesn't depend on the toggle.
             setLoggingEnabled(true)
@@ -122,22 +127,6 @@ final class ToolsSettings: SettingsURIHandling {
         #endif
         // Turned on at launch before the file opened (ThawEntryPoint.main), where its line would have been lost.
         CaptureRefusal.announceIfOn()
-    }
-
-    /// Prunes aged-out or excess `item-dump-*.json` files at launch regardless of whether Detailed logging is on.
-    @discardableResult
-    nonisolated static func pruneItemDumpsAtLaunch(
-        in directory: URL = DiagnosticLogger.shared.logDirectory,
-        policy: DiagnosticLogger.RotationPolicy = persistedRotationPolicy(),
-        now: Date = Date()
-    ) -> Int {
-        let dumpRetentionDays = min(policy.retentionDays, DiagnosticLogger.itemDumpRetentionDays)
-        return DiagnosticLogger.pruneItemDumps(
-            in: directory,
-            retentionDays: dumpRetentionDays,
-            maxCount: DiagnosticLogger.itemDumpMaxCount,
-            now: now
-        )
     }
 
     /// The stored policy, read before this model exists: logging starts first, and

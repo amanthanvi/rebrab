@@ -45,9 +45,7 @@ struct ToggleHiddenSectionIntent: AppIntent {
     @MainActor
     func perform() async throws -> some IntentResult {
         guard let appState = thawAppState() else { return .result() }
-        guard appState.menuBarManager.sectionController.isHidingAvailable else {
-            throw ThawIntentError.hidingUnavailable
-        }
+        try ThawIntentError.requireHiding(appState)
         let hidden = appState.menuBarManager.section(withName: .hidden)?.isHidden ?? false
         try ThawIntentError.refuseDuringZen(.toggleHidden, wouldOpen: hidden, appState: appState)
         HotkeyAction.toggleHiddenSection.perform(appState: appState)
@@ -67,9 +65,7 @@ struct ToggleAlwaysHiddenSectionIntent: AppIntent {
     @MainActor
     func perform() async throws -> some IntentResult {
         guard let appState = thawAppState() else { return .result() }
-        guard appState.menuBarManager.sectionController.isHidingAvailable else {
-            throw ThawIntentError.hidingUnavailable
-        }
+        try ThawIntentError.requireHiding(appState)
         let hidden = appState.menuBarManager.section(withName: .alwaysHidden)?.isHidden ?? false
         try ThawIntentError.refuseDuringZen(.toggleAlwaysHidden, wouldOpen: hidden, appState: appState)
         HotkeyAction.toggleAlwaysHiddenSection.perform(appState: appState)
@@ -89,9 +85,7 @@ struct ToggleSwapIntent: AppIntent {
     @MainActor
     func perform() async throws -> some IntentResult {
         guard let appState = thawAppState() else { return .result() }
-        guard appState.menuBarManager.sectionController.isHidingAvailable else {
-            throw ThawIntentError.hidingUnavailable
-        }
+        try ThawIntentError.requireHiding(appState)
         HotkeyAction.toggleSwap.perform(appState: appState)
         return .result()
     }
@@ -109,9 +103,7 @@ struct ToggleZenModeIntent: AppIntent {
     @MainActor
     func perform() async throws -> some IntentResult {
         guard let appState = thawAppState() else { return .result() }
-        guard appState.menuBarManager.sectionController.isHidingAvailable else {
-            throw ThawIntentError.hidingUnavailable
-        }
+        try ThawIntentError.requireHiding(appState)
         HotkeyAction.toggleZenMode.perform(appState: appState)
         return .result()
     }

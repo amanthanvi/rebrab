@@ -249,9 +249,7 @@ struct RevealMenuBarItemIntent: AppIntent {
         }
 
         let controller = appState.menuBarManager.sectionController
-        guard controller.isHidingAvailable else {
-            throw ThawIntentError.hidingUnavailable
-        }
+        try ThawIntentError.requireHiding(appState)
         try ThawIntentError.refuseDuringZen(.revealItem, wouldOpen: true, appState: appState)
         if controller.isOperational {
             // A locked section's item asks first (MB-SEC-056), binding its grant to this temporary reveal.
@@ -287,9 +285,7 @@ struct RevealHiddenSectionIntent: AppIntent {
         guard let appState = thawAppState() else {
             throw ThawIntentError.appNotReady
         }
-        guard appState.menuBarManager.sectionController.isHidingAvailable else {
-            throw ThawIntentError.hidingUnavailable
-        }
+        try ThawIntentError.requireHiding(appState)
         guard let section = appState.menuBarManager.section(withName: .hidden) else {
             return .result()
         }
@@ -315,9 +311,7 @@ struct ConcealHiddenSectionIntent: AppIntent {
         guard let appState = thawAppState() else {
             throw ThawIntentError.appNotReady
         }
-        guard appState.menuBarManager.sectionController.isHidingAvailable else {
-            throw ThawIntentError.hidingUnavailable
-        }
+        try ThawIntentError.requireHiding(appState)
         appState.menuBarManager.section(withName: .hidden)?.hideByHand()
         HiddenMenuBarItemsSnippet.reload()
         return .result()

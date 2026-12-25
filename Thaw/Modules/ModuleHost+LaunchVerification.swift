@@ -38,14 +38,13 @@ extension ModuleHost {
         armExitWatch(for: instance)
         if stopCancelledOrExpiredSpawn(identifier: identifier, attempt: attempt, instance: instance) { return }
         guard instance.process.matches(attempt.manifest, atCanonicalURL: verifiedCanonicalURL) else {
-            refuseMismatchedSpawnMetadata(identifier: identifier, attempt: attempt, instance: instance, canonicalURL: verifiedCanonicalURL)
+            Self.diagLog.error("Module \(Self.moduleLogToken(identifier)) returned mismatched bundle metadata")
+            distrustAndStop(identifier: identifier, attempt: attempt, instance: instance)
             return
         }
         attempt.phase = .verifying(instance, teamID: teamID, isVerified: false)
         startVerificationTask(for: &attempt, identifier: identifier, instance: instance, verifiedCanonicalURL: verifiedCanonicalURL, teamID: teamID)
-        record.slot = .launching(attempt)
-        slots[identifier] = record
-        syncDerivedState()
+        commitLaunchAttempt(identifier: identifier, record: &record, attempt: attempt)
     }
 
     func reduceLaunchThrew(identifier: String, opToken: UInt64, error: any Error) {
@@ -101,32 +100,6 @@ extension ModuleHost {
         return true
     }
 
-    private func refuseMismatchedSpawnMetadata(
-        identifier: String,
-        attempt: LaunchAttempt,
-        instance: OwnedInstance,
-        canonicalURL: URL
-    ) {
-        Self.diagLog.error("Module \(Self.moduleLogToken(identifier)) returned mismatched bundle metadata")
-        if var bundle = installed[identifier], Self.sameCanonicalPlace(bundle.canonicalURL, canonicalURL) {
-            bundle.verdict = .untrusted
-            bundle.revision = nextCatalogRevision()
-            installed[identifier] = bundle
-        }
-        cancelAttemptTimersAndResumeWaiters(attempt)
-        enterStopping(
-            identifier: identifier,
-            instance: instance,
-            quitSentAt: nil,
-            isExplicitRetry: false,
-            showUnresolvedWhileStopping: false,
-            exitOutcome: .refused(.untrusted),
-            reason: .verificationFailed,
-            pendingStart: nil,
-            diskChanged: attempt.diskChanged
-        )
-    }
-
     func reduceVerificationCompleted(
         identifier: String,
         opToken: UInt64,
@@ -140,7 +113,7 @@ extension ModuleHost {
               instance.identity == identity
         else { return }
 
-        if stopIfCancelledOrExpiredDuringVerify(identifier: identifier, attempt: attempt, instance: instance) { return }
+        if stopCancelledOrExpiredSpawn(identifier: identifier, attempt: attempt, instance: instance) { return }
 
         switch result {
         case .verified:
@@ -151,7 +124,8 @@ extension ModuleHost {
         case .livenessUnknown:
             scheduleLaunchLivenessPoll(identifier: identifier, record: &record, attempt: attempt, instance: instance)
         case let .untrusted(reason):
-            refusePostLaunchVerification(identifier: identifier, attempt: attempt, instance: instance, reason: reason)
+            Self.diagLog.error("Module \(Self.moduleLogToken(identifier)) failed post-launch verification: \(Self.verificationRefusalLogToken(reason))")
+            distrustAndStop(identifier: identifier, attempt: attempt, instance: instance)
         }
     }
 
@@ -163,7 +137,7 @@ extension ModuleHost {
               instance.identity == identity
         else { return }
 
-        if stopIfCancelledOrExpiredDuringVerify(identifier: identifier, attempt: attempt, instance: instance) { return }
+        if stopCancelledOrExpiredSpawn(identifier: identifier, attempt: attempt, instance: instance) { return }
 
         switch instance.process.liveness() {
         case .exited:
@@ -182,9 +156,7 @@ extension ModuleHost {
                     verifiedCanonicalURL: instance.canonicalURL,
                     teamID: teamID
                 )
-                record.slot = .launching(attempt)
-                slots[identifier] = record
-                syncDerivedState()
+                commitLaunchAttempt(identifier: identifier, record: &record, attempt: attempt)
             }
         }
     }
@@ -210,43 +182,7 @@ extension ModuleHost {
         }
     }
 
-    private func stopIfCancelledOrExpiredDuringVerify(
-        identifier: String,
-        attempt: LaunchAttempt,
-        instance: OwnedInstance
-    ) -> Bool {
-        guard attempt.cancelRequested || hostPhase != .active || environment.monotonicNow() >= attempt.callerDeadline else {
-            return false
-        }
-        if hostPhase != .active {
-            announceHostQuitIfNeeded()
-        }
-        let outcome: IdleOutcome = hostPhase != .active
-            ? .stopped
-            : (attempt.cancelRequested ? attempt.cancelOutcome : .launchFailed)
-        let reason: StopReason = outcome == .launchFailed ? .launchTimedOut : attempt.cancelReason
-        cancelAttemptTimersAndResumeWaiters(attempt)
-        enterStopping(
-            identifier: identifier,
-            instance: instance,
-            quitSentAt: nil,
-            isExplicitRetry: false,
-            showUnresolvedWhileStopping: false,
-            exitOutcome: outcome,
-            reason: reason,
-            pendingStart: hostPhase == .active ? attempt.pendingStart : nil,
-            diskChanged: attempt.diskChanged
-        )
-        return true
-    }
-
-    private func refusePostLaunchVerification(
-        identifier: String,
-        attempt: LaunchAttempt,
-        instance: OwnedInstance,
-        reason: String
-    ) {
-        Self.diagLog.error("Module \(Self.moduleLogToken(identifier)) failed post-launch verification: \(Self.verificationRefusalLogToken(reason))")
+    private func distrustAndStop(identifier: String, attempt: LaunchAttempt, instance: OwnedInstance) {
         if var bundle = installed[identifier], Self.sameCanonicalPlace(bundle.canonicalURL, instance.canonicalURL) {
             bundle.verdict = .untrusted
             bundle.revision = nextCatalogRevision()
@@ -329,9 +265,7 @@ extension ModuleHost {
             guard !Task.isCancelled else { return }
             self?.transition(identifier, on: .launchLivenessPollTick(opToken: opToken, identity: instance.identity))
         }
-        record.slot = .launching(nextAttempt)
-        slots[identifier] = record
-        syncDerivedState()
+        commitLaunchAttempt(identifier: identifier, record: &record, attempt: nextAttempt)
     }
 
     /// Confirmed-dead early exit during launch: routes straight to crash policy WITHOUT ever entering `.running` (Ruling 4).

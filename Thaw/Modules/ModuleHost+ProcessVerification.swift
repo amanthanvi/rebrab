@@ -29,12 +29,7 @@ extension ModuleHost {
         guard start.tv_sec >= 0, start.tv_usec >= 0, start.tv_sec > 0 || start.tv_usec > 0 else {
             return nil
         }
-        let sec = UInt64(start.tv_sec)
-        let usec = UInt64(start.tv_usec)
-        let (micros, overflow) = sec.multipliedReportingOverflow(by: 1_000_000)
-        guard !overflow else { return nil }
-        let (total, addOverflow) = micros.addingReportingOverflow(usec)
-        return addOverflow ? nil : total
+        return UInt64(start.tv_sec) * 1_000_000 + UInt64(start.tv_usec)
     }
 
     static nonisolated func queryKernelProc(pid: pid_t) -> KernelProcQuery {
@@ -58,7 +53,7 @@ extension ModuleHost {
         )
     }
 
-    /// Resolves three-state ownership and positive kernel start time directly from the OS launch result.
+    /// Resolves ownership and positive kernel start time directly from the OS launch result.
     /// Ownership is `.positivelyAttributed` iff `createsNewInstance == true` AND `initialQuery` returns
     /// a complete matching `kinfo_proc` with a positive `startTime`; otherwise `.unknown`.
     static nonisolated func launchAttribution(

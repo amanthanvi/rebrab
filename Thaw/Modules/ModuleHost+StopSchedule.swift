@@ -77,7 +77,6 @@ extension ModuleHost {
             await waitRetry(min(delay, remaining))
             guard !Task.isCancelled, let activeHost = host() else { return }
             activeHost.transition(identifier, on: .stopTick(stopToken: stopToken, phase: phase, identity: identity))
-            guard activeHost.isStopActive(identifier: identifier, stopToken: stopToken, phase: phase) else { return }
         }
         guard !Task.isCancelled, let currentHost = host(), currentHost.isStopActive(identifier: identifier, stopToken: stopToken, phase: phase) else { return }
         currentHost.transition(identifier, on: .stopTimedOut(stopToken: stopToken, phase: phase, identity: identity))
@@ -99,7 +98,6 @@ extension ModuleHost {
             await waitRetry(min(delay, remaining))
             guard !Task.isCancelled, let activeHost = host() else { return }
             activeHost.transition(identifier, on: .stopTick(stopToken: stopToken, phase: .retryGrace, identity: identity))
-            guard activeHost.isStopActive(identifier: identifier, stopToken: stopToken, phase: .retryGrace) else { return }
         }
         for _ in 0 ..< 16 {
             guard !Task.isCancelled, let currentHost = host(), currentHost.isStopActive(identifier: identifier, stopToken: stopToken, phase: .retryGrace) else { return }

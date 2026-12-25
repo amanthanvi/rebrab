@@ -154,7 +154,7 @@ nonisolated enum SettingsLinkBudget {
         case let .status(topic, _): Key(kind: .status, name: topic)
         case .reply: nil
         case .show, .shownInApp, .settingsChanged, .storeChanged, .openInApp, .pageChanged, .quit:
-            Key(kind: .event, name: eventName(message) ?? hostEventName(message) ?? "")
+            Key(kind: .event, name: eventName(message) ?? "")
         }
     }
 
@@ -164,16 +164,10 @@ nonisolated enum SettingsLinkBudget {
         case .shownInApp: "shownInApp"
         case .settingsChanged: "settingsChanged"
         case .storeChanged: "storeChanged"
-        case .openInApp, .pageChanged, .quit, .request, .command, .status, .reply: nil
-        }
-    }
-
-    private static func hostEventName(_ message: SettingsLinkMessage) -> String? {
-        switch message {
         case .openInApp: "openInApp"
         case .pageChanged: "pageChanged"
         case .quit: "quit"
-        case .show, .shownInApp, .settingsChanged, .storeChanged, .request, .command, .status, .reply: nil
+        case .request, .command, .status, .reply: nil
         }
     }
 

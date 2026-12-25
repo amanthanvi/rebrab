@@ -90,6 +90,13 @@ extension AppDelegate {
             }
             return false
         }
+        func endMintedGrant() {
+            guard let mintedItemGrantID else { return }
+            state.menuBarManager.revealGate.endItemGrant(
+                SectionLayoutRecord.key(identifier),
+                id: mintedItemGrantID
+            )
+        }
         // Match the admitted candidate by BOTH identifier and admitted process PID,
         // carrying the exact admitted authorization and owned item grant without re-admitting.
         guard let authorization,
@@ -99,12 +106,7 @@ extension AppDelegate {
                   $0.uniqueIdentifier == identifier && state.itemManager.resolvedPID(for: $0) == pid
               })
         else {
-            if let mintedItemGrantID {
-                state.menuBarManager.revealGate.endItemGrant(
-                    SectionLayoutRecord.key(identifier),
-                    id: mintedItemGrantID
-                )
-            }
+            endMintedGrant()
             return false
         }
         let outcome = await state.itemManager.activate(
@@ -120,12 +122,7 @@ extension AppDelegate {
         }
         // Defensive cleanup if activate returned before clickConcealedItem adopted the grant
         // (for example, no display resolved or missing menuBarManager back-reference).
-        if let mintedItemGrantID {
-            state.menuBarManager.revealGate.endItemGrant(
-                SectionLayoutRecord.key(identifier),
-                id: mintedItemGrantID
-            )
-        }
+        endMintedGrant()
         return false
     }
 
@@ -189,12 +186,9 @@ extension AppDelegate {
         press: @MainActor (String?, PressAuthorization?, UInt64?) async -> Bool
     ) async -> Bool {
         guard deputy?.isStillValid() != false, !gate.isTerminating else { return false }
-        let generationBefore = gate.securityGeneration
         // During Zen the press by process is off, as under a lock: one candidate, pressed only if on show (MB-REV-016b).
         if !gate.isAnyLockOn, gate.menuBarManager?.isZenModeActive != true {
-            guard gate.securityGeneration == generationBefore,
-                  let authorization = gate.processOnlyAuthorization(bundle: bundle, deputy: deputy)
-            else {
+            guard let authorization = gate.processOnlyAuthorization(bundle: bundle, deputy: deputy) else {
                 return false
             }
             return await press(nil, authorization, nil)

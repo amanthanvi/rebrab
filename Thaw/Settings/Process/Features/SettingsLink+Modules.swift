@@ -99,17 +99,12 @@ extension ModuleHost {
         case let .open(url):
             guard let module = modules[url], let identifier = module.manifest?.identifier else { break }
             mirror(modules: modules, enabledIdentifiers: enabledIdentifiers.union([identifier]))
-            yieldActivationToHost()
+            // Only to the authenticated host, never straight to a mirrored PID, which may be another program by now. The
+            // host activates the module once its reopen succeeds.
+            SettingsProcessParentAuth.yieldActivationToHost()
             remote.perform(ModulesLink.start, ModulesLink.Start(identifier: identifier))
         }
         return true
-    }
-
-    /// The settings process is in front, so it yields activation only to its authenticated parent host app
-    /// (never directly to a raw mirrored PID without incarnation verification); the host performs
-    /// verified activation on the exact module instance after reopen succeeds.
-    private func yieldActivationToHost() {
-        SettingsProcessParentAuth.yieldActivationToHost()
     }
 }
 

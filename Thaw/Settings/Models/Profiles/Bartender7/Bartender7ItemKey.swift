@@ -59,14 +59,6 @@ nonisolated enum Bartender7ItemKey: Equatable {
         return MenuBarItemTag.canonicalPersistentIdentifier(Self.rebrabNamespaced(namespace: namespace, title: title))
     }
 
-    var bundleID: String? {
-        switch self {
-        case let .item(namespace, _): namespace
-        case let .app(bundleID): bundleID
-        case .bartender, .spacer, .group, .marker, .unknownApp, .unreadable: nil
-        }
-    }
-
     /// Reads a key of either family. knownBundleIDs settles where a hyphenated
     /// key splits, because bundle identifiers and autosave names may both hold hyphens.
     static func parse(_ raw: String, knownBundleIDs: Set<String>) -> Self {

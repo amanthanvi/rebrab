@@ -10,25 +10,9 @@ import MenuBarControl
 import MenuBarControlCore
 import MenuBarModel
 
-nonisolated enum OrderPolicyLimit: Hashable, Sendable {
-    case manualVisible
-    case macOSOverflow
-    case unlistedAppleItem
-    case testingWriteScope
-    case tooFewComparableItems
-    case unorderableOrUnpairableItem
-    case presentationOrRevealHold
-}
-
 nonisolated struct OrderPolicyExclusion: Hashable, Sendable {
-    enum Scope: Hashable, Sendable {
-        case identifier(String)
-        case key(ItemKey)
-        case section(MenuBarSectionName)
-    }
-
-    let limit: OrderPolicyLimit
-    let scope: Scope
+    let limit: ProfileApplyResult.Limit
+    let section: MenuBarSectionName
 }
 
 /// Evidence from one order-table request, including possible mutations that could not be read back.
@@ -47,7 +31,6 @@ nonisolated struct OrderWriteOutcome: Sendable {
     /// What the caller asked to write, so a refusal before any plan still names its keys (A-S3).
     var operation: MechanismPositionStore.WriteOperation?
     var requested: [ItemKey] = []
-    var exclusions: Set<OrderPolicyExclusion> = []
     var planned: [PositionChange] = []
     var committed: [PositionChange] = []
     var possiblyTouched: [PositionChange] = []

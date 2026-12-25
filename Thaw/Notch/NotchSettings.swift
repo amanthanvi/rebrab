@@ -206,16 +206,17 @@ final class NotchSettings {
         }
         isEnabled = storedSwitch(.isEnabled, fallback: false)
         opensOnHover = storedSwitch(.opensOnHover, fallback: true)
-        hoverDelay = Self.clampedDelay(store.object(forKey: Key.hoverDelay.rawValue) as? Double, fallback: 0.3)
+        hoverDelay = Self.clamped(store.object(forKey: Key.hoverDelay.rawValue) as? Double, to: 0 ... 5, fallback: 0.3)
         opensOnClick = storedSwitch(.opensOnClick, fallback: true)
-        autoHideDelay = Self.clampedDelay(store.object(forKey: Key.autoHideDelay.rawValue) as? Double, fallback: 0.4)
+        autoHideDelay = Self.clamped(store.object(forKey: Key.autoHideDelay.rawValue) as? Double, to: 0 ... 5, fallback: 0.4)
         defaultPage = (store.string(forKey: Key.defaultPage.rawValue)).map(ModuleID.init(rawValue:))
         enabledModules = Set((store.array(forKey: Key.enabledModules.rawValue) as? [String] ?? []).map(ModuleID.init(rawValue:)))
         moduleOrder = (store.array(forKey: Key.moduleOrder.rawValue) as? [String] ?? []).map(ModuleID.init(rawValue:))
-        earWidth = Self.clampedEarWidth(store.object(forKey: Key.earWidth.rawValue) as? Double)
+        earWidth = Self.clamped(store.object(forKey: Key.earWidth.rawValue) as? Double, to: Self.earWidths, fallback: Self.defaultEarWidth)
         displayChoice = (store.string(forKey: Key.displayChoice.rawValue)).flatMap(NotchDisplayChoice.init(rawValue:)) ?? .default
         showsWithoutNotch = storedSwitch(.showsWithoutNotch, fallback: true)
-        hotkeyHold = Self.clampedHotkeyHold(store.object(forKey: Key.hotkeyHold.rawValue) as? Double)
+        // 0 means until closed.
+        hotkeyHold = Self.clamped(store.object(forKey: Key.hotkeyHold.rawValue) as? Double, to: 0 ... 60, fallback: Self.defaultHotkeyHold)
         filesHold = storedHold(.filesHold)
         clipboardHold = storedHold(.clipboardHold)
         appearance = (store.string(forKey: Key.appearance.rawValue)).flatMap(IslandAppearance.init(rawValue:)) ?? .black
@@ -237,22 +238,9 @@ final class NotchSettings {
         return number
     }
 
-    /// A hold kept between 0 (until closed) and 60 seconds.
-    static func clampedHotkeyHold(_ value: Double?) -> Double {
-        guard let value, value.isFinite else { return defaultHotkeyHold }
-        return min(max(value, 0), 60)
-    }
-
-    /// An ear width kept within what Settings offers.
-    static func clampedEarWidth(_ value: Double?) -> Double {
-        guard let value, value.isFinite else { return defaultEarWidth }
-        return min(max(value, earWidths.lowerBound), earWidths.upperBound)
-    }
-
-    /// Delays are kept between 0 and 5 seconds.
-    static func clampedDelay(_ value: Double?, fallback: Double) -> Double {
+    private static func clamped(_ value: Double?, to range: ClosedRange<Double>, fallback: Double) -> Double {
         guard let value, value.isFinite else { return fallback }
-        return min(max(value, 0), 5)
+        return min(max(value, range.lowerBound), range.upperBound)
     }
 
     private func save(_ value: Any?, _ key: Key, changed: Bool) {

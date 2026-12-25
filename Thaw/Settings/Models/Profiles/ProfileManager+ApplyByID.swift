@@ -13,13 +13,11 @@ extension ProfileManager {
     func applyProfileAwaitingLayout(
         id: UUID,
         to appState: AppState,
-        spacingRelaunchApproved: Bool = false,
         origin: ProfileApplyOrigin = .manual(.menu),
         onReadableRetryCompletion: ((ProfileApplyResult) -> Void)? = nil
     ) async throws -> (profile: Profile, result: ProfileApplyResult) {
         let profile = try loadProfile(id: id)
         let task = ProfileApplication(manager: self, appState: appState).start(profile, options: .init(
-            spacingRelaunchApproved: spacingRelaunchApproved,
             origin: origin,
             onReadableRetryCompletion: onReadableRetryCompletion
         ))

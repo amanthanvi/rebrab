@@ -16,11 +16,9 @@ nonisolated extension HandoffDirectory {
         !(kill(pid, 0) == -1 && errno == ESRCH)
     }
 
-    /// Removes each `<pid>-<UUID>` directory under `root/rebrab-link` whose PID isn't this process's and isn't alive: an
-    /// acceptable directory of ownerUID's by `fstatat(NOFOLLOW)`, opened `O_DIRECTORY | O_NOFOLLOW` as the same file, its
-    /// `import-<UUID>` files removed, and then the name through `removeDirectoryIfUnchanged` with the opened directory's identity.
-    /// Anything else in it keeps it. `beforeRemoving` runs before that final removal (tests swap the name there). Returns how
-    /// many directories it removed.
+    /// Removes the `<pid>-<UUID>` directories under `root/rebrab-link` whose process, never this one, isn't alive. Anything in one
+    /// besides its `import-<UUID>` files keeps it. `beforeRemoving` runs before the final removal (tests swap the name there).
+    /// Returns how many directories it removed.
     @discardableResult
     static func sweep(
         root: URL,

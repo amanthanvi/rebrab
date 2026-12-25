@@ -218,7 +218,7 @@ struct ProfileSettingsPane: View {
             hasProfiles: !profileManager.profiles.isEmpty,
             importProfiles: importProfile,
             importFromApp: openAppImport,
-            addMacOSDefaults: addMacOSDefaultsProfile,
+            addMacOSDefaults: { runner.run(.createMacOSDefaults) },
             exportProfiles: exportAllProfiles
         )
     }

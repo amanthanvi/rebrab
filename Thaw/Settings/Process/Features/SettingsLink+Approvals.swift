@@ -153,15 +153,9 @@ enum ApprovalsSettingsLink {
                     return try commit(change, context: context)
                 } catch is UncertainEdit {
                     // The app acted on part of it: the pane marks it unconfirmed, as it does in the app, with no error text.
-                    guard let encoded = SettingsLinkPayload.encode(Outcome.unconfirmed) else {
-                        throw SettingsRequestError.unreadable
-                    }
-                    return encoded
+                    return try encoded(.unconfirmed)
                 } catch let refusal as EditError {
-                    guard let encoded = SettingsLinkPayload.encode(Outcome.refused(refusal)) else {
-                        throw SettingsRequestError.unreadable
-                    }
-                    return encoded
+                    return try encoded(.refused(refusal))
                 }
             },
             snapshot: { payload in

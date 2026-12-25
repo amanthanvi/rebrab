@@ -49,14 +49,9 @@ extension NotchSuiteController {
         }
     }
 
-    /// The shortcut for one action, by its key, for its recorder in the Notch pane.
-    func hotkey(forKey key: String) -> Hotkey? {
-        hotkeys[key]
-    }
-
     /// Runs the action a notch shortcut is bound to.
     func performHotkey(_ hotkey: Hotkey) {
-        guard let key = hotkeyActionMap[ObjectIdentifier(hotkey)] else { return }
+        guard let key = hotkey.owner?.id else { return }
         hotkeyActions.first { $0.key == key }?.action.perform()
     }
 
@@ -93,7 +88,6 @@ extension NotchSuiteController {
             hotkey.disable()
         }
         hotkeys.removeAll()
-        hotkeyActionMap.removeAll()
         guard let appState else { return }
         let store = HotkeyBindingStore.notch
         let saved = store.rawBindings()
@@ -103,7 +97,6 @@ extension NotchSuiteController {
             if let data = saved[key], let combination = try? HotkeyBindingStore.combination(from: data) {
                 hotkey.keyCombination = combination
             }
-            hotkeyActionMap[ObjectIdentifier(hotkey)] = key
             hotkey.keyCombinationDidChange = { [weak hotkey] in
                 try? store.set(hotkey?.keyCombination, for: key)
             }

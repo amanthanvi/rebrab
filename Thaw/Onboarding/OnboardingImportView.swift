@@ -5,7 +5,6 @@
 //  Copyright (C) 2026 Rebrab contributors
 //  Licensed under the GNU GPLv3
 
-import AppKit
 import SwiftUI
 import ThawUI
 
@@ -82,7 +81,9 @@ struct OnboardingImportView: View {
     /// Opens the sheet as the profile page does, then shows what the first app found would bring over.
     private func openImport() {
         let services = OnboardingImportOffer.services(
-            chooseFile: { source in Self.chooseFile(for: source) },
+            chooseFile: { source in
+                ProfileSettingsPane.FileChoosers().openSetup(MenuBarAppImportReader.fileTypes(for: source), source.displayName)
+            },
             apply: { data, done in
                 guard let importModel else { return done(.notStarted) }
                 runner(for: importModel).importProfiles(data, then: done)
@@ -107,15 +108,6 @@ struct OnboardingImportView: View {
             undoManager: nil,
             errorMessage: Binding(get: { model.errorMessage }, set: { model.errorMessage = $0 })
         )
-    }
-
-    private static func chooseFile(for source: MenuBarAppImportSource) -> URL? {
-        let panel = NSOpenPanel()
-        panel.allowedContentTypes = MenuBarAppImportReader.fileTypes(for: source)
-        panel.allowsMultipleSelection = false
-        panel.canChooseDirectories = false
-        panel.message = String(localized: "Choose the settings file exported from \(source.displayName).")
-        return panel.runModal() == .OK ? panel.url : nil
     }
 }
 

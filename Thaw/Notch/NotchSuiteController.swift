@@ -84,7 +84,6 @@ final class NotchSuiteController {
     /// The HUDs' admission watchers (S10), told whenever an input changes.
     @ObservationIgnored var hudInputHandlers: [UUID: @MainActor (HUDInputKind) -> Void] = [:]
     var hotkeys: [String: Hotkey] = [:]
-    @ObservationIgnored var hotkeyActionMap: [ObjectIdentifier: String] = [:]
     /// The running modules the shortcuts were last built for.
     @ObservationIgnored var hotkeyModules: Set<ModuleID> = []
     @ObservationIgnored private var isSetUp = false
@@ -347,11 +346,6 @@ extension NotchSuiteController {
 }
 
 extension NotchSuiteController {
-    /// Closes any open tray.
-    func closeTray() {
-        island?.closeTray()
-    }
-
     /// Opens the tray on the pointer's screen, or closes it there, for the shortcut and menu.
     func toggleTray() {
         island?.toggleTray(holdFor: settings.shortcutHold())

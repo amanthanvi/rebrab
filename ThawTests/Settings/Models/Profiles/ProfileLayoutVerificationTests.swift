@@ -61,7 +61,7 @@ struct ProfileLayoutVerificationTests {
     }
 
     @MainActor
-    @Test("Required refused writes are proved by the ledger, while exclusions or a later write discharge them")
+    @Test("Required refused writes are proved by the ledger, while a later write discharges them")
     func aProvedRefusalCannotBecomeASuccess() {
         let key = ItemKey("alpha-key")
         let change = PositionChange(key: key, from: 20, to: 40)
@@ -73,9 +73,6 @@ struct ProfileLayoutVerificationTests {
         #expect(Verification.verdict(for: expected, first: nil, afterSettle: nil, requiredRefusalProved: required)
             == .failed(.requiredWriteRefused, limits: [.macOSOverflow]))
         report.noteOutcome(OrderWriteOutcome(disposition: .committed, committed: [change], possiblyTouched: [change]))
-        #expect(!report.refusedRequiredOrder(in: [key]))
-        report.noteExclusion(.testingWriteScope, scope: .key(key))
-        report.noteOutcome(refused)
         #expect(!report.refusedRequiredOrder(in: [key]))
     }
 

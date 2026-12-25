@@ -45,15 +45,9 @@ enum ProfileDeletion {
         } else {
             staged.insert(restored, at: min(max(index, 0), staged.count))
         }
-        if let uuid = metadata.associatedDisplayUUID {
-            ProfileAssociations.assignDisplay(uuid, name: metadata.associatedDisplayName, to: metadata.id, in: &staged)
-        }
-        if let set = metadata.associatedDisplaySet {
-            ProfileAssociations.assignDisplaySet(set, to: metadata.id, in: &staged)
-        }
-        if let key = metadata.associatedSpaceKey {
-            ProfileAssociations.assignSpace(key, name: metadata.associatedSpaceName, to: metadata.id, in: &staged)
-        }
+        ProfileAssociations.assignDisplay(metadata.associatedDisplayUUID, name: metadata.associatedDisplayName, to: metadata.id, in: &staged)
+        ProfileAssociations.assignDisplaySet(metadata.associatedDisplaySet, to: metadata.id, in: &staged)
+        ProfileAssociations.assignSpace(metadata.associatedSpaceKey, name: metadata.associatedSpaceName, to: metadata.id, in: &staged)
         return staged
     }
 

@@ -41,7 +41,7 @@ enum DisplayIdentifyOverlay {
             let card = DisplayIdentifyCard(number: numbers[cgID], name: name.isEmpty ? String(localized: "Display") : name)
             // Inside a plain content view the hosting view can't resize the panel this sets (see PanelContent).
             panel.contentView = PanelContent(hosting: NSHostingView(rootView: card))
-            panel.setFrame(frame(centeredOn: screen), display: true)
+            panel.setFrame(frame(centeredIn: screen.frame), display: true)
             present(panel)
         }
 
@@ -73,10 +73,6 @@ enum DisplayIdentifyOverlay {
     }
 
     /// Use a fixed card size rather than screen-proportional labels for comparable display identification.
-    private static func frame(centeredOn screen: NSScreen) -> NSRect {
-        frame(centeredIn: screen.frame)
-    }
-
     /// The card centred in a display's frame, in whole points, so the panel and its content agree on one size.
     static func frame(centeredIn screenFrame: CGRect) -> NSRect {
         let size = CGSize(width: 320, height: 132)
