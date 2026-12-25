@@ -164,14 +164,16 @@ struct SenderTextTests {
             for shown in [SenderText.display(text), SenderText.displayPath(text), SenderText.full(text)] {
                 #expect(shown.unicodeScalars.count <= SenderText.maximumPathScalars + 1)
                 #expect(shown.count <= SenderText.maximumPathScalars)
-                for character in shown where character != "…" {
-                    #expect(character.unicodeScalars.count <= SenderText.maximumScalarsPerCluster + 1)
+                // One expectation per text, not per scalar: recording millions of passing ones took most of the test's time.
+                let crowded = shown.first { $0 != "…" && $0.unicodeScalars.count > SenderText.maximumScalarsPerCluster + 1 }
+                #expect(crowded == nil)
+                // Only an emoji's own joiner and variation selector are left of the invisibles.
+                let unclean = shown.unicodeScalars.first { scalar in
+                    guard scalar != "…" else { return false }
+                    let invisible = scalar.properties.isDefaultIgnorableCodePoint && scalar.value != 0x200D && scalar.value != 0xFE0F
+                    return scalar.properties.isQuotationMark || invisible || [0x0A, 0x2028, 0x202E].contains(scalar.value)
                 }
-                for scalar in shown.unicodeScalars where scalar != "…" {
-                    // Only an emoji's own joiner and variation selector are left of the invisibles.
-                    #expect(!scalar.properties.isQuotationMark && (!scalar.properties.isDefaultIgnorableCodePoint || scalar.value == 0x200D || scalar.value == 0xFE0F))
-                    #expect(scalar.value != 0x0A && scalar.value != 0x2028 && scalar.value != 0x202E)
-                }
+                #expect(unclean == nil)
             }
             #expect(SenderText.display(text).count <= SenderText.maximumCharacters + 1)
         }
