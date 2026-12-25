@@ -230,13 +230,13 @@ extension SwapController {
         var unreadItems: Set<String> = []
     }
 
-    /// Polls, up to 4 s, until each expected item is drawn again where it was before the swap: inline if it was inline,
+    /// Polls, up to 16 times (4 s), until each expected item is drawn again where it was before the swap: inline if it was inline,
     /// either way if it was in macOS's overflow. Nil when stopped.
     private func confirmBack(_ env: SwapEnvironment, expected: [String: SwapPlace], generation: Int) async -> Seen? {
         var pending = expected
         var last: [String: SwapPlace]?
         for _ in 0 ..< 16 where !pending.isEmpty {
-            try? await Task.sleep(for: .milliseconds(250))
+            try? await Task.sleep(for: confirmPause)
             guard isCurrent(generation) else { return nil }
             if let read = await env.drawn(Set(pending.keys)) {
                 pending = pending.filter { read[$0.key]?.satisfies($0.value) != true }

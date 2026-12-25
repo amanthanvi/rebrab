@@ -253,16 +253,7 @@ enum SettingsURIApprovalAlert {
     ) -> Outcome {
         let start = now()
         let bound = Duration.seconds(timeout)
-        let watch = Timer(timeInterval: boundTick, repeats: true) { _ in
-            MainActor.assumeIsolated {
-                if shouldClose() {
-                    stopOwned(withdrawnResponse)
-                } else if start.duration(to: now()) >= bound {
-                    stopOwned(timedOutResponse)
-                }
-            }
-        }
-        RunLoop.current.add(watch, forMode: .common)
+        let watch = watch(bound: bound, since: start, now: now, shouldClose: shouldClose)
         defer { watch.invalidate() }
         let response = modal(make(display))
         return boundedOutcome(of: response, elapsed: start.duration(to: now()), bound: bound)

@@ -38,6 +38,8 @@ final class SwapController {
     @ObservationIgnored private(set) var generation = 0
     /// How long a swap waits for a Layout edit still applying before it refuses.
     @ObservationIgnored var layoutEditWait = Duration.seconds(5)
+    /// The pause before each look at whether a swap back landed (confirmBack).
+    @ObservationIgnored var confirmPause = Duration.milliseconds(250)
 
     /// Whether a swap is landing or a swap back is writing.
     var isBusy: Bool {
