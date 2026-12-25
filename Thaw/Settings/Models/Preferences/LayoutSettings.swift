@@ -110,6 +110,11 @@ final class LayoutSettings: SettingsURIHandling {
         }
     }
 
+    /// Per-app hiding can't move items aside for a moment, so the switch does nothing there.
+    var hidesItemsThatDoNotFit: Bool {
+        enableMenuBarItemOverflow && !enableNativeAppHiding
+    }
+
     var makeRoomForOverflow = Defaults.DefaultValue.makeRoomForOverflow {
         didSet {
             guard oldValue != makeRoomForOverflow else { return }

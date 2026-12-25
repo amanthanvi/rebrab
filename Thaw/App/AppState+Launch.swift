@@ -85,8 +85,20 @@ extension AppState {
             seenOnboardingVersion: Defaults.integer(forKey: .onboardingVersion),
             currentOnboardingVersion: Constants.currentOnboardingVersion,
             replayRequested: replayRequested,
-            pendingAccessRecovery: accessRecovery.pending
+            pendingAccessRecovery: accessRecovery.pending,
+            owesPlacementQuestion: !ReducedModeController.isChosen && settings.displaySettings.owesPlacementQuestion
         )
+    }
+
+    /// Opens what the launch still owes the user. The placement question asks for no access, so it leaves the
+    /// recovery window's state alone and the menu bar runs behind it.
+    func openLaunchWindow(for stage: OnboardingSequencer.Stage) {
+        switch stage {
+        // Set up and owed nothing: turning the Bar off later is an answer, not a reason to ask.
+        case .none: settings.displaySettings.noteAskedForPlacement()
+        case .placement: openWindow(.permissions)
+        case .onboarding, .recovery: openPermissionsWindowOnce()
+        }
     }
 
     func launchWithoutPermissions() {

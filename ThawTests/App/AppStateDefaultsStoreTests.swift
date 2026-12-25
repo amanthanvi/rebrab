@@ -85,7 +85,7 @@ struct AppStateDefaultsStoreTests {
     func displaySettingsUseTheirStore() {
         let store = suites.store()
         let writer = DisplaySettingsManager(store: store)
-        let configuration = DisplayThawBarConfiguration.defaultConfiguration.withUseThawBar(true)
+        let configuration = DisplayThawBarConfiguration.defaultConfiguration.withUseThawBar(false)
         writer.configurations = ["display": configuration]
         writer.globalConfiguration = configuration
         writer.knownDisplays = ["display": KnownDisplay(name: "Desk", hasNotch: false)]

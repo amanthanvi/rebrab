@@ -8,6 +8,32 @@
 import SwiftUI
 import ThawUI
 
+/// Where the pointer rests to show hidden items. Only while hover is on.
+struct HoverAreaRow: View {
+    @Bindable var settings: VisibilitySettings
+    /// Whether Rebrab's icon is in the menu bar.
+    let showsIcon: Bool
+
+    var body: some View {
+        if settings.showOnHover {
+            ThawPicker("Hover over", selection: $settings.hoverArea) {
+                ForEach(HoverRevealArea.allCases) { area in
+                    Text(area.localized).tag(area)
+                }
+            }
+            .disabled(!showsIcon)
+            .settingsSearchAnchor("visibility.hoverArea")
+            .annotation {
+                if showsIcon {
+                    Text("Where the pointer rests to show hidden items.")
+                } else {
+                    Text("The \(Constants.displayName) icon is off, so hovering uses empty menu bar space.")
+                }
+            }
+        }
+    }
+}
+
 /// How long the pointer rests before hovering shows hidden items. Only while hover is on.
 struct HoverDelayRow: View {
     @Bindable var settings: VisibilitySettings
@@ -16,7 +42,7 @@ struct HoverDelayRow: View {
         if settings.showOnHover {
             SecondsSliderRow("Hover delay", value: $settings.showOnHoverDelay, in: 0 ... 5, step: 0.1)
                 .settingsSearchAnchor("visibility.showOnHoverDelay")
-                .annotation("How long the pointer rests on the menu bar before hidden items show.")
+                .annotation("How long the pointer rests there before hidden items show.")
         }
     }
 }
@@ -59,6 +85,7 @@ struct SwapOnIconClickToggle: View {
 #if DEBUG
     #Preview("Visibility timing") {
         VisibilitySettingsPreview { settings in
+            HoverAreaRow(settings: settings, showsIcon: true)
             HoverDelayRow(settings: settings)
             TooltipDelayRow(settings: settings)
             RehideDelayRow(settings: settings)

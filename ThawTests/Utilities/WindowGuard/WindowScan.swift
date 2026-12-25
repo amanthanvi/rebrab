@@ -32,7 +32,8 @@ nonisolated enum WindowScan {
                   let alpha = window[kCGWindowAlpha as String] as? Double, alpha > 0,
                   let boundsDictionary = window[kCGWindowBounds as String] as? NSDictionary,
                   let bounds = CGRect(dictionaryRepresentation: boundsDictionary),
-                  displays.contains(where: { $0.intersects(bounds) })
+                  // A window ordered in and out in one turn fades as an empty rectangle at (0, 0), which intersects a display.
+                  !bounds.isEmpty, displays.contains(where: { $0.intersects(bounds) })
             else { return nil }
             return Seen(number: number, layer: window[kCGWindowLayer as String] as? Int ?? 0, alpha: alpha, bounds: bounds)
         }

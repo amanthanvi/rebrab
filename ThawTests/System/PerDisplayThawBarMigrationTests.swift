@@ -68,7 +68,7 @@ struct PerDisplayThawBarMigrationTests {
         manager.performSetup(with: appState)
 
         #expect(manager.configuration(forUUID: migratedID) == migrated)
-        #expect(manager.configurations[newID] == .defaultConfiguration)
+        #expect(manager.configurations[newID] == .defaultBeforeBar, "an install with displays but no template predates the Bar default")
         #expect(try storedConfigurations() == manager.configurations)
     }
 

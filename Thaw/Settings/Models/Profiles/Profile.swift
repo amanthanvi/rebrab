@@ -170,7 +170,7 @@ nonisolated struct Profile: Codable, Identifiable {
         globalDisplayConfiguration = try container.decodeIfPresent(
             DisplayThawBarConfiguration.self,
             forKey: .globalDisplayConfiguration
-        ) ?? Defaults.DefaultValue.globalDisplayConfiguration
+        ) ?? .defaultBeforeBar
 
         confirmSpacingRelaunch = try container.decodeIfPresent(Bool.self, forKey: .confirmSpacingRelaunch) ?? Defaults.DefaultValue.confirmSpacingRelaunch
 

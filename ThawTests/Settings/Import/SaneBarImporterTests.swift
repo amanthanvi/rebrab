@@ -23,7 +23,8 @@ struct SaneBarImporterTests {
     @Test("Reveal and rehide behavior carry over")
     func settings() throws {
         var base = Bartender7ProfileTemplate.defaultBase
-        let saved = DisplayThawBarConfiguration.defaultConfiguration.withThawBarLocation(.leftAligned)
+        base.globalDisplayConfiguration = .defaultBeforeBar
+        let saved = DisplayThawBarConfiguration.defaultBeforeBar.withThawBarLocation(.leftAligned)
         base.displayConfigurations = ["Fixture": saved]
         let result = try SaneBarImporter.makeImport(exportFile: ImportFixtures.saneBarExport(), base: base)
         let profile = try Self.profile(result)

@@ -96,7 +96,6 @@ struct SettingsLinkThawBarTests {
         child.temporaryItemPlacement = .right
         child.showAppIconsInThawBar.toggle()
         child.guardMovingItemClicks.toggle()
-        child.useThawBarOnNativeOverflow.toggle()
         child.thawBarLocationOnHotkey.toggle()
 
         app.loadInitialState()
@@ -105,36 +104,7 @@ struct SettingsLinkThawBarTests {
         #expect(app.temporaryItemPlacement == .right)
         #expect(app.showAppIconsInThawBar == child.showAppIconsInThawBar)
         #expect(app.guardMovingItemClicks == child.guardMovingItemClicks)
-        #expect(app.useThawBarOnNativeOverflow == child.useThawBarOnNativeOverflow)
         #expect(app.thawBarLocationOnHotkey == child.thawBarLocationOnHotkey)
-    }
-
-    @Test("Automatic Bar opening starts on, follows settings links and resets independently of automatic hiding")
-    func nativeOverflowPreference() {
-        let settings = AppSettings()
-        let key = "useThawBarOnNativeOverflow"
-        #expect(settings.thawBar.useThawBarOnNativeOverflow)
-        #expect(Defaults.thawBarRegistrations[.useThawBarOnNativeOverflow] as? Bool == true)
-        #expect(SettingsURIHandler.keyTable[key]?.defaultsKey == .useThawBarOnNativeOverflow)
-        #expect(SettingsURIHandler.keyTable[key]?.isWritable == true)
-        settings.layout.enableMenuBarItemOverflow = true
-        settings.thawBar.handleExternalSettingsChange(Notification(name: .settingsDidChangeViaURI, userInfo: ["key": key, "value": false]))
-        #expect(!settings.thawBar.useThawBarOnNativeOverflow)
-        #expect(!Defaults.bool(forKey: .useThawBarOnNativeOverflow))
-        settings.resetThawBar()
-        #expect(settings.thawBar.useThawBarOnNativeOverflow)
-        #expect(Defaults.bool(forKey: .useThawBarOnNativeOverflow))
-        #expect(settings.layout.enableMenuBarItemOverflow)
-    }
-
-    @Test("The overflow switch is searchable under the Rebrab Bar's All Displays tab")
-    func nativeOverflowSearch() throws {
-        let entry = try #require(SearchIndex.entry(withID: "general.notchOverflow"))
-        let section = try #require(entry.sectionText)
-        #expect(entry.property == .thawBar("useThawBarOnNativeOverflow"))
-        #expect(entry.pane == .thawBar)
-        #expect(ThawBarTab(section: section) == .allDisplays)
-        #expect(entry.keywords.contains("overflow"))
     }
 
     @Test("Stray click protection starts off and follows settings links")

@@ -159,6 +159,7 @@ struct WindowTripwireTests {
             entry(pid: 7, number: 2, alpha: 0, bounds: onScreen),
             entry(pid: 7, number: 3, alpha: 1, bounds: CGRect(x: -20000, y: 0, width: 50, height: 50)),
             entry(pid: 8, number: 4, alpha: 1, bounds: onScreen),
+            entry(pid: 7, number: 5, alpha: 1, bounds: .zero),
         ]
         let seen = WindowScan.seen(in: list, process: 7, displays: [Self.screenFrame])
         #expect(seen.map(\.number) == [1])

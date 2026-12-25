@@ -60,6 +60,15 @@ nonisolated extension SearchIndex {
             property: .layout("enableModuleStandIns")
         ),
         SearchEntry(
+            id: "layout.liveActivities",
+            title: "Live Activities",
+            descriptionText: String(localized: "macOS manages Live Activities. See what Apple lets you turn off."),
+            pane: .menuBarLayout,
+            section: "Apple’s items",
+            keywords: ["live activity", "live activities", "iphone", "pill", "island", "apple", "turn off", "hide"],
+            property: nil
+        ),
+        SearchEntry(
             id: "lab.enableDesktopMenuHiding",
             title: "Hide app menus on the desktop",
             descriptionText: String(localized: "Covers the Finder's menu titles while the desktop is frontmost. The Apple menu stays."),

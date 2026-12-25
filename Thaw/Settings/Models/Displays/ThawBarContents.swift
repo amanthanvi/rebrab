@@ -26,7 +26,7 @@ nonisolated enum ThawBarContents: String, CaseIterable, Codable, Identifiable {
     }
 
     /// The contents a display's Bar lists: its choice while the Bar is on there, and Hidden only when the Bar opens for
-    /// another reason (macOS's overflow, the notch rule), which the choice doesn't speak for.
+    /// another reason (the pointer shortcut, Layout's automatic hiding), which the choice doesn't speak for.
     static func effective(_ chosen: ThawBarContents, useThawBar: Bool) -> ThawBarContents {
         useThawBar ? chosen : .hidden
     }

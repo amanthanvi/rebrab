@@ -59,6 +59,9 @@ nonisolated enum Bartender7SettingKeys {
         "HideSecondaryMenuBarItems": (.behavior, .inactiveDisplayItems),
         "hideSecondaryMonitorItems": (.behavior, .inactiveDisplayItems),
         "bartenderAutoExtendsMenuBar": (.behavior, .noEquivalent),
+        // Where hidden items open is a choice here, never decided by whether macOS shows its overflow.
+        "GoldenGateBartenderBarAutoEnablesForOverflow": (.bartenderBar, .noEquivalent),
+        "bartenderBar.autoEnablesForOverflow": (.bartenderBar, .noEquivalent),
         "BartenderHideMovingItemsNotification": (.other, .noEquivalent),
         "ReduceUpdateCheckFrequencyWhenOnBattery": (.other, .noEquivalent),
         "enablePermissionsTrick": (.other, .noEquivalent),

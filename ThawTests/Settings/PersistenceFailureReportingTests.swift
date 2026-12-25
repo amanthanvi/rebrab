@@ -85,7 +85,7 @@ struct PersistenceFailureReportingTests {
     func displaySuccessIsSilent() throws {
         let manager = DisplaySettingsManager()
 
-        manager.globalConfiguration = .defaultConfiguration.withUseThawBar(true)
+        manager.globalConfiguration = .defaultConfiguration.withUseThawBar(false)
 
         #expect(manager.lastPersistenceFailure == nil)
         #expect(Defaults.data(forKey: .globalDisplayConfiguration) != nil)

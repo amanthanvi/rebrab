@@ -22,7 +22,7 @@ nonisolated struct SaneBarSettings {
 
     /// Rules run in order, so a later one for the same setting wins.
     static let rules: [(key: String, area: Bartender7ImportReport.Area, apply: Rule)] = [
-        ("showOnHover", .behavior, { settings, value in settings.setBool(value) { $0.general.showOnHover = $1 } }),
+        ("showOnHover", .behavior, { settings, value in settings.setBool(value) { $0.general.importHover($1) } }),
         ("showOnScroll", .behavior, { settings, value in settings.setBool(value) { $0.general.showOnScroll = $1 } }),
         ("showOnClick", .behavior, { settings, value in settings.setBool(value) { $0.general.showOnClick = $1 } }),
         ("hoverDelay", .behavior, { settings, value in settings.setSeconds(value, in: 0 ... 10) { $0.advanced.showOnHoverDelay = $1 } }),

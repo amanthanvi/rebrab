@@ -19,8 +19,6 @@ nonisolated struct GeneralSettingsSnapshot: Codable {
     var customThawIconIsTemplate: Bool
     var useThawBar: Bool
     var useThawBarOnlyOnNotchedDisplay: Bool
-    /// Older profiles leave the Bar fallback alone. This never authorizes automatic hiding.
-    var useThawBarOnNativeOverflow: Bool?
     var thawBarLocation: ThawBarLocation
     var thawBarLocationOnHotkey: Bool
     /// Profiles saved before Layout badges leave their setting alone.
@@ -28,6 +26,8 @@ nonisolated struct GeneralSettingsSnapshot: Codable {
     var requireOptionForSpacerEdit: Bool?
     var showOnClick: Bool
     var showOnHover: Bool
+    /// Nil leaves the area alone (HoverRevealArea.saved).
+    var hoverArea: HoverRevealArea?
     var showOnScroll: Bool
     var autoRehide: Bool
     var rehideStrategyRawValue: Int
@@ -62,13 +62,13 @@ nonisolated struct GeneralSettingsSnapshot: Codable {
             customThawIconIsTemplate: settings.general.customThawIconIsTemplate,
             useThawBar: settings.thawBar.useThawBar,
             useThawBarOnlyOnNotchedDisplay: settings.thawBar.useThawBarOnlyOnNotchedDisplay,
-            useThawBarOnNativeOverflow: settings.thawBar.useThawBarOnNativeOverflow,
             thawBarLocation: settings.thawBar.thawBarLocation,
             thawBarLocationOnHotkey: settings.thawBar.thawBarLocationOnHotkey,
             showAppIconsInLayout: settings.layout.showAppIconsInLayout,
             requireOptionForSpacerEdit: settings.layout.requireOptionForSpacerEdit,
             showOnClick: settings.visibility.showOnClick,
             showOnHover: settings.visibility.showOnHover,
+            hoverArea: settings.visibility.hoverArea,
             showOnScroll: settings.visibility.showOnScroll,
             autoRehide: settings.visibility.autoRehide,
             rehideStrategyRawValue: settings.visibility.rehideStrategy.rawValue,
@@ -86,13 +86,13 @@ nonisolated struct GeneralSettingsSnapshot: Codable {
         settings.general.thawIcon = thawIcon
         settings.thawBar.useThawBar = useThawBar
         settings.thawBar.useThawBarOnlyOnNotchedDisplay = useThawBarOnlyOnNotchedDisplay
-        if let useThawBarOnNativeOverflow { settings.thawBar.useThawBarOnNativeOverflow = useThawBarOnNativeOverflow }
         settings.thawBar.thawBarLocation = thawBarLocation
         settings.thawBar.thawBarLocationOnHotkey = thawBarLocationOnHotkey
         if let showAppIconsInLayout { settings.layout.showAppIconsInLayout = showAppIconsInLayout }
         if let requireOptionForSpacerEdit { settings.layout.requireOptionForSpacerEdit = requireOptionForSpacerEdit }
         settings.visibility.showOnClick = showOnClick
         settings.visibility.showOnHover = showOnHover
+        if let hoverArea { settings.visibility.hoverArea = hoverArea }
         settings.visibility.showOnScroll = showOnScroll
         settings.visibility.autoRehide = autoRehide
         settings.visibility.rehideStrategy = strategy
@@ -109,13 +109,13 @@ nonisolated struct GeneralSettingsSnapshot: Codable {
         case customThawIconIsTemplate = "customIceIconIsTemplate"
         case useThawBar = "useIceBar"
         case useThawBarOnlyOnNotchedDisplay = "useIceBarOnlyOnNotchedDisplay"
-        case useThawBarOnNativeOverflow
         case thawBarLocation = "iceBarLocation"
         case thawBarLocationOnHotkey = "iceBarLocationOnHotkey"
         case showAppIconsInLayout = "showAppIconsInLayout"
         case requireOptionForSpacerEdit = "requireOptionForSpacerEdit"
         case showOnClick
         case showOnHover
+        case hoverArea
         case showOnScroll
         case autoRehide
         case rehideStrategyRawValue
@@ -125,6 +125,12 @@ nonisolated struct GeneralSettingsSnapshot: Codable {
 }
 
 nonisolated extension GeneralSettingsSnapshot {
+    /// Another app's hover setting: those apps answer to the whole menu bar, so turning it on keeps that reach.
+    mutating func importHover(_ isOn: Bool) {
+        showOnHover = isOn
+        if isOn { hoverArea = .menuBar }
+    }
+
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         showThawIcon = try container.decode(.showThawIcon, default: Self.defaults.showThawIcon)
@@ -133,13 +139,13 @@ nonisolated extension GeneralSettingsSnapshot {
         customThawIconIsTemplate = try container.decode(.customThawIconIsTemplate, default: Self.defaults.customThawIconIsTemplate)
         useThawBar = try container.decode(.useThawBar, default: Self.defaults.useThawBar)
         useThawBarOnlyOnNotchedDisplay = try container.decode(.useThawBarOnlyOnNotchedDisplay, default: Self.defaults.useThawBarOnlyOnNotchedDisplay)
-        useThawBarOnNativeOverflow = try container.decodeIfPresent(Bool.self, forKey: .useThawBarOnNativeOverflow)
         thawBarLocation = try container.decode(.thawBarLocation, default: Self.defaults.thawBarLocation)
         showAppIconsInLayout = try container.decodeIfPresent(Bool.self, forKey: .showAppIconsInLayout)
         requireOptionForSpacerEdit = try container.decodeIfPresent(Bool.self, forKey: .requireOptionForSpacerEdit)
         thawBarLocationOnHotkey = try container.decode(.thawBarLocationOnHotkey, default: Self.defaults.thawBarLocationOnHotkey)
         showOnClick = try container.decode(.showOnClick, default: Self.defaults.showOnClick)
         showOnHover = try container.decode(.showOnHover, default: Self.defaults.showOnHover)
+        hoverArea = try HoverRevealArea.saved(container.decodeIfPresent(String.self, forKey: .hoverArea), hoverIsOn: showOnHover)
         showOnScroll = try container.decode(.showOnScroll, default: Self.defaults.showOnScroll)
         autoRehide = try container.decode(.autoRehide, default: Self.defaults.autoRehide)
         rehideStrategyRawValue = try container.decode(.rehideStrategyRawValue, default: Self.defaults.rehideStrategyRawValue)

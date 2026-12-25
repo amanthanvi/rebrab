@@ -72,53 +72,36 @@ struct MenuBarCapacitySnapshotTests {
         #expect(wrapped == controlCenterMinX - 840)
     }
 
-    @Test("A reveal that fits stays inline; one that overflows falls back to the Rebrab Bar")
-    func inlineOverflowDecision() {
+    @Test("The front app's menus hide only when that gives a reveal more room")
+    func menusHideForRoomOnly() {
         let capacity = snapshot(notch: nil, menu: menu(width: 400))
         let free = capacity.availableWidth(applicationMenus: .visible) ?? 0
-        #expect(!MenuBarSection.overflowsInline(
-            totalItemsWidth: free - 1, capacity: capacity, allowHidingApplicationMenus: false
-        ))
-        #expect(MenuBarSection.overflowsInline(
-            totalItemsWidth: free + 1, capacity: capacity, allowHidingApplicationMenus: false
-        ))
-        // Hiding the app menus frees their width.
-        #expect(!MenuBarSection.overflowsInline(
-            totalItemsWidth: free + 1, capacity: capacity, allowHidingApplicationMenus: true
-        ))
+        func mode(_ width: CGFloat, allowed: Bool) -> MenuBarSection.PresentationMode {
+            MenuBarSection.presentationMode(totalItemsWidth: width, capacity: capacity, allowHidingApplicationMenus: allowed)
+        }
+        #expect(mode(free - 1, allowed: true) == .inline)
+        #expect(mode(free + 1, allowed: true) == .inlineHidingApplicationMenus)
+        #expect(mode(free + 10000, allowed: true) == .inlineHidingApplicationMenus, "more items fit, though not all of them")
+        #expect(mode(free + 1, allowed: false) == .inline)
     }
 
-    @Test("Beside a notch only the lane right of it holds status items, however short the menus", arguments: [false, true])
-    func notchRevealCountsOnlyTheRightLane(allowHidingApplicationMenus: Bool) {
+    @Test("Beside a notch short menus free no room, so they stay however much overflows", arguments: [false, true])
+    func notchMenusStay(allowHidingApplicationMenus: Bool) {
         let capacity = snapshot(notch: notch, menu: menu(width: 200))
         let rightLane = controlCenterMinX - (notch.maxX + MenuBarCapacitySnapshot.notchGap)
-        // Wider than the right lane, narrower than both lanes together: macOS puts the rest behind ».
-        let tooWide = rightLane + 80
-
-        #expect(MenuBarSection.overflowsInline(
-            totalItemsWidth: tooWide, capacity: capacity, allowHidingApplicationMenus: allowHidingApplicationMenus
-        ))
-        #expect(MenuBarSection.presentationMode(
-            totalItemsWidth: tooWide, capacity: capacity, allowHidingApplicationMenus: allowHidingApplicationMenus
-        ) == .thawBar)
-        #expect(MenuBarSection.presentationMode(
-            totalItemsWidth: rightLane - 1, capacity: capacity, allowHidingApplicationMenus: allowHidingApplicationMenus
-        ) == .inline)
+        for width in [rightLane - 1, rightLane + 80] {
+            #expect(MenuBarSection.presentationMode(
+                totalItemsWidth: width, capacity: capacity, allowHidingApplicationMenus: allowHidingApplicationMenus
+            ) == .inline)
+        }
     }
 
-    @Test("Unknown free width never forces the Rebrab Bar")
-    func unknownCapacityStaysInline() {
-        let capacity = MenuBarCapacitySnapshot(
-            displayID: 1,
-            displayBounds: display,
-            notchFrame: nil,
-            applicationMenuFrame: nil,
-            trailingBoundary: nil,
-            overflowControlBounds: []
-        )
-        #expect(!MenuBarSection.overflowsInline(
-            totalItemsWidth: 10000, capacity: capacity, allowHidingApplicationMenus: false
-        ))
+    @Test("Menus that wrap past the notch hide, since that gives back the lane they took")
+    func wrappedMenusHide() {
+        let capacity = snapshot(notch: notch, menu: menu(width: 840))
+        #expect(MenuBarSection.presentationMode(
+            totalItemsWidth: controlCenterMinX - 840 + 1, capacity: capacity, allowHidingApplicationMenus: true
+        ) == .inlineHidingApplicationMenus)
     }
 
     private func plain(

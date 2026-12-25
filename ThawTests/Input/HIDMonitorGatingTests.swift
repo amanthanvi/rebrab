@@ -338,6 +338,7 @@ private final class FakeEngineConfiguration: MenuBarEngineConfiguration {
     var showAllSectionsOnUserDrag = true
     var showOnClick = true
     var showOnHover = false
+    var hoverArea = HoverRevealArea.icon
     var showOnHoverDelay: TimeInterval = 0.2
     var showOnScroll = true
     var usesIconDoubleClickForAlwaysHidden = false

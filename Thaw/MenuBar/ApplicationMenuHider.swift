@@ -172,7 +172,7 @@ final class ApplicationMenuHider {
             switch environment.presentationMode(shownSection, screen) {
             case .inline:
                 break
-            case .inlineHidingApplicationMenus, .thawBar:
+            case .inlineHidingApplicationMenus:
                 self.hideApplicationMenus()
             }
         }

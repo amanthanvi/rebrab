@@ -169,15 +169,13 @@ struct ApplicationMenuHiderTests {
         #expect(calls.log == ["activateAsRegular", "activate", "deactivateToAccessory"])
     }
 
-    @Test("A settled section that needs room hides the menus after 50 ms", arguments: [
-        MenuBarSection.PresentationMode.inlineHidingApplicationMenus, .thawBar,
-    ])
-    func settledSectionNeedingRoomHides(mode: MenuBarSection.PresentationMode) async throws {
+    @Test("A settled section that needs room hides the menus after 50 ms")
+    func settledSectionNeedingRoomHides() async throws {
         let appState = AppState()
         let screen = try #require(NSScreen.screens.first)
         let sleeps = RecordedSleeps()
         let hider = ApplicationMenuHider()
-        hider.performSetup(with: appState, environment: environment(calls: Calls(), sleeps: sleeps, screen: screen, mode: mode))
+        hider.performSetup(with: appState, environment: environment(calls: Calls(), sleeps: sleeps, screen: screen, mode: .inlineHidingApplicationMenus))
         let section = appState.menuBarManager.section(withName: .hidden)
         await hider.hideIfNeedingRoom(section, on: screen)?.value
         #expect(sleeps.durations.first == .milliseconds(50))
@@ -195,11 +193,11 @@ struct ApplicationMenuHiderTests {
         await hider.hideIfNeedingRoom(section, on: screen)?.value
         #expect(!hider.isHidingApplicationMenus)
 
-        hider.performSetup(with: appState, environment: environment(calls: Calls(), sleeps: RecordedSleeps(), screen: screen, mode: .thawBar))
+        hider.performSetup(with: appState, environment: environment(calls: Calls(), sleeps: RecordedSleeps(), screen: screen, mode: .inlineHidingApplicationMenus))
         await hider.hideIfNeedingRoom(nil, on: screen)?.value
         #expect(!hider.isHidingApplicationMenus)
 
-        hider.performSetup(with: appState, environment: environment(calls: Calls(), sleeps: RecordedSleeps(), mode: .thawBar))
+        hider.performSetup(with: appState, environment: environment(calls: Calls(), sleeps: RecordedSleeps(), mode: .inlineHidingApplicationMenus))
         await hider.hideIfNeedingRoom(section, on: screen)?.value
         #expect(!hider.isHidingApplicationMenus)
     }

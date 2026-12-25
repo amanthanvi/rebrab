@@ -6,7 +6,6 @@
 //  Licensed under the GNU GPLv3
 
 import AppKit
-import MenuBarControlCore
 import MenuBarModel
 
 @MainActor
@@ -27,48 +26,32 @@ final class MenuBarSection {
     /// The gap that macOS leaves to the left and right of the notch (in points).
     static nonisolated let notchGap = MenuBarCapacitySnapshot.notchGap
 
-    /// The preferred way to present the section on the menu bar.
+    /// What an inline reveal needs from the front app's menus.
     nonisolated enum PresentationMode: Equatable {
         /// Show the items inline without modifying the application menus.
         case inline
         /// Show the items inline, but only after hiding the application menus.
         case inlineHidingApplicationMenus
-        /// Fall back to the Thaw Bar.
-        case thawBar
     }
 
-    /// Hiding app menus may recover enough space for inline presentation.
+    /// Hiding the menus takes the focus from the front app, so it has to free room. Beside a notch it often frees none:
+    /// macOS keeps status items right of the notch, and folds what doesn't fit there behind ».
     static nonisolated func presentationMode(
         totalItemsWidth: CGFloat,
         capacity: MenuBarCapacitySnapshot,
         allowHidingApplicationMenus: Bool
     ) -> PresentationMode {
-        if let inlineWidth = capacity.availableWidth(applicationMenus: .visible), totalItemsWidth <= inlineWidth {
+        let besideMenus = capacity.availableWidth(applicationMenus: .visible)
+        if let besideMenus, totalItemsWidth <= besideMenus {
             return .inline
         }
-
         guard allowHidingApplicationMenus else {
-            return .thawBar
+            return .inline
         }
-
-        if let inlineWidthWithoutAppMenus = capacity.availableWidth(applicationMenus: .hidden), totalItemsWidth <= inlineWidthWithoutAppMenus {
+        guard let besideMenus, let withoutMenus = capacity.availableWidth(applicationMenus: .hidden) else {
             return .inlineHidingApplicationMenus
         }
-
-        return .thawBar
-    }
-
-    /// Unknown free width keeps inline reveal as the default, even when hiding app menus is allowed.
-    static nonisolated func overflowsInline(
-        totalItemsWidth: CGFloat,
-        capacity: MenuBarCapacitySnapshot,
-        allowHidingApplicationMenus: Bool
-    ) -> Bool {
-        let menus: MenuBarCapacitySnapshot.ApplicationMenus = allowHidingApplicationMenus ? .hidden : .visible
-        guard let width = capacity.availableWidth(applicationMenus: menus) else {
-            return false
-        }
-        return totalItemsWidth > width
+        return withoutMenus > besideMenus ? .inlineHidingApplicationMenus : .inline
     }
 
     private func totalItemsWidthToShow() -> CGFloat {
@@ -91,7 +74,7 @@ final class MenuBarSection {
     }
 
     func presentationMode(on screen: NSScreen) -> PresentationMode {
-        guard let appState else { return .thawBar }
+        guard let appState else { return .inline }
         let roomCause: RevealOrigin = (appState.menuBarManager.sectionController as? RebrabSectionController)?.revealOrigin == .user ? .request : .automatic
         // Cached geometry only: ApplicationMenuHider's delayed check asks this on the main actor (M2 S3).
         let capacity = MenuBarCapacitySnapshot.forReveal(on: screen, appState: appState)
@@ -297,15 +280,13 @@ extension MenuBarSection {
         if shortcut == .barAtPointer {
             // Resolve the pointer's display after any unlock dialog. Never fall back to an inline reveal.
             guard let screen = NSScreen.screenWithMouseOrMain else { return menuBarManager.thawBarPanel.refuseOpening(of: name) }
-            return presentInRebrabBar(on: screen, fit: RevealFit(prefersRebrabBar: true), triggeredByHotkey: shortcut, in: menuBarManager)
+            return presentInRebrabBar(on: screen, triggeredByHotkey: shortcut, in: menuBarManager)
         }
 
         // ThawBarPanel captures glyphs during a brief reveal and forwards clicks through revealClickAndConceal.
-        // Use it when requested or when inline items would be unreachable behind native overflow.
         let revealScreen = eventScreen ?? screenForThawBar
-        let fit = revealFit(on: revealScreen, forcingInline: forcingInline, cause: origin)
-        if Self.presentsInRebrabBar(fit, name: name, forcingInline: forcingInline), let screen = revealScreen {
-            return presentInRebrabBar(on: screen, fit: fit, triggeredByHotkey: shortcut, in: menuBarManager)
+        if !forcingInline, let screen = revealScreen, opensInRebrabBar(on: screen.displayID) {
+            return presentInRebrabBar(on: screen, triggeredByHotkey: shortcut, in: menuBarManager)
         }
 
         presentInline(on: revealScreen, origin: origin, forcingInline: forcingInline, in: menuBarManager)
@@ -334,47 +315,10 @@ extension MenuBarSection {
     }
 }
 
-/// What a reveal's presentation is decided from (#132 round 1, item 1): cached geometry and settings only.
 extension MenuBarSection {
-    /// The fit of a reveal on screen. The icon's section, Visible, reveals Hidden: its Rebrab Bar setting and its room
-    /// are Hidden's. The Rebrab Bar's automatic use (macOS's overflow) is told apart from the display's own setting.
-    func revealFit(on screen: NSScreen?, forcingInline: Bool, cause: RevealOrigin) -> RevealFit {
-        guard let appState else { return RevealFit() }
-        let displayID = screen?.displayID ?? CGMainDisplayID()
-        let target: Name = name == .visible ? .hidden : name
-        // Only macOS's overflow is automatic; the display's setting and the notch-overflow rule stand (#132 r2, item 13).
-        let forced = Self.revealPrefersRebrabBar(
-            displaySetting: appState.settings.displaySettings.useThawBar(for: displayID, section: target),
-            notchOverflowForced: Self.forcesThawBarForNotchOverflow(
-                overflowEnabled: configuration.enableMenuBarItemOverflow,
-                hasEjectedItems: !appState.menuBarManager.sectionController.overflowHiddenIdentifiers.isEmpty
-            )
-        )
-        let capacity = revealCapacity(on: screen, displayID: displayID, appState: appState)
-        let items = appState.itemManager
-        var fit = capacity.fit(
-            prefersBar: forced,
-            automatic: appState.settings.thawBar.useThawBarOnNativeOverflow,
-            hasInlineItems: items.itemDisplayID == displayID && items.itemCache[target].contains { !$0.isControlItem && $0.bounds.width > 0 }
-        )
-        guard screen != nil else { return fit }
-        fit.total = totalItemsWidthToShow()
-        fit.freed = roomFreedWidth(on: displayID, forcingInline: forcingInline, cause: cause)
-        return fit
-    }
-
-    /// The cached free width and overflow answer on screen, and whether macOS's overflow is active there; tests give it.
-    private func revealCapacity(on screen: NSScreen?, displayID: CGDirectDisplayID, appState: AppState) -> RevealCapacity {
-        #if DEBUG
-            if let capacity = Self.capacityForTesting { return capacity }
-        #endif
-        let controller = appState.menuBarManager.sectionController
-        let native = controller.isNativeOverflowActive(on: displayID)
-        guard let screen else { return RevealCapacity(nativeOverflow: native) }
-        let menus: MenuBarCapacitySnapshot.ApplicationMenus = configuration.hideApplicationMenus ? .hidden : .visible
-        let available = MenuBarCapacitySnapshot.forReveal(on: screen, appState: appState).availableWidth(applicationMenus: menus)
-        let answer = available == nil ? (controller as? RebrabSectionController)?.filteredOverflowState(on: displayID) : nil
-        return RevealCapacity(available: available, answer: answer, nativeOverflow: native)
+    /// The icon's section, Visible, reveals Hidden, so Hidden's choice is its own.
+    private func opensInRebrabBar(on displayID: CGDirectDisplayID) -> Bool {
+        appState?.settings.opensInRebrabBar(name == .visible ? .hidden : name, on: displayID) == true
     }
 
     /// What room would free for this reveal on displayID: nothing for Always Hidden, a reveal forced inline, or without

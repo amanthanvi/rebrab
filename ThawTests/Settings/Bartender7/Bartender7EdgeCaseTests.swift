@@ -144,7 +144,7 @@ struct Bartender7EdgeCaseTests {
         var base = Bartender7ProfileTemplate.defaultBase
         base.generalSettings.useThawBarOnlyOnNotchedDisplay = true
         base.globalDisplayConfiguration = .defaultConfiguration.withUseThawBar(true)
-        let desktop = DisplayThawBarConfiguration.defaultConfiguration.withGridColumns(7)
+        let desktop = DisplayThawBarConfiguration.defaultBeforeBar.withGridColumns(7)
         base.displayConfigurations = ["desktop": desktop, "offline": desktop]
         let screen = NewDisplayBarSeed.Screen(uuid: "desktop", name: "Desktop", hasNotch: false)
         var domain = Bartender7Fixtures.presetDomain()

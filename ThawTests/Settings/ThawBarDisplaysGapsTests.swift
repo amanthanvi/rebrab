@@ -92,7 +92,7 @@ struct ThawBarDisplaysGapsTests {
 
     @Test("Each per-display key sets, toggles and clamps its value, and a bad value changes nothing")
     func uriTable() {
-        let base = DisplayThawBarConfiguration.defaultConfiguration
+        let base = DisplayThawBarConfiguration.defaultBeforeBar
         func apply(_ key: String, _ info: [AnyHashable: Any]) -> DisplayThawBarConfiguration? {
             DisplaySettingsManager.update(forKey: key, userInfo: info).map { $0(base) }
         }
@@ -168,7 +168,7 @@ struct ThawBarDisplaysGapsTests {
         #expect(Set(values.keys) == Set(SettingsURIHandler.perDisplayKeys))
         #expect(values["thawBarLocation"] as? String == "leftAligned")
         #expect(values["gridColumns"] as? Int == 6)
-        #expect(values["useThawBar"] as? Bool == false)
+        #expect(values["useThawBar"] as? Bool == true)
 
         let location = try #require(PerDisplayURIKeys.key("thawBarLocation")).reading(config)
         #expect(location["rawValue"] as? Int == ThawBarLocation.leftAligned.rawValue)

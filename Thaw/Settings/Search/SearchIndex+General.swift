@@ -131,15 +131,6 @@ nonisolated extension SearchIndex {
             property: .thawBar("temporaryItemPlacement")
         ),
         SearchEntry(
-            id: "general.notchOverflow",
-            title: "Use the \(Constants.displayName) Bar when macOS shows overflow",
-            descriptionText: String(localized: "Turn off to reveal hidden items in the menu bar when they fit. Items behind » are still available in the macOS overflow menu."),
-            pane: .thawBar,
-            section: "Options for all displays",
-            keywords: ["ice bar", "thaw bar", "notch", "overflow", "fit", "pushed out", "too many items", "automatic", "folded", "inline", "»"],
-            property: .thawBar("useThawBarOnNativeOverflow")
-        ),
-        SearchEntry(
             id: "general.showAppIconsInThawBar",
             title: "Show app icons beside items",
             descriptionText: String(localized: "The \(Constants.displayName) Bar draws each item's app icon, small, beside its picture, so you can tell whose item it is."),
