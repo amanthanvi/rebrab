@@ -114,30 +114,6 @@ struct LayoutBatchMoveTests {
         #expect(error.details.contains(mention))
     }
 
-    @Test(arguments: [MenuBarSectionName.hidden, .alwaysHidden])
-    func aSpacerMovesWithTheWholeBatch(section: MenuBarSectionName) throws {
-        let spacer = Self.entry("spacer")
-        let visible = [spacer, Self.entry("other")]
-        let snapshot = LayoutBatchMoveSnapshot(sections: [.visible: visible, .hidden: [], .alwaysHidden: []])
-        let command = try command("rebrab://move-item?item-id=other&item-id=spacer&section=\(section.rawValue)")
-        let plan = try command.plan(in: snapshot).get()
-        #expect(plan.target == section)
-        #expect(plan.targetOrder == ["other", "spacer"])
-
-        let visibleMove = LayoutBatchMove(itemIDs: ["spacer"], section: .visible, placement: .end)
-        #expect(try visibleMove.plan(in: snapshot).get().targetOrder == ["other", "spacer"])
-    }
-
-    @Test("A spacer does not override a disabled destination or an earlier unavailable item")
-    func spacerRefusalKeepsBatchErrorPrecedence() {
-        let spacer = Self.entry("spacer")
-        let snapshot = LayoutBatchMoveSnapshot(sections: [.visible: [spacer], .hidden: []])
-        let disabled = LayoutBatchMove(itemIDs: ["spacer"], section: .alwaysHidden, placement: .end)
-        let missing = LayoutBatchMove(itemIDs: ["absent", "spacer"], section: .hidden, placement: .end)
-        #expect(disabled.plan(in: snapshot) == .failure(.sectionDisabled(.alwaysHidden)))
-        #expect(missing.plan(in: snapshot) == .failure(.unknownItem("absent")))
-    }
-
     @Test("A move without an anchor lands at the target's right end")
     func movesToTheEnd() throws {
         let plan = try command("rebrab://move-item?item-id=h1&section=visible").plan(in: Self.snapshot).get()

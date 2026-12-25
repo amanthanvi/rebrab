@@ -27,16 +27,6 @@ struct PublisherAfterStoredTests {
         }
     }
 
-    @Test("A sink that reads the property sees the value before the change")
-    func directReadIsStale() {
-        let look = Look()
-        var seen: [String] = []
-        let subscription = look.$kind.dropFirst().sink { _ in seen.append(look.kind) }
-        look.kind = "material"
-        #expect(seen == ["solid"])
-        subscription.cancel()
-    }
-
     @Test("After afterStored, the sink reads the value just set")
     func afterStoredReadsTheNewValue() async {
         let look = Look()

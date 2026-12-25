@@ -14,11 +14,10 @@ import os
 import Testing
 @testable import Thaw
 
-/// Per-app cleanup revocation, serialized leftover Per-app replay across regain, dynamic keep-lists,
-/// and independent PermissionWatch transitions (wringer 01#6, Sol 2, Sol 3, Opus S1, Sol SF2).
 @MainActor
 @Suite("Accessibility regain replay, cleanup, and watch transitions", .serialized, .scratchDefaults)
 struct AccessibilityRegainAndWatchTests {
+    private let suites = ScratchSuites(prefix: "AccessibilityRegainAndWatchTests")
     static let trackedContainer = PreferenceContainer.controlCenter(home: "/nonexistent")
 
     @Test("Per-app cleanup leaves pre-existing tracked journal intact when trust lapses during preference read (Sol 3)")
@@ -88,9 +87,7 @@ struct AccessibilityRegainAndWatchTests {
         let readGate = FirstReadBlockingPreferences(base: basePreferences)
         defer { readGate.release() }
         let control = makeController(directory: directory, preferences: readGate)
-        let modeSuite = ScratchDefaults.name("ax-revoke-sol2")
-        defer { ScratchDefaults.remove(modeSuite) }
-        let modeDefaults = try #require(UserDefaults(suiteName: modeSuite))
+        let modeDefaults = suites.store()
         modeDefaults.set(HidingBackendMode.standard.rawValue, forKey: MenuBarMechanism.modeDefaultsKey)
         let mechanism = MenuBarMechanism(testing: control, modeDefaults: modeDefaults, isAccessibilityTrusted: { trusted.get() })
 
@@ -140,9 +137,7 @@ struct AccessibilityRegainAndWatchTests {
         _ = try control.allowance.setAllowed(false, bundleID: "com.example.keep")
         _ = try control.allowance.setAllowed(false, bundleID: "com.example.unhide")
 
-        let modeSuite = ScratchDefaults.name("ax-revoke-s1")
-        defer { ScratchDefaults.remove(modeSuite) }
-        let modeDefaults = try #require(UserDefaults(suiteName: modeSuite))
+        let modeDefaults = suites.store()
         modeDefaults.set(HidingBackendMode.standard.rawValue, forKey: MenuBarMechanism.modeDefaultsKey)
         let mechanism = MenuBarMechanism(testing: control, modeDefaults: modeDefaults, isAccessibilityTrusted: { trusted.get() })
 
@@ -153,12 +148,10 @@ struct AccessibilityRegainAndWatchTests {
         // Before regain, user switches to Per-app mode with com.example.keep assigned to Hidden.
         modeDefaults.set(HidingBackendMode.perApp.rawValue, forKey: MenuBarMechanism.modeDefaultsKey)
         let appState = AppState()
-        let controllerSuite = ScratchDefaults.name("ax-revoke-ctrl")
-        defer { ScratchDefaults.remove(controllerSuite) }
         let controller = RebrabSectionController(
             context: nil,
             hider: mechanism,
-            defaults: try #require(UserDefaults(suiteName: controllerSuite)),
+            defaults: suites.store(),
             ownBundleIDs: []
         )
         let keepItem = MenuBarItem(
@@ -187,24 +180,7 @@ struct AccessibilityRegainAndWatchTests {
     @Test("Direct refreshPermissionsState cannot swallow Accessibility loss from PermissionWatch (Sol SF2)")
     func directRefreshCannotSwallowPermissionWatchTransition() async {
         let trusted = RegainTrustBox(true)
-        let axStub = PermissionStub(
-            check: { trusted.get() },
-            request: { $0(false, true) },
-            asyncCheck: { trusted.get() },
-            openURL: { _ in }
-        )
-        let deniedStub = PermissionStub(
-            check: { false },
-            request: { $0(false, true) },
-            asyncCheck: { false },
-            openURL: { _ in }
-        )
-        let permissions = AppPermissions(
-            accessibility: AccessibilityPermission(stub: axStub),
-            screenRecording: ScreenRecordingPermission(stub: deniedStub),
-            fullDiskAccess: FullDiskAccessPermission(stub: deniedStub),
-            controlCenterAppList: ControlCenterAppListPermission(stub: deniedStub)
-        )
+        let permissions = AccessibilityReplayRegainDeliveryTests().makePermissions(trust: trusted)
         var trustBumps = 0
         let watch = PermissionWatch(
             permissions: permissions,

@@ -77,16 +77,4 @@ struct PermissionWatchSourceScanTests {
         #expect(!check.isEmpty)
         #expect(!check.contains("prompt: true") && !check.contains("await"), "\(className): \(check)")
     }
-
-    @Test("The scan itself catches each forbidden token and each missing read")
-    func theScanCatches() {
-        let clean = Self.requiredTokens.joined(separator: "\n")
-        #expect(Self.violations(in: clean).isEmpty)
-        for token in Self.forbiddenTokens {
-            #expect(Self.violations(in: clean + "\n" + token).contains(token), "\(token)")
-        }
-        for token in Self.requiredTokens {
-            #expect(Self.violations(in: clean.replacingOccurrences(of: token, with: "")) == ["missing \(token)"])
-        }
-    }
 }

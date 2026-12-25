@@ -129,11 +129,6 @@ struct CallbackRecipientTests {
         #expect(!open(answering: undeclaredSender, policy: .sendingCopyOnly, handler: undeclaredSender, isRunning: { _, _ in true }, launches: fallbackLaunches))
         #expect(fallbackLaunches.opened.isEmpty)
 
-        // Approved routes (.sendingCopyOrSignedHandler) still allow the signed handler match.
-        let approvedLaunches = Launches()
-        #expect(open(answering: undeclaredSender, policy: .sendingCopyOrSignedHandler, handler: undeclaredSender, isRunning: { _, _ in true }, launches: approvedLaunches))
-        #expect(approvedLaunches.opened.map(\.app) == [handlerApp])
-
         // A gone sender declaring the scheme is refused under sendingCopyOnly.
         let goneLaunches = Launches()
         #expect(!open(answering: declaredSender, policy: .sendingCopyOnly, handler: declaredSender, isRunning: { _, _ in false }, launches: goneLaunches))

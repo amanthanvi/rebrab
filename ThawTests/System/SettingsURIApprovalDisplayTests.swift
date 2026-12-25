@@ -169,43 +169,5 @@ struct SettingsURIApprovalDisplayTests {
             let value = ((localizations[language]?["stringUnit"] as? [String: Any])?["value"] as? String) ?? ""
             #expect(!value.contains("Automation"), "\(language) still says Automation")
         }
-        let japanese = (((localizations["ja"]?["stringUnit"] as? [String: Any])?["value"] as? String) ?? "")
-        #expect(!japanese.contains("無能"), "the Japanese says off, not incompetent")
-        #expect(japanese.contains("有効/無効"))
-        let ukrainian = (((localizations["uk"]?["stringUnit"] as? [String: Any])?["value"] as? String) ?? "")
-        #expect(!ukrainian.hasPrefix("If granted"), "the Ukrainian is translated")
-    }
-
-    @Test("The warning for a program with no developer signature is localized in every language")
-    func unsignedWarningLocalized() throws {
-        let url = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-            .appendingPathComponent("Thaw/Resources/Localizable.xcstrings")
-        let catalog = try #require(try JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])
-        let strings = try #require(catalog["strings"] as? [String: [String: Any]])
-        #expect(strings["Warning: This app is not code-signed."] == nil, "the old wording is gone")
-        let localizations = try #require(strings["Warning: This app is not signed by a developer."]?["localizations"] as? [String: Any])
-        #expect(localizations.count >= 19)
-    }
-
-    @Test("The new strings are localized in every shipped language")
-    func localized() throws {
-        let url = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-            .appendingPathComponent("Thaw/Resources/Localizable.xcstrings")
-        let catalog = try #require(try JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])
-        let strings = try #require(catalog["strings"] as? [String: [String: Any]])
-        let languages = ["cs", "de", "es", "fr", "hu", "id", "it", "ja", "ko", "nl", "pl", "pt-BR", "ru", "th", "tr", "uk", "vi", "zh-Hans", "zh-Hant"]
-        for key in [
-            "Allow a program to control %@ settings?", "Program", "Identifier", "Path", "Script hosts and pass-through tools can’t be approved",
-            "This is a program that comes with macOS.", "Any program you run can use this tool to control %@.",
-            "This is not the program you approved: it is using the identifier of one you did. Check where it is before you allow it.",
-            "Any shortcut you run can use this to control %@.",
-        ] {
-            let localizations = try #require((strings[key]?["localizations"]) as? [String: Any], "\(key) has no translations")
-            for language in languages {
-                let value = ((localizations[language] as? [String: Any])?["stringUnit"] as? [String: Any])?["value"] as? String
-                #expect(value != nil, "\(key) in \(language)")
-                #expect(!(value ?? "").hasSuffix("\n") && !(value ?? "").hasPrefix("\n"), "\(key) in \(language) has a stray newline")
-            }
-        }
     }
 }

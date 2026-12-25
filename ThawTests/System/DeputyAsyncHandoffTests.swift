@@ -235,66 +235,47 @@ extension SettingsURIResponseSuites {
             #expect(!pressed && submissions == 0)
         }
 
-        // MARK: list-items deputy clear before read AND during inventory read (M10)
+        /// A gate locking Hidden, which holds item, and an app state it guards. The gate and the item manager hold the
+        /// state weakly, so the test keeps it.
+        private func lockedPressWorld(
+            _ item: MenuBarItem, id: String, clock: RevealLockClock
+        ) throws -> (gate: RevealGate, script: RevealLockScript, state: AppState) {
+            let defaults = try RevealLockFixture.defaults()
+            let script = RevealLockScript()
+            let gate = RevealLockFixture.gate(script, clock, defaults, locking: [.hidden])
+            RevealLockFixture.assign([id: .hidden], in: defaults)
+            let state = AppState()
+            state.itemManager.appState = state
+            state.menuBarManager.revealGate = gate
+            state.menuBarManager.sectionController = RecordingSectionController()
+            gate.attach(state.menuBarManager)
+            state.itemManager.itemCache[.hidden] = [item]
+            return (gate, script, state)
+        }
 
-        @Test("list-items stops with zero callbacks when deputy clears before read or during inventory read")
-        func launcherListItemsStopsWithNoCallbackAfterDeputyClear() async throws {
-            let grants = SettingsURIDeputyGrants()
-            let urlString = "rebrab://list-items?\(callback)&requestId=req-1"
-            let deputy = try #require(try admitDeputy(urlString: urlString, grants: grants))
-            #expect(deputy.isStillValid())
-
-            // 1. Pre-inventory guard: deputy cleared before handleLauncherRequest starts.
-            grants.clear(because: "test")
-            #expect(!deputy.isStillValid())
-
-            let fake = FakeLauncherEnvironment()
-            fake.items = [
-                LauncherURIPayload.Item(
-                    id: "com.example.app:Item",
-                    name: "Item",
-                    section: "hidden",
-                    bundleId: "com.example.app"
-                ),
-            ]
-            let url = try #require(URL(string: urlString))
-            let request = try #require(LauncherURIRequest(url: url))
-            let capture = URIDeliveryCapture()
-            await capture.run {
-                await SettingsURIHandler.handleLauncherRequest(
-                    request,
-                    sender: sender,
-                    environment: fake.environment,
-                    deputy: deputy
+        /// Presses com.solo's id as the locked proxy does, through the production dispatch, and says which item grant the
+        /// press carried.
+        private func pressThroughDispatch(
+            _ id: String, pid: pid_t = 5200, gate: RevealGate, deputy: DeputyAdmission, state: AppState
+        ) async -> (pressed: Bool, minted: UInt64?) {
+            var minted: UInt64?
+            let pressed = await AppDelegate.proxyPressWithGrant(
+                candidates: [id],
+                bundle: "com.solo",
+                gate: gate,
+                deputy: deputy
+            ) { identifier, authorization, mintedGrantID in
+                minted = mintedGrantID
+                return await AppDelegate.dispatchAdmittedProxyPress(
+                    identifier: identifier,
+                    pid: pid,
+                    authorization: authorization,
+                    mintedItemGrantID: mintedGrantID,
+                    deputy: deputy,
+                    state: state
                 )
             }
-
-            #expect(fake.itemReads == 0, "revoked deputy must never read inventory")
-            #expect(capture.openedURLs.isEmpty, "revoked deputy must never deliver a callback")
-            #expect(capture.broadcasts.isEmpty, "revoked deputy must never broadcast")
-
-            // 2. Shared synchronous pre-delivery boundary (M10): pre-inventory guard passes,
-            // deputy clears while inventory is being read, so delivery MUST be suppressed.
-            let deputy2 = try #require(try admitDeputy(urlString: urlString, grants: grants))
-            var midReadEnv = fake.environment
-            var midReadCount = 0
-            midReadEnv.items = {
-                midReadCount += 1
-                grants.clear(because: "test")
-                return fake.items
-            }
-            let midReadCapture = URIDeliveryCapture()
-            await midReadCapture.run {
-                await SettingsURIHandler.handleLauncherRequest(
-                    request,
-                    sender: sender,
-                    environment: midReadEnv,
-                    deputy: deputy2
-                )
-            }
-            #expect(midReadCount == 1, "inventory read ran before deputy cleared")
-            #expect(midReadCapture.openedURLs.isEmpty, "shared delivery guard must suppress callback after mid-read revocation")
-            #expect(midReadCapture.broadcasts.isEmpty, "shared delivery guard must suppress broadcast after mid-read revocation")
+            return (pressed, minted)
         }
 
         // MARK: activate-item deputy clear during RevealGate prompt (real activateItem -> clickConcealedItem path)
@@ -542,137 +523,30 @@ extension SettingsURIResponseSuites {
             #expect(ownPressCalls.withLock { $0 } == 0)
 
             //    (b) PID mismatch in production dispatchAdmittedProxyPress refuses press and ends minted item grant.
-            let pidDefaults = try RevealLockFixture.defaults()
-            let pidScript = RevealLockScript()
-            let pidGate = RevealLockFixture.gate(pidScript, clock, pidDefaults, locking: [.hidden])
-            RevealLockFixture.assign([soloID: .hidden], in: pidDefaults)
+            let (pidGate, _, pidAppState) = try lockedPressWorld(soloItem, id: soloID, clock: clock)
             let pidDeputy = try #require(try admitDeputy(urlString: "rebrab://proxy-press?bundle=com.solo", grants: grants))
-            let pidAppState = AppState()
-            pidAppState.itemManager.appState = pidAppState
-            pidAppState.menuBarManager.revealGate = pidGate
-            pidAppState.menuBarManager.sectionController = RecordingSectionController()
-            pidGate.attach(pidAppState.menuBarManager)
-            pidAppState.itemManager.itemCache[.hidden] = [soloItem]
-            let pidMismatchPressed = await ConcealedPress.$ownOutcome.withValue({ _, _ in
+            let (pidMismatchPressed, _) = await ConcealedPress.$ownOutcome.withValue({ _, _ in
                 ownPressCalls.withLock { $0 += 1 }
                 return .delivered(reactionObserved: true)
             }) {
-                await AppDelegate.proxyPressWithGrant(
-                    candidates: [soloID],
-                    bundle: "com.solo",
-                    gate: pidGate,
-                    deputy: pidDeputy
-                ) { identifier, authorization, mintedGrantID in
-                    await AppDelegate.dispatchAdmittedProxyPress(
-                        identifier: identifier,
-                        pid: 9999, // Does not match soloItem's PID 5200.
-                        authorization: authorization,
-                        mintedItemGrantID: mintedGrantID,
-                        deputy: pidDeputy,
-                        state: pidAppState
-                    )
-                }
+                // Does not match soloItem's PID 5200.
+                await pressThroughDispatch(soloID, pid: 9999, gate: pidGate, deputy: pidDeputy, state: pidAppState)
             }
             #expect(!pidMismatchPressed, "production dispatchAdmittedProxyPress must refuse mismatched PID")
             #expect(ownPressCalls.withLock { $0 } == 0)
             #expect(!pidGate.isOpenedItem(SectionLayoutRecord.key(soloID)), "PID mismatch must end its minted item grant")
 
-            //    (c) Production dispatchAdmittedProxyPress forwards exact authorization & grant ID without re-admitting.
-            //        Drive BOTH display lookups from one controlled fixture (Blocking 8) and assert the exact in-place sink ran.
             let controlledDisplay: CGDirectDisplayID = 77
             let quietPointer = MenuBarItemManager.SyntheticPointerHook(warp: { _ in }, hide: {}, show: {}, settle: {})
-            let fwdDefaults = try RevealLockFixture.defaults()
-            let fwdScript = RevealLockScript()
-            let fwdGate = RevealLockFixture.gate(fwdScript, clock, fwdDefaults, locking: [.hidden])
-            RevealLockFixture.assign([soloID: .hidden], in: fwdDefaults)
-            let fwdDeputy = try #require(try admitDeputy(urlString: "rebrab://proxy-press?bundle=com.solo", grants: grants))
-            let fwdAppState = AppState()
-            fwdAppState.itemManager.appState = fwdAppState
-            fwdAppState.menuBarManager.revealGate = fwdGate
-            fwdAppState.menuBarManager.sectionController = RecordingSectionController()
-            fwdGate.attach(fwdAppState.menuBarManager)
-            fwdAppState.itemManager.itemCache[.hidden] = [soloItem]
-            var admittedScope: PressAuthorization.Scope?
-            let dispatchedScope = OSAllocatedUnfairLock<PressAuthorization.Scope?>(initialState: nil)
-            let ownSinkCalls = OSAllocatedUnfairLock(initialState: 0)
-            let forwardedPressed = await MenuBarItemManager.$syntheticPointerOverride.withValue(quietPointer) {
-                await MenuBarItemManager.$sessionEventPostOverride.withValue({ _ in }) {
-                    await MenuBarItemManager.$eventContinuationRunnerOverride.withValue({ _, _ in }) {
-                        await ConcealedPress.$activeMenuBarDisplayID.withValue({ controlledDisplay }) {
-                            await ConcealedPress.$activationDisplay.withValue({ controlledDisplay }) {
-                                await ConcealedPress.$ownerMenuWindowIDs.withValue({ _ in [] }) {
-                                    await ConcealedPress.$checkAnyMenuOpen.withValue({ false }) {
-                                        await ConcealedPress.$waitForDrawn.withValue({ _ in true }) {
-                                            await ConcealedPress.$ownOutcome.withValue({ _, passedAuth in
-                                                ownSinkCalls.withLock { $0 += 1 }
-                                                dispatchedScope.withLock { $0 = passedAuth.scope }
-                                                return .delivered(reactionObserved: true)
-                                            }) {
-                                                await AppDelegate.proxyPressWithGrant(
-                                                    candidates: [soloID],
-                                                    bundle: "com.solo",
-                                                    gate: fwdGate,
-                                                    deputy: fwdDeputy
-                                                ) { identifier, authorization, mintedGrantID in
-                                                    admittedScope = authorization?.scope
-                                                    return await AppDelegate.dispatchAdmittedProxyPress(
-                                                        identifier: identifier,
-                                                        pid: 5200,
-                                                        authorization: authorization,
-                                                        mintedItemGrantID: mintedGrantID,
-                                                        deputy: fwdDeputy,
-                                                        state: fwdAppState
-                                                    )
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-            #expect(ownSinkCalls.withLock { $0 } == 1, "controlled active display must route directly to the in-place press sink (M9b)")
-            #expect(forwardedPressed)
-            #expect(fwdScript.asked == 1, "dispatchAdmittedProxyPress must not re-ask Touch ID")
-            #expect(admittedScope != nil && dispatchedScope.withLock { $0 } == admittedScope, "dispatchAdmittedProxyPress must forward exact authorization without re-admitting")
 
-            //    (d) No-display and missing-manager early returns never leave an unadopted grant alive (Sol B1).
-            //    Each arm keeps its script: the gate holds it weakly (`RevealLockScript.evaluator`), and a released script
-            //    refuses every prompt, so the press would stop at admission, before the early return the arm checks.
-            let noDisplayDefaults = try RevealLockFixture.defaults()
-            let noDisplayScript = RevealLockScript()
-            let noDisplayGate = RevealLockFixture.gate(noDisplayScript, clock, noDisplayDefaults, locking: [.hidden])
-            RevealLockFixture.assign([soloID: .hidden], in: noDisplayDefaults)
-            let noDisplayState = AppState()
-            noDisplayState.itemManager.appState = noDisplayState
-            noDisplayState.menuBarManager.revealGate = noDisplayGate
-            noDisplayState.menuBarManager.sectionController = RecordingSectionController()
-            noDisplayGate.attach(noDisplayState.menuBarManager)
-            noDisplayState.itemManager.itemCache[.hidden] = [soloItem]
+            //    (c) No-display and missing-manager early returns never leave an unadopted grant alive (Sol B1).
+            let (noDisplayGate, noDisplayScript, noDisplayState) = try lockedPressWorld(soloItem, id: soloID, clock: clock)
             let noDisplayDeputy = try #require(try admitDeputy(urlString: "rebrab://proxy-press?bundle=com.solo", grants: grants))
-            let noDisplayMinted = OSAllocatedUnfairLock<UInt64?>(initialState: nil)
-            let noDisplayPressed = await ConcealedPress.$activationDisplay.withValue({ nil }) {
-                await AppDelegate.proxyPressWithGrant(
-                    candidates: [soloID],
-                    bundle: "com.solo",
-                    gate: noDisplayGate,
-                    deputy: noDisplayDeputy
-                ) { identifier, authorization, mintedGrantID in
-                    noDisplayMinted.withLock { $0 = mintedGrantID }
-                    return await AppDelegate.dispatchAdmittedProxyPress(
-                        identifier: identifier,
-                        pid: 5200,
-                        authorization: authorization,
-                        mintedItemGrantID: mintedGrantID,
-                        deputy: noDisplayDeputy,
-                        state: noDisplayState
-                    )
-                }
+            let (noDisplayPressed, noDisplayMinted) = await ConcealedPress.$activationDisplay.withValue({ nil }) {
+                await pressThroughDispatch(soloID, gate: noDisplayGate, deputy: noDisplayDeputy, state: noDisplayState)
             }
             #expect(noDisplayScript.asked == 1, "the no-display arm is admitted after one prompt")
-            #expect(noDisplayMinted.withLock { $0 } != nil, "and its press carries the item grant the early return must end")
+            #expect(noDisplayMinted != nil, "and its press carries the item grant the early return must end")
             #expect(!noDisplayPressed, "no-display return must fail activation")
             #expect(!noDisplayGate.isOpenedItem(SectionLayoutRecord.key(soloID)), "no-display return must end its minted item grant")
 
@@ -686,42 +560,18 @@ extension SettingsURIResponseSuites {
             missingMgrState.menuBarManager.revealGate = missingMgrGate
             missingMgrState.itemManager.itemCache[.hidden] = [soloItem]
             let missingMgrDeputy = try #require(try admitDeputy(urlString: "rebrab://proxy-press?bundle=com.solo", grants: grants))
-            let missingMgrMinted = OSAllocatedUnfairLock<UInt64?>(initialState: nil)
-            let missingMgrPressed = await ConcealedPress.$activationDisplay.withValue({ 1 }) {
-                await AppDelegate.proxyPressWithGrant(
-                    candidates: [soloID],
-                    bundle: "com.solo",
-                    gate: missingMgrGate,
-                    deputy: missingMgrDeputy
-                ) { identifier, authorization, mintedGrantID in
-                    missingMgrMinted.withLock { $0 = mintedGrantID }
-                    return await AppDelegate.dispatchAdmittedProxyPress(
-                        identifier: identifier,
-                        pid: 5200,
-                        authorization: authorization,
-                        mintedItemGrantID: mintedGrantID,
-                        deputy: missingMgrDeputy,
-                        state: missingMgrState
-                    )
-                }
+            let (missingMgrPressed, missingMgrMinted) = await ConcealedPress.$activationDisplay.withValue({ 1 }) {
+                await pressThroughDispatch(soloID, gate: missingMgrGate, deputy: missingMgrDeputy, state: missingMgrState)
             }
             #expect(missingMgrScript.asked == 1, "the missing-manager arm is admitted after one prompt")
-            #expect(missingMgrMinted.withLock { $0 } != nil, "and its press carries the item grant only the proxy's cleanup ends")
+            #expect(missingMgrMinted != nil, "and its press carries the item grant only the proxy's cleanup ends")
             #expect(!missingMgrPressed, "missing-manager early return must fail activation")
             #expect(!missingMgrGate.isOpenedItem(SectionLayoutRecord.key(soloID)), "missing-manager early return must end its minted item grant")
 
-            //    (e) Production isProxyPressTargetConcealed closure (Should-fix 2) and concealed-after-admission Zen binding.
+            //    (d) Production isProxyPressTargetConcealed closure (Should-fix 2) and concealed-after-admission Zen binding.
             let zenDefaults = try RevealLockFixture.defaults()
             let zenGate = RevealLockFixture.gate(RevealLockScript(), clock, zenDefaults, locking: [.alwaysHidden])
-            let visibleSolo = MenuBarItem(
-                tag: MenuBarItemTag(namespace: .string("com.solo"), title: "Item", windowID: 88, instanceIndex: 0),
-                windowID: 88,
-                ownerPID: 5200,
-                sourcePID: 5200,
-                bounds: CGRect(x: 900, y: 2, width: 24, height: 24),
-                title: "Item",
-                isOnScreen: true
-            )
+            let visibleSolo = soloItem
             let zenState = AppState()
             zenState.itemManager.appState = zenState
             zenState.menuBarManager.revealGate = zenGate

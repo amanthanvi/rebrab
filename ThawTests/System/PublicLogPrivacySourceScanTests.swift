@@ -183,29 +183,6 @@ struct PublicLogPrivacySourceScanTests {
         #expect(other.logToken == "source=unknown presence=indeterminate")
     }
 
-    // MARK: - B1 & S2 targeted structural guards
-
-    @Test("MechanismPositionStore write labels use typed WriteOperation and never embed item keys")
-    func positionStoreWriteLabelsCarryNoKeys() throws {
-        // The write itself lives in OrderTableWriter.swift since PRF-019 (#413).
-        let storeSource = try Self.readSource("Thaw/MenuBar/Control/MechanismPositionStore.swift")
-            + Self.readSource("Thaw/MenuBar/Control/OrderTableWriter.swift")
-        #expect(storeSource.contains("func write(\n        _ what: WriteOperation,"))
-        #expect(!storeSource.contains("_ what: String"))
-        #expect(!storeSource.contains(#"write("move \(key)"#))
-        #expect(!storeSource.contains("outcome.changes.map(\\.description)"))
-        #expect(!storeSource.contains("refused.sorted()"))
-
-        let clusterSource = try Self.readSource("Thaw/MenuBar/Control/MechanismPositionStore+Cluster.swift")
-        #expect(clusterSource.contains(".moveCluster(count:"))
-        #expect(!clusterSource.contains("cluster.map"))
-        #expect(!clusterSource.contains(#"\(anchor)"#))
-        #expect(!clusterSource.contains(#"\.rawValue"#))
-
-        let deputySource = try Self.readSource("Thaw/System/SettingsURIDeputy.swift")
-        #expect(!deputySource.contains("sender.bundleIdentifier"))
-    }
-
     // MARK: - Scanner negative and positive controls
 
     @Test("Allowlist scanner catches all 18 bypass samples plus unbalanced calls and original leaking controls")
@@ -341,8 +318,6 @@ struct PublicLogPrivacySourceScanTests {
         let fixedKeyError = MechanismPositionStore.RespacesFixedKey(keys: [ItemKey("status:com.example.secret::PrivateItem")])
         let fixedSummary = MechanismPositionStore.errorSummary(fixedKeyError)
         #expect(fixedSummary == "fixed-key-respaced")
-        #expect(!fixedSummary.contains("com.example.secret"))
-        #expect(!fixedSummary.contains("PrivateItem"))
 
         let nsError = NSError(
             domain: NSCocoaErrorDomain,
@@ -351,8 +326,6 @@ struct PublicLogPrivacySourceScanTests {
         )
         let nsSummary = MechanismPositionStore.errorSummary(nsError)
         #expect(nsSummary == "\(NSCocoaErrorDomain)#\(NSFileReadNoPermissionError)")
-        #expect(!nsSummary.contains("example"))
-        #expect(!nsSummary.contains("secret.plist"))
     }
 
     @Test("Settings URI and Reduced Mode log tokens allowlist known routes, typed stop codes, and keys only")

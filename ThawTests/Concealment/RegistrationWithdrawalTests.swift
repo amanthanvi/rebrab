@@ -122,8 +122,11 @@ struct RegistrationWithdrawalTests {
         #expect(reg.holdsAnything(ordinary) && reg.itemsHidden.isEmpty && reg.sectionConceals == 0)
     }
 
-    @Test("A new owner registered while the withdrawal is reconciled fails the final check, and its presentation survives")
-    func newOwnerDuringReconciliationIsUncertain() throws {
+    @Test(
+        "A new owner registered while Remove's or Reset's withdrawal is reconciled fails the final check, and its presentation survives",
+        arguments: [false, true]
+    )
+    func newOwnerDuringReconciliationIsUncertain(reset: Bool) throws {
         let stores = PrivacyStores()
         let reg = ScratchRegistrations()
         try PrivacyStores.seed([ordinary])
@@ -140,31 +143,12 @@ struct RegistrationWithdrawalTests {
             }
         )
         reg.items.hold("\(ordinary):A", for: ordinary)
-        let outcome = try stores.commit(.remove(bundleID: ordinary), context: stores.context(registrations: reg.registrations))
-        #expect(outcome == .unconfirmed)
-        #expect(reg.items.isHeld("\(ordinary):A"), "the newer owner survives")
-        #expect(reg.itemsShown.last == "\(ordinary):A", "and its presentation is shown")
-    }
-
-    @Test("A new owner registered while Reset's withdrawal is reconciled fails Reset's final check, and its presentation survives")
-    func newOwnerDuringResetReconciliationIsUncertain() throws {
-        let stores = PrivacyStores()
-        let reg = ScratchRegistrations()
-        try PrivacyStores.seed([ordinary])
-        // As for Remove: the item's conceal runs inside Reset's reconciliation, and the app holds it again from there.
-        var reentered = false
-        reg.items = HeldItemReveals(
-            reveal: { reg.itemsShown.append($0) },
-            conceal: { identifier in
-                reg.itemsHidden.append(identifier)
-                guard !reentered else { return }
-                reentered = true
-                reg.items.hold(identifier, for: ordinary)
-            }
-        )
-        reg.items.hold("\(ordinary):A", for: ordinary)
-        #expect(throws: AppSettings.ResetUnconfirmed()) {
-            try AppSettings().resetAllowedApps(approvals: stores.context(registrations: reg.registrations))
+        let context = stores.context(registrations: reg.registrations)
+        if reset {
+            #expect(throws: AppSettings.ResetUnconfirmed()) { try AppSettings().resetAllowedApps(approvals: context) }
+        } else {
+            let outcome = try stores.commit(.remove(bundleID: ordinary), context: context)
+            #expect(outcome == .unconfirmed)
         }
         #expect(reentered)
         #expect(reg.items.isHeld("\(ordinary):A"), "the newer owner survives")
@@ -315,7 +299,7 @@ struct RegistrationWithdrawalTests {
             reg.spaces.watch(sender: builtIn)
             #expect(reg.posted == 2, "\(action): a new watch is answered without a new reporter")
             input.yield(.activeSpace)
-            #expect(await wait { reg.posted == 3 }, "\(action): and gets the shared report")
+            #expect(try await eventually { reg.posted == 3 }, "\(action): and gets the shared report")
         }
     }
 
@@ -351,13 +335,5 @@ struct RegistrationWithdrawalTests {
             value += 1
             return value
         }
-    }
-
-    private func wait(_ condition: @MainActor () -> Bool) async -> Bool {
-        for _ in 0 ..< 300 {
-            if condition() { return true }
-            try? await Task.sleep(for: .milliseconds(10))
-        }
-        return condition()
     }
 }

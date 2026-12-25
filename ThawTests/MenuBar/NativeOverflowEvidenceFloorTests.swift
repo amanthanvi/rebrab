@@ -48,15 +48,6 @@ struct NativeOverflowEvidenceFloorTests {
         }
     }
 
-    private func eventually(_ condition: () -> Bool) async throws -> Bool {
-        let deadline = ContinuousClock.now + .seconds(5)
-        while !condition() {
-            guard ContinuousClock.now < deadline else { return false }
-            try await Task.sleep(for: .milliseconds(50))
-        }
-        return true
-    }
-
     @Test("After an invalidation a stale probe memo answers nothing, and the kept report goes with it; a memo taken after answers")
     func aStaleMemoAnswersNothing() throws {
         let engine = try controller()

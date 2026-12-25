@@ -118,15 +118,6 @@ struct NativeOverflowResetRaceTests {
         init(_ probeAt: ContinuousClock.Instant) { self.probeAt = probeAt }
     }
 
-    private func eventually(_ condition: () -> Bool) async throws -> Bool {
-        let deadline = ContinuousClock.now + .seconds(5)
-        while !condition() {
-            guard ContinuousClock.now < deadline else { return false }
-            try await Task.sleep(for: .milliseconds(50))
-        }
-        return true
-    }
-
     @Test("The invalidation reaches the engine at once: a look it makes before any presence refresh takes nothing from before")
     func theEngineHearsAtOnce() throws {
         let engine = try engine(context: nil)

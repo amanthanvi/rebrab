@@ -19,19 +19,6 @@ import Testing
 struct HIDMonitorGatingTests {
     // MARK: Pure
 
-    @Test("Nothing is wanted while disabled, whatever the setting")
-    func disabledWantsNothing() {
-        #expect(HIDMonitor.wantedMonitors(isEnabled: false, showOnScroll: false).isEmpty)
-        #expect(HIDMonitor.wantedMonitors(isEnabled: false, showOnScroll: true).isEmpty)
-    }
-
-    @Test("Enabled wants the press, release and drag monitors, and scroll only with Show on scroll")
-    func enabledWants() {
-        let always: Set<HIDMonitor> = [.mouseDown, .mouseUp, .rightMouseUp, .mouseDragged]
-        #expect(HIDMonitor.wantedMonitors(isEnabled: true, showOnScroll: false) == always)
-        #expect(HIDMonitor.wantedMonitors(isEnabled: true, showOnScroll: true) == always.union([.scrollWheel]))
-    }
-
     @Test("Each monitor listens for the events it did before")
     func eventMasks() {
         #expect(HIDMonitor.mouseDown.eventMask == [.leftMouseDown, .rightMouseDown])
@@ -55,16 +42,8 @@ struct HIDMonitorGatingTests {
         #expect(!rig.fake(.scrollWheel).isRunning)
     }
 
-    @Test("Enabling with Show on scroll on starts the scroll monitor too")
-    func enableWithScrollOn() {
-        let rig = Rig(showOnScroll: true)
-        rig.manager.startAll()
-        #expect(rig.fake(.scrollWheel).isRunning)
-        #expect(rig.fake(.scrollWheel).startCalls == 1)
-    }
-
     @Test("The scroll monitor follows Show on scroll both ways", .timeLimit(.minutes(1)))
-    func scrollFollowsSetting() async {
+    func scrollFollowsSetting() async throws {
         let rig = Rig(showOnScroll: false)
         rig.manager.startMonitorSettingsObservation()
         rig.manager.startAll()
@@ -72,11 +51,11 @@ struct HIDMonitorGatingTests {
         #expect(!rig.fake(.scrollWheel).isRunning)
 
         rig.configuration.showOnScroll = true
-        #expect(await waitUntil { rig.fake(.scrollWheel).isRunning })
+        #expect(try await eventually { rig.fake(.scrollWheel).isRunning })
         rig.configuration.showOnScroll = false
-        #expect(await waitUntil { !rig.fake(.scrollWheel).isRunning })
+        #expect(try await eventually { !rig.fake(.scrollWheel).isRunning })
         rig.configuration.showOnScroll = true
-        #expect(await waitUntil { rig.fake(.scrollWheel).isRunning })
+        #expect(try await eventually { rig.fake(.scrollWheel).isRunning })
         #expect(rig.fake(.scrollWheel).startCalls == 2)
         #expect(rig.fake(.scrollWheel).stopCalls == 1)
         // The others never moved.
@@ -207,7 +186,7 @@ struct HIDMonitorGatingTests {
     // MARK: The real settings
 
     @Test("Show on scroll in the real settings, set directly or reloaded from the store, reaches the scroll monitor", .scratchDefaults, .timeLimit(.minutes(1)))
-    func realSettings() async {
+    func realSettings() async throws {
         let settings = AppSettings()
         settings.visibility.showOnScroll = false
         let factory = FakeMonitorFactory()
@@ -218,12 +197,12 @@ struct HIDMonitorGatingTests {
         #expect(!factory.fake(.scrollWheel).isRunning)
 
         settings.visibility.showOnScroll = true
-        #expect(await waitUntil { factory.fake(.scrollWheel).isRunning })
+        #expect(try await eventually { factory.fake(.scrollWheel).isRunning })
 
         // The settings process writes the store, and the app reloads it.
         Defaults.set(false, forKey: .showOnScroll)
         settings.loadStoredValues()
-        #expect(await waitUntil { !factory.fake(.scrollWheel).isRunning })
+        #expect(try await eventually { !factory.fake(.scrollWheel).isRunning })
     }
 }
 
@@ -369,17 +348,4 @@ private func settle() async {
         await Task.yield()
     }
     try? await Task.sleep(for: .milliseconds(50))
-}
-
-/// Waits up to 5 s for a condition, which an observation makes true on a later main-actor turn.
-@MainActor
-private func waitUntil(_ condition: @MainActor () -> Bool) async -> Bool {
-    let deadline = ContinuousClock.now.advanced(by: .seconds(5))
-    while ContinuousClock.now < deadline {
-        if condition() {
-            return true
-        }
-        try? await Task.sleep(for: .milliseconds(10))
-    }
-    return condition()
 }

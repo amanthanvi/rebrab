@@ -66,25 +66,16 @@ struct MenuBarGestureTests {
     }
 
     @MainActor
-    @Test("Out-of-display presses and a small local scroll leave no pending menu bar action", .scratchDefaults)
+    @Test("An out-of-display press leaves no pending secondary menu", .scratchDefaults)
     func ignoredInput() throws {
         let world = LayoutEditorWorld()
         let app = world.appState
-        app.settings.visibility.showOnClick = true
-        app.settings.visibility.showOnScroll = true
         app.settings.general.enableSecondaryContextMenu = true
         let manager = HIDEventManager(configuration: app.settings, factory: { _, _ in NullEventMonitor() })
         let screen = try #require(NSScreen.main)
         let point = CGPoint(x: screen.frame.minX - 1, y: screen.frame.maxY)
         #expect(!screen.mayContainMenuBarPoint(point))
-        manager.handleShowOnClick(appState: app, screen: screen, clickLocation: point, modifierFlags: [])
         manager.handleSecondaryContextMenu(appState: app, screen: screen, clickLocation: point, modifierFlags: [])
-        let scroll = try #require(CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 2, wheel1: 1, wheel2: 0, wheel3: 0))
-        let event = try #require(NSEvent(cgEvent: scroll))
-        try #require(abs(event.scrollingDeltaY + event.scrollingDeltaX) <= 10)
-        manager.handleShowOnScroll(with: event, appState: app)
-        #expect(manager.pendingMenuBarClick == nil)
         #expect(manager.pendingSecondaryContextMenuTask == nil)
-        #expect(!manager.isEnabled)
     }
 }

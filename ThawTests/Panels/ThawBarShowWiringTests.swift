@@ -79,7 +79,7 @@ struct ThawBarShowWiringTests {
             #expect(panel.canBecomeKey)
             // The replacement gives up the keys the shortcut show took: it orders the panel out (which hands them back to the
             // app that had them) and in again. The orders are recorded, not made.
-            let orders = WindowTripwire.OriginalStub()
+            let orders = TripwireContext.OriginalStub()
             let didShow = TripwireWitness.with({ $0.stub = orders }) {
                 panel.show(section: .hidden, on: screen, triggeredByHotkey: nil)
             }
@@ -91,7 +91,7 @@ struct ThawBarShowWiringTests {
             #expect(keyAsks.count == 1, "and doesn't ask for them, so no arrow or Return reaches the bar")
             // Not key: nothing to give up.
             keyAsks.isKey = false
-            let quiet = WindowTripwire.OriginalStub()
+            let quiet = TripwireContext.OriginalStub()
             let didShowAgain = TripwireWitness.with({ $0.stub = quiet }) {
                 panel.show(section: .hidden, on: screen, triggeredByHotkey: nil)
             }

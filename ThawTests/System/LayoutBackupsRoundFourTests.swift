@@ -28,10 +28,6 @@ struct LayoutBackupsRoundFourTests {
         )
     }
 
-    private func files(in folder: URL) -> Set<String> {
-        Set((try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? [])
-    }
-
     @Test("Reset and Import can save their arrangement when the drawn bar is unavailable; a profile apply's backup can't", arguments: [
         LayoutBackup.Reason.beforeImport, .beforeReset, .beforeProfileApply,
     ])
@@ -56,11 +52,6 @@ struct LayoutBackupsRoundFourTests {
     }
 
     // MARK: Rebuild and Restore without a bar read (round 4, 1 and 3; round 5, 2 to 6)
-
-    private func isBarUnreadable(_ error: LayoutBackups.RestoreError?) -> Bool {
-        if case .barUnreadable = error { return true }
-        return false
-    }
 
     /// Calls body, returning the RestoreError it throws, if any.
     private func refusal(_ body: () async throws -> LayoutBackups.Outcome) async -> LayoutBackups.RestoreError? {
