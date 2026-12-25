@@ -6,7 +6,6 @@
 //  Licensed under the GNU GPLv3
 
 import AppKit
-import ImageIO
 import NotchCoreUI
 import Observation
 
@@ -340,9 +339,4 @@ public final class NowPlayingController {
         }
         scriptedAutomation = services.permissionStatus(.automation(bundleIdentifier: scriptedPlayer.bundleIdentifier))
     }
-}
-
-/// A decoded thumbnail crossing from the decode back to the main actor. CGImage is immutable.
-struct SendableImage: @unchecked Sendable {
-    let image: CGImage
 }

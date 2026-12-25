@@ -37,23 +37,20 @@ final class AutomationAppDelegate: NSObject, NSApplicationDelegate {
         _ = startHostEventChannel(runner: runner, hostBundleIdentifier: hostBundleIdentifier)
     }
 
-    @discardableResult
     func startHostEventChannel(
         runner: ProfileSwitchRunner,
         hostBundleIdentifier: String?,
-        clientConfiguration: ModuleEventClient.Configuration? = nil,
-        onWillApply: (@MainActor () -> Void)? = nil,
-        onHostQuitting: (@MainActor () -> Void)? = nil
+        clientConfiguration: ModuleEventClient.Configuration? = nil
     ) -> ScriptsHostEventBridge {
         let store = store
         let catalog = catalog
         let bridge = ScriptsHostEventBridge(
             runner: runner,
-            onWillApply: onWillApply ?? {
+            onWillApply: {
                 // A profile imported since launch may carry scripts of its own.
                 store.importFromThaw(hostDefaults: nil, catalog: catalog)
             },
-            onHostQuitting: onHostQuitting ?? {
+            onHostQuitting: {
                 if ModuleHostAddress.hostProcessIdentifier() != nil {
                     NSApp.terminate(nil)
                 }

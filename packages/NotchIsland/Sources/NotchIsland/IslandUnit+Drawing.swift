@@ -208,7 +208,7 @@ extension IslandUnit {
         let modules = drawnModules(for: state)
         guard modules != lastFirstShowContent else { return }
         lastFirstShowContent = modules
-        controller.panelWillShow(orderIn: firstShowOrderIn, drawing: modules)
+        controller.onPanelWillShow?(firstShowOrderIn, modules)
     }
 
     /// Tells the glue the panel's show has ended, once per order-in.
@@ -216,7 +216,7 @@ extension IslandUnit {
         guard let orderIn = firstShowOrderIn else { return }
         firstShowOrderIn = nil
         lastFirstShowContent = nil
-        controller.panelDidShow(orderIn: orderIn)
+        controller.onPanelDidShow?(orderIn)
     }
 
     /// Grows the panel to cover both frames, animates the body, then trims the panel and the

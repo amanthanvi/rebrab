@@ -32,7 +32,7 @@ struct TriggerHoldSnapshotTests {
         let snapshot = try Snapshot(holds)
         let json = #"[["hidden","noContinuousDeadline"],["a:clock:12:45:1","0"],["z:é","18446744073709551615"]]"#
         #expect(try JSONEncoder().encode(snapshot) == Data(json.utf8))
-        #expect(try Snapshot(canonicalJSON: Data(json.utf8)) == snapshot)
+        #expect(try JSONDecoder().decode(Snapshot.self, from: Data(json.utf8)) == snapshot)
         #expect(try JSONEncoder().encode(Snapshot(holds.reversed())) == Data(json.utf8))
         #expect(try JSONEncoder().encode(Snapshot([])) == Data("[]".utf8))
         #expect(try JSONEncoder().encode(Snapshot([item("z:e\u{301}")])) == JSONEncoder().encode(Snapshot([item("z:é")])))
@@ -61,7 +61,7 @@ struct TriggerHoldSnapshotTests {
         #expect(selected.omitted.isEmpty)
         #expect(try selected.snapshot == Snapshot(items))
         let bytes = try JSONEncoder().encode(selected.snapshot)
-        let decoded = try Snapshot(canonicalJSON: bytes)
+        let decoded = try JSONDecoder().decode(Snapshot.self, from: bytes)
         #expect(decoded == selected.snapshot)
         #expect(try decoded.retained(from: selected.snapshot, at: 0, canonicalItemID: { $0 }) == selected.snapshot)
     }
@@ -88,7 +88,7 @@ struct TriggerHoldSnapshotTests {
         let full = try Snapshot(fullSet())
         let bytes = try JSONEncoder().encode(full)
         #expect(bytes.count == 12_288)
-        #expect(try Snapshot(canonicalJSON: bytes) == full)
+        #expect(try JSONDecoder().decode(Snapshot.self, from: bytes) == full)
         let frame = try JSONEncoder().encode(Frame(holds: full))
         #expect(frame.count == bytes.count + #"{"holds":}"#.utf8.count)
         #expect(frame.count + 1 <= ModuleEventFraming.maxLineBytes)
@@ -99,12 +99,10 @@ struct TriggerHoldSnapshotTests {
         #expect(try JSONEncoder().encode(ack).count == bytes.count)
     }
 
-    @Test("Refuse overlong raw input and a compact input whose canonical encoding exceeds the limit by one byte")
+    @Test("Refuse a compact input whose canonical encoding exceeds the limit by one byte")
     func overBudget() throws {
         let full = fullSet()
         let bytes = try JSONEncoder().encode(Snapshot(full))
-        #expect(throws: (any Error).self) { try Snapshot(canonicalJSON: bytes + Data(" ".utf8)) }
-        #expect(throws: (any Error).self) { try Snapshot(canonicalJSON: Data("[ ]".utf8)) }
         let larger = full.dropLast() + [item("z:/\"\\🍏" + String(repeating: "x", count: 202))]
         #expect(throws: (any Error).self) { try Snapshot(Array(larger)) }
         let compact = String(decoding: bytes, as: UTF8.self).replacingOccurrences(of: #"\/"#, with: "x/")

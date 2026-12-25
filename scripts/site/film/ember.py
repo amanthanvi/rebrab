@@ -2,9 +2,6 @@
 Copyright (C) 2026 Rebrab contributors. SPDX-License-Identifier: GPL-3.0-only
 """
 
-import argparse
-from pathlib import Path
-
 import numpy as np
 from PIL import Image
 
@@ -125,11 +122,3 @@ def make(width, dest):
         val += rng.normal(size=val.shape[:2])[..., None] * 0.64
         out[y0 : y0 + 96] = np.rint(val).clip(0, 255).astype("uint8")
     Image.fromarray(out).save(dest, compress_level=3)
-
-
-if __name__ == "__main__":
-    p = argparse.ArgumentParser()
-    p.add_argument("dest", type=Path)
-    p.add_argument("--width", type=int, default=5120)
-    a = p.parse_args()
-    make(a.width, a.dest)

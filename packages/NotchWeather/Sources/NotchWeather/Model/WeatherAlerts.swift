@@ -40,13 +40,6 @@ public struct WeatherAlertPolicy: Equatable, Sendable {
     /// doesn't count; an hour with no chance given does, and ice has no floor.
     public static let probabilityFloor = 40
 
-    public init(rain: Bool = true, snow: Bool = true, ice: Bool = true, lookAheadHours: Int = 3) {
-        self.rain = rain
-        self.snow = snow
-        self.ice = ice
-        self.lookAheadHours = lookAheadHours
-    }
-
     func isEnabled(_ category: WeatherAlertCategory) -> Bool {
         switch category {
         case .rain: rain

@@ -57,27 +57,8 @@ public enum ThawProfileReplies {
         let retryPending: Bool?
     }
 
-    private struct Envelope: Decodable {
-        let operation: String
-        let requestId: String?
-        let status: String
-        let error: String?
-        let details: String?
-        let data: Payload?
-    }
-
-    private static func envelope(_ url: URL, operation: String) -> Envelope? {
-        guard url.host == operation,
-              let json = URLComponents(url: url, resolvingAgainstBaseURL: false)?
-                  .queryItems?.first(where: { $0.name == "data" })?.value,
-              let envelope = try? JSONDecoder().decode(Envelope.self, from: Data(json.utf8)),
-              envelope.operation == operation
-        else { return nil }
-        return envelope
-    }
-
     public static func listing(fromCallback url: URL) -> Listing? {
-        guard let envelope = envelope(url, operation: "list-profiles") else { return nil }
+        guard let envelope = ThawReplyEnvelope<Payload>(fromCallback: url, operation: "list-profiles") else { return nil }
         if envelope.status == "success", let profiles = envelope.data?.profiles {
             return Listing(
                 requestID: envelope.requestId,
@@ -93,11 +74,9 @@ public enum ThawProfileReplies {
     }
 
     public static func applied(fromCallback url: URL) -> Applied? {
-        guard let envelope = envelope(url, operation: "apply-profile") else { return nil }
-        // Older builds reported that settings ran but the layout was unavailable as success.
-        let legacySettingsOnly = envelope.data?.outcome == "appliedWithoutLayout"
+        guard let envelope = ThawReplyEnvelope<Payload>(fromCallback: url, operation: "apply-profile") else { return nil }
         let outcome: ApplyOutcome = switch envelope.status {
-        case "success" where !legacySettingsOnly: .applied
+        case "success": .applied
         case "unverified": .unverified
         case _ where envelope.data?.outcome == "superseded": .superseded
         default: .refused
@@ -107,7 +86,7 @@ public enum ThawProfileReplies {
             profileID: envelope.data?.profileId.flatMap(UUID.init(uuidString:)),
             episodeGeneration: envelope.data?.profileEpisode.flatMap(UUID.init(uuidString:)),
             outcome: outcome,
-            settingsApplied: envelope.data?.settingsApplied ?? (legacySettingsOnly || outcome == .applied),
+            settingsApplied: envelope.data?.settingsApplied ?? (outcome == .applied),
             retryPending: envelope.data?.retryPending == true,
             problem: outcome == .applied ? nil : (envelope.details ?? envelope.error ?? envelope.data?.outcome ?? "unknown")
         )

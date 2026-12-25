@@ -47,16 +47,6 @@ extension ModuleEventTrust {
     }
 }
 
-extension ModuleEventTrust.Decision {
-    /// The decision for public logs.
-    var logToken: String {
-        switch self {
-        case .allow: "allow"
-        case let .deny(reason): ModuleEventTrust.refusalLogToken(reason)
-        }
-    }
-}
-
 extension ModuleEventTrust.ClientDecision {
     /// The decision for public logs.
     var logToken: String {

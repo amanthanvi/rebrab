@@ -21,6 +21,17 @@ public enum AXReadResult<Value> {
 extension AXReadResult: Equatable where Value: Equatable {}
 extension AXReadResult: Sendable where Value: Sendable {}
 
+extension AXReadResult {
+    /// Converts a value, and passes absence and errors through unchanged.
+    func flatMap<Converted>(_ convert: (Value) -> AXReadResult<Converted>) -> AXReadResult<Converted> {
+        switch self {
+        case let .value(value): convert(value)
+        case .absent: .absent
+        case let .error(status): .error(status)
+        }
+    }
+}
+
 /// Outcome of reading a single `AXFrame` attribute, keeping `.attributeUnsupported`
 /// distinct from `.noValue` so callers fall back to `AXPosition` + `AXSize` only
 /// when `AXFrame` itself is unsupported.
@@ -105,38 +116,23 @@ public extension AXPrimitives {
     }
 
     static func stringAttributeResult(_ element: AXUIElement, _ attribute: String) -> AXReadResult<String> {
-        switch copyAttributeResult(element, attribute) {
-        case let .value(raw):
+        copyAttributeResult(element, attribute).flatMap { raw in
             guard let text = raw as? String else { return .error(.failure) }
             return text.isEmpty ? .absent : .value(text)
-        case .absent:
-            return .absent
-        case let .error(status):
-            return .error(status)
         }
     }
 
     static func elementAttributeResult(_ element: AXUIElement, _ attribute: String) -> AXReadResult<AXUIElement> {
-        switch copyAttributeResult(element, attribute) {
-        case let .value(raw):
+        copyAttributeResult(element, attribute).flatMap { raw in
             guard CFGetTypeID(raw) == AXUIElementGetTypeID() else { return .error(.failure) }
             return .value(unsafeDowncast(raw, to: AXUIElement.self))
-        case .absent:
-            return .absent
-        case let .error(status):
-            return .error(status)
         }
     }
 
     static func childrenResult(of element: AXUIElement) -> AXReadResult<[AXUIElement]> {
-        switch copyAttributeResult(element, kAXChildrenAttribute) {
-        case let .value(raw):
+        copyAttributeResult(element, kAXChildrenAttribute).flatMap { raw in
             guard let elements = raw as? [AXUIElement] else { return .error(.failure) }
             return .value(elements)
-        case .absent:
-            return .absent
-        case let .error(status):
-            return .error(status)
         }
     }
 
@@ -145,20 +141,6 @@ public extension AXPrimitives {
         let status = AXUIElementGetPid(element, &pid)
         guard status == .success else { return .error(status) }
         return .value(pid)
-    }
-
-    static func parentResult(of element: AXUIElement) -> AXReadResult<AXUIElement> {
-        elementAttributeResult(element, kAXParentAttribute as String)
-    }
-
-    static func roleResult(of element: AXUIElement) -> AXReadResult<String> {
-        stringAttributeResult(element, kAXRoleAttribute as String)
-    }
-
-    /// Reads `AXExtrasMenuBar` from an already-created application element in one AX message,
-    /// letting callers arm and re-verify a single deadline budget around the setter and read.
-    static func extrasMenuBarAttributeResult(of appElement: AXUIElement) -> AXReadResult<AXUIElement> {
-        elementAttributeResult(appElement, kAXExtrasMenuBarAttribute as String)
     }
 
     /// Reads `AXFrame` in one AX message, returning `.unsupported` only when `AXFrame`
@@ -182,35 +164,25 @@ public extension AXPrimitives {
 
     /// Reads `AXPosition` in one AX message.
     static func positionAttributeResult(of element: AXUIElement) -> AXReadResult<CGPoint> {
-        switch copyAttributeResult(element, kAXPositionAttribute) {
-        case let .value(raw):
+        copyAttributeResult(element, kAXPositionAttribute).flatMap { raw in
             guard CFGetTypeID(raw) == AXValueGetTypeID() else { return .error(.failure) }
             var point = CGPoint.zero
             guard AXValueGetValue(unsafeDowncast(raw, to: AXValue.self), .cgPoint, &point) else {
                 return .error(.failure)
             }
             return .value(point)
-        case .absent:
-            return .absent
-        case let .error(status):
-            return .error(status)
         }
     }
 
     /// Reads `AXSize` in one AX message.
     static func sizeAttributeResult(of element: AXUIElement) -> AXReadResult<CGSize> {
-        switch copyAttributeResult(element, kAXSizeAttribute) {
-        case let .value(raw):
+        copyAttributeResult(element, kAXSizeAttribute).flatMap { raw in
             guard CFGetTypeID(raw) == AXValueGetTypeID() else { return .error(.failure) }
             var size = CGSize.zero
             guard AXValueGetValue(unsafeDowncast(raw, to: AXValue.self), .cgSize, &size) else {
                 return .error(.failure)
             }
             return .value(size)
-        case .absent:
-            return .absent
-        case let .error(status):
-            return .error(status)
         }
     }
 }

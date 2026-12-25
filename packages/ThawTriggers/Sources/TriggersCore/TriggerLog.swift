@@ -21,17 +21,10 @@ public struct TriggerEvent: Identifiable, Equatable, Sendable {
         case allOn
     }
 
-    public var id: UUID
+    public var id = UUID()
     public var date: Date
     public var triggerID: UUID?
     public var kind: Kind
-
-    public init(id: UUID = UUID(), date: Date, triggerID: UUID? = nil, kind: Kind) {
-        self.id = id
-        self.date = date
-        self.triggerID = triggerID
-        self.kind = kind
-    }
 }
 
 /// The last few events, newest first, kept in memory only: nothing is written to disk or to the system log.
@@ -39,8 +32,6 @@ public struct TriggerLog: Equatable, Sendable {
     public static let limit = 50
 
     public private(set) var events: [TriggerEvent] = []
-
-    public init() {}
 
     public mutating func append(_ event: TriggerEvent) {
         events.insert(event, at: 0)

@@ -195,14 +195,7 @@ public final class ShelfModel {
         }
     }
 
-    /// Adds a promised file once its app has written it into the Shelf folder.
-    @discardableResult
-    public func addReceivedPromise(_ file: URL, contentHash: String? = nil) -> Bool {
-        guard !isStopped, let path = storage.storedPath(of: file), let entry = storage.ownedEntry(at: path) else { return false }
-        return addReceivedPromise(entry, contentHash: contentHash)
-    }
-
-    /// A copy whose contents match one already on the Shelf refreshes that tile.
+    /// Adds a promised file once its app has written it into the Shelf folder. A copy whose contents match one already on the Shelf refreshes that tile.
     @discardableResult
     func addReceivedPromise(_ entry: ShelfEntry, contentHash: String?) -> Bool {
         guard !isStopped, let path = storage.storedPath(of: entry.url), entry.stillExists else { return false }
@@ -228,12 +221,18 @@ public final class ShelfModel {
     /// Removes an item: from the close mark with Option held, after a successful drag out, or by
     /// expiry. Only the shelf's own copy of a promised file is deleted; an original never is.
     public func remove(_ id: UUID) {
-        drop(id)
+        guard !isStopped else { return }
+        var updated = contents
+        guard let item = updated.remove(id) else { return }
+        contents = updated
+        discard(item)
+        save()
+        scheduleExpiry()
     }
 
     public func removeAll() {
         for item in contents.items {
-            drop(item.id)
+            remove(item.id)
         }
     }
 
@@ -274,16 +273,6 @@ public final class ShelfModel {
         let dropped = updated.add(item)
         contents = updated
         dropped.forEach(discard)
-        save()
-        scheduleExpiry()
-    }
-
-    private func drop(_ id: UUID) {
-        guard !isStopped else { return }
-        var updated = contents
-        guard let item = updated.remove(id) else { return }
-        contents = updated
-        discard(item)
         save()
         scheduleExpiry()
     }

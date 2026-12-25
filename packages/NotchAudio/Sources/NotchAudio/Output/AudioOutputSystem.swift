@@ -308,7 +308,6 @@ public final class CoreAudioOutputSystem: AudioOutputSystem, @unchecked Sendable
         return Array(ids.prefix(Int(size) / MemoryLayout<AudioObjectID>.size))
     }
 
-    /// A device to offer: alive, allowed as the default output, and with output channels.
     private static func isEligible(_ device: AudioObjectID) -> Bool {
         var alive: UInt32 = 0
         var canBeDefault: UInt32 = 0

@@ -285,7 +285,7 @@ extension TriggerEngine {
             let base = evaluated.contains(trigger.id) ? max(trigger.delaySeconds, debounce) : trigger.delaySeconds
             wait = max(base, cooldownRemaining(trigger))
         } else {
-            wait = trigger.condition.usesWiFi ? max(debounce, Self.wifiStopDelay) : debounce
+            wait = trigger.condition.sources.contains(.wifi) ? max(debounce, Self.wifiStopDelay) : debounce
         }
         evaluated.insert(trigger.id)
         if wait <= 0 {

@@ -193,17 +193,6 @@ enum Commands {
         try printMove(controller.move(parseKey(args.positionals[0]), placement, parseKey(anchorText)), parseKey(args.positionals[0]), placement, parseKey(anchorText))
     }
 
-    /// Several moves in one process ("<key> before|after <key>" each), as a long-lived app makes them.
-    static func moves(_ controller: MenuBarController, _ args: Arguments) throws {
-        guard !args.positionals.isEmpty else { throw CLIError.usage("moves \"<key> before|after <key>\"...") }
-        for (index, spec) in args.positionals.enumerated() {
-            let parts = spec.split(separator: " ").map(String.init)
-            guard parts.count == 3, let placement = Placement(rawValue: parts[1]) else { throw CLIError.usage("bad move \(spec)") }
-            print("-- move \(index + 1) in process \(getpid())")
-            try printMove(controller.move(parseKey(parts[0]), placement, parseKey(parts[2])), parseKey(parts[0]), placement, parseKey(parts[2]))
-        }
-    }
-
     static func printMove(_ report: MenuBarController.MoveReport, _ item: ItemKey, _ placement: Placement, _ anchor: ItemKey) {
         switch report.status {
         case .alreadyInPlace:
@@ -510,47 +499,6 @@ enum Commands {
         FileHandle.standardOutput.write(try value.encoded(format: .xml))
     }
 
-    // MARK: watch (handover spike)
-
-    /// Polls MenuBarAgent's window as fast as it can and reports any sample in which a hidden app is drawn or
-    /// the set of Apple items changes: evidence for or against a visible flash during an assertion handover.
-    static func watch(_ controller: MenuBarController, _ args: Arguments) throws {
-        let duration = Double(args.option("seconds") ?? "3") ?? 3
-        let hidden = Set(args.list("hidden") ?? [])
-        let reader = MenuBarAgentReader(messagingTimeout: 0.5)
-        var samples = 0, flashes: [String] = [], systemChanges: [String] = []
-        var lastSystem: [String]?
-        var lastHiddenDrawn = false
-        var intervals: [Double] = []
-        let start = Date()
-        var previous = start
-        while Date().timeIntervalSince(start) < duration {
-            guard let shot = try? reader.snapshot() else { continue }
-            let now = Date()
-            intervals.append(now.timeIntervalSince(previous))
-            previous = now
-            samples += 1
-            let t = String(format: "%.0f ms", now.timeIntervalSince(start) * 1000)
-            let drawnHidden = shot.items.filter { $0.kind == .statusItem && $0.bundleID.map(hidden.contains) == true }
-            if !drawnHidden.isEmpty, !lastHiddenDrawn { flashes.append("\(t): hidden app drawn (\(Set(drawnHidden.compactMap(\.bundleID)).sorted().joined(separator: ",")))") }
-            if drawnHidden.isEmpty, lastHiddenDrawn { flashes.append("\(t): hidden app gone again") }
-            lastHiddenDrawn = !drawnHidden.isEmpty
-            let system = shot.items.filter { $0.kind == .systemItem || $0.kind == .liveActivity }.compactMap { $0.identifier ?? $0.label }.sorted()
-            if let lastSystem, lastSystem != system {
-                let gone = Set(lastSystem).subtracting(system).sorted(), came = Set(system).subtracting(lastSystem).sorted()
-                systemChanges.append("\(t): Apple items -[\(gone.joined(separator: ","))] +[\(came.joined(separator: ","))]")
-            }
-            lastSystem = system
-        }
-        let sorted = intervals.dropFirst().sorted()
-        let median = sorted.isEmpty ? 0 : sorted[sorted.count / 2]
-        print("watch: \(samples) samples in \(fmt(duration)) s (median interval \(ms(median)), max \(ms(sorted.last ?? 0)))")
-        print("hidden-app transitions: \(flashes.isEmpty ? "none" : "")")
-        for line in flashes { print("  \(line)") }
-        print("Apple item changes: \(systemChanges.isEmpty ? "none" : "")")
-        for line in systemChanges { print("  \(line)") }
-    }
-
     // MARK: assess
 
     static func assess(_ controller: MenuBarController, _ args: Arguments) throws {
@@ -573,7 +521,7 @@ enum Commands {
         case let names:
             system = try names.split(separator: ",").map { name in
                 guard let item = AssessmentSystemItem(name: String(name)) else {
-                    throw CLIError.usage("unknown system item \(name); one of \(AssessmentSystemItem.allCases.map(\.description).joined(separator: ", "))")
+                    throw CLIError.usage("unknown system item \(name); one of \(AssessmentSystemItem.allCases.map { String(describing: $0) }.joined(separator: ", "))")
                 }
                 return item
             }

@@ -10,6 +10,7 @@ import Carbon
 import CoreGraphics
 import NotchCoreUI
 import Observation
+import os
 
 /// Runs the volume and brightness HUDs (S10): the tap on its thread, the writer on the HUD's own
 /// output queue, and, on the main actor, admission, the presenter, the permissions and the tap's
@@ -35,11 +36,6 @@ final class HUDController {
     @ObservationIgnored let baseVerification: HUDVerification
     @ObservationIgnored let calibration = HUDCalibration()
     @ObservationIgnored let parts: HUDControllerParts
-    /// Where observeApp hears macOS's Accessibility list change.
-    var systemNotifications: NotificationCenter {
-        parts.systemNotifications
-    }
-
     @ObservationIgnored private(set) var isRunning = false
     /// Moves at every start, so a writer callback queued for an earlier run does nothing.
     @ObservationIgnored private(set) var lifetime = 0
@@ -52,7 +48,7 @@ final class HUDController {
     @ObservationIgnored private var observers: [(NotificationCenter, NSObjectProtocol)] = []
     @ObservationIgnored private var lastTimeout: ContinuousClock.Instant?
     /// The probe, for the tap's thread, which notes brightness keys on it at once.
-    @ObservationIgnored let probeRef = HUDProbeRef()
+    @ObservationIgnored let probeRef = OSAllocatedUnfairLock<HUDBrightnessProbe?>(initialState: nil)
     /// Names this controller's brightness marker, so an old controller's Set returning can't clear
     /// a new one's marker.
     @ObservationIgnored let markerName = "brightness\(HUDController.nextInstance())"
@@ -108,7 +104,7 @@ final class HUDController {
             secureInput: parts.secureInput,
             brightnessKeyPassed: { [weak self] keyType, phase in
                 // Move the probe token on the tap's thread. Only scheduling goes to main.
-                let token = probeRef.probe?.noteKey(keyType, phase)
+                let token = probeRef.withLock { $0 }?.noteKey(keyType, phase)
                 DispatchQueue.main.async { MainActor.assumeIsolated { self?.brightnessKeyPassed(token: token) } }
             }
         )
@@ -141,7 +137,6 @@ final class HUDController {
             $0.enabled = []
             $0.guides = [:]
         }
-        keeper.setTimer(running: false)
         tap?.stop()
         tap = nil
         // Teardown is silent: the suite drops a stopped module's activities, so a "couldn't change"
@@ -164,7 +159,7 @@ final class HUDController {
         core = nil
         writer = nil
         probe = nil
-        probeRef.set(nil)
+        probeRef.withLock { $0 = nil }
     }
 
     /// Settings changed, or a permission or the app's state may have: which parts are on, the tap,
@@ -253,7 +248,7 @@ final class HUDController {
             levelRead: { level in store.update { $0.lastKnown[.brightness] = level } }
         )
         self.probe = probe
-        probeRef.set(probe)
+        probeRef.withLock { $0 = probe }
         let control = HUDBrightnessControl(
             brightness: brightness,
             firstChange: HUDFirstChangeMarker(marker: marker),

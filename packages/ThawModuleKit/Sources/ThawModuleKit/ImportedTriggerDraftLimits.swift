@@ -51,11 +51,6 @@ public enum ImportedTriggerDraftLimits {
         return !trimmed.isEmpty && isBoundedText(trimmed)
     }
 
-    /// Whether a draft is well formed: a bundle ID, a name, and one to ``maximumItems`` distinct items each with an identifier and a name.
-    public static func isWellFormed(appBundleID: String, appName: String, items: [(id: String, name: String)]) -> Bool {
-        isBundleID(appBundleID) && isName(appName) && areValidItems(items)
-    }
-
     static func areValidItems(_ items: [(id: String, name: String)]) -> Bool {
         (1 ... maximumItems).contains(items.count)
             && items.allSatisfy { isItemIdentifier($0.id) && isName($0.name) }

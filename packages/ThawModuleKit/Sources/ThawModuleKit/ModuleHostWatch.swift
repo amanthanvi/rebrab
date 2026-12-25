@@ -90,12 +90,6 @@ public final class ModuleHostWatch {
         }
     }
 
-    /// Stops watching without calling onExit.
-    public func cancel() {
-        hasFired = true
-        source.cancel()
-    }
-
     private func fire() {
         guard !hasFired else { return }
         hasFired = true

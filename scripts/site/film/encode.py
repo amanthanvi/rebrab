@@ -94,8 +94,6 @@ def picture(folder, dest, width, height, web=False):
         "tv",
     ]
     if web:
-        if {width, height} != {1920, 1080}:
-            raise ValueError("Use HD dimensions for the website")
         with tempfile.TemporaryDirectory(prefix="rebrab-passes-") as tmp:
             args.extend(["-b:v", WEB_RATE, "-passlogfile", str(Path(tmp) / "rate")])
             subprocess.run([*FFMPEG, *args, "-pass", "1", "-f", "null", "-"], check=True)

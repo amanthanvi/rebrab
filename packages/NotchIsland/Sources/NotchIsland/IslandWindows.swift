@@ -98,10 +98,6 @@ final class NotchTrackingWindow: NSPanel {
         frameRect
     }
 
-    func setAccessibilityName(_ label: String) {
-        contentView?.setAccessibilityLabel(label)
-    }
-
     private final class TrackingView: NSView {
         weak var owner: NotchTrackingWindow?
 
@@ -185,20 +181,20 @@ final class NotchTrackingWindow: NSPanel {
 /// transparent pixels to whatever is below; the drawn body alone takes them.
 final class IslandPanel: NSPanel {
     var onPointerEvent: (() -> Void)? {
-        didSet { hosting.onPointerEvent = onPointerEvent }
+        didSet { hostingView.onPointerEvent = onPointerEvent }
     }
 
     var onPointer: ((Bool) -> Void)? {
-        didSet { hosting.onPointer = onPointer }
+        didSet { hostingView.onPointer = onPointer }
     }
 
     var onDrag: ((IslandDrag) -> Bool)? {
-        didSet { hosting.onDrag = onDrag }
+        didSet { hostingView.onDrag = onDrag }
     }
 
     var acceptsDrags: Bool {
-        get { hosting.acceptsDrags }
-        set { hosting.acceptsDrags = newValue }
+        get { hostingView.acceptsDrags }
+        set { hostingView.acceptsDrags = newValue }
     }
 
     /// Escape on the key panel.
@@ -290,14 +286,14 @@ final class IslandPanel: NSPanel {
         orderFrontRegardless()
     }
 
-    private let hosting: IslandHostingView
+    let hostingView: IslandHostingView
 
     init(model: IslandModel) {
         // Only place() sizes the panel. With its default sizing options the hosting view would
         // resize the panel it fills after each layout pass too, and the two can fail to agree:
         // AppKit then gives up its constraint pass and the app crashes (as the M1 gate found in
         // the HUD).
-        hosting = IslandHostingView(rootView: IslandView(model: model)).leavingSizeToItsWindow()
+        hostingView = IslandHostingView(rootView: IslandView(model: model))
         super.init(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel, .fullSizeContentView], backing: .buffered, defer: true)
         // The unit drops its reference once the panel closes; AppKit must not release it too.
         isReleasedWhenClosed = false
@@ -311,13 +307,13 @@ final class IslandPanel: NSPanel {
         hasShadow = false
         level = islandWindowLevel
         collectionBehavior = islandCollectionBehavior
-        hosting.model = model
+        hostingView.model = model
         // The hosting view sits inside a plain view that is the content view: a hosting view
         // that isn't its window's content view never resizes the window, whatever its sizing
         // options say (the M1 gate's HUD fix).
         let content = IslandPanelContent(frame: .zero)
-        hosting.autoresizingMask = [.width, .height]
-        content.addSubview(hosting)
+        hostingView.autoresizingMask = [.width, .height]
+        content.addSubview(hostingView)
         contentView = content
     }
 
@@ -346,14 +342,14 @@ final class IslandPanel: NSPanel {
         let frame = frame.integral
         guard frame != self.frame else { return }
         setFrame(frame, display: false, animate: false)
-        hosting.frame = CGRect(origin: .zero, size: frame.size)
+        hostingView.frame = CGRect(origin: .zero, size: frame.size)
         refreshHover()
     }
 
     /// Where hover is tracked, as screen rects; see IslandHostingView.hoverRects.
     var hoverRects: () -> [CGRect] = { [] } {
         didSet {
-            hosting.hoverRects = { [weak self] in
+            hostingView.hoverRects = { [weak self] in
                 guard let self else { return [] }
                 let origin = frame.origin
                 return hoverRects().map { $0.offsetBy(dx: -origin.x, dy: -origin.y) }
@@ -365,17 +361,12 @@ final class IslandPanel: NSPanel {
     /// A module's child window (Quick Look) closed; its owner reaches the panel, not the hosting
     /// view, so the panel passes it on.
     @objc func islandRecheckPointer(_ sender: Any?) {
-        hosting.islandRecheckPointer(sender)
+        hostingView.islandRecheckPointer(sender)
     }
 
     /// Re-reads the hover rects, after the body's shape or the panel's frame changed.
     func refreshHover() {
-        hosting.updateTrackingAreas()
-    }
-
-    /// The hosting view, for tests.
-    var hostingView: IslandHostingView {
-        hosting
+        hostingView.updateTrackingAreas()
     }
 }
 

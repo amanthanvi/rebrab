@@ -127,7 +127,6 @@ enum Holder {
     /// The holder process: applies state generations until nothing needs hiding.
     @MainActor
     static func run() -> Never {
-        try? State.ensureDirectory()
         if let other = live(), other.pid != getpid() { exit(0) }
         guard let me = ProcessIdentity.of(getpid()),
               (try? AtomicFile.write(JSONEncoder().encode(me), to: AssessmentState.holderURL)) != nil else { exit(1) }

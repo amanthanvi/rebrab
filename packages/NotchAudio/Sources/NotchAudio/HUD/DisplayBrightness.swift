@@ -23,11 +23,7 @@ struct DisplayBrightness: Sendable {
     /// Loads both symbols, or nil. Called for verified brightness controls or to read the level
     /// after a key in opt-in listen-only mode. One load serves the whole process, across
     /// controller restarts (council r3 #12).
-    static func load() -> DisplayBrightness? {
-        shared
-    }
-
-    private static let shared: DisplayBrightness? = loadOnce()
+    static let shared: DisplayBrightness? = loadOnce()
 
     /// The one `dlopen`. A handle whose symbols don't both resolve is closed again.
     private static func loadOnce() -> DisplayBrightness? {

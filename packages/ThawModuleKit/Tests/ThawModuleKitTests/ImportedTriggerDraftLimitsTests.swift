@@ -48,16 +48,4 @@ struct ImportedTriggerDraftLimitsTests {
     func names(text: String, valid: Bool) {
         #expect(Limits.isName(text) == valid)
     }
-
-    @Test("A draft is well formed with one to 50 distinct items, each well formed")
-    func drafts() {
-        func items(_ count: Int) -> [(id: String, name: String)] { (0 ..< count).map { ("com.example.h:Item\($0)", "Item") } }
-        #expect(Limits.isWellFormed(appBundleID: "com.example.a", appName: "A", items: items(1)))
-        #expect(Limits.isWellFormed(appBundleID: "com.example.a", appName: "A", items: items(50)))
-        #expect(!Limits.isWellFormed(appBundleID: "com.example.a", appName: "A", items: items(51)))
-        #expect(!Limits.isWellFormed(appBundleID: "com.example.a", appName: "A", items: []))
-        #expect(!Limits.isWellFormed(appBundleID: "com.example.a", appName: "A", items: items(1) + items(1)), "The same item twice")
-        #expect(!Limits.isWellFormed(appBundleID: "bad id", appName: "A", items: items(1)))
-        #expect(!Limits.isWellFormed(appBundleID: "com.example.a", appName: " ", items: items(1)))
-    }
 }

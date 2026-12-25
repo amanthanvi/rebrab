@@ -2,17 +2,14 @@
 Copyright (C) 2026 Rebrab contributors. SPDX-License-Identifier: GPL-3.0-only
 """
 
-import argparse
-import json
 import re
 import subprocess
 import wave
-from pathlib import Path
 
 import numpy as np
 from scipy import ndimage, signal
 from scipy.io import wavfile
-from timing import DOWN, FPS, FRAMES, LEAD, RAILS, RATE, SAMPLES, STEP, UP
+from timing import DOWN, LEAD, RAILS, RATE, SAMPLES, STEP, UP
 
 
 def level(db):
@@ -307,7 +304,6 @@ def master(music, tracks, dest, instruments=()):
     near = ndimage.maximum_filter1d(abs(raw).max(axis=1), round(0.016 * RATE) + 1)
     reduction = np.maximum(0, db(gain * near) + 2.16)
     gain = gain * level(-ndimage.uniform_filter1d(reduction, round(0.011 * RATE)))[:, None]
-    combined = raw * gain
     for name, track in {"Music": music, **tracks, "Sound design": fx, "Mix": raw}.items():
         write(dest / (name + ".wav"), track * gain)
     if instruments:
@@ -321,30 +317,3 @@ def master(music, tracks, dest, instruments=()):
             residual -= read(folder / path.name)
         if abs(residual).max() > 2e-6:
             raise ValueError("Instrument tracks no longer sum to the music mix")
-    data = {
-        "sample_rate": RATE,
-        "samples": SAMPLES,
-        "fps": FPS,
-        "frames": FRAMES,
-        "grid": {"beat_zero": LEAD, "samples_per_beat": STEP, "logo_hit": onset(44)},
-        "music": measure(music * gain),
-        "effects": measure(fx * gain),
-        "mix": measure(combined),
-        "gain_min_db": round(float(db(gain.min())), 3),
-        "gain_max_db": round(float(db(gain.max())), 3),
-    }
-    print(json.dumps(data))
-    (dest / "Levels.json").write_text(json.dumps(data, indent=2) + "\n")
-    return data
-
-
-if __name__ == "__main__":
-    p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument("score", type=Path)
-    p.add_argument("dest", type=Path)
-    p.add_argument("--stems", type=Path, help="Directory of isolated instruments for a remix")
-    args = p.parse_args()
-    stems = sorted(args.stems.glob("*.wav")) if args.stems else []
-    if args.stems and not stems:
-        p.error("No instrument stems in the supplied folder")
-    master(read(args.score), Sounds().design(), args.dest, stems)

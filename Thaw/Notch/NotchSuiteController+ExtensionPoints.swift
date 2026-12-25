@@ -62,12 +62,12 @@ extension NotchSuiteController {
 
     /// The suite's command while it runs, then every running module's, for Rebrab's menu and
     /// Quick Search, with IDs keyed `<module>.<command>`.
-    var menuCommands: [NotchMenuCommand] {
+    var menuCommands: [NotchHotkeyAction] {
         guard isRunning else { return [] }
-        let open = NotchMenuCommand(id: Self.openTrayActionKey, title: openTrayAction.title, perform: openTrayAction.perform)
+        let open = NotchHotkeyAction(id: Self.openTrayActionKey, title: openTrayAction.title, perform: openTrayAction.perform)
         return [open] + orderedModules.flatMap { id in
             (running[id]?.menuCommands ?? []).map { command in
-                NotchMenuCommand(id: "\(id.rawValue).\(command.id)", title: command.title, perform: command.perform)
+                NotchHotkeyAction(id: "\(id.rawValue).\(command.id)", title: command.title, perform: command.perform)
             }
         }
     }

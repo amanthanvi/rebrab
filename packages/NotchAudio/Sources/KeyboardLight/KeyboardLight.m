@@ -35,9 +35,6 @@ float RebrabKeyboardLightFromClient(NSObject *object) {
         if (!CompatibleClient(object_getClass(object))) return -1;
         KeyboardBrightnessClient *client = (KeyboardBrightnessClient *)object;
         NSArray<NSNumber *> *ids = [client copyKeyboardBacklightIDs];
-#if !__has_feature(objc_arc)
-        [ids autorelease];
-#endif
         if (![ids isKindOfClass:NSArray.class] || ids.count != 1) return -1;
         NSNumber *key = ids.firstObject;
         if (![key isKindOfClass:NSNumber.class] || CFGetTypeID((__bridge CFTypeRef)key) == CFBooleanGetTypeID()) return -1;
@@ -71,9 +68,6 @@ float RebrabKeyboardLight(void) {
             Class clientClass = ClientClass();
             if (!clientClass) return -1;
             NSObject *client = [[clientClass alloc] init];
-#if !__has_feature(objc_arc)
-            [client autorelease];
-#endif
             return client ? RebrabKeyboardLightFromClient(client) : -1;
         } @catch (NSException *exception) {
             return -1;

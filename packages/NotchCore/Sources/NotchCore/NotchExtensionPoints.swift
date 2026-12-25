@@ -7,21 +7,8 @@
 
 import Foundation
 
-/// An action a shortcut can run. The ID is stored with the shortcut, so it never changes.
+/// An action a shortcut or Rebrab's menu can run. A shortcut's ID is stored with it, so it never changes.
 public struct NotchHotkeyAction: Identifiable {
-    public var id: String
-    public var title: String
-    public var perform: @MainActor () -> Void
-
-    public init(id: String, title: String, perform: @escaping @MainActor () -> Void) {
-        self.id = id
-        self.title = title
-        self.perform = perform
-    }
-}
-
-/// A command in Rebrab's menu.
-public struct NotchMenuCommand: Identifiable {
     public var id: String
     public var title: String
     public var perform: @MainActor () -> Void

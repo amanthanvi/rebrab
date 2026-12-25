@@ -94,7 +94,7 @@ extension NotchSuiteController {
     /// A raw Space or screen signal: the Island's visibility is unknown at once, and the HUDs'
     /// admission with it, until the Island's last recheck re-arms it.
     func hudSpaceOrScreenChanged() {
-        island?.markVisibilityUnknown()
+        island?.scheduleVisibilityRechecks()
         hudInputsChanged(.invalidate)
     }
 

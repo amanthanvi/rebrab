@@ -171,18 +171,10 @@ public struct TriggerDraft: Equatable, Sendable {
     public var showHiddenSection: Bool
     public var app: AppCondition?
     public var items: [ItemTarget]
-    public var profile: (id: UUID, name: String)?
+    public var profile: TriggersManager.ProfileChoice?
     public var restorePrevious: Bool
     public var revealDuration: RevealDuration
     public var cooldownSeconds: Double
-
-    public static func == (lhs: TriggerDraft, rhs: TriggerDraft) -> Bool {
-        lhs.id == rhs.id && lhs.name == rhs.name && lhs.isEnabled == rhs.isEnabled && lhs.delaySeconds == rhs.delaySeconds
-            && lhs.combine == rhs.combine && lhs.rows == rhs.rows && lhs.showHiddenSection == rhs.showHiddenSection
-            && lhs.app == rhs.app && lhs.items == rhs.items && lhs.profile?.id == rhs.profile?.id
-            && lhs.profile?.name == rhs.profile?.name && lhs.restorePrevious == rhs.restorePrevious
-            && lhs.revealDuration == rhs.revealDuration && lhs.cooldownSeconds == rhs.cooldownSeconds
-    }
 
     /// A new trigger: one battery condition, which shows the hidden section.
     public init() {
@@ -229,7 +221,7 @@ public struct TriggerDraft: Equatable, Sendable {
         case let .showApp(bundleID, name): app = AppCondition(bundleID: bundleID, name: name)
         case let .showItems(targets): items = targets
         case let .switchProfile(profileID, name, restore):
-            profile = (profileID, name)
+            profile = TriggersManager.ProfileChoice(id: profileID, name: name)
             restorePrevious = restore
         }
     }

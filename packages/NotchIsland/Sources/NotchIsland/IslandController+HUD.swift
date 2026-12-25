@@ -36,21 +36,8 @@ public extension IslandController {
         return .admitted(surface: unit.screen.surfaceID, generation: hudState.generation)
     }
 
-    /// The earliest raw Space or screen signal, before any debounce: visibility is unknown to the HUDs
-    /// at once, and stays unknown until the rechecks this starts have read the bar (S10 plan §4).
-    func markVisibilityUnknown() {
-        scheduleVisibilityRechecks()
-    }
-
     /// The Surfaces' generation, for a HUD admitted earlier to be checked against.
     var hudGeneration: Int {
         hudState.generation
-    }
-}
-
-extension IslandController {
-    /// A unit's tray phase changed: the HUDs' admission reads it (S10).
-    func trayPhaseChanged() {
-        onTrayPhaseChange?()
     }
 }

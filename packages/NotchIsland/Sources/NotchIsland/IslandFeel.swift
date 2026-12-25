@@ -80,10 +80,6 @@ public final class IslandFeel {
     var mouseButtonHeld: () -> Bool = { NSEvent.pressedMouseButtons != 0 }
     private var gate = HoverHapticGate()
 
-    nonisolated init() {
-        // Nothing to set up: every setting starts at its default.
-    }
-
     /// A unit's pointer entered it. Taps only for a real entry (see HoverHapticGate).
     func pointerEntered(moved: Bool, dragging: Bool) {
         let tap = gate.shouldTap(

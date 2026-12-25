@@ -277,9 +277,6 @@ extension ModuleEventClient {
         let disconnectHandler = onDisconnected
         DispatchQueue.main.async { MainActor.assumeIsolated { disconnectHandler(incarnation, didHearHostQuitting) } }
         guard isStarted else { return }
-        if didHearHostQuitting, configuration.hostProcessIdentifier != nil {
-            return
-        }
         if !didHearHostQuitting {
             scheduleRetryLocked()
         }

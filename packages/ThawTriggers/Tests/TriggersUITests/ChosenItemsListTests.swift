@@ -9,17 +9,8 @@ import Testing
 import TriggersCore
 @testable import ThawTriggers
 
-/// The editor's list of items to show opens by itself when the trigger already shows some.
 @Suite("Chosen items list")
 struct ChosenItemsListTests {
-    @Test("Open when items are chosen, closed when none are")
-    func startsExpanded() {
-        #expect(ChosenItemsList.startsExpanded(chosenCount: 2))
-        #expect(!ChosenItemsList.startsExpanded(chosenCount: 0))
-    }
-}
-
-extension ChosenItemsListTests {
     @Test("Same-name items remain selectable by identity, including a temporarily missing selection")
     func choices() {
         let a = ThawItem(id: "app:one", name: "App", section: "visible", bundleId: "app")

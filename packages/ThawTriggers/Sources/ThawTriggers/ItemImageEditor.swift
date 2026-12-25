@@ -90,17 +90,13 @@ struct ItemImageEditor: View {
             Text("Rebrab keeps a fingerprint of this icon. It does not save a picture in the trigger.")
                 .font(ThawType.caption)
         }
-        Text("A preview or enabled trigger checks this icon every 5 seconds while it is visible. macOS may show its recording indicator even with the window closed.")
-            .font(ThawType.caption)
-            .foregroundStyle(ThawInk.supporting)
+        Note("A preview or enabled trigger checks this icon every 5 seconds while it is visible. macOS may show its recording indicator even with the window closed.")
         if current == nil {
             if let item = value.item {
                 Button("Preview Icon Changes") { manager.previewImage(item) }
                     .disabled(!manager.areTriggersOn || manager.waitingForHost || manager.isPausedForZen)
             }
-            Text("Turn triggers on, allow Rebrab to record the screen and show the item in the menu bar. A preview ends when you close this editor.")
-                .font(ThawType.caption)
-                .foregroundStyle(ThawInk.supporting)
+            Note("Turn triggers on, allow Rebrab to record the screen and show the item in the menu bar. A preview ends when you close this editor.")
         }
     }
 
