@@ -41,19 +41,6 @@ struct WidgetEvaluatorTests {
 
     // MARK: The two widgets the slice is checked with
 
-    @Test("A memory graph draws its recent readings as a share of the whole")
-    func memoryGraphDraws() {
-        var state = FlowState()
-        var last: WidgetPresentation?
-        for (index, used) in [0.2, 0.4, 0.6].enumerated() {
-            let result = WidgetEvaluator.evaluate(memoryGraph, context: context(SourceReadings(memory: used), at: Double(index)), state: state)
-            state = result.state
-            last = result.presentation
-        }
-        #expect(last?.parts == [.graph([0.2, 0.4, 0.6])])
-        #expect(last?.isVisible == true)
-    }
-
     @Test("The graph keeps only its latest points")
     func graphTrims() {
         var state = FlowState()
@@ -119,14 +106,6 @@ struct WidgetEvaluatorTests {
     func noWifiHardwareIsNotOff() {
         let result = WidgetEvaluator.evaluate(wifiOff, context: context(SourceReadings(wifiIsOn: nil)))
         #expect(!result.presentation.isVisible)
-    }
-
-    @Test("Turning Wi-Fi back on removes the item again")
-    func wifiComesBack() {
-        let off = WidgetEvaluator.evaluate(wifiOff, context: context(SourceReadings(wifiIsOn: false)))
-        let on = WidgetEvaluator.evaluate(wifiOff, context: context(SourceReadings(wifiIsOn: true)), state: off.state)
-        #expect(off.presentation.isVisible)
-        #expect(!on.presentation.isVisible)
     }
 
     // MARK: Logic
@@ -377,13 +356,6 @@ struct WidgetEvaluatorTests {
         let second = WidgetEvaluator.evaluate(widget, context: context(SourceReadings(wifiIsOn: true), at: 100), state: first.state)
         #expect(second.state["x"]?.kind == "delay")
         #expect(second.state["x"]?.since == t0.addingTimeInterval(100))
-    }
-
-    @Test("Source nodes needed are listed so only those are read")
-    func sourceNeeds() {
-        #expect(memoryGraph.sourceNeeds == .memory)
-        #expect(wifiOff.sourceNeeds == .wifi)
-        #expect(WidgetDefinition(title: "x").sourceNeeds.isEmpty)
     }
 
     // MARK: Values

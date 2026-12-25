@@ -47,14 +47,6 @@ struct TriggersHostBridgeRoutingTests {
         }
     }
 
-    private final class StubSources: TriggerSources {
-        var report: (@MainActor ((inout TriggerEnvironment) -> Void) -> Void)?
-        func configure(_: SourceNeeds) {}
-        func refreshPermissions() {}
-        func requestPermission(_: TriggerPermission) {}
-        func currentPlace() async -> (latitude: Double, longitude: Double)? { nil }
-    }
-
     @MainActor
     private final class World {
         let manager: TriggersManager
@@ -90,10 +82,7 @@ struct TriggersHostBridgeRoutingTests {
             }
             manager.start(
                 sources: sources,
-                outputs: TriggerOutputs(
-                    holdItem: { _ in }, releaseItem: { _ in }, holdHiddenSection: {}, releaseHiddenSection: {},
-                    applyProfile: { [unowned self] in requests.append($0) }, itemIDs: { _ in [] }
-                ),
+                outputs: .applying { [unowned self] in requests.append($0) },
                 clock: clock.triggerClock,
                 awaitsProfileReport: true,
                 synchronize: sync

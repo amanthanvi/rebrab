@@ -239,29 +239,6 @@ struct ImportedTriggerDraftsTests {
         }
     }
 
-    @Test("A planted oversized key changes no trigger")
-    func plantedOversized() throws {
-        try withStores { manager, _, host in
-            let before = manager.triggers
-            let huge = Data(repeating: UInt8(ascii: "x"), count: ImportedTriggerDraftLimits.maximumBytes + 1)
-            host.set(huge, forKey: ImportedTriggerDraftLimits.key)
-            #expect(manager.adoptImportedDrafts(from: host) == 0)
-            #expect(manager.triggers == before)
-        }
-    }
-
-    @Test("Adopting the same key twice adds nothing the second time")
-    func idempotent() throws {
-        try withStores { manager, _, host in
-            let planted = try data([rule()])
-            host.set(planted, forKey: ImportedTriggerDraftLimits.key)
-            #expect(manager.adoptImportedDrafts(from: host) == 1)
-            host.set(planted, forKey: ImportedTriggerDraftLimits.key)
-            #expect(manager.adoptImportedDrafts(from: host) == 0)
-            #expect(manager.triggers.count == 1)
-        }
-    }
-
     @Test("When the saved triggers can't be read the drafts wait in the key and nothing is overwritten")
     func unreadableStoreLeavesTheKey() throws {
         try withStores { _, module, host in

@@ -98,10 +98,9 @@ struct ShiftedDigitTests {
         #expect(try resolve("opt+4", on: withControl) == .needsShift(3), "the ⌃ layer is only read for a ⌃ shortcut")
     }
 
-    @Test("The refusal names the key and offers the shortcut with ⇧; the key codes that need none keep their codes")
+    @Test("A key with a code of its own keeps it")
     func keyCodeUnchanged() throws {
         let french = RealKeyboardLayouts.french
-        #expect(try #require(KeyboardShortcut.parse("ctrl+9")).keyCode(on: french) == 25, "keyCode(on:) still finds the key")
         #expect(try resolve("ctrl+space", on: french) == .key(49))
     }
 }

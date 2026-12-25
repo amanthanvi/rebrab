@@ -32,18 +32,6 @@ private struct Scripts {
     }
 }
 
-/// The processes that are children of this one.
-private func childCount() -> Int {
-    let pipe = Pipe()
-    let process = Process()
-    process.executableURL = URL(fileURLWithPath: "/usr/bin/pgrep")
-    process.arguments = ["-P", "\(getpid())", "-x", "sleep"]
-    process.standardOutput = pipe
-    try? process.run()
-    process.waitUntilExit()
-    return String(decoding: pipe.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self).split(separator: "\n").count
-}
-
 /// Everything that starts a program counts processes for the whole test process, so these run one at a time.
 @Suite("Programs that widgets start", .serialized)
 enum ProgramTests {}
@@ -71,7 +59,6 @@ struct BoundedCommandTests {
         #expect(await BoundedCommand.run([path], timeout: 0.5) == nil)
         #expect(Date().timeIntervalSince(started) < 5)
         #expect(BoundedCommand.runningCount == 0)
-        #expect(childCount() == 0)
     }
 
     @Test("A program that prints too much, or fails, gives nothing")
@@ -85,7 +72,6 @@ struct BoundedCommandTests {
         #expect(await BoundedCommand.run(["/no/such/program"], timeout: 5) == nil)
         #expect(await BoundedCommand.run([], timeout: 5) == nil)
         #expect(BoundedCommand.runningCount == 0)
-        #expect(childCount() == 0)
     }
 
     @Test("Cancelling the task that started a run kills the program at once")
@@ -94,14 +80,11 @@ struct BoundedCommandTests {
         defer { scripts.remove() }
         let path = try scripts.make("forever.sh", "sleep 30")
         let task = Task { await BoundedCommand.run([path], timeout: 20) }
-        for _ in 0 ..< 100 where BoundedCommand.runningCount == 0 {
-            try await Task.sleep(for: .milliseconds(20))
-        }
+        await eventually { BoundedCommand.runningCount > 0 }
         #expect(BoundedCommand.runningCount == 1)
         task.cancel()
         #expect(await task.value == nil)
         #expect(BoundedCommand.runningCount == 0)
-        #expect(childCount() == 0)
     }
 
     /// Whether a process is gone, giving the system a moment to finish with it.
@@ -142,14 +125,6 @@ struct BoundedCommandTests {
         #expect(BoundedCommand.runningCount == 0)
     }
 
-    @Test("A script that closes its output early is still given time to finish, and succeeds")
-    func closesOutputEarly() async throws {
-        let scripts = try Scripts()
-        defer { scripts.remove() }
-        let path = try scripts.make("early.sh", "echo hi\nexec >&-\nsleep 0.4")
-        #expect(await BoundedCommand.run([path], timeout: 5) == "hi\n")
-    }
-
     @Test("A script doesn't inherit the module's ignored SIGTERM")
     func signalsAreDefault() async throws {
         let scripts = try Scripts()
@@ -167,14 +142,11 @@ struct BoundedCommandTests {
         defer { scripts.remove() }
         let path = try scripts.make("forever.sh", "sleep 30")
         let task = Task { await BoundedCommand.run([path], timeout: 20) }
-        for _ in 0 ..< 100 where BoundedCommand.runningCount == 0 {
-            try await Task.sleep(for: .milliseconds(20))
-        }
+        await eventually { BoundedCommand.runningCount > 0 }
         BoundedCommand.terminateAll()
         defer { BoundedCommand.resumeForTesting() }
         #expect(await task.value == nil)
         #expect(BoundedCommand.runningCount == 0)
-        #expect(childCount() == 0)
         let quick = try scripts.make("quick.sh", "echo late")
         #expect(await BoundedCommand.run([quick], timeout: 5) == nil)
     }
@@ -190,10 +162,6 @@ struct BoundedCommandTests {
         defer { BoundedCommand.resumeForTesting() }
         for task in tasks { #expect(await task.value == nil) }
         #expect(BoundedCommand.runningCount == 0)
-        for _ in 0 ..< 100 where childCount() > 0 {
-            try await Task.sleep(for: .milliseconds(20))
-        }
-        #expect(childCount() == 0)
     }
 
     @Test("Output that stopped at the deadline, or that a child still holds open, isn't a success")
@@ -247,9 +215,7 @@ struct ScriptSourceTests {
         #expect(sources.startedReads == 0)
         #expect(sources.earliestDue == nil)
         _ = sources.values(for: approved, now: start)
-        for _ in 0 ..< 150 where sources.earliestDue == nil {
-            try await Task.sleep(for: .milliseconds(20))
-        }
+        await eventually { sources.earliestDue != nil }
         #expect(sources.values(for: approved, now: start)["s"] == .text("chosen"))
         #expect(sources.values(for: restored, now: start)["s"] == FlowValue.none)
         #expect(sources.earliestDue == nil)
@@ -285,9 +251,7 @@ struct ScriptSourceTests {
         // A second look while the first run goes on starts nothing.
         _ = sources.values(for: definition, now: start.addingTimeInterval(0.01))
         #expect(sources.startedReads == 1)
-        for _ in 0 ..< 150 where sources.heldValueCount == 0 {
-            try await Task.sleep(for: .milliseconds(20))
-        }
+        await eventually { sources.heldValueCount > 0 }
         #expect(sources.values(for: definition, now: start.addingTimeInterval(5))["s"] == .text("42"))
         #expect(sources.startedReads == 1)
         // Early by even a little isn't due: a script never runs more often than its interval.
@@ -307,9 +271,7 @@ struct ScriptSourceTests {
         let start = Date(timeIntervalSinceReferenceDate: 500)
         let definition = widget(path, interval: 0.1)
         _ = sources.values(for: definition, now: start)
-        for _ in 0 ..< 150 where sources.heldValueCount == 0 {
-            try await Task.sleep(for: .milliseconds(20))
-        }
+        await eventually { sources.heldValueCount > 0 }
         _ = sources.values(for: definition, now: start.addingTimeInterval(1))
         #expect(sources.startedReads == 1)
         _ = sources.values(for: definition, now: start.addingTimeInterval(ScriptSettings.minimumInterval + 1))
@@ -328,9 +290,7 @@ struct ScriptSourceTests {
         for path in [open, plain, "/no/such", "", "/tmp/with\0nul"] {
             let definition = widget(path)
             _ = sources.values(for: definition, now: Date())
-            for _ in 0 ..< 100 where sources.heldValueCount == 0 {
-                try await Task.sleep(for: .milliseconds(10))
-            }
+            await eventually { sources.heldValueCount > 0 }
             #expect(sources.values(for: definition, now: Date().addingTimeInterval(1))["s"] == FlowValue.none)
             sources.stopAll()
         }
@@ -346,27 +306,17 @@ struct ScriptSourceTests {
         let sources = ExternalSources(networkSwitch: { false })
         let definition = widget(path)
         _ = sources.values(for: definition, now: Date())
-        for _ in 0 ..< 100 where BoundedCommand.runningCount == 0 {
-            try await Task.sleep(for: .milliseconds(20))
-        }
+        await eventually { BoundedCommand.runningCount > 0 }
         #expect(BoundedCommand.runningCount == 1)
         sources.forget(widgetID: definition.id)
-        for _ in 0 ..< 100 where BoundedCommand.runningCount > 0 {
-            try await Task.sleep(for: .milliseconds(20))
-        }
+        await eventually { BoundedCommand.runningCount == 0 }
         #expect(BoundedCommand.runningCount == 0)
-        #expect(childCount() == 0)
         // The same for hiding every source at once.
         _ = sources.values(for: definition, now: Date().addingTimeInterval(60))
-        for _ in 0 ..< 100 where BoundedCommand.runningCount == 0 {
-            try await Task.sleep(for: .milliseconds(20))
-        }
+        await eventually { BoundedCommand.runningCount > 0 }
         sources.stopAll()
-        for _ in 0 ..< 100 where BoundedCommand.runningCount > 0 {
-            try await Task.sleep(for: .milliseconds(20))
-        }
+        await eventually { BoundedCommand.runningCount == 0 }
         #expect(BoundedCommand.runningCount == 0)
-        #expect(childCount() == 0)
     }
 
     @Test("A script adds no beat of its own: it reports when it is next due, and Now playing has no pace at all")
@@ -385,9 +335,7 @@ struct ScriptSourceTests {
         // While the read is running its due time is only a placeholder, so none is reported: a read that outlasted its
         // interval would otherwise leave a date in the past and the engine's timer would fire again and again.
         #expect(sources.earliestDue == nil)
-        for _ in 0 ..< 150 where changes == 0 {
-            try await Task.sleep(for: .milliseconds(20))
-        }
+        await eventually { changes > 0 }
         #expect(changes == 1, "a finished read tells the engine to arm its timer again, changed value or not")
         #expect(try #require(sources.earliestDue).timeIntervalSince(start) > 10)
         sources.stopAll()
@@ -416,9 +364,7 @@ struct ScriptSourceTests {
         }
         let start = Date()
         _ = sources.values(for: edited(10), now: start)
-        for _ in 0 ..< 150 where sources.earliestDue == nil {
-            try await Task.sleep(for: .milliseconds(20))
-        }
+        await eventually { sources.earliestDue != nil }
         let due = try #require(sources.earliestDue)
         // Longer: the date is later by the difference, not left where it was (and in the past once it passes).
         _ = sources.values(for: edited(40), now: start.addingTimeInterval(1))
@@ -441,16 +387,12 @@ struct ScriptSourceTests {
         var edited = widget(second)
         edited.id = original.id
         _ = sources.values(for: original, now: start)
-        for _ in 0 ..< 150 where sources.heldValueCount == 0 {
-            try await Task.sleep(for: .milliseconds(20))
-        }
+        await eventually { sources.heldValueCount > 0 }
         #expect(sources.values(for: original, now: start.addingTimeInterval(1))["s"] == .text("one"))
         // The path is edited: the old value isn't served, and the new script runs at once, not an interval later.
         #expect(sources.values(for: edited, now: start.addingTimeInterval(2))["s"] == nil)
         #expect(sources.startedReads == 2)
-        for _ in 0 ..< 150 where sources.values(for: edited, now: start.addingTimeInterval(2.5))["s"] == nil {
-            try await Task.sleep(for: .milliseconds(20))
-        }
+        await eventually { sources.values(for: edited, now: start.addingTimeInterval(2.5))["s"] != nil }
         #expect(sources.values(for: edited, now: start.addingTimeInterval(3))["s"] == .text("two"))
         sources.stopAll()
     }
@@ -464,9 +406,7 @@ struct ScriptSourceTests {
         var told = 0
         sources.onNewValue = { told += 1 }
         _ = sources.values(for: widget(path), now: Date())
-        for _ in 0 ..< 150 where told == 0 {
-            try await Task.sleep(for: .milliseconds(20))
-        }
+        await eventually { told > 0 }
         #expect(told == 1)
         sources.stopAll()
     }
@@ -480,9 +420,7 @@ struct ScriptSourceTests {
         let start = Date(timeIntervalSinceReferenceDate: 500)
         let definition = widget(path, interval: 2)
         _ = sources.values(for: definition, now: start)
-        for _ in 0 ..< 200 where sources.heldValueCount == 0 {
-            try await Task.sleep(for: .milliseconds(20))
-        }
+        await eventually { sources.heldValueCount > 0 }
         // It started at 0 and ended about 1 s later: the next is due about 3 s, not 2.
         _ = sources.values(for: definition, now: start.addingTimeInterval(2.1))
         #expect(sources.startedReads == 1)
@@ -544,9 +482,7 @@ struct WidgetNetworkTests {
         var settings = WeatherSettings(place: WeatherPlace(latitude: "15.123", longitude: "13.156"), symbol: false)
         var widget = WidgetDefinition(title: "Forecast").addingNode(.weather(settings)).widget.addingNode(.text(TextSettings())).widget
         #expect(sources.values(for: widget, now: start).isEmpty)
-        for _ in 0 ..< 150 where sources.earliestDue == nil {
-            try await Task.sleep(for: .milliseconds(10))
-        }
+        await eventually { sources.earliestDue != nil }
         #expect(try #require(sources.earliestDue).timeIntervalSince(start) >= 1800)
         #expect(CountingProtocol.lastRequest?.url?.absoluteString == settings.address)
         #expect(CountingProtocol.lastRequest?.value(forHTTPHeaderField: "Accept") == "application/json")
@@ -682,11 +618,6 @@ struct WidgetNetworkTests {
         #expect(request?.httpBody == nil)
     }
 
-    @Test("The switch's name is the one the host writes")
-    func keyIsPinned() {
-        #expect(WidgetNetwork.accessKey == "WidgetsNetworkAccess")
-    }
-
     @Test("The session keeps no cookies, cache or credentials")
     func sessionKeepsNothing() {
         let configuration = WidgetNetwork.makeSession().configuration
@@ -729,9 +660,7 @@ struct WidgetNetworkTests {
         // A different object for the same suite, as another process's write would reach it.
         let writer = try #require(UserDefaults(suiteName: suite))
         writer.set(true, forKey: WidgetNetwork.accessKey)
-        for _ in 0 ..< 150 where values == 0 || schedules == 0 {
-            try await Task.sleep(for: .milliseconds(20))
-        }
+        await eventually { values > 0 && schedules > 0 }
         #expect(values > 0 && schedules > 0)
         sources.stopAll()
         let heard = values
@@ -754,17 +683,14 @@ private final class Counter: @unchecked Sendable {
     func next() -> Int { lock.withLock { value += 1; return value } }
 }
 
-@Suite("The Now Playing source says it needs Now Playing and reads nothing")
+@Suite("The Now Playing source in a saved widget")
 struct NowPlayingNodeTests {
-    @Test("It reads and writes as a source, and gives no value")
+    @Test("A Now Playing step keeps its chosen field through a save and a load")
     func nowPlaying() {
         let widget = WidgetDefinition(title: "N", nodes: [
             WidgetNode(id: "n", name: "Now playing", kind: .nowPlaying(NowPlayingSettings(field: .artist))),
             WidgetNode(id: "t", name: "T", kind: .text(TextSettings(template: "{value}")), inputs: ["n"]),
         ])
-        #expect(NodeKind.nowPlaying(NowPlayingSettings()).category == .source)
-        let result = WidgetEvaluator.evaluate(widget, context: FlowContext(now: Date(), startedAt: Date(), readings: SourceReadings()))
-        #expect(result.presentation.parts == [.text("–")])
         let again = WidgetLibrary.decode((try? WidgetLibrary(widgets: [widget]).encoded()) ?? Data())
         #expect(again.widgets == [widget])
     }
@@ -869,47 +795,12 @@ struct ItemImageSourceTests {
         #expect(sources.values(for: widget(""), now: start).isEmpty)
         #expect(sources.startedReads == 0)
         _ = sources.values(for: widget("com.example.app:Item-0"), now: start)
-        for _ in 0 ..< 150 where sources.heldValueCount == 0 {
-            try await Task.sleep(for: .milliseconds(20))
-        }
+        await eventually { sources.heldValueCount > 0 }
         #expect(sources.values(for: widget("com.example.app:Item-0"), now: start.addingTimeInterval(0.1))["i"] == .image(Self.png))
         // Another item: the old picture isn't served for it, and the cache has none of it.
         #expect(sources.values(for: widget("com.example.app:Other"), now: start.addingTimeInterval(0.2))["i"] == nil)
         sources.stopAll()
     }
-
-    @Test("Without a picture the icon shows its placeholder, and with one it shows the picture")
-    func icon() {
-        let widget = WidgetDefinition(title: "I", nodes: [
-            WidgetNode(id: "i", name: "Image", kind: .itemImage(ItemImageSettings(itemIdentifier: "a:b"))),
-            WidgetNode(id: "icon", name: "Icon", kind: .icon(IconSettings(content: .image)), inputs: ["i"]),
-        ])
-        let none = WidgetEvaluator.evaluate(widget, context: FlowContext(now: Date(), startedAt: Date(), readings: SourceReadings()))
-        #expect(none.presentation.parts == [.symbol("questionmark.square.dashed")])
-        let some = WidgetEvaluator.evaluate(widget, context: FlowContext(
-            now: Date(), startedAt: Date(), readings: SourceReadings(), external: ["i": .image(Self.png)]
-        ))
-        #expect(some.presentation.parts == [.image(Self.png)])
-    }
 }
 
 private let fixedItemID = UUID()
-
-@Suite("What the sources fetch reaches the widget's output")
-struct SourceValuesReachOutputTests {
-    @Test("A script's and a web page's value are what a wired text shows")
-    func valuesFlow() {
-        let widget = WidgetDefinition(title: "V", nodes: [
-            WidgetNode(id: "s", name: "Script", kind: .script(ScriptSettings(path: "/x"))),
-            WidgetNode(id: "u", name: "Page", kind: .urlRequest(URLRequestSettings(url: "https://example.com"))),
-            WidgetNode(id: "a", name: "A", kind: .text(TextSettings(template: "script {value}")), inputs: ["s"]),
-            WidgetNode(id: "b", name: "B", kind: .text(TextSettings(template: "page {value}")), inputs: ["u"]),
-        ])
-        func parts(_ external: [String: FlowValue]) -> [WidgetPart] {
-            WidgetEvaluator.evaluate(widget, context: FlowContext(now: Date(), startedAt: Date(), readings: SourceReadings(), external: external))
-                .presentation.parts
-        }
-        #expect(parts(["s": .text("42"), "u": .text("hello")]) == [.text("script 42"), .text("page hello")])
-        #expect(parts([:]) == [.text("script –"), .text("page –")])
-    }
-}

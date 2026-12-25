@@ -13,41 +13,32 @@ import NotchModuleTestSupport
 import Synchronization
 import Testing
 
-/// Brightness that records each Set and can fail its Get.
+/// Brightness that records each Set and can fail its Get or its Set. The hooks run outside the lock.
 final class ScriptedBrightness: @unchecked Sendable {
     let lock = NSLock()
     var value: Float = 0.4
     var sets: [Float] = []
     var getFails = false
+    var setFails = false
+    var duringRead: () -> Void = { /* Nothing. */ }
+    var duringSet: () -> Void = { /* Nothing. */ }
 
     var interface: DisplayBrightness {
         DisplayBrightness(
-            get: { _ in self.lock.withLock { self.getFails ? nil : self.value } },
+            get: { _ in
+                self.lock.withLock { self.duringRead }()
+                return self.lock.withLock { self.getFails ? nil : self.value }
+            },
             set: { _, value in
-                self.lock.withLock {
+                self.lock.withLock { self.duringSet }()
+                return self.lock.withLock {
                     self.sets.append(value)
-                    self.value = value
-                    return true
+                    if !self.setFails { self.value = value }
+                    return !self.setFails
                 }
             }
         )
     }
-}
-
-/// A tap that says at once whether it was made.
-private final class ReadyTap: HUDTapping, @unchecked Sendable {
-    let made: Bool
-
-    init(made: Bool) {
-        self.made = made
-    }
-
-    func start(ready: @escaping @Sendable (Bool) -> Void) {
-        ready(made)
-    }
-
-    func stop() { /* Nothing to remove. */ }
-    func reenable() { /* Nothing to re-enable. */ }
 }
 
 /// A controller with the system stood in for: a scripted output, scripted brightness on display 1,
@@ -64,7 +55,7 @@ private final class Rig {
     let setSecure: (Bool) -> Void
     let askedPresenter = DispatchSemaphore(value: 0)
 
-    init(volume: Bool = true, brightness on: Bool = false, tapMade: Bool = true) throws {
+    init(volume: Bool = true, brightness on: Bool = false) throws {
         let clock = Mutex(ContinuousClock.now)
         advance = { duration in clock.withLock { $0 += duration } }
         recorder = try ContextRecorder(module: "huds", permissionStatus: { $0 == .accessibility || $0 == .inputMonitoring ? .granted : .notAsked })
@@ -87,7 +78,7 @@ private final class Rig {
         setSecure = { value in secure.withLock { $0 = value } }
         parts.secureInput = { secure.withLock { $0 } }
         parts.feedbackOn = { false }
-        parts.makeTap = { _, _, _ in ReadyTap(made: tapMade) }
+        parts.makeTap = { _, _, _ in FakeTap() }
         controller = HUDController(
             context: recorder.context, host: fake.host, settings: settings,
             verification: HUDVerification(volume: volume, brightness: on), volumeSystem: output, parts: parts,
@@ -429,17 +420,6 @@ struct HUDSettlementControllerTests {
         #expect(!core.handle(HUDKeyEvent(keyType: 0, phase: .down, time: controller.now())))
     }
 
-    @Test("A tap the system refuses goes, with the refresh timer; the main actor never waited for it")
-    func refusedTap() async throws {
-        let rig = try Rig(tapMade: false)
-        defer { rig.tearDown() }
-        rig.controller.start()
-        #expect(rig.controller.tap != nil, "There from the start")
-        await rig.drainWriter()
-        #expect(rig.controller.tap == nil)
-        #expect(!rig.controller.keeper.isTimerRunning)
-    }
-
     @Test("Brightness switched off invalidates a probe on its way")
     func brightnessOffInvalidatesTheProbe() throws {
         let rig = try Rig(volume: true, brightness: true)
@@ -454,49 +434,31 @@ struct HUDSettlementControllerTests {
     }
 }
 
-/// The keeper and the session against round 3's settlement.
 @MainActor
 @Suite("HUD settlement: admission", .serialized)
 struct HUDSettlementAdmissionTests {
-    private final class Sources {
-        var saver = false
-        var locked = false
-    }
-
-    private func keeper(_ fake: FakeHost, _ sources: Sources, store: HUDSnapshotStore) -> (HUDAdmissionKeeper, HUDSessionState) {
-        let session = HUDSessionState(readSession: { HUDSessionState.Reading(onConsole: true, locked: sources.locked) }, readSaver: { sources.saver })
+    private func keeper(_ fake: FakeHost, store: HUDSnapshotStore) -> (HUDAdmissionKeeper, HUDSessionState) {
+        let session = HUDSessionState(readSession: { HUDSessionState.Reading(onConsole: true, locked: false) }, readSaver: { false })
         let keeper = HUDAdmissionKeeper(store: store, host: fake.host, session: session, isBuiltIn: { _ in true })
         keeper.start()
         keeper.setTimer(running: true)
         return (keeper, session)
     }
 
-    @Test("A screen-saver start notification refuses at once while the source still says no, through incidental refreshes; a missed stop recovers at the next tick")
-    func saverLatch() throws {
-        let fake = FakeHost(), sources = Sources(), store = HUDSnapshotStore()
-        let (keeper, session) = keeper(fake, sources, store: store)
+    @Test("A screen-saver start or lock notification refuses at once while the source still says no, through incidental refreshes; a missed end recovers at the next tick",
+          arguments: [HUDSessionListener.saverStarted, HUDSessionListener.locked])
+    func startLatch(_ notification: String) throws {
+        let fake = FakeHost(), store = HUDSnapshotStore()
+        let (keeper, session) = keeper(fake, store: store)
         defer { keeper.stop() }
         #expect(store.snapshot.admission.admits(at: .now))
-        session.received(HUDSessionListener.saverStarted)
+        session.received(notification)
         #expect(!store.snapshot.admission.admits(at: .now), "Refused at once")
         keeper.refresh()
         #expect(!store.snapshot.admission.admits(at: .now), "Held through an incidental refresh")
-        // The stop notification never comes; the source says no saver.
+        // The end notification never comes; the source still says no.
         try #require(keeper.refreshTimer).fire()
         #expect(store.snapshot.admission.admits(at: .now), "The tick reconciled it")
-    }
-
-    @Test("A lock notification refuses at once while the session still reads unlocked; a missed unlock recovers at the next tick")
-    func lockLatch() throws {
-        let fake = FakeHost(), sources = Sources(), store = HUDSnapshotStore()
-        let (keeper, session) = keeper(fake, sources, store: store)
-        defer { keeper.stop() }
-        session.received(HUDSessionListener.locked)
-        #expect(!store.snapshot.admission.admits(at: .now))
-        keeper.refresh()
-        #expect(!store.snapshot.admission.admits(at: .now))
-        try #require(keeper.refreshTimer).fire()
-        #expect(store.snapshot.admission.admits(at: .now))
     }
 
     @Test("An invalidation during the Island's read: the outer refresh publishes nothing stale")

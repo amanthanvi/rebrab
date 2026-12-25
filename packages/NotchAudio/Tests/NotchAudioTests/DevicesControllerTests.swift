@@ -110,22 +110,24 @@ final class FakePower: MacPowerSource {
 }
 
 @MainActor
+func make(
+    _ recorder: ContextRecorder,
+    bluetooth: any BluetoothDeviceSource = FakeBluetooth(),
+    batteries: FakeBatteries = FakeBatteries(),
+    power: FakePower = FakePower(),
+    configure: (DeviceSettings) -> Void = { _ in /* Defaults. */ },
+    isForeground: @escaping @MainActor () -> Bool = { true }
+) -> DevicesController {
+    let settings = DeviceSettings(defaults: recorder.context.defaults)
+    configure(settings)
+    return DevicesController(context: recorder.context, settings: settings, bluetooth: bluetooth, batteries: batteries, power: power, isForeground: isForeground)
+}
+
+@MainActor
 @Suite("Devices controller", .serialized)
 struct DevicesControllerTests {
     private let pods = ConnectedDevice(identity: DeviceIdentity(address: "aa-bb"), name: "Test Pods", kind: .airPods(product: 0x2014))
     private let mouse = ConnectedDevice(identity: DeviceIdentity(address: "cc-dd"), name: "Test Mouse", kind: .generic)
-
-    private func make(
-        _ recorder: ContextRecorder,
-        bluetooth: FakeBluetooth = FakeBluetooth(),
-        batteries: FakeBatteries = FakeBatteries(),
-        power: FakePower = FakePower(),
-        configure: (DeviceSettings) -> Void = { _ in /* Defaults. */ }
-    ) -> DevicesController {
-        let settings = DeviceSettings(defaults: recorder.context.defaults)
-        configure(settings)
-        return DevicesController(context: recorder.context, settings: settings, bluetooth: bluetooth, batteries: batteries, power: power)
-    }
 
     @Test("Bluetooth stays untouched while its switches are off or it isn't allowed, and nothing is asked")
     func bluetoothOnlyWhenAllowed() throws {

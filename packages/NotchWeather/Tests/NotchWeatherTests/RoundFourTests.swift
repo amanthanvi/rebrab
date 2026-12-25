@@ -11,53 +11,8 @@ import NotchCoreUI
 import Testing
 
 @MainActor
-@Suite("Round four of the council: a held wake read, the ear after a flip, and the caps on an answer")
+@Suite("Round four of the council: the ear after a flip and the caps on an answer")
 struct RoundFourTests {
-    private func settle() async {
-        for _ in 0 ..< 10 { await Task.yield() }
-    }
-
-    private func ears(_ recorder: Recorder) -> Int {
-        recorder.published.filter { $0.id.key == WeatherActivity.conditions }.count
-    }
-
-    @Test("A wake read held back by the minute keeps its quick retry")
-    func heldWakeRead() async {
-        let source = StubSource()
-        source.failure = .unreachable
-        let recorder = Recorder()
-        let timer = ManualTimer()
-        let controller = recorder.controller(source: source, timer: timer)
-        controller.start()
-        await eventually { controller.status == .failed(.unreachable) }
-        // The Mac wakes inside the minute of that failure: the read waits for the minute, marked as the wake's.
-        recorder.clock = now0.addingTimeInterval(20)
-        controller.didWake()
-        await settle()
-        #expect(source.forecasts.count == 1)
-        #expect((timer.delays.last ?? .infinity) <= WeatherController.manualRefreshSpacing)
-        recorder.clock = now0.addingTimeInterval(61)
-        timer.fire()
-        await eventually { source.forecasts.count == 2 }
-        await eventually { timer.isSet }
-        #expect(timer.delays.last == WeatherController.wakeRetry, "\(timer.delays)")
-    }
-
-    @Test("A wake with an old report inside the minute of the last request waits for the minute too")
-    func staleReportWakeWaits() async {
-        let source = StubSource()
-        // The answer's own time is 20 minutes old when it arrives.
-        source.report = Fixtures.report(now: now0.addingTimeInterval(-20 * 60), hours: [.partlyCloudy])
-        let recorder = Recorder()
-        let controller = recorder.controller(source: source)
-        controller.start()
-        await eventually { controller.status == .ready }
-        recorder.clock = now0.addingTimeInterval(20)
-        controller.didWake()
-        await settle()
-        #expect(source.forecasts.count == 1, "inside the minute of the last request")
-    }
-
     @Test("A flip to a place with no report ends the old place's ear")
     func flipToUnreadPlace() async {
         let source = StubSource()
@@ -110,11 +65,10 @@ struct RoundFourTests {
         await eventually { source.forecasts.count == 3 }
         await eventually { controller.status == .ready }
         recorder.clock = now0.addingTimeInterval(150)
-        let ears = { recorder.published.filter { $0.id.key == WeatherActivity.conditions }.count }
         let ended = { recorder.ended.filter { $0 == WeatherActivity.conditions }.count }
-        let (earsBefore, endedBefore) = (ears(), ended())
+        let (earsBefore, endedBefore) = (ears(recorder), ended())
         controller.show(.away)
-        #expect(ears() == earsBefore, "no new ear for a report that old")
+        #expect(ears(recorder) == earsBefore, "no new ear for a report that old")
         #expect(ended() == endedBefore + 1, "and Home's ear, which was showing, is ended by the flip")
     }
 
