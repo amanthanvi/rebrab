@@ -354,6 +354,8 @@ configuration. A row count helps spot changes to what the query matched.
 
 ## Permission read benchmark
 
+A capture takes a ticket first. With no Rebrab surface open and no one-shot lease it gets none, and nothing is read.
+
 The permission watch reads Accessibility and Screen Recording every 10 seconds, and every capture ticket checks the Screen
 Recording preflight. `PermissionReadBenchmarkTests` times both reads and fails when either goes over budget. It is opt-in.
 Add `TEST_RUNNER_REBRAB_PERMISSION_BENCH=1` to a headless test run, and pass
