@@ -42,13 +42,6 @@ TABLE = "Localizable"
 SPECIFIER = r"%(?:\d+\$)?[-+ #0]*\d*(?:\.\d+)?(?:hh|h|ll|l|q|z|t|j|L)?[@dDiuUxXoOfFeEgGcCsSaAp]"
 
 
-def swift_sources():
-    paths = []
-    for directory, _, names in os.walk(SOURCES):
-        paths.extend(os.path.join(directory, name) for name in names if name.endswith(".swift"))
-    return sorted(paths)
-
-
 def catalog_keys():
     with open(CATALOG, encoding="utf-8") as file:
         return set(json.load(file)["strings"])
@@ -86,7 +79,7 @@ def check():
     interpolated_keys = [key for key in keys if "%" in key]
     missing = []
     seen = {}
-    for key, table, path, line in extracted_literals(swift_sources()):
+    for key, table, path, line in extracted_literals(sources_under(SOURCES)):
         if table != TABLE:
             missing.append((path, line, key, f'table "{table}", which has no catalog'))
             continue
@@ -128,7 +121,7 @@ def sync(derived_data, packages=False):
     targets = build_targets(packages)
     current = current_stringsdata(derived_data, targets)
     by_catalog = {}
-    for name, directory, catalog, _ in targets:
+    for name, directory, catalog in targets:
         if name == "ThawControls":
             continue
         by_catalog.setdefault(catalog, []).extend(sources_under(directory))
@@ -178,12 +171,11 @@ def sync_catalog(catalog, sources, current):
     return 0
 
 
-# What check-build covers: a target's sources, the catalog its strings are looked up in, and the name to say when it
-# has none yet (that target is then skipped, not failed).
+# What check-build covers: a target's sources and the catalog its strings are looked up in.
 BUILD_TARGETS = [
-    ("Thaw", SOURCES, CATALOG, None),
+    ("Thaw", SOURCES, CATALOG),
     ("ThawControls", os.path.join(ROOT, "targets", "ThawControls"),
-     os.path.join(ROOT, "targets", "ThawControls", "Localizable.xcstrings"), "#365"),
+     os.path.join(ROOT, "targets", "ThawControls", "Localizable.xcstrings")),
 ]
 
 
@@ -213,7 +205,7 @@ def build_targets(packages):
             for target in sorted(os.listdir(folder)):
                 path = os.path.join(folder, target)
                 if target not in NOT_IN_APP and os.path.isdir(path) and sources_under(path):
-                    targets.append((target, path, catalog, None))
+                    targets.append((target, path, catalog))
     return targets
 
 
@@ -225,7 +217,7 @@ def current_stringsdata(derived_data, targets=BUILD_TARGETS):
     """
     current = {}
     seen = set()
-    roots = tuple(path + os.sep for _, path, _, _ in targets)
+    roots = tuple(path + os.sep for _, path, _ in targets)
     for directory, _, names in os.walk(os.path.join(derived_data, "Build", "Intermediates.noindex")):
         for name in sorted(names):
             if not name.endswith(".stringsdata"):
@@ -257,12 +249,9 @@ def check_build(derived_data, packages=False):
     current = current_stringsdata(derived_data, targets)
     missing, notes, checked = [], [], 0
     catalog_cache = {}
-    for name, directory, catalog_path, issue in targets:
+    for name, directory, catalog_path in targets:
         if not os.path.exists(catalog_path):
-            if not issue:
-                sys.exit(f"check-string-catalog: missing catalog for {name}: {os.path.relpath(catalog_path, ROOT)}")
-            notes.append(f"{name} skipped: it has no catalog yet ({issue}), so its strings can't be checked")
-            continue
+            sys.exit(f"check-string-catalog: missing catalog for {name}: {os.path.relpath(catalog_path, ROOT)}")
         if catalog_path not in catalog_cache:
             with open(catalog_path, encoding="utf-8") as file:
                 catalog_cache[catalog_path] = set(json.load(file)["strings"])

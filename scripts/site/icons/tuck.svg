@@ -1,8 +1,0 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" fill="#121212">
-  <!-- Copyright (C) 2026 Rebrab contributors. SPDX-License-Identifier: GPL-3.0-only -->
-  <style>@media (prefers-color-scheme: dark) { svg { fill: #fafafa } }</style>
-  <rect x="0" y="2" width="16" height="3" rx="1.5"/>
-  <rect x="4" y="7" width="12" height="3" rx="1.5"/>
-  <rect x="8" y="12" width="8" height="3" rx="1.5"/>
-  <circle cx="2" cy="13" r="2" fill="#f65427"/>
-</svg>

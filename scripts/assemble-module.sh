@@ -31,18 +31,14 @@ rm -rf "$app"
 mkdir -p "$app/Contents/MacOS"
 cp "$exe" "$app/Contents/MacOS/$executable"
 # The module is an independent process. Its SwiftUI labels resolve in its own main bundle.
-case $module in
-    automation|triggers|widgets)
-        mkdir -p "$app/Contents/Resources"
-        catalogs="${0:A:h:h}/targets/Modules/$module"
-        xcrun xcstringstool compile "$catalogs/Localizable.xcstrings" \
-            --serialization-format binary -o "$app/Contents/Resources"
-        if [[ $module == triggers || $module == widgets ]]; then
-            xcrun xcstringstool compile "$catalogs/InfoPlist.xcstrings" \
-                --serialization-format binary -o "$app/Contents/Resources"
-        fi
-        ;;
-esac
+mkdir -p "$app/Contents/Resources"
+catalogs="${0:A:h:h}/targets/Modules/$module"
+xcrun xcstringstool compile "$catalogs/Localizable.xcstrings" \
+    --serialization-format binary -o "$app/Contents/Resources"
+if [[ $module == triggers || $module == widgets ]]; then
+    xcrun xcstringstool compile "$catalogs/InfoPlist.xcstrings" \
+        --serialization-format binary -o "$app/Contents/Resources"
+fi
 # A module shares the frameworks Xcode puts in Thaw's own Frameworks folder,
 # five levels up from its executable, and has no rpath of its own to find them.
 hostFrameworks="@executable_path/../../../../../Frameworks"

@@ -70,10 +70,6 @@ def checksum(path):
 
 def prepare_distribution(app, identity):
     """Strip only the verified compiler files, then sign from the inside out."""
-    adapter = app / "Contents/Frameworks/MediaRemoteAdapter.framework"
-    hook = app / "Contents/Helpers/rebrab-agent-hook"
-    require(adapter.is_dir() and not adapter.is_symlink() and hook.is_file() and not hook.is_symlink(),
-            "Missing or unexpected media adapter or agent helper.")
     check_compiler_modules(app, archived=True)
     frameworks = []
     for name, _ in HELPER_FRAMEWORKS.values():
@@ -86,7 +82,6 @@ def prepare_distribution(app, identity):
         modules.rmdir()
         (framework / "Modules").unlink()
         frameworks.append(framework)
-    check_compiler_modules(app, archived=False)
     for bundle in [*frameworks, app]:
         run("Re-sign staged bundle", "codesign", "--force", "--sign", identity, "--options", "runtime",
             "--timestamp", "--preserve-metadata=identifier,entitlements,requirements", bundle)

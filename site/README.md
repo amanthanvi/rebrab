@@ -64,7 +64,7 @@ node scripts/site/test.cjs webkit
 
 ## Artwork and video
 
-The [coast](../scripts/site/landscape.py), [icons](../scripts/site/icons/) and
+The [coast](../scripts/site/landscape.py), [icon](favicon.svg) and
 [film](../scripts/site/film/README.md) are original work. The player has a text
 description of the action. The film shows an illustrated Mac desktop, an example
 shortcut and a saved profile. Its [instrumental score](../scripts/site/film/liquid_temper.py)
