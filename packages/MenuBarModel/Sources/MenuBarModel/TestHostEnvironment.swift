@@ -30,12 +30,6 @@ public nonisolated enum TestHostEnvironment {
         isDebugBuild: Bool = Self.currentIsDebugBuild
     ) -> Bool {
         guard keys.contains(where: { environment[$0] != nil }) else { return false }
-        if bundleIdentifier == testBundleIdentifier {
-            return true
-        }
-        if !isDebugBuild || bundleIdentifier == releaseBundleIdentifier {
-            return false
-        }
-        return true
+        return bundleIdentifier == testBundleIdentifier || (isDebugBuild && bundleIdentifier != releaseBundleIdentifier)
     }
 }

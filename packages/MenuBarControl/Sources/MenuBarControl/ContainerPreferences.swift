@@ -141,10 +141,6 @@ public struct ContainerPreferences: PreferenceStore {
         return errno == ENOENT ? .missingFile : .denied
     }
 
-    private func symbols() throws -> Symbols {
-        try Self.resolved.get()
-    }
-
     private func requireAccess(_ container: PreferenceContainer) throws {
         // cfprefsd answers a refused read with "no value", so check the file first to tell refusal from absence.
         if Self.access(container) == .denied { throw PreferenceError.accessDenied(path: container.plistPath) }
@@ -160,7 +156,7 @@ public struct ContainerPreferences: PreferenceStore {
             guard let value = CFPreferencesCopyValue(key as CFString, domain, kCFPreferencesCurrentUser, kCFPreferencesAnyHost) else { return nil }
             return try Self.convert(value)
         }
-        let symbols = try symbols()
+        let symbols = try Self.resolved.get()
         let sync = unsafeBitCast(UnsafeRawPointer(bitPattern: symbols.sync), to: SyncFunction.self)
         let copy = unsafeBitCast(UnsafeRawPointer(bitPattern: symbols.copy), to: CopyFunction.self)
         // Synchronize first so the read reflects what other processes (MenuBarAgent) wrote since the last read.
@@ -192,7 +188,7 @@ public struct ContainerPreferences: PreferenceStore {
             }
             return
         }
-        let symbols = try symbols()
+        let symbols = try Self.resolved.get()
         let set = unsafeBitCast(UnsafeRawPointer(bitPattern: symbols.set), to: SetFunction.self)
         let sync = unsafeBitCast(UnsafeRawPointer(bitPattern: symbols.sync), to: SyncFunction.self)
         let object = value.map { $0.foundation as CFPropertyList }

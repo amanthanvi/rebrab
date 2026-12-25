@@ -212,7 +212,7 @@ public protocol MenuBarPositionStoring: Sendable {
 /// Proof that a writer holds the app's one write lane, checked by the store
 /// at each write (ADR 0014, Writer). A hold the lane has since given to
 /// someone else, as a stale takeover does, fails the check.
-public struct PositionWriteHold: Sendable, CustomStringConvertible {
+public struct PositionWriteHold: Sendable {
     /// What holds the lane, for the log.
     public let label: String
     private let isCurrent: @MainActor @Sendable () -> Bool
@@ -234,20 +234,10 @@ public struct PositionWriteHold: Sendable, CustomStringConvertible {
         guard isCurrent() else { throw PositionWriteRefusal.staleHold(label) }
     }
 
-    public var description: String {
-        "hold(\(label))"
-    }
-
     /// The hold of the write running in this task, for store methods whose
     /// signature carries none (the ordering writes). The app's permitted store
     /// sets it around each write it forwards.
     @TaskLocal public static var current: PositionWriteHold?
-
-    /// Whether a write running now may go ahead: no hold is in force, or the one in force is still valid.
-    @MainActor
-    public static var currentIsValid: Bool {
-        current?.isValid ?? true
-    }
 }
 
 /// Why a store refused a write.

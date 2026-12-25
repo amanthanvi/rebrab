@@ -77,10 +77,10 @@ public struct PositionTable: Sendable, Equatable {
         return raw.keys.count { $0.hasPrefix(prefix) }
     }
 
-    /// How many positional (`Item-N`) keys exist at `location` without allocating all parsed keys.
+    /// How many positional (`Item-N`) keys exist at `location`.
     public func positionalKeyCount(at location: String) -> Int {
         guard let prefix = ItemKey.statusPrefix(for: location) else { return 0 }
-        return raw.keys.count { ItemKey.isPositionalRawKey($0, prefix: prefix) }
+        return raw.keys.count { $0.hasPrefix(prefix) && ItemKey($0).isPositionallyNamed }
     }
 
     var hasControlCenter: Bool {
@@ -225,24 +225,9 @@ public enum PositionPlanner {
         switch placement {
         case .before:
             lower = max(anchorValue, floor)
-            var smallestAbove: Double?
-            for entry in leftToRight where entry.key != item && entry.key != anchor && entry.value > anchorValue {
-                if let existing = smallestAbove {
-                    if entry.value < existing { smallestAbove = entry.value }
-                } else {
-                    smallestAbove = entry.value
-                }
-            }
-            upper = smallestAbove
+            upper = leftToRight.last { $0.key != item && $0.key != anchor && $0.value > anchorValue }?.value
         case .after:
-            var largestBelow: Double?
-            for entry in leftToRight where entry.key != item && entry.key != anchor && entry.value < anchorValue {
-                if let existing = largestBelow {
-                    if entry.value > existing { largestBelow = entry.value }
-                } else {
-                    largestBelow = entry.value
-                }
-            }
+            let largestBelow = leftToRight.first { $0.key != item && $0.key != anchor && $0.value < anchorValue }?.value
             lower = max(largestBelow ?? floor, floor)
             upper = anchorValue
         }
@@ -266,13 +251,12 @@ public enum PositionPlanner {
     static func respace(
         _ item: ItemKey, _ placement: Placement, _ anchor: ItemKey,
         in table: PositionTable,
-        leftToRight: [(key: ItemKey, value: Double)]? = nil,
-        floor precomputedFloor: Double? = nil
+        leftToRight: [(key: ItemKey, value: Double)],
+        floor: Double
     ) throws(PlanError) -> [PositionChange] {
-        let floor = precomputedFloor ?? table.floor
         // Every key, drawn or not: respacing moves neighbours, and must never move one past an item that is
         // not drawn (its value is stale, but it is still its place when it reappears).
-        var order = (leftToRight ?? table.leftToRight).filter { $0.key != item }
+        var order = leftToRight.filter { $0.key != item }
         guard let anchorIndex = order.firstIndex(where: { $0.key == anchor }), let current = table[item] else { throw .unknownKey(anchor) }
         let insertAt = placement == .before ? anchorIndex : anchorIndex + 1
         order.insert((item, current), at: insertAt)
@@ -345,7 +329,6 @@ public enum PositionPlanner {
         let top = Int(upper.rounded(.up)) - 1
         let room = top - base
         guard room >= count, count > 0 else {
-            if count == 0 { return [] }
             throw .noRoom(item, lower: lower, upper: upper)
         }
         var ascending: [Double] = []
