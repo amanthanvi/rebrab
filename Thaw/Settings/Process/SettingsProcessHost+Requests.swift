@@ -25,6 +25,7 @@ extension SettingsProcessHost {
             let reply = SettingsLinkMessage.$replyLineLimit.withValue(replyLimit) {
                 endpoint.reloading { Self.reply(id, result: Result { try handler(payload) }) }
             }
+            // If a handler can ever suspend, check the endpoint again before replying (R425x).
             sendReply(reply, requestName: name, to: endpoint)
             return
         }

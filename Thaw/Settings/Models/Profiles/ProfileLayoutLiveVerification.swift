@@ -9,7 +9,6 @@ import AppKit
 import Foundation
 import MenuBarControlCore
 import MenuBarModel
-import ThawConcurrency
 
 /// Reads the record and the same display's bar and table without scheduling repairs or revealing a section.
 @MainActor
@@ -106,9 +105,25 @@ struct ProfileLayoutLiveVerification {
 
     typealias Read = (MenuBarSnapshot?, PositionTable?)
 
-    /// A hung AX read can finish later. Only its bounded observation can inform the current apply.
+    /// A hung AX read can finish later. Only its bounded observation can inform the current apply. The deadline runs on the
+    /// main actor, so a read that lands while the main thread is busy past it still counts.
     static func boundedRead(_ read: @escaping @Sendable () async -> Read, timeout: Duration = .milliseconds(900)) async -> Read? {
-        try? await withAbandoningTimeout(timeout, operation: read)
+        let (results, answer) = AsyncStream<Read?>.makeStream(bufferingPolicy: .bufferingOldest(1))
+        let reader = Task.detached {
+            answer.yield(await read())
+            answer.finish()
+        }
+        let deadline = Task {
+            try? await Task.sleep(for: timeout)
+            answer.finish()
+        }
+        defer {
+            reader.cancel()
+            deadline.cancel()
+            answer.finish()
+        }
+        var iterator = results.makeAsyncIterator()
+        return await iterator.next() ?? nil
     }
 
     func observations(
