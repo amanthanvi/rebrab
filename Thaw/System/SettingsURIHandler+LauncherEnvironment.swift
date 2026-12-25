@@ -35,37 +35,5 @@ extension SettingsURIHandler {
         var showZenRefusal: () -> Void = {}
         /// Whether a sender passes the signature check that lets its `profile-episode` count (trustedProfileEpisode).
         var trustsSender: (SettingsURISender?) -> Bool = { SettingsURIHandler.isBuiltInTrustedSender($0) }
-
-        init(
-            hasAccessibilityPermission: @escaping () -> Bool,
-            items: @escaping () -> [LauncherURIPayload.Item],
-            appearance: @escaping () -> SharedAppearance,
-            profiles: @escaping () -> [ProfileMetadata],
-            activeProfileID: @escaping () -> UUID?,
-            profilesOn: @escaping () -> Bool,
-            activateItem: @escaping (String) async -> MenuBarItemActivationOutcome,
-            activateItemWithDeputy: ((String, DeputyAdmission?) async -> MenuBarItemActivationOutcome)? = nil,
-            applyProfile: @escaping (UUID, ProfileApplyOrigin, ((ProfileApplyResult) -> Void)?) async throws -> ProfileApplyResult,
-            moveItems: @escaping (LayoutBatchMove) async -> LayoutBatchMoveOutcome,
-            isHostQuitting: @escaping () -> Bool = { false },
-            zenRefuses: @escaping (String) -> Bool = { _ in false },
-            showZenRefusal: @escaping () -> Void = {},
-            trustsSender: @escaping (SettingsURISender?) -> Bool = { SettingsURIHandler.isBuiltInTrustedSender($0) }
-        ) {
-            self.hasAccessibilityPermission = hasAccessibilityPermission
-            self.items = items
-            self.appearance = appearance
-            self.profiles = profiles
-            self.activeProfileID = activeProfileID
-            self.profilesOn = profilesOn
-            self.activateItem = activateItem
-            self.activateItemWithDeputy = activateItemWithDeputy
-            self.applyProfile = applyProfile
-            self.moveItems = moveItems
-            self.isHostQuitting = isHostQuitting
-            self.zenRefuses = zenRefuses
-            self.showZenRefusal = showZenRefusal
-            self.trustsSender = trustsSender
-        }
     }
 }

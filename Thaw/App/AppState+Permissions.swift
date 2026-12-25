@@ -13,7 +13,6 @@ extension AppState {
         case .screenRecording: permissions.screenRecording.hasPermission
         case .fullDiskAccess: permissions.fullDiskAccess.hasPermission
         case .controlCenterAppList: permissions.controlCenterAppList.hasPermission
-        case .automation, .location, .calendars, .bluetooth, .inputMonitoring, .pasteboard: NotchPermissionAccess.isGranted(key)
         }
     }
 }

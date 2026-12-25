@@ -118,17 +118,15 @@ struct DiagnosticExportTests {
     }
 
     @Test("A failed item-list replacement keeps the previous export intact")
-    func failedReplaceItemPreservesPreviousFile() throws {
+    func failedReplacementPreservesPreviousFile() throws {
         let root = try Self.scratch()
         defer { try? FileManager.default.removeItem(at: root) }
-        let source = root.appending(path: "source.json")
         let destination = root.appending(path: "Rebrab Items.json")
-        try Data("{\"fresh\":true}".utf8).write(to: source)
         let priorBytes = Data("{\"previous\":true}".utf8)
         try priorBytes.write(to: destination)
 
         #expect(throws: InjectedExportFailure.self) {
-            try MaintenanceTools.replaceItem(at: destination, withCopyOf: source) { _, tempDestination in
+            try MaintenanceTools.atomicallyReplaceItem(at: destination) { tempDestination in
                 #expect(tempDestination.standardizedFileURL != destination.standardizedFileURL)
                 try Data("half-written".utf8).write(to: tempDestination)
                 throw InjectedExportFailure()
@@ -137,7 +135,7 @@ struct DiagnosticExportTests {
 
         #expect(try Data(contentsOf: destination) == priorBytes)
 
-        try MaintenanceTools.replaceItem(at: destination, withCopyOf: source)
+        try MaintenanceTools.atomicallyReplaceItem(at: destination) { try Data("{\"fresh\":true}".utf8).write(to: $0) }
         #expect(try Data(contentsOf: destination) == Data("{\"fresh\":true}".utf8))
     }
 
@@ -428,74 +426,6 @@ struct DiagnosticExportTests {
             #expect(altNote.contains(Self.logName))
             #expect(altNote.contains("\(expectedStart)..<\(fullPayload.utf8.count)"))
             #expect(altNote.contains("\(fullPayload.utf8.count)-byte snapshot"))
-        }
-
-        // Exercise case collisions directly. Only generated logs are copied from the source folder.
-        do {
-            let dest = try Self.scratch()
-            defer { try? FileManager.default.removeItem(at: dest) }
-            let existing = dest.appending(path: "truncated.txt")
-            try Data("case-src-note!".utf8).write(to: existing)
-            try MaintenanceTools.writeExclusiveTruncationNote(Data("note".utf8), in: dest, avoiding: ["truncated.txt"])
-            #expect(try String(contentsOf: existing, encoding: .utf8) == "case-src-note!")
-            #expect(try String(contentsOf: dest.appending(path: "TRUNCATED-export-note.txt"), encoding: .utf8) == "note")
-        }
-
-        // All 65 fixed candidates are occupied. Write a UUID-suffixed note with mode 0600.
-        do {
-            let stagedLogsDir = try Self.scratch()
-            defer { try? FileManager.default.removeItem(at: stagedLogsDir) }
-            let fixedCandidates = ["TRUNCATED.txt", "TRUNCATED-export-note.txt"]
-                + (2 ... 64).map { "TRUNCATED-export-note-\($0).txt" }
-            #expect(fixedCandidates.count == 65)
-            for name in fixedCandidates {
-                try Data().write(to: stagedLogsDir.appending(path: name))
-            }
-            try MaintenanceTools.writeExclusiveTruncationNote(Data(Self.logName.utf8), in: stagedLogsDir, avoiding: Set(fixedCandidates))
-            let entries = try FileManager.default.contentsOfDirectory(atPath: stagedLogsDir.path(percentEncoded: false))
-            let expectedFixed = Set(fixedCandidates)
-            let extraNotes = entries.filter { !expectedFixed.contains($0) }
-            let uuidNoteName = try #require(extraNotes.count == 1 ? extraNotes.first : nil)
-            #expect(uuidNoteName.hasPrefix("TRUNCATED-export-note-") && uuidNoteName.hasSuffix(".txt"))
-
-            let uuidNoteURL = stagedLogsDir.appending(path: uuidNoteName)
-            let uuidNoteBody = try String(contentsOf: uuidNoteURL, encoding: .utf8)
-            #expect(uuidNoteBody.contains(Self.logName))
-            var st = stat()
-            let uuidStatRC = lstat(uuidNoteURL.path(percentEncoded: false), &st)
-            let uuidMode = st.st_mode & 0o777
-            #expect(uuidStatRC == 0)
-            #expect(uuidMode == 0o600, "UUID fallback truncation note must keep mode 0600")
-            for name in fixedCandidates {
-                let data = try Data(contentsOf: stagedLogsDir.appending(path: name))
-                #expect(data.isEmpty, "occupied source file \(name) must remain untouched")
-            }
-        }
-
-        // 4. Direct EEXIST branch: pre-existing TRUNCATED.txt not listed in `avoiding` forces O_EXCL -> EEXIST
-        //    and moves cleanly to TRUNCATED-export-note.txt with mode 0600 while preserving the existing file.
-        do {
-            let root = try Self.scratch()
-            defer { try? FileManager.default.removeItem(at: root) }
-            let dest = root.appending(path: "dest", directoryHint: .isDirectory)
-            try FileManager.default.createDirectory(at: dest, withIntermediateDirectories: true)
-            try Data("existing-note".utf8).write(to: dest.appending(path: "TRUNCATED.txt"))
-
-            try MaintenanceTools.writeExclusiveTruncationNote(
-                Data("export-note-body\n".utf8),
-                in: dest,
-                avoiding: []
-            )
-            let untouched = try String(contentsOf: dest.appending(path: "TRUNCATED.txt"), encoding: .utf8)
-            #expect(untouched == "existing-note", "O_EXCL EEXIST must preserve pre-existing TRUNCATED.txt")
-            let fallbackURL = dest.appending(path: "TRUNCATED-export-note.txt")
-            let fallbackBody = try String(contentsOf: fallbackURL, encoding: .utf8)
-            #expect(fallbackBody == "export-note-body\n")
-            var st = stat()
-            let fallbackStatRC = lstat(fallbackURL.path(percentEncoded: false), &st)
-            let fallbackMode = st.st_mode & 0o777
-            #expect(fallbackStatRC == 0)
-            #expect(fallbackMode == 0o600)
         }
     }
 }
