@@ -22,6 +22,8 @@ final class HeldHiddenWorld {
     var manager: MenuBarManager { appState.menuBarManager }
 
     init() {
+        // These are holds and reveals in the menu bar.
+        appState.opensHiddenItemsInMenuBar()
         controller.hiddenSections = [.hidden, .alwaysHidden]
         manager.sectionController = controller
         manager.revealAttribution.observe(revealed.eraseToAnyPublisher())

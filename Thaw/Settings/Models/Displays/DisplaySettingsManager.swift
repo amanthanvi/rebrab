@@ -303,7 +303,7 @@ final class DisplaySettingsManager {
             try store.set(encoder.encode(value), forKey: key.rawValue)
             lastPersistenceFailure = nil
         } catch {
-            diagLog.error("Failed to encode \(key.rawValue): \(error)")
+            diagLog.error("Failed to encode display settings")
             lastPersistenceFailure = error.localizedDescription
         }
     }

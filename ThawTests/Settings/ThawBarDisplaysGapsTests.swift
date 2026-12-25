@@ -168,7 +168,7 @@ struct ThawBarDisplaysGapsTests {
         #expect(Set(values.keys) == Set(SettingsURIHandler.perDisplayKeys))
         #expect(values["thawBarLocation"] as? String == "leftAligned")
         #expect(values["gridColumns"] as? Int == 6)
-        #expect(values["useThawBar"] as? Bool == false)
+        #expect(values["useThawBar"] as? Bool == true)
 
         let location = try #require(PerDisplayURIKeys.key("thawBarLocation")).reading(config)
         #expect(location["rawValue"] as? Int == ThawBarLocation.leftAligned.rawValue)

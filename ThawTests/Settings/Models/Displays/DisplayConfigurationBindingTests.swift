@@ -31,7 +31,7 @@ struct DisplayConfigurationBindingTests {
         binding.wrappedValue = .leftAligned
 
         #expect(manager.globalConfiguration.thawBarLocation == .leftAligned)
-        #expect(manager.configuration(forUUID: Self.uuid).thawBarLocation == .dynamic)
+        #expect(manager.configuration(forUUID: Self.uuid).thawBarLocation == .thawIcon)
         #expect(binding.wrappedValue == .leftAligned)
     }
 

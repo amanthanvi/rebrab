@@ -139,7 +139,7 @@ struct DisplaySettingsManagerTests {
     func resolution() throws {
         let own = DisplayThawBarConfiguration.defaultConfiguration.withUseThawBar(true)
         let manager = try makeManager(configurations: [Self.uuid: own])
-        manager.globalConfiguration = DisplayThawBarConfiguration.defaultConfiguration.withGridColumns(9)
+        manager.globalConfiguration = DisplayThawBarConfiguration.defaultBeforeBar.withGridColumns(9)
 
         #expect(manager.configuration(forUUID: Self.uuid) == own)
         #expect(manager.configuration(forUUID: "other") == manager.globalConfiguration)
@@ -240,7 +240,7 @@ struct DisplaySettingsManagerTests {
 struct DisplayThawBarConfigurationTests {
     @Test("Each with-method changes one field and keeps the rest")
     func withMethods() {
-        let base = DisplayThawBarConfiguration.defaultConfiguration
+        let base = DisplayThawBarConfiguration.defaultBeforeBar
         let changed = base
             .withUseThawBar(true)
             .withThawBarLocation(.leftAligned)
