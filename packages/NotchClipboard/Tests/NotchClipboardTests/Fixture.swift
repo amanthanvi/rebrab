@@ -44,6 +44,20 @@ final class ScratchKeys: ClipboardKeyProviding, Sendable {
     }
 }
 
+/// Runs work that reads text with Vision, one piece at a time and off
+/// Swift's shared thread pool. Vision needs a free thread of that pool to
+/// finish, and a test holds one while it waits for Vision. Three such tests
+/// at once hold every thread of a three-core Mac and never end.
+enum VisionQueue {
+    private static let queue = DispatchQueue(label: "NotchClipboardTests.Vision")
+
+    static func run<Value: Sendable>(_ work: @escaping @Sendable () throws -> Value) async throws -> Value {
+        try await withCheckedThrowingContinuation { continuation in
+            queue.async { continuation.resume(with: Result(catching: work)) }
+        }
+    }
+}
+
 extension ClipboardSettings {
     static var authorized: ClipboardSettings {
         var settings = ClipboardSettings()
