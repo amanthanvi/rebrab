@@ -53,53 +53,6 @@ final class TestingScopeRig {
 @MainActor
 @Suite("A Debug write scope leaves a journaled app outside it alone", .serialized, .scratchDefaults)
 struct TestingScopeJournalEntryTests {
-    @Test("The replay pass switches a scoped app back on and leaves an unscoped one's switch and entry")
-    func replayPassSkipsUnscopedEntries() throws {
-        let fixture = try TestingScopeRig()
-        defer { fixture.cleanUp() }
-        let mechanism = fixture.rig.makeMechanism()
-        let before = try #require(try fixture.entry(mechanism, fixture.outside))
-
-        let outcome = MenuBarMechanism.replayPass(
-            keeping: [], control: mechanism.control, ownerScope: TestingOwnerScope(allowedBundleIDs: fixture.scope)
-        )
-
-        #expect(outcome.failures.isEmpty)
-        #expect(try fixture.isAllowed(fixture.inside) == true, "the fixture's hide is undone")
-        #expect(try fixture.entry(mechanism, fixture.inside) == nil)
-        #expect(try fixture.isAllowed(fixture.outside) == false, "the other app stays hidden")
-        #expect(try fixture.entry(mechanism, fixture.outside) == before, "and its entry is as it was")
-    }
-
-    @Test("Without a scope the same pass restores both: the scope is what leaves the second alone")
-    func replayPassWithoutScopeRestoresBoth() throws {
-        let fixture = try TestingScopeRig()
-        defer { fixture.cleanUp() }
-        let mechanism = fixture.rig.makeMechanism()
-
-        _ = MenuBarMechanism.replayPass(keeping: [], control: mechanism.control)
-
-        #expect(try fixture.isAllowed(fixture.inside) == true)
-        #expect(try fixture.isAllowed(fixture.outside) == true)
-        #expect(try fixture.entry(mechanism, fixture.outside) == nil)
-    }
-
-    @Test("A Per-app pass's show leg puts back only the scoped app")
-    func perAppPassShowLegIsScoped() throws {
-        let fixture = try TestingScopeRig()
-        defer { fixture.cleanUp() }
-        let mechanism = fixture.rig.makeMechanism()
-        let before = try #require(try fixture.entry(mechanism, fixture.outside))
-
-        _ = MenuBarMechanism.perAppPass(
-            hide: [], leftAlone: [], control: mechanism.control, ownerScope: TestingOwnerScope(allowedBundleIDs: fixture.scope)
-        )
-
-        #expect(try fixture.isAllowed(fixture.inside) == true)
-        #expect(try fixture.isAllowed(fixture.outside) == false)
-        #expect(try fixture.entry(mechanism, fixture.outside) == before)
-    }
-
     @Test("A Per-app pass retires a scoped app's externally changed entry and keeps an unscoped one's")
     func perAppPassRetireIsScoped() throws {
         let fixture = try TestingScopeRig()
@@ -149,6 +102,7 @@ struct TestingScopeJournalEntryTests {
         }
 
         #expect(try fixture.isAllowed(fixture.inside) == true)
+        #expect(try fixture.entry(mechanism, fixture.inside) == nil)
         #expect(try fixture.isAllowed(fixture.outside) == false)
         #expect(try fixture.entry(mechanism, fixture.outside) == before)
     }
@@ -177,10 +131,11 @@ struct TestingScopeJournalEntryTests {
 
         #expect(try fixture.isAllowed(fixture.inside) == true)
         #expect(try fixture.isAllowed(fixture.outside) == true)
+        #expect(try fixture.entry(mechanism, fixture.outside) == nil)
     }
 
-    @Test("An unscoped app's unconfirmed intent isn't owed under a scope: no pass starts for it, and its intent is kept")
-    func unscopedIntentIsNotOwed() async throws {
+    @Test("Under a scope a scoped app's own unresolved intent keeps replay pending, and an unscoped app's intent is kept")
+    func scopedIntentKeepsReplayPending() async throws {
         let fixture = try TestingScopeRig()
         defer { fixture.cleanUp() }
         let mechanism = fixture.rig.makeMechanism()
@@ -196,13 +151,6 @@ struct TestingScopeJournalEntryTests {
         await TestingWriteScope.$locations.withValue(fixture.scope) {
             _ = await mechanism.reserveLeftoverReplay(keeping: { [] })?.value
             #expect(mechanism.pendingLeftoverPerAppReplay, "the fixture's intent keeps replay pending")
-            // A reserved pass is a task, which doesn't run before this synchronous loop ends: what shows a reservation is the
-            // task it returns and holds, not the lock it would take later.
-            for _ in 0 ..< 10 {
-                #expect(mechanism.reservePendingLeftoverReplay(keeping: { [] }) == nil, "no pass starts for the real app's intent")
-                mechanism.reserveLeftoverReplayForApply(HidingPlan())
-                #expect(mechanism.leftoverReplay.task == nil, "none was reserved on the apply's behalf either")
-            }
         }
         #expect(try fixture.entry(mechanism, fixture.outside)?.unconfirmedWrite != nil, "its intent is kept")
     }

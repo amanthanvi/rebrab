@@ -134,9 +134,6 @@ struct LiteralRecoveryTests {
 
     @Test("Without live proof a Remove still ends the family's live Menu Bar Access grant, writing nothing and asking nothing")
     func unlistedRemoveEndsALiveGrant() throws {
-        // The registrations hold it unowned: it lives to the end of the test.
-        let kept = ScratchRegistrations()
-        defer { withExtendedLifetime(kept) {} }
         let stores = PrivacyStores()
         try PrivacyStores.seed([])
         let before = Link.StoredApprovals.read()
@@ -145,7 +142,7 @@ struct LiteralRecoveryTests {
         stores.grants.give(holder, .press)
         stores.gate.dialogDidEnd(.closedUnanswered, sender: SettingsURISender(bundleIdentifier: "com.example.asker", teamIdentifier: nil, codeHash: nil))
         var written: [Defaults.Key] = []
-        let context = stores.context(registrations: kept.registrations, write: { value, key in
+        let context = stores.context(registrations: ScratchRegistrations().registrations, write: { value, key in
             written.append(key)
             Defaults.set(value, forKey: key)
         })
@@ -158,14 +155,11 @@ struct LiteralRecoveryTests {
 
     @Test("Without live proof a Remove clears the family's orphan pins, writing only the pins")
     func unlistedRemoveClearsOrphanPins() throws {
-        // The registrations hold it unowned: it lives to the end of the test.
-        let kept = ScratchRegistrations()
-        defer { withExtendedLifetime(kept) {} }
         let stores = PrivacyStores()
         try PrivacyStores.seed([])
         try Defaults.set(JSONEncoder().encode([composed: team]), forKey: .settingsURISigningIdentities)
         var written: [Defaults.Key] = []
-        let context = stores.context(registrations: kept.registrations, write: { value, key in
+        let context = stores.context(registrations: ScratchRegistrations().registrations, write: { value, key in
             written.append(key)
             Defaults.set(value, forKey: key)
         })
@@ -177,9 +171,6 @@ struct LiteralRecoveryTests {
 
     @Test("With nothing left to take away, a Remove is refused with nothing changed: another app's grant and a listed equivalent's pin stay")
     func unlistedRemoveWithNothingLeftIsRefused() throws {
-        // The registrations hold it unowned: it lives to the end of the test.
-        let kept = ScratchRegistrations()
-        defer { withExtendedLifetime(kept) {} }
         let stores = PrivacyStores()
         // The equivalent spelling is listed and shares its pin; another app holds a grant. Neither is this row's to end.
         try PrivacyStores.seed([decomposed])
@@ -188,7 +179,7 @@ struct LiteralRecoveryTests {
         stores.grants.give(other, .read)
         let generation = stores.consent.generation
         var writes = 0
-        let context = stores.context(registrations: kept.registrations, write: { _, _ in writes += 1 })
+        let context = stores.context(registrations: ScratchRegistrations().registrations, write: { _, _ in writes += 1 })
         #expect(throws: Link.EditError.notListed) { try stores.commit(.remove(bundleID: composed), context: context) }
         #expect(writes == 0 && Link.StoredApprovals.read() == before)
         #expect(stores.grants.epoch == 0 && stores.grants.allows(other, .read) && stores.consent.generation == generation)
@@ -196,13 +187,10 @@ struct LiteralRecoveryTests {
 
     @Test("A Reset holding the approvals slot refuses the revoking Remove as busy, ending nothing")
     func unlistedRemoveWaitsForTheSlot() throws {
-        // The registrations hold it unowned: it lives to the end of the test.
-        let kept = ScratchRegistrations()
-        defer { withExtendedLifetime(kept) {} }
         let stores = PrivacyStores()
         try PrivacyStores.seed([])
         let holder = SettingsURISender(bundleIdentifier: composed, teamIdentifier: team, codeHash: nil)
-        let context = stores.context(registrations: kept.registrations)
+        let context = stores.context(registrations: ScratchRegistrations().registrations)
         let reset = try #require(try AppSettings().beginApprovalsReset(context))
         defer { reset.releaseIfUnfinished() }
         // Given after the Reset's own clear, so only the Remove could end it.
@@ -213,13 +201,10 @@ struct LiteralRecoveryTests {
 
     @Test("The pane says what a Remove of a row it didn't list did: access ended, or the app's refusal")
     func unlistedRemoveIsReportedTruly() throws {
-        // The registrations hold it unowned: it lives to the end of the test.
-        let kept = ScratchRegistrations()
-        defer { withExtendedLifetime(kept) {} }
         let stores = PrivacyStores()
         try PrivacyStores.seed([])
         let holder = SettingsURISender(bundleIdentifier: composed, teamIdentifier: team, codeHash: nil)
-        let context = stores.context(registrations: kept.registrations)
+        let context = stores.context(registrations: ScratchRegistrations().registrations)
         let listed = FixtureState(Set<Data>())
         let coordinator = PrivacyApprovalsCoordinator(
             isDetached: false,

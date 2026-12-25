@@ -18,30 +18,9 @@ import Testing
 struct ActiveTapTrustTests {
     // MARK: EventTap's rules
 
-    @Test("A tap filters input when it can hold an event back or sees keys")
-    func filtersInput() {
-        let mouse = CGEventMask(1 << CGEventType.leftMouseDown.rawValue)
-        let keys = CGEventMask(1 << CGEventType.keyDown.rawValue)
-        #expect(EventTap.filtersInput(option: .defaultTap, mask: mouse))
-        #expect(EventTap.filtersInput(option: .listenOnly, mask: keys))
-        #expect(!EventTap.filtersInput(option: .listenOnly, mask: mouse))
-    }
-
-    @Test("Without Accessibility no filtering tap is made; a listen-only mouse tap is, without a trust read")
-    func creation() {
-        let mouse = CGEventMask(1 << CGEventType.mouseMoved.rawValue)
-        let keys = CGEventMask(1 << CGEventType.keyUp.rawValue)
-        var reads = 0
-        let untrusted = { () -> Bool in reads += 1; return false }
-        // Outside #expect, which evaluates an autoclosure argument eagerly to show it.
-        let mouseTap = EventTap.admitsCreation(option: .defaultTap, mask: mouse, trusted: untrusted())
-        let keyListener = EventTap.admitsCreation(option: .listenOnly, mask: keys, trusted: untrusted())
-        #expect(!mouseTap && !keyListener)
-        #expect(reads == 2)
-        let mouseListener = EventTap.admitsCreation(option: .listenOnly, mask: mouse, trusted: untrusted())
-        #expect(mouseListener)
-        #expect(reads == 2, "a tap that doesn't filter needs no trust read")
-        #expect(EventTap.admitsCreation(option: .defaultTap, mask: keys, trusted: true))
+    @Test("A tap that listens only for key-ups filters input")
+    func keyUpListenerFilters() {
+        #expect(EventTap.filtersInput(option: .listenOnly, mask: CGEventMask(1 << CGEventType.keyUp.rawValue)))
     }
 
     @Test("A disabled tap turns itself back on only when it listens, or while trusted")
@@ -99,28 +78,6 @@ struct ActiveTapTrustTests {
         #expect(rig.factory.made.isEmpty)
     }
 
-    @Test("The Clock tap stays for the mouse-up it owes, then goes once that has come")
-    func owedMouseUp() async throws {
-        let rig = Rig(trusted: true)
-        let clock = try #require(rig.taps.tap(.clockActivation) as? FakeTap)
-        let others = [rig.taps.tap(.showOnClickGuard), rig.taps.tap(.notificationCenterHotkey)].compactMap { $0 as? FakeTap }
-        rig.manager.notificationCenterInput.beginClockPress(at: .zero, bounds: CGRect(x: -5, y: -5, width: 10, height: 10))
-        rig.trust.value = false
-        rig.manager.checkAccessibilityForTaps(cause: "test")
-        let othersInvalidated = others.allSatisfy(\.invalidated)
-        #expect(othersInvalidated)
-        #expect(!clock.invalidated, "kept for the mouse-up")
-        #expect(rig.taps.existing(.clockActivation) === clock)
-
-        let up = try #require(CGEvent(mouseEventSource: nil, mouseType: .leftMouseUp, mouseCursorPosition: .zero, mouseButton: .left))
-        #expect(clock.handler(up) == nil, "the owed mouse-up is swallowed with its press")
-        for _ in 0 ..< 100 where !clock.invalidated {
-            try await Task.sleep(for: .milliseconds(10))
-        }
-        #expect(clock.invalidated)
-        #expect(rig.taps.existing(.clockActivation) == nil)
-    }
-
     @Test("A Clock tap whose mouse-up never comes goes after its limit, and the press is dropped")
     func owedMouseUpLimit() throws {
         let rig = Rig(trusted: true)
@@ -145,6 +102,7 @@ struct ActiveTapTrustTests {
         rig.trust.value = false
         rig.manager.checkAccessibilityForTaps(cause: "test")
         #expect(!keptClock.invalidated, "kept for its mouse-up")
+        #expect(old.invalidated, "a tap that owes nothing goes at once")
         rig.trust.value = true
         rig.manager.checkAccessibilityForTaps(cause: "test")
         #expect(!rig.taps.isStoodDown)

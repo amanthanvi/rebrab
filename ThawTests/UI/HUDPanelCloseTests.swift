@@ -29,6 +29,7 @@ struct HUDPanelCloseTests {
         }
         let panel = try #require(own.panel)
         #expect(panel.isVisible)
+        #expect(OffDesktop.isInvisible(panel), "where nothing can be seen")
         let count = Count()
         let observer = NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification, object: panel, queue: nil) { _ in
             MainActor.assumeIsolated { count.closes += 1 }

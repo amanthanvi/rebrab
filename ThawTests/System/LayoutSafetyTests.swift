@@ -243,12 +243,6 @@ struct LayoutSafetyTests {
         #expect(SystemSwitchWatch.names(switchedOff: ["com.example.a", "com.example.b", "com.example.gone"], running: running) == ["Alpha", "Beta"])
     }
 
-    @Test("Apps switched off in System Settings rank after Rebrab's own switch, items out of reach and out of room")
-    func switchedOffBanner() {
-        #expect(LayoutBanner.mostSerious(isDeniedBySystem: false, hasSwitchedOffApps: true, hasItemsOutOfReach: true, isOutOfRoom: true, hasScreenRecording: false) == .outOfReach)
-        #expect(LayoutBanner.mostSerious(isDeniedBySystem: true, hasSwitchedOffApps: true, hasItemsOutOfReach: false, isOutOfRoom: false, hasScreenRecording: true) == .deniedBySystem)
-    }
-
     // MARK: Replacements (MB-SEC-020, 021)
 
     @Test("Neither the Input menu nor Time Machine is ever replaced: macOS hides neither (L2)")

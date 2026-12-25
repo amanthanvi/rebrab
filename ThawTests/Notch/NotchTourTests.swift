@@ -43,14 +43,6 @@ struct NotchTourTests {
         return tour
     }
 
-    /// Waits up to a second for `condition`.
-    private func eventually(_ condition: () -> Bool) async -> Bool {
-        for _ in 0 ..< 200 where !condition() {
-            try? await Task.sleep(for: .milliseconds(5))
-        }
-        return condition()
-    }
-
     // MARK: Steps and conditions
 
     @Test("Only the steps that apply on this Mac show, in order")
@@ -141,7 +133,7 @@ struct NotchTourTests {
     }
 
     @Test("Turning the suite on starts it once the conditions hold, and finishing marks it seen")
-    func turnOnStartsAndFinishMarksSeen() async {
+    func turnOnStartsAndFinishMarksSeen() async throws {
         let probe = Probe()
         probe.conditions.idleSeconds = 0
         let tour = tour(probe)
@@ -151,7 +143,7 @@ struct NotchTourTests {
         try? await Task.sleep(for: .milliseconds(30))
         #expect(probe.presented.isEmpty)
         probe.conditions.idleSeconds = 3
-        #expect(await eventually { tour.isShowing })
+        #expect(try await eventually { tour.isShowing })
         #expect(tour.step == .tray)
         #expect(probe.announced == ["Step 1 of 4: The tray"])
         tour.back()
@@ -183,7 +175,7 @@ struct NotchTourTests {
     }
 
     @Test("Skip marks it seen; a wait that never started leaves it unseen")
-    func skipMarksSeenButWaitingDoesNot() async {
+    func skipMarksSeenButWaitingDoesNot() async throws {
         let probe = Probe()
         probe.conditions.quiet = true
         let tour = tour(probe)
@@ -194,42 +186,42 @@ struct NotchTourTests {
         #expect(!tour.hasSeen)
         probe.conditions.quiet = false
         tour.suiteEnabled(true)
-        #expect(await eventually { tour.isShowing })
+        #expect(try await eventually { tour.isShowing })
         tour.end()
         #expect(tour.hasSeen)
         #expect(probe.presented.last == .some(nil))
     }
 
     @Test("The Island hiding, or the suite turning off, ends a tour that shows and marks it seen")
-    func hidingOrTurningOffEndsIt() async {
+    func hidingOrTurningOffEndsIt() async throws {
         let probe = Probe()
         let tour = tour(probe)
         tour.suiteEnabled(false)
         tour.suiteEnabled(true)
-        #expect(await eventually { tour.isShowing })
+        #expect(try await eventually { tour.isShowing })
         probe.conditions.barShown = false
-        #expect(await eventually { !tour.isShowing })
+        #expect(try await eventually { !tour.isShowing })
         #expect(tour.hasSeen)
 
         store.removeObject(forKey: NotchTourController.seenKey)
         probe.conditions.barShown = true
         tour.suiteEnabled(false)
         tour.suiteEnabled(true)
-        #expect(await eventually { tour.isShowing })
+        #expect(try await eventually { tour.isShowing })
         tour.suiteEnabled(false)
         #expect(!tour.isShowing)
         #expect(tour.hasSeen)
     }
 
     @Test("Debug's -RebrabNotchTourOnStart starts it with the suite's first start, seen or not, once")
-    func debugStartsWithSuite() async {
+    func debugStartsWithSuite() async throws {
         store.set(NotchTour.version, forKey: NotchTourController.seenKey)
         let probe = Probe()
         let tour = tour(probe, startsWithSuite: true)
         tour.suiteEnabled(false)
         #expect(!tour.isPending)
         tour.suiteEnabled(true)
-        #expect(await eventually { tour.isShowing })
+        #expect(try await eventually { tour.isShowing })
         tour.end()
         tour.suiteEnabled(false)
         tour.suiteEnabled(true)
@@ -237,7 +229,7 @@ struct NotchTourTests {
     }
 
     @Test("A wait that can't start backs off, then gives up unseen, and the next turn-on tries again")
-    func waitBacksOffAndGivesUp() async {
+    func waitBacksOffAndGivesUp() async throws {
         let probe = Probe()
         probe.conditions.barShown = false
         let tour = tour(probe)
@@ -245,7 +237,7 @@ struct NotchTourTests {
         tour.longestWait = .milliseconds(200)
         tour.suiteEnabled(false)
         tour.suiteEnabled(true)
-        #expect(await eventually { !tour.isPending })
+        #expect(try await eventually { !tour.isPending })
         // Sleeps of 5, 10, 20, then 40 ms until 200 ms have passed: 9 looks, where a steady
         // 5 ms poll would take 41.
         #expect(probe.looks <= 12)
@@ -260,7 +252,7 @@ struct NotchTourTests {
     }
 
     @Test("A waiting tour's task doesn't keep the controller alive through its sleep")
-    func waitHoldsTheControllerOnlyToLook() async {
+    func waitHoldsTheControllerOnlyToLook() async throws {
         let probe = Probe()
         probe.conditions.quiet = true
         var tour: NotchTourController? = tour(probe)
@@ -269,7 +261,7 @@ struct NotchTourTests {
         weak let released = tour
         tour?.suiteEnabled(false)
         tour?.suiteEnabled(true)
-        #expect(await eventually { probe.looks == 1 })
+        #expect(try await eventually { probe.looks == 1 })
         tour = nil
         #expect(released == nil)
     }
@@ -277,7 +269,7 @@ struct NotchTourTests {
     // MARK: Replay
 
     @Test("Replay starts at once when the Island can show it, and otherwise says why")
-    func replayStartsOrSaysWhy() async {
+    func replayStartsOrSaysWhy() async throws {
         store.set(NotchTour.version, forKey: NotchTourController.seenKey)
         let probe = Probe()
         probe.conditions.somethingAbove = true
@@ -293,7 +285,7 @@ struct NotchTourTests {
         #expect(tour.replayMessage == nil)
         #expect(probe.presented == [.tray])
         probe.conditions.screenLocked = true
-        #expect(await eventually { !tour.isShowing })
+        #expect(try await eventually { !tour.isShowing })
     }
 
     // MARK: The panel

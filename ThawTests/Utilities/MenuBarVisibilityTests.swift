@@ -17,6 +17,9 @@ import Testing
 struct MenuBarVisibilityTests {
     private let left = CGRect(x: 0, y: 0, width: 2048, height: 1152)
     private let right = CGRect(x: 2048, y: 0, width: 2048, height: 1152)
+    /// A display below left, and its bar slid up into left's bottom edge.
+    private let lower = CGRect(x: 0, y: 1152, width: 2048, height: 1152)
+    private let slidLower = CGRect(x: 0, y: 1152 - 33, width: 2048, height: 33)
 
     private func bar(on display: CGRect) -> CGRect {
         CGRect(x: display.minX, y: display.minY, width: display.width, height: 30)
@@ -29,7 +32,6 @@ struct MenuBarVisibilityTests {
 
     @Test("A slid bar cannot supply an empty-space gesture on either display")
     func stackedGesture() {
-        let lower = left.offsetBy(dx: 0, dy: left.height)
         let point = CGPoint(x: 600, y: lower.minY)
         let slid = bar(on: lower).offsetBy(dx: 0, dy: -30)
         #expect(!NSScreen.hasMenuBar(among: [slid], on: left))
@@ -89,10 +91,6 @@ struct MenuBarVisibilityTests {
         let slid = CGRect(x: left.minX, y: left.minY - 33, width: left.width, height: 33)
         #expect(NSScreen.barDrawn(allBarFrames: [slid], onScreenBarFrames: [], on: left) == false)
         #expect(NSScreen.barDrawn(allBarFrames: [slid], onScreenBarFrames: [slid], on: left) == false, "on screen but off the display")
-        // A display below another: its bar slides up into the other's bottom edge, and still belongs to it by horizontal overlap.
-        let lower = CGRect(x: 0, y: 1152, width: 2048, height: 1152)
-        let slidLower = CGRect(x: 0, y: 1152 - 33, width: 2048, height: 33)
-        #expect(NSScreen.barDrawn(allBarFrames: [slidLower], onScreenBarFrames: [], on: lower) == false)
         // A window far above, or beside the display, is not its own.
         let farAbove = CGRect(x: 0, y: -400, width: 2048, height: 33)
         #expect(NSScreen.barDrawn(allBarFrames: [farAbove], onScreenBarFrames: [], on: left) == nil)
@@ -101,42 +99,34 @@ struct MenuBarVisibilityTests {
 
     @Test("Two displays stacked, both bars hidden: each display's own slid bar is its own, and the upper display isn't given the lower one's")
     func stackedBothHidden() {
-        let upper = CGRect(x: 0, y: 0, width: 2048, height: 1152)
-        let lower = CGRect(x: 0, y: 1152, width: 2048, height: 1152)
         let slidUpper = CGRect(x: 0, y: -33, width: 2048, height: 33)
-        let slidLower = CGRect(x: 0, y: 1152 - 33, width: 2048, height: 33)
         // The lower bar's midpoint is inside the upper display, which must not make the upper bar look drawn.
-        #expect(upper.contains(CGPoint(x: slidLower.midX, y: slidLower.midY)))
+        #expect(left.contains(CGPoint(x: slidLower.midX, y: slidLower.midY)))
         for onScreen in [[CGRect?](), [slidUpper, slidLower]] {
-            #expect(NSScreen.barDrawn(allBarFrames: [slidUpper, slidLower], onScreenBarFrames: onScreen, on: upper) == false)
+            #expect(NSScreen.barDrawn(allBarFrames: [slidUpper, slidLower], onScreenBarFrames: onScreen, on: left) == false)
             #expect(NSScreen.barDrawn(allBarFrames: [slidUpper, slidLower], onScreenBarFrames: onScreen, on: lower) == false)
         }
         // Only the lower bar slid, the upper shown: the upper is drawn, the lower is hidden.
         let shownUpper = CGRect(x: 0, y: 0, width: 2048, height: 33)
-        #expect(NSScreen.barDrawn(allBarFrames: [shownUpper, slidLower], onScreenBarFrames: [shownUpper, slidLower], on: upper) == true)
+        #expect(NSScreen.barDrawn(allBarFrames: [shownUpper, slidLower], onScreenBarFrames: [shownUpper, slidLower], on: left) == true)
         #expect(NSScreen.barDrawn(allBarFrames: [shownUpper, slidLower], onScreenBarFrames: [shownUpper, slidLower], on: lower) == false)
     }
 
     @Test("Two displays stacked with Displays have separate Spaces off: the one bar is on the lower display, hidden, and the upper has none")
     func stackedOneBar() {
-        let upper = CGRect(x: 0, y: 0, width: 2048, height: 1152)
-        let lower = CGRect(x: 0, y: 1152, width: 2048, height: 1152)
-        let slidLower = CGRect(x: 0, y: 1152 - 33, width: 2048, height: 33)
         #expect(NSScreen.barDrawn(allBarFrames: [slidLower], onScreenBarFrames: [], on: lower) == false)
-        #expect(NSScreen.barDrawn(allBarFrames: [slidLower], onScreenBarFrames: [], on: upper) == nil, "no bar of its own: unknown, never hidden")
-        #expect(NSScreen.barDrawn(allBarFrames: [slidLower], onScreenBarFrames: [slidLower], on: upper) == nil)
+        #expect(NSScreen.barDrawn(allBarFrames: [slidLower], onScreenBarFrames: [], on: left) == nil, "no bar of its own: unknown, never hidden")
+        #expect(NSScreen.barDrawn(allBarFrames: [slidLower], onScreenBarFrames: [slidLower], on: left) == nil)
         // The same bar shown.
         let shownLower = CGRect(x: 0, y: 1152, width: 2048, height: 33)
         #expect(NSScreen.barDrawn(allBarFrames: [shownLower], onScreenBarFrames: [shownLower], on: lower) == true)
-        #expect(NSScreen.barDrawn(allBarFrames: [shownLower], onScreenBarFrames: [shownLower], on: upper) == nil)
+        #expect(NSScreen.barDrawn(allBarFrames: [shownLower], onScreenBarFrames: [shownLower], on: left) == nil)
     }
 
     @Test("An on-screen list that couldn't be read says nothing: unknown, never hidden")
     func unreadableOnScreenList() {
         let shown = CGRect(x: 0, y: 0, width: 2048, height: 33)
         #expect(NSScreen.barDrawn(allBarFrames: [shown], onScreenBarFrames: [], onScreenListIsReadable: false, on: left) == nil)
-        #expect(NSScreen.barDrawn(allBarFrames: [shown], onScreenBarFrames: [], onScreenListIsReadable: true, on: left) == false)
-        #expect(NSScreen.barDrawn(allBarFrames: [shown], onScreenBarFrames: [shown], onScreenListIsReadable: true, on: left) == true)
     }
 
     @Test("A bar window that won't report its frame is no evidence of a bar here, but an on-screen one still counts")

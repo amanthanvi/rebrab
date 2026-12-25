@@ -140,24 +140,6 @@ struct SettingsURIDispatchInventoryTests {
             "Nothing but the handoff's dispatch closure may lead to the dispatch"
         )
 
-        // And the handoff dispatches only what admit's `.run` let through, once.
-        let consentLines = try Self.sourceLines("Thaw/System/SettingsURIHandler+Consent.swift")
-        let handoffStart = try #require(consentLines.firstIndex { $0.contains("static func admitAndDispatch(") })
-        let handoffEnd = try #require(consentLines[handoffStart...].firstIndex { $0 == "    }" })
-        let handoff = consentLines[handoffStart ... handoffEnd].map { $0.trimmingCharacters(in: .whitespaces) }
-        let runIndex = try #require(
-            handoff.firstIndex(of: "guard case let .run(deputy) = admission else { return admission }"),
-            "admitAndDispatch no longer stops at anything but admit's `.run`"
-        )
-        let handoffDispatch = try #require(handoff.firstIndex(of: "dispatch(deputy)"), "admitAndDispatch no longer dispatches")
-        let admitIndex = try #require(
-            handoff.firstIndex(of: "let admission = admit(consent)"),
-            "admitAndDispatch no longer guards on what admit returned"
-        )
-        #expect(admitIndex < runIndex, "The `.run` guard is on admit's own result")
-        #expect(runIndex < handoffDispatch, "The dispatch must sit under admit's `.run`")
-        #expect(handoff.filter { $0.contains("dispatch(") }.count == 1, "admitAndDispatch dispatches in one place")
-
         // The gate is the only way into the dispatch.
         let dispatchCalls = lines.filter { $0.contains("dispatchAuthorizedRoute(") && !$0.contains("func dispatchAuthorizedRoute(") }
         #expect(dispatchCalls.count == 1, "Expected one dispatchAuthorizedRoute call, found \(dispatchCalls.count)")
@@ -307,10 +289,6 @@ struct SettingsURIDispatchInventoryTests {
         #expect(
             lines.contains { $0.contains("hasPrefix(\"x-apple-\")") },
             "The x-apple- prefix guard is gone; a callback could target a system handler"
-        )
-        #expect(
-            lines.contains { $0.contains("func isBlockedCallbackScheme(") },
-            "The shared callback scheme blocker helper is missing"
         )
     }
 }

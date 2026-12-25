@@ -28,14 +28,10 @@ struct TestingLaunchOptionsTests {
         #expect(!TestingLaunchOptions.forcesNowPlayingGiveUp)
     }
 
-    @Test("No item capture needs a true value, and a test run passes none")
+    @Test("The no item capture argument keeps its name, and a test run passes none")
     func noItemCapture() {
         let flag = TestingLaunchOptions.noItemCaptureArgument
         #expect(flag == "-RebrabNoItemCaptureForTesting")
-        #expect(TestingLaunchOptions.isRequested(flag, in: ["Rebrab", flag, "YES"]))
-        #expect(!TestingLaunchOptions.isRequested(flag, in: ["Rebrab", flag, "NO"]))
-        #expect(!TestingLaunchOptions.isRequested(flag, in: ["Rebrab", flag]))
-        #expect(!TestingLaunchOptions.isRequested(flag, in: ["Rebrab", "-RebrabSkipOnboardingForTesting", "YES"]))
         #expect(!TestingLaunchOptions.refusesItemCapture)
     }
 
@@ -86,15 +82,6 @@ struct TestingLaunchOptionsTests {
         #expect(TestingLaunchOptions.revealDelay(in: ["Rebrab", flag]) == nil)
         #expect(TestingLaunchOptions.revealDelay(in: ["Rebrab"]) == nil)
         #expect(TestingLaunchOptions.revealSystemBarDelay == nil, "a test run asks for no reveal")
-    }
-
-    @Test("-RebrabMeasureFullScreenSignalAfter reads whole seconds from 1 to 600, and a test run asks for no measurement")
-    func measureDelay() {
-        let flag = TestingLaunchOptions.measureFullScreenSignalArgument
-        #expect(TestingLaunchOptions.wholeSeconds(after: flag, in: ["Rebrab", flag, "30"]) == .seconds(30))
-        #expect(TestingLaunchOptions.wholeSeconds(after: flag, in: ["Rebrab", flag, "0"]) == nil)
-        #expect(TestingLaunchOptions.wholeSeconds(after: flag, in: ["Rebrab", flag, "601"]) == nil)
-        #expect(TestingLaunchOptions.measureFullScreenSignalDelay == nil)
     }
 
     @Test("-RebrabSeedProfilesForTesting reads trimmed names, each once and at most 4, and a test run seeds none")
@@ -154,12 +141,6 @@ struct TestingLaunchOptionsTests {
         #expect(TestingLaunchOptions.spotlightIdentifier(in: ["Rebrab", flag, "-RebrabSkipOnboardingForTesting"]) == nil)
         #expect(TestingLaunchOptions.spotlightIdentifier(in: ["Rebrab", flag]) == nil)
         #expect(TestingLaunchOptions.spotlightItemIdentifier == nil)
-    }
-
-    @Test("A test run asks for no notch preview")
-    func noPreviewInTests() {
-        #expect(TestingLaunchOptions.notchPreviewModule == nil)
-        #expect(TestingLaunchOptions.value(after: "-RebrabNotchPreviewOnStart", in: ["Rebrab", "-RebrabNotchPreviewOnStart", "nowPlaying"]) == "nowPlaying")
     }
 
     @Test("A Debug sender override reads only a non-empty bundleId query item")

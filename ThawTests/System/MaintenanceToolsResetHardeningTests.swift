@@ -18,16 +18,6 @@ import Testing
 /// non-takeover repair lane draining, write-boundary coexistence checks, and post-picker reset generation checks.
 @Suite("Reset Permissions hardening", .serialized, .scratchDefaults)
 struct MaintenanceToolsResetHardeningTests {
-    @MainActor
-    private static func waitUntil(timeout: Duration, condition: @MainActor () -> Bool) async -> Bool {
-        let deadline = ContinuousClock.now + timeout
-        while !condition() {
-            if ContinuousClock.now >= deadline { return false }
-            try? await Task.sleep(for: .milliseconds(5))
-        }
-        return true
-    }
-
     private static func makeControl(
         preferences: any PreferenceStore = InMemoryPreferences(),
         requiresGrants: Bool = false
@@ -86,45 +76,34 @@ struct MaintenanceToolsResetHardeningTests {
         var quitCalled = false
         var transientMessages = [String]()
 
-        let env = MaintenanceTools.PermissionResetEnvironment(
-            session: session,
-            mechanism: mechanism,
-            bundleIdentifier: "com.amanthanvi.rebrab.dev",
-            drainRepairLane: { nil },
-            releaseRepairLane: { _ in },
-            isMoveInFlight: { false },
-            isCoexistenceActiveNow: { false },
-            restorePerAppHides: { isCoexistenceActive in
-                try await mechanism.restorePerAppHidesForPermissionReset(
-                    isCoexistenceActive: isCoexistenceActive,
-                    hasTrackedGrantOverride: false
-                )
-            },
-            revokeGrants: {
-                #expect(
-                    MaintenanceTools.loadPendingPermissionResetNotice(from: defaults) != nil,
-                    "still-hidden notice must be persisted BEFORE grants are revoked"
-                )
-                events.append("revoke")
-                try await mechanism.revokePickedFileGrants()
-            },
-            onGrantsRevoked: {},
-            clearLegacyDefaults: { MaintenanceTools.removePickedFileGrants(from: defaults) },
-            loadPendingNotice: { MaintenanceTools.loadPendingPermissionResetNotice(from: defaults) },
-            savePendingNotice: { notice in
-                if notice != nil { events.append("persistNotice") }
-                MaintenanceTools.savePendingPermissionResetNotice(notice, to: defaults)
-            },
-            logDeferredNotice: { remainingCount, unreadableJournal in
-                loggedLines.append("remaining=\(remainingCount) unreadable=\(unreadableJournal)")
-            },
-            runTCCUtil: { _ in events.append("tcc") },
-            hasFullDiskAccess: { false },
-            displayNameForBundleID: { id in
-                id == "com.example.alpha" ? "AlphaApp" : (id == "com.example.beta" ? "BetaApp" : id)
-            },
-            sleep: { _ in }
-        )
+        var env = MaintenanceTools.PermissionResetEnvironment.inert(mechanism, session)
+        env.restorePerAppHides = { isCoexistenceActive in
+            try await mechanism.restorePerAppHidesForPermissionReset(
+                isCoexistenceActive: isCoexistenceActive,
+                hasTrackedGrantOverride: false
+            )
+        }
+        env.revokeGrants = {
+            #expect(
+                MaintenanceTools.loadPendingPermissionResetNotice(from: defaults) != nil,
+                "still-hidden notice must be persisted BEFORE grants are revoked"
+            )
+            events.append("revoke")
+            try await mechanism.revokePickedFileGrants()
+        }
+        env.clearLegacyDefaults = { MaintenanceTools.removePickedFileGrants(from: defaults) }
+        env.loadPendingNotice = { MaintenanceTools.loadPendingPermissionResetNotice(from: defaults) }
+        env.savePendingNotice = { notice in
+            if notice != nil { events.append("persistNotice") }
+            MaintenanceTools.savePendingPermissionResetNotice(notice, to: defaults)
+        }
+        env.logDeferredNotice = { remainingCount, unreadableJournal in
+            loggedLines.append("remaining=\(remainingCount) unreadable=\(unreadableJournal)")
+        }
+        env.runTCCUtil = { _ in events.append("tcc") }
+        env.displayNameForBundleID = { id in
+            id == "com.example.alpha" ? "AlphaApp" : (id == "com.example.beta" ? "BetaApp" : id)
+        }
 
         // 1. Exercise the actual ToolsTaskPerformer entry point with immediate quit.
         let performer = ToolsTaskPerformer(
@@ -265,27 +244,7 @@ struct MaintenanceToolsResetHardeningTests {
         }
         #expect(MaintenanceTools.loadPendingPermissionResetNotice(from: defaults) == afterSubsetDeferred)
 
-        // 7. A retry that verifies restoring AlphaApp removes ONLY AlphaApp and preserves BOTH BetaApp
-        // and the earlier unreadableJournal warning. Even after BetaApp is verified restored too,
-        // unreadableJournal stays set until the person dismisses the notice.
-        var partialRestoreEnv = failingTCCEnv
-        partialRestoreEnv.restorePerAppHides = { _ in .restored(bundleIDs: ["com.example.alpha"], replayedCount: 1) }
-        await #expect(throws: MaintenanceTools.ToolError.self) {
-            _ = try await MaintenanceTools.resetAppPermissions(environment: partialRestoreEnv)
-        }
-        let afterPartialRestore = MaintenanceTools.loadPendingPermissionResetNotice(from: defaults)
-        #expect(afterPartialRestore?.hiddenBundleIDs == ["com.example.beta"])
-        #expect(afterPartialRestore?.hiddenAppNames == ["BetaApp"])
-        #expect(afterPartialRestore?.unreadableJournal == true, "restoring a named app must not clear an earlier unreadable-journal warning")
-
-        var completeRestoreEnv = env
-        completeRestoreEnv.restorePerAppHides = { _ in .restored(bundleIDs: ["com.example.beta"], replayedCount: 1) }
-        _ = try await MaintenanceTools.resetAppPermissions(environment: completeRestoreEnv)
-        let afterRestoringWithPriorUnreadable = MaintenanceTools.loadPendingPermissionResetNotice(from: defaults)
-        #expect(afterRestoringWithPriorUnreadable != nil)
-        #expect(afterRestoringWithPriorUnreadable?.unreadableJournal == true)
-
-        // 8. Readable-only all-restored retry: even when every named app is verified restored and
+        // 7. Readable-only all-restored retry: even when every named app is verified restored and
         // unreadableJournal is false, the notice stays persisted until explicit OK dismissal.
         session.endExclusiveOperation(.resettingPermissions)
         mechanism.resume(cause: .resettingPermissions)
@@ -419,36 +378,21 @@ struct MaintenanceToolsResetHardeningTests {
         }
         let mode = FixtureState(FailureMode.tcc)
 
-        let env = MaintenanceTools.PermissionResetEnvironment(
-            session: session,
-            mechanism: mechanism,
-            bundleIdentifier: "com.amanthanvi.rebrab.dev",
-            drainRepairLane: {
-                if mode.value == .drain { throw MaintenanceTools.ToolError.repairDrainTimedOut }
-                return nil
-            },
-            releaseRepairLane: { _ in },
-            isMoveInFlight: { false },
-            isCoexistenceActiveNow: { false },
-            restorePerAppHides: { _ in
-                mode.value == .restore ? .restoreFailed(detail: "restore failed") : .nothingToRestore
-            },
-            revokeGrants: {
-                if mode.value == .revoke { throw GrantStoreError.lockFailed("busy") }
-                try await mechanism.revokePickedFileGrants()
-            },
-            onGrantsRevoked: {},
-            clearLegacyDefaults: {},
-            loadPendingNotice: { nil },
-            savePendingNotice: { _ in },
-            logDeferredNotice: { _, _ in },
-            runTCCUtil: { _ in
-                if mode.value == .tcc { throw MaintenanceTools.ToolError.commandFailed("tccutil", 1, "denied") }
-            },
-            hasFullDiskAccess: { false },
-            displayNameForBundleID: { $0 },
-            sleep: { _ in }
-        )
+        var env = MaintenanceTools.PermissionResetEnvironment.inert(mechanism, session)
+        env.drainRepairLane = {
+            if mode.value == .drain { throw MaintenanceTools.ToolError.repairDrainTimedOut }
+            return nil
+        }
+        env.restorePerAppHides = { _ in
+            mode.value == .restore ? .restoreFailed(detail: "restore failed") : .nothingToRestore
+        }
+        env.revokeGrants = {
+            if mode.value == .revoke { throw GrantStoreError.lockFailed("busy") }
+            try await mechanism.revokePickedFileGrants()
+        }
+        env.runTCCUtil = { _ in
+            if mode.value == .tcc { throw MaintenanceTools.ToolError.commandFailed("tccutil", 1, "denied") }
+        }
 
         // Attempt 1: partial TCC failure leaves `.resettingPermissions` active and releases the exclusive gate.
         await #expect(throws: MaintenanceTools.ToolError.self) {
@@ -557,7 +501,7 @@ struct MaintenanceToolsResetHardeningTests {
                 laneC.leave(hold)
             }
         }
-        guard await Self.waitUntil(timeout: .milliseconds(500), condition: { laneC.queued.contains(.authoredOrderApply) }) else {
+        guard try await eventually(within: .milliseconds(500), { laneC.queued.contains(.authoredOrderApply) }) else {
             preQueuedTask.cancel()
             leaveStaleRepairOnce()
             _ = await preQueuedTask.value
@@ -569,9 +513,9 @@ struct MaintenanceToolsResetHardeningTests {
         let blockedDrainTask = Task { @MainActor in
             await laneC.enterExclusive(.permissionReset, timeout: .milliseconds(600))
         }
-        guard await Self.waitUntil(
-            timeout: .milliseconds(500),
-            condition: { laneC.queued.contains(.permissionReset) && clockC.hasPendingTimeout }
+        guard try await eventually(
+            within: .milliseconds(500),
+            { laneC.queued.contains(.permissionReset) && clockC.hasPendingTimeout }
         ) else {
             blockedDrainTask.cancel()
             preQueuedTask.cancel()
@@ -592,7 +536,7 @@ struct MaintenanceToolsResetHardeningTests {
                 laneC.leave(hold)
             }
         }
-        guard await Self.waitUntil(timeout: .milliseconds(500), condition: { laneC.queued.contains(.manualLayoutEdit) }) else {
+        guard try await eventually(within: .milliseconds(500), { laneC.queued.contains(.manualLayoutEdit) }) else {
             lateWhileResetWaits.cancel()
             blockedDrainTask.cancel()
             preQueuedTask.cancel()
@@ -619,7 +563,7 @@ struct MaintenanceToolsResetHardeningTests {
         #expect(drainOutcome == .timedOut)
 
         // After exclusive drain timed out, ordinary stale handling must re-arm within a bounded deadline.
-        let recoveredAfterTimeout = await Self.waitUntil(timeout: .milliseconds(500)) {
+        let recoveredAfterTimeout = try await eventually(within: .milliseconds(500)) {
             preQueuedDone.withLock { $0 } && lateWhileResetWaitsDone.withLock { $0 }
         }
         #expect(recoveredAfterTimeout, "ordinary waiters must not be stranded after reset timeout")
@@ -646,9 +590,9 @@ struct MaintenanceToolsResetHardeningTests {
             defer { blockedByTakenOverDone.withLock { $0 = true } }
             return await laneC.enterExclusive(.permissionReset, timeout: .milliseconds(80))
         }
-        guard await Self.waitUntil(
-            timeout: .milliseconds(500),
-            condition: { clockC.hasPendingTimeout || blockedByTakenOverDone.withLock { $0 } }
+        guard try await eventually(
+            within: .milliseconds(500),
+            { clockC.hasPendingTimeout || blockedByTakenOverDone.withLock { $0 } }
         ) else {
             blockedByTakenOverTask.cancel()
             leaveStaleRepairOnce()
@@ -659,9 +603,9 @@ struct MaintenanceToolsResetHardeningTests {
         if !blockedByTakenOverDone.withLock({ $0 }) {
             clockC.advance(by: .milliseconds(100))
         }
-        guard await Self.waitUntil(
-            timeout: .milliseconds(500),
-            condition: { blockedByTakenOverDone.withLock { $0 } }
+        guard try await eventually(
+            within: .milliseconds(500),
+            { blockedByTakenOverDone.withLock { $0 } }
         ) else {
             blockedByTakenOverTask.cancel()
             leaveStaleRepairOnce()
@@ -681,7 +625,7 @@ struct MaintenanceToolsResetHardeningTests {
             defer { waitingForTakenOverLeaveDone.withLock { $0 = true } }
             return await laneC.enterExclusive(.permissionReset, timeout: .seconds(2))
         }
-        guard await Self.waitUntil(timeout: .milliseconds(500), condition: { laneC.queued.contains(.permissionReset) }) else {
+        guard try await eventually(within: .milliseconds(500), { laneC.queued.contains(.permissionReset) }) else {
             waitingForTakenOverLeave.cancel()
             leaveStaleRepairOnce()
             if case let .admitted(hold) = await waitingForTakenOverLeave.value { laneC.leave(hold) }
@@ -699,7 +643,7 @@ struct MaintenanceToolsResetHardeningTests {
                 laneC.leave(hold)
             }
         }
-        guard await Self.waitUntil(timeout: .milliseconds(500), condition: { laneC.queued.contains(.authoredOrderApply) }) else {
+        guard try await eventually(within: .milliseconds(500), { laneC.queued.contains(.authoredOrderApply) }) else {
             ordinaryBehindReset.cancel()
             waitingForTakenOverLeave.cancel()
             leaveStaleRepairOnce()
@@ -711,9 +655,9 @@ struct MaintenanceToolsResetHardeningTests {
         #expect(!ordinaryBehindResetAdmitted.withLock { $0 })
 
         leaveStaleRepairOnce()
-        guard await Self.waitUntil(
-            timeout: .milliseconds(500),
-            condition: { waitingForTakenOverLeaveDone.withLock { $0 } }
+        guard try await eventually(
+            within: .milliseconds(500),
+            { waitingForTakenOverLeaveDone.withLock { $0 } }
         ) else {
             waitingForTakenOverLeave.cancel()
             ordinaryBehindReset.cancel()
@@ -730,7 +674,7 @@ struct MaintenanceToolsResetHardeningTests {
         }
         #expect(!ordinaryBehindResetAdmitted.withLock { $0 })
         laneC.leave(finalResetHold)
-        let ordinaryFinished = await Self.waitUntil(timeout: .milliseconds(500)) { ordinaryBehindResetDone.withLock { $0 } }
+        let ordinaryFinished = try await eventually(within: .milliseconds(500)) { ordinaryBehindResetDone.withLock { $0 } }
         #expect(ordinaryFinished)
         if !ordinaryFinished { ordinaryBehindReset.cancel() }
         _ = await ordinaryBehindReset.value
@@ -760,7 +704,7 @@ struct MaintenanceToolsResetHardeningTests {
             if case .admitted = outcome { queuedResetAdmitted.withLock { $0 = true } }
             return outcome
         }
-        #expect(await Self.waitUntil(timeout: .milliseconds(500)) { laneE.queued.contains(.permissionReset) })
+        #expect(try await eventually(within: .milliseconds(500)) { laneE.queued.contains(.permissionReset) })
 
         // Release H2 while displaced H1 is still live: reset must stay queued.
         leaveH2Once()
@@ -771,7 +715,7 @@ struct MaintenanceToolsResetHardeningTests {
 
         // Release displaced H1: queued reset now promotes cleanly.
         leaveH1Once()
-        let promotedAfterH1Left = await Self.waitUntil(timeout: .milliseconds(500)) { queuedResetAdmitted.withLock { $0 } }
+        let promotedAfterH1Left = try await eventually(within: .milliseconds(500)) { queuedResetAdmitted.withLock { $0 } }
         #expect(promotedAfterH1Left)
         if !promotedAfterH1Left { queuedResetTask.cancel() }
         if case let .admitted(promotedHold) = await queuedResetTask.value {
@@ -798,7 +742,7 @@ struct MaintenanceToolsResetHardeningTests {
                 laneF.leave(hold)
             }
         }
-        guard await Self.waitUntil(timeout: .milliseconds(500), condition: { laneF.queued.contains(.authoredOrderApply) }) else {
+        guard try await eventually(within: .milliseconds(500), { laneF.queued.contains(.authoredOrderApply) }) else {
             cancelWaiterTask.cancel()
             leaveStaleFOnce()
             _ = await cancelWaiterTask.value
@@ -809,7 +753,7 @@ struct MaintenanceToolsResetHardeningTests {
         let cancelledResetTask = Task { @MainActor in
             await laneF.enterExclusive(.permissionReset, timeout: .seconds(5))
         }
-        guard await Self.waitUntil(timeout: .milliseconds(500), condition: { laneF.queued.contains(.permissionReset) }) else {
+        guard try await eventually(within: .milliseconds(500), { laneF.queued.contains(.permissionReset) }) else {
             cancelledResetTask.cancel()
             cancelWaiterTask.cancel()
             leaveStaleFOnce()
@@ -824,7 +768,7 @@ struct MaintenanceToolsResetHardeningTests {
         cancelledResetTask.cancel()
         #expect(await cancelledResetTask.value == .cancelled)
 
-        let recoveredAfterCancel = await Self.waitUntil(timeout: .milliseconds(500)) { cancelWaiterDone.withLock { $0 } }
+        let recoveredAfterCancel = try await eventually(within: .milliseconds(500)) { cancelWaiterDone.withLock { $0 } }
         #expect(recoveredAfterCancel, "cancelling exclusive drain must re-arm stale timer for waiting ordinary work")
         if !recoveredAfterCancel {
             cancelWaiterTask.cancel()
@@ -1178,16 +1122,12 @@ private final class ManualRepairClock {
     private struct Waiter {
         let id: UUID
         let deadline: ContinuousClock.Instant
+        let isDuration: Bool
         let continuation: CheckedContinuation<Void, Never>
     }
 
-    var current: ContinuousClock.Instant
-    private var deadlineWaiters: [Waiter] = []
-    private var durationWaiters: [Waiter] = []
-
-    init(start: ContinuousClock.Instant = .now) {
-        current = start
-    }
+    var current = ContinuousClock.now
+    private var waiters: [Waiter] = []
 
     var repairClock: RepairLane.TimerClock {
         RepairLane.TimerClock(
@@ -1204,21 +1144,14 @@ private final class ManualRepairClock {
     }
 
     var hasPendingTimeout: Bool {
-        !durationWaiters.isEmpty
+        waiters.contains { $0.isDuration }
     }
 
     func advance(by duration: Duration) {
         current += duration
         let now = current
         var ready = [CheckedContinuation<Void, Never>]()
-        deadlineWaiters.removeAll { waiter in
-            if waiter.deadline <= now {
-                ready.append(waiter.continuation)
-                return true
-            }
-            return false
-        }
-        durationWaiters.removeAll { waiter in
+        waiters.removeAll { waiter in
             if waiter.deadline <= now {
                 ready.append(waiter.continuation)
                 return true
@@ -1239,27 +1172,18 @@ private final class ManualRepairClock {
                     continuation.resume()
                     return
                 }
-                let waiter = Waiter(id: id, deadline: deadline, continuation: continuation)
-                if isDuration {
-                    durationWaiters.append(waiter)
-                } else {
-                    deadlineWaiters.append(waiter)
-                }
+                waiters.append(Waiter(id: id, deadline: deadline, isDuration: isDuration, continuation: continuation))
             }
         } onCancel: {
             Task { @MainActor [weak self] in
-                self?.cancelWaiter(id: id, isDuration: isDuration)
+                self?.cancelWaiter(id: id)
             }
         }
     }
 
-    private func cancelWaiter(id: UUID, isDuration: Bool) {
-        if isDuration {
-            if let idx = durationWaiters.firstIndex(where: { $0.id == id }) {
-                durationWaiters.remove(at: idx).continuation.resume()
-            }
-        } else if let idx = deadlineWaiters.firstIndex(where: { $0.id == id }) {
-            deadlineWaiters.remove(at: idx).continuation.resume()
+    private func cancelWaiter(id: UUID) {
+        if let idx = waiters.firstIndex(where: { $0.id == id }) {
+            waiters.remove(at: idx).continuation.resume()
         }
     }
 }

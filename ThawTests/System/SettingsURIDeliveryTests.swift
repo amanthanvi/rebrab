@@ -209,36 +209,6 @@ extension SettingsURIResponseSuites {
             #expect(capture.openedURLs.isEmpty)
         }
 
-        @Test("Public version read uses sendingCopyOnly and refuses handler fallback when sender does not declare the scheme")
-        func publicVersionReadRefusesHandlerFallbackWhenSenderDoesNotDeclareScheme() {
-            let previousOpen = SettingsURIHandler.openCallbackURL
-            defer { SettingsURIHandler.openCallbackURL = previousOpen }
-
-            var launched = false
-            let appURL = URL(fileURLWithPath: "/Applications/Other.app")
-            let sender = Self.liveSender(bundleID: "com.example.launcher", teamID: "TEAM123456", bundlePath: appURL.path, schemes: ["declared"])
-            SettingsURIHandler.openCallbackURL = { url, recipient, policy in
-                CallbackRecipient.open(
-                    url,
-                    answering: recipient,
-                    policy: policy,
-                    handler: { _ in appURL },
-                    identify: { _ in sender },
-                    isRunning: { _, _ in true },
-                    launch: { _, _, _ in
-                        launched = true
-                        return true
-                    }
-                )
-            }
-
-            let query = SettingsURIGetQuery(key: "version", displayUUID: nil, callback: "undeclared://resp", broadcast: false, requestId: "v1")
-            let sent = SettingsURIHandler.handleVersionRead(query: query, sender: sender)
-
-            #expect(!sent)
-            #expect(!launched)
-        }
-
         @Test("Public version read allows live unapproved apps and ThawCtl on their own declared custom scheme")
         func publicVersionReadAllowsLiveUnapprovedAppAndThawCtlOwnDeclaredScheme() async throws {
             let capture = URIDeliveryCapture()

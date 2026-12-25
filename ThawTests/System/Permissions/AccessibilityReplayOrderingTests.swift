@@ -17,6 +17,7 @@ import Testing
 @MainActor
 @Suite("Per-app recovery ordering", .serialized, .scratchDefaults)
 struct AccessibilityReplayOrderingTests {
+    private let suites = ScratchSuites(prefix: "AccessibilityReplayOrderingTests")
     private let fixtures = AccessibilityRegainAndWatchTests()
     private let bundleID = "com.example.a"
 
@@ -29,9 +30,7 @@ struct AccessibilityReplayOrderingTests {
         defer { preferences.release() }
         let control = fixtures.makeController(directory: directory, preferences: preferences)
         let trust = RegainTrustBox(false)
-        let suite = ScratchDefaults.name("replay-plan")
-        defer { ScratchDefaults.remove(suite) }
-        let defaults = try #require(UserDefaults(suiteName: suite))
+        let defaults = suites.store()
         defaults.set(HidingBackendMode.perApp.rawValue, forKey: MenuBarMechanism.modeDefaultsKey)
         let mechanism = MenuBarMechanism(testing: control, modeDefaults: defaults, isAccessibilityTrusted: trust.get)
         _ = await mechanism.replayLeftoverPerAppHides(keeping: [])
@@ -173,9 +172,7 @@ struct AccessibilityReplayOrderingTests {
             if refuse { trust.refuseNextRead() }
         }
         let control = fixtures.makeController(directory: directory, preferences: preferences)
-        let suite = ScratchDefaults.name("replay-flicker")
-        defer { ScratchDefaults.remove(suite) }
-        let defaults = try #require(UserDefaults(suiteName: suite))
+        let defaults = suites.store()
         let mechanism = MenuBarMechanism(testing: control, modeDefaults: defaults, isAccessibilityTrusted: trust.get)
         let generation = OSAllocatedUnfairLock(initialState: UInt64(0))
         let replay = await AccessibilityTrustGeneration.$forTesting.withValue(generation) {

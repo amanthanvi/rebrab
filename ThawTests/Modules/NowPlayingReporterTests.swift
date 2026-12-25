@@ -61,6 +61,7 @@ private final class FakeExits {
 @MainActor
 @Suite("Who watches the Now Playing file, and what it says")
 struct NowPlayingReporterTests {
+    private let suites = ScratchSuites(prefix: "NowPlayingReporterTests")
     private let exits = FakeExits()
     private let starts = FakeStarts()
     private static let widgets = "com.example.rebrab.test.module.widgets"
@@ -82,15 +83,6 @@ struct NowPlayingReporterTests {
         }
         let starts = starts
         return (NowPlayingReporter(writer: writer.writer, readInputs: read, startTime: { starts.start($0) }, makeExitWatcher: exits.make), writer)
-    }
-
-    /// Waits for the main actor's observation hop and the queue behind it.
-    private func eventually(_ condition: () -> Bool) async -> Bool {
-        for _ in 0 ..< 200 {
-            if condition() { return true }
-            try? await Task.sleep(for: .milliseconds(10))
-        }
-        return condition()
     }
 
     // MARK: Watchers
@@ -186,19 +178,19 @@ struct NowPlayingReporterTests {
     // MARK: A watcher's process ends
 
     @Test("When the watcher's process ends its watch goes, and with the last one the file")
-    func exitRemovesTheWatch() async {
+    func exitRemovesTheWatch() async throws {
         let (reporter, rig) = makeRig()
         reporter.watch(sender: Self.sender(pid: 10), fields: [.title])
         reporter.watch(sender: Self.sender(pid: 11), fields: [.artist])
         rig.writer.flush()
         #expect(rig.sink.hasFile)
         exits.exit(10)
-        #expect(await eventually { Set(reporter.watches.keys) == [11] })
+        #expect(try await eventually { Set(reporter.watches.keys) == [11] })
         rig.writer.flush()
         #expect(rig.sink.hasFile, "One watcher is left")
         exits.exit(11)
-        #expect(await eventually { reporter.watches.isEmpty })
-        #expect(await eventually { rig.writer.flush(); return !rig.sink.hasFile }, "The last watcher's exit deletes the file")
+        #expect(try await eventually { reporter.watches.isEmpty })
+        #expect(try await eventually { rig.writer.flush(); return !rig.sink.hasFile }, "The last watcher's exit deletes the file")
         #expect(reporter.fields == nil)
     }
 
@@ -233,7 +225,7 @@ struct NowPlayingReporterTests {
     }
 
     @Test("A recycled pid is another process: its fresh watch gets a source of its own, and the old source's late exit removes only its own watch")
-    func recycledPidKeepsItsFreshWatch() async {
+    func recycledPidKeepsItsFreshWatch() async throws {
         let (reporter, rig) = makeRig()
         starts.starts[10] = 1000
         reporter.watch(sender: Self.sender(pid: 10), fields: [.title])
@@ -252,7 +244,7 @@ struct NowPlayingReporterTests {
         rig.writer.flush()
         #expect(rig.sink.hasFile, "And the file stays for the new watcher")
         exits.sources(10)[1].handler()
-        #expect(await eventually { reporter.watches.isEmpty })
+        #expect(try await eventually { reporter.watches.isEmpty })
     }
 
     @Test("The same process watching again keeps its source and its start time")
@@ -277,8 +269,8 @@ struct NowPlayingReporterTests {
         try? await Task.sleep(for: .milliseconds(100))
         #expect(Set(reporter.watches.keys) == [pid], "Still running, still watching")
         sleeper.terminate()
-        #expect(await eventually { reporter.watches.isEmpty })
-        #expect(await eventually { writer.writer.flush(); return !writer.sink.hasFile })
+        #expect(try await eventually { reporter.watches.isEmpty })
+        #expect(try await eventually { writer.writer.flush(); return !writer.sink.hasFile })
 
         let finished = Process()
         finished.executableURL = URL(fileURLWithPath: "/usr/bin/true")
@@ -307,7 +299,7 @@ struct NowPlayingReporterTests {
     }
 
     @Test("A watched change reaches the file: the first state at once, a later one paced")
-    func observedChangeReachesTheFile() async {
+    func observedChangeReachesTheFile() async throws {
         let state = FakeSuiteState()
         state.inputs.running = .init(title: "First", artist: "Band", isPlaying: true)
         let (reporter, rig) = makeRig(state: state)
@@ -317,7 +309,7 @@ struct NowPlayingReporterTests {
         let start = rig.clock.now
         rig.clock.advance(to: start + 2, writer: rig.writer)
         state.inputs.running = .init(title: "Second", artist: "Band", isPlaying: true)
-        #expect(await eventually { rig.writer.flush(); return rig.file?.title == "Second" })
+        #expect(try await eventually { rig.writer.flush(); return rig.file?.title == "Second" })
         // A position update with the same values is no write.
         let writes = rig.sink.writes.count
         state.inputs.running = .init(title: "Second", artist: "Band", isPlaying: true)
@@ -327,14 +319,14 @@ struct NowPlayingReporterTests {
     }
 
     @Test("The suite going off while watched writes off with its reason")
-    func suiteOffIsWritten() async {
+    func suiteOffIsWritten() async throws {
         let state = FakeSuiteState()
         let (reporter, rig) = makeRig(state: state)
         reporter.watch(sender: Self.sender(pid: 10), fields: [.title])
         rig.writer.flush()
         #expect(rig.file?.state == .idle)
         state.inputs = NowPlayingStateInputs(suiteEnabled: false, shellKeptOff: false, moduleEnabled: true, moduleKeptOffOrFailed: false, running: nil)
-        #expect(await eventually { rig.writer.flush(); return rig.file?.reason == .suiteOff })
+        #expect(try await eventually { rig.writer.flush(); return rig.file?.reason == .suiteOff })
     }
 
     // MARK: The reasons
@@ -374,10 +366,8 @@ struct NowPlayingReporterTests {
     }
 
     @Test("A real suite drives the file: off with the module's reason, then idle, then kept off after a crash", .scratchDefaults)
-    func realSuiteDrivesTheFile() async {
-        let name = "NowPlayingReporterTests.\(UUID().uuidString)"
-        let store = UserDefaults(suiteName: name)!
-        defer { store.removePersistentDomain(forName: name) }
+    func realSuiteDrivesTheFile() async throws {
+        let store = suites.store()
         let suite = NotchSuiteController(settings: NotchSettings(store: store), safeMode: NotchSafeMode(store: store), modules: [], usesSystemPermissions: false)
         let (reporter, rig) = makeRig()
         reporter.attach(to: suite)
@@ -386,40 +376,14 @@ struct NowPlayingReporterTests {
         rig.writer.flush()
         #expect(rig.file?.reason == .suiteOff, "The suite's switch is off")
         suite.settings.isEnabled = true
-        #expect(await eventually { rig.writer.flush(); return rig.file?.reason == .moduleOff }, "On, with Now Playing off")
+        #expect(try await eventually { rig.writer.flush(); return rig.file?.reason == .moduleOff }, "On, with Now Playing off")
         suite.settings.setModule(id, enabled: true)
-        #expect(await eventually { rig.writer.flush(); return rig.file?.state == .idle }, "Wanted, and not started yet")
+        #expect(try await eventually { rig.writer.flush(); return rig.file?.state == .idle }, "Wanted, and not started yet")
         suite.failedModules.insert(id)
-        #expect(await eventually { rig.writer.flush(); return rig.file?.reason == .keptOffAfterCrash }, "Its start failed")
-    }
-
-    @Test("The suite's own state gives each reason", .scratchDefaults)
-    func suiteInputs() {
-        let name = "NowPlayingReporterTests.\(UUID().uuidString)"
-        let store = UserDefaults(suiteName: name)!
-        defer { store.removePersistentDomain(forName: name) }
-        let suite = NotchSuiteController(settings: NotchSettings(store: store), safeMode: NotchSafeMode(store: store), modules: [], usesSystemPermissions: false)
-        let id = NowPlayingModule.moduleID
-        func reason() -> NowPlayingSnapshot.Kind { NowPlayingStateRules.snapshot(NowPlayingReporter.inputs(of: suite)).kind }
-        #expect(reason() == .off(.suiteOff))
-        suite.settings.isEnabled = true
-        #expect(reason() == .off(.moduleOff))
-        suite.settings.setModule(id, enabled: true)
-        #expect(reason() == .idle, "Wanted and not started yet")
-        suite.failedModules.insert(id)
-        #expect(reason() == .off(.keptOffAfterCrash))
-        suite.settings.setModule(id, enabled: false)
-        #expect(reason() == .off(.moduleOff), "The module's own switch is checked before a crash")
+        #expect(try await eventually { rig.writer.flush(); return rig.file?.reason == .keptOffAfterCrash }, "Its start failed")
     }
 
     // MARK: The deletes
-
-    private func withFolder<T>(_ body: (URL) throws -> T) throws -> T {
-        let folder = FileManager.default.temporaryDirectory.appending(path: "NowPlayingReporterTests-\(UUID().uuidString)", directoryHint: .isDirectory)
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: folder) }
-        return try body(folder)
-    }
 
     @Test("The launch delete removes the file whatever process it names and the temporary files, and nothing else, but not in a test host")
     func launchDelete() throws {
@@ -461,9 +425,7 @@ struct NowPlayingReporterTests {
     func quitDeleteIsFirstAndFinal() {
         let state = FakeSuiteState()
         let (reporter, rig) = makeRig(state: state)
-        let name = "NowPlayingReporterTests.\(UUID().uuidString)"
-        let store = UserDefaults(suiteName: name)!
-        defer { store.removePersistentDomain(forName: name) }
+        let store = suites.store()
         let suite = NotchSuiteController(settings: NotchSettings(store: store), safeMode: NotchSafeMode(store: store), modules: [], usesSystemPermissions: false)
         reporter.attach(to: suite)
         #expect(suite.beforeTermination != nil)

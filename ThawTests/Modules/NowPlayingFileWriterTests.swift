@@ -371,13 +371,6 @@ struct NowPlayingFileWriterTests {
 
 @Suite("The Now Playing file on disk")
 struct NowPlayingFileOnDiskTests {
-    private func withFolder<T>(_ body: (URL) throws -> T) throws -> T {
-        let folder = FileManager.default.temporaryDirectory.appending(path: "NowPlayingFileOnDisk-\(UUID().uuidString)", directoryHint: .isDirectory)
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: folder) }
-        return try body(folder)
-    }
-
     @Test("The writer's file is the module's to read: 0600 in a 0700 folder, again after the folder is purged, and gone on the last unwatch")
     func realFile() throws {
         try withFolder { root in
@@ -478,4 +471,12 @@ struct NowPlayingFileOnDiskTests {
             #expect(NowPlayingReport.read(at: url, host: sameProcessLater) != nil, "The same pid with another start time is another process")
         }
     }
+}
+
+/// Runs body with a temporary folder, removed afterwards.
+func withFolder<T>(_ body: (URL) throws -> T) throws -> T {
+    let folder = FileManager.default.temporaryDirectory.appending(path: "NowPlayingFile-\(UUID().uuidString)", directoryHint: .isDirectory)
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: folder) }
+    return try body(folder)
 }

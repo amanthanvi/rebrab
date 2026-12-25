@@ -151,7 +151,7 @@ struct SpaceReporterTests {
     }
 
     @Test("A request that arrives before the reporter starts is answered and kept, and a switch afterwards sends one")
-    func requestBeforeStart() async {
+    func requestBeforeStart() async throws {
         var desktop = 1
         let (reporter, sent) = make { desktop }
         reporter.watch(sender: Self.triggers)
@@ -169,20 +169,12 @@ struct SpaceReporterTests {
         #expect(reporter.isListening)
         desktop = 2
         input.yield(.activeSpace)
-        #expect(await wait { sent.notices.count == 2 })
+        #expect(try await eventually { sent.notices.count == 2 })
         #expect(currentDesktops(sent) == [1, 2])
         input.yield(.spaceList)
-        #expect(await wait { sent.notices.count == 3 }, "A Space made or removed reports too")
+        #expect(try await eventually { sent.notices.count == 3 }, "A Space made or removed reports too")
         reporter.stop()
         #expect(!reporter.isListening)
-    }
-
-    private func wait(_ condition: @MainActor () -> Bool) async -> Bool {
-        for _ in 0 ..< 300 {
-            if condition() { return true }
-            try? await Task.sleep(for: .milliseconds(10))
-        }
-        return condition()
     }
 }
 

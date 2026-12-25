@@ -2224,7 +2224,7 @@ change it.
 | `ThawTests/Items/Manager/SystemExtraStandInLauncherTests.swift` | Rewritten: expects `StandInLaunchError.bundleMissing`; the engine publish/remove test is gone. |
 | `ThawTests/Items/Manager/SystemExtraTakeoverCoordinatorTests.swift` | Rewritten: native takeover and journal tests are gone; the module stand-in suite is kept. |
 | `ThawTests/Settings/NativeHidingStartTests.swift` | Rewritten: the failure-notice test uses Rebrab's unavailable reason. |
-| `ThawTests/System/NativeVisibilityRecoveryLaunchTests.swift` | Rewritten: there is no unreadable record and no bypass. |
+| `ThawTests/System/NativeVisibilityRecoveryLaunchTests.swift` | Rewritten: the live recovery screen offers no bypass. |
 | `ThawTests/Panels/LayoutBar/LayoutBarItemInspectorHeaderTests.swift` | Rewritten: with no module catalog, no item warns. |
 | `ThawTests/Items/SystemExtraTakeoverCoordinatorStatusTests.swift` | Deleted: it tested the package's takeover engine. |
 

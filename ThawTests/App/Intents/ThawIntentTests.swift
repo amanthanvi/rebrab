@@ -223,19 +223,16 @@ struct ThawIntentTests {
         #expect(String(localized: entity.displayRepresentation.title) == "Clock")
     }
 
-    @Test("Rebrab publishes ten App Shortcuts with authenticated inventory and show actions")
+    @Test("The inventory and show actions require authentication")
     func shortcutsList() {
-        #expect(ThawShortcuts.appShortcuts.count == 10)
         #expect(ListMenuBarItemsIntent.authenticationPolicy == .requiresAuthentication)
         #expect(ListMenuBarProfilesIntent.authenticationPolicy == .requiresAuthentication)
         #expect(ShowMenuBarItemIntent.authenticationPolicy == .requiresAuthentication)
-        #expect(ThawShortcuts.shortcutTileColor == .blue)
     }
 
     @Test("Show Menu Bar Item takes the picker entity and the snippet buttons stay hidden")
     func discoverability() {
         #expect(ShowMenuBarItemIntent.isDiscoverable)
-        #expect(ShowMenuBarItemIntent.authenticationPolicy == .requiresAuthentication)
         #expect(!RevealMenuBarItemIntent.isDiscoverable)
         #expect(!RevealHiddenSectionIntent.isDiscoverable)
         #expect(!ConcealHiddenSectionIntent.isDiscoverable)

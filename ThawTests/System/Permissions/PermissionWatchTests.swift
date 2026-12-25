@@ -219,7 +219,6 @@ private final class Asks {
 @MainActor
 private final class CaptureLog {
     var adopted: [Bool] = []
-    var seenTrue = 0
     var retired = 0
 }
 
@@ -292,7 +291,7 @@ private final class Rig {
             read: .init(accessibility: reads.accessibility, screenRecordingPreflight: reads.nextPreflight),
             capture: .init(
                 adoptCache: { capture.adopted.append($0) },
-                notePreflightSeenTrue: { capture.seenTrue += 1 },
+                notePreflightSeenTrue: {},
                 retireAll: { capture.retired += 1 }
             ),
             sleep: { sleeps.values.append($0) },

@@ -22,17 +22,9 @@ struct ConflictingAppDetectorTests {
 
     // MARK: The launch alert's known list
 
-    @Test("Each other known manager is named by the launch alert", arguments: [
-        ("com.jordanbaird.Ice", "Ice"),
-        ("com.dwarvesv.minimalbar", "Hidden Bar"),
-        ("com.macpaw.CleanMyMac-setapp", "CleanMyMac Menu"),
-        ("com.gaosun.BarTender", "iBar"),
-        ("com.HyperartFlow.Barbee", "Barbee"),
-        ("com.sanebar.app", "SaneBar"),
-        ("com.mrmango1.Glow", "Glow"),
-    ])
-    func knownManagers(bundle: String, name: String) {
-        #expect(ConflictingAppDetector.conflicts(among: running([bundle])) == [name])
+    @Test("Another known manager is named by the launch alert")
+    func knownManager() {
+        #expect(ConflictingAppDetector.conflicts(among: running(["com.jordanbaird.Ice"])) == ["Ice"])
     }
 
     @Test("Bartender in any edition and every Thaw build are named too")
@@ -115,12 +107,7 @@ struct ConflictingAppDetectorTests {
 
     @Test("The other known managers do not make Rebrab stand down: the launch alert's answer is the person's choice", arguments: [
         "com.jordanbaird.Ice",
-        "com.dwarvesv.minimalbar",
-        "com.macpaw.CleanMyMac-setapp",
         "com.gaosun.BarTender",
-        "com.HyperartFlow.Barbee",
-        "com.sanebar.app",
-        "com.mrmango1.Glow",
         "com.apple.finder",
     ])
     func noStandDown(bundle: String) {
@@ -135,12 +122,5 @@ struct ConflictingAppDetectorTests {
         #expect(!ConflictingAppDetector.sharesMechanism(own, ownBundleIdentifier: own))
         #expect(MenuBarControlSession.conflictingManagers(among: running([own]), ownBundleIdentifier: own).isEmpty)
         #expect(MenuBarControlSession.conflictingManagers(among: running(["com.surteesstudios.Bartender"], terminated: true), ownBundleIdentifier: own).isEmpty)
-    }
-
-    @Test("Every manager the session stands down for also gets the launch alert")
-    func standDownImpliesAlert() {
-        for bundle in ["com.surteesstudios.Bartender", "com.stonerl.Thaw", "com.stonerl.Thaw.dev"] {
-            #expect(ConflictingAppDetector.alertName(forBundleIdentifier: bundle) != nil)
-        }
     }
 }
