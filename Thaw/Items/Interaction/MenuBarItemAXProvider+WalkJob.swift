@@ -117,12 +117,7 @@ nonisolated final class WalkReadRun: Sendable {
 /// One app's read in the resilient walk: a slot, then a thread of its own whose budget starts with it, and what the walk
 /// does with each outcome.
 ///
-/// A slot is held until the read returns. A walk's job stops waiting at the read's budget, but the read keeps its slot,
-/// so a walk can't run more reads than the slots by giving up on them. A read that outlives its lease (its budget plus
-/// WalkReader.leaseBeyondBudget) is written off once: its slot goes to the next read, and its owner stays held, and in
-/// flight in the slow-responder ledger, until it returns. So the walk has at most walkConcurrency reads running
-/// (reservedWalkSlots more for an interactive walk's required owners), plus at most parkedWalkReadCap parked reads, each
-/// of a different owner that no read starts for until it returns. At the cap a lease isn't written off.
+/// walkSlots says how long a read keeps its slot, and WalkReader.leaseBeyondBudget and writeOffParkedRead when it loses it.
 ///
 /// How long a read takes: its first call, the extras-bar lookup, times out at 0.25 s (AXHelpers.application(for:)), and
 /// a lookup that fails with cannotComplete after that whole timeout (less MenuBarItemAXProvider.lookupTimeoutTolerance)

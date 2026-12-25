@@ -26,15 +26,10 @@ enum ItemImageValidity {
         screenRecording && !usesAppIcons
     }
 
-    /// Whether the cache files go: only when Screen Recording is missing or revoked.
-    nonisolated static func removesFiles(screenRecording: Bool) -> Bool {
-        !screenRecording
-    }
-
     /// Writes the verdict, and deletes the cache files when Screen Recording is missing or revoked.
     static func apply(screenRecording: Bool, usesAppIcons: Bool, store: UserDefaults = Defaults.store, removeFiles: () -> Void) {
         store.set(isValid(screenRecording: screenRecording, usesAppIcons: usesAppIcons), forKey: key)
-        if removesFiles(screenRecording: screenRecording) { removeFiles() }
+        if !screenRecording { removeFiles() }
     }
 
     private static var watcher: Task<Void, Never>?

@@ -24,7 +24,7 @@ struct HiddenItemCaptureHostUnlockTests {
         #expect(HiddenItemCaptureButton.message(for: result, isScreened: { _ in false }).contains("Tailscale"))
         #expect(!HiddenItemCaptureButton.message(for: result, isScreened: { $0 == "a" }).contains("Tailscale"), "M46")
         #expect(!HiddenItemCaptureButton.message(for: result).contains("Tailscale"), "the default screens everything")
-        let nameless = HiddenItemCaptureResult(captured: 0, total: 1, missing: ["Nameless"])
+        let nameless = HiddenItemCaptureResult(captured: 0, total: 1, missing: [.init(name: "Nameless")])
         #expect(!HiddenItemCaptureButton.message(for: nameless, isScreened: { _ in false }).contains("Nameless"), "a name with no items")
     }
 
@@ -52,7 +52,7 @@ struct HiddenItemCaptureHostUnlockTests {
 
     @Test("A result built without what it counted keeps its counts; permission and a full bar say their own")
     func otherMessagesStand() {
-        let message = HiddenItemCaptureButton.message(for: HiddenItemCaptureResult(captured: 1, total: 2, missing: ["Sol"]))
+        let message = HiddenItemCaptureButton.message(for: HiddenItemCaptureResult(captured: 1, total: 2, missing: [.init(name: "Sol")]))
         #expect(message == "Captured 1 of 2 items.", "\(message)")
         #expect(HiddenItemCaptureButton.message(for: nil).contains("Screen Recording"), "a nil for a current opening")
         #expect(HiddenItemCaptureButton.message(for: .fullBar).contains("full"))

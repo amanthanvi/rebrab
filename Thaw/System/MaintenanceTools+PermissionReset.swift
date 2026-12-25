@@ -114,11 +114,10 @@ extension MaintenanceTools {
         session.stopResilience()
 
         let laneHold: RepairLane.Hold?
-        let perAppResult: PerAppPermissionResetResult
         let deferredNotice: PendingPermissionResetNotice?
         do {
             laneHold = try await drainLaneAndMovesForReset(environment: environment)
-            (perAppResult, deferredNotice) = try await restorePerAppHidesAndRevokeGrants(
+            deferredNotice = try await restorePerAppHidesAndRevokeGrants(
                 environment: environment,
                 laneHold: laneHold
             )
@@ -147,10 +146,8 @@ extension MaintenanceTools {
         if let laneHold { environment.releaseRepairLane(laneHold) }
         // Success keeps the exclusive slot through termination.
         return permissionResetCompletionMessage(
-            perAppResult: perAppResult,
             pendingNotice: deferredNotice,
-            hasFullDiskAccess: environment.hasFullDiskAccess(),
-            displayNameForBundleID: environment.displayNameForBundleID
+            hasFullDiskAccess: environment.hasFullDiskAccess()
         )
     }
 
@@ -193,7 +190,7 @@ extension MaintenanceTools {
     private static func restorePerAppHidesAndRevokeGrants(
         environment: PermissionResetEnvironment,
         laneHold: RepairLane.Hold?
-    ) async throws -> (PerAppPermissionResetResult, PendingPermissionResetNotice?) {
+    ) async throws -> PendingPermissionResetNotice? {
         let priorPendingNotice = environment.loadPendingNotice()
         var mutatedPendingNotice = false
         do {
@@ -209,13 +206,13 @@ extension MaintenanceTools {
                 environment.savePendingNotice(effectiveNotice)
                 mutatedPendingNotice = true
             }
-            if let effectiveNotice,
-               pendingPermissionResetNotice(
-                   for: perAppResult,
-                   displayNameForBundleID: environment.displayNameForBundleID
-               ) != nil
-            {
-                environment.logDeferredNotice(effectiveNotice.allRemainingHiddenAppNames.count, effectiveNotice.unreadableJournal)
+            switch perAppResult {
+            case .deferredWithoutGrant, .deferredUnreadableJournal:
+                if let effectiveNotice {
+                    environment.logDeferredNotice(effectiveNotice.allRemainingHiddenAppNames.count, effectiveNotice.unreadableJournal)
+                }
+            default:
+                break
             }
             do {
                 try await environment.revokeGrants()
@@ -227,7 +224,7 @@ extension MaintenanceTools {
             }
             environment.onGrantsRevoked()
             environment.clearLegacyDefaults()
-            return (perAppResult, effectiveNotice)
+            return effectiveNotice
         } catch {
             if let laneHold { environment.releaseRepairLane(laneHold) }
             throw error
@@ -267,16 +264,12 @@ extension MaintenanceTools {
     /// Formats the completion message shown after Reset Permissions finishes.
     @MainActor
     static func permissionResetCompletionMessage(
-        perAppResult: PerAppPermissionResetResult,
-        pendingNotice: PendingPermissionResetNotice? = nil,
-        hasFullDiskAccess: Bool,
-        displayNameForBundleID: (String) -> String
+        pendingNotice: PendingPermissionResetNotice?,
+        hasFullDiskAccess: Bool
     ) -> String {
         var parts = [String(localized: "Permissions cleared. Quitting…")]
-        let notice = pendingNotice
-            ?? pendingPermissionResetNotice(for: perAppResult, displayNameForBundleID: displayNameForBundleID)
-        if let notice {
-            parts.append(deferredNoticeText(for: notice))
+        if let pendingNotice {
+            parts.append(deferredNoticeText(for: pendingNotice))
         }
         if hasFullDiskAccess {
             parts.append(

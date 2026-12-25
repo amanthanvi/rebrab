@@ -127,27 +127,7 @@ nonisolated extension MenuBarItemAXProvider {
         var bundleID: String?
         var localizedName: String?
         var locations: [String]
-        var canShowItems: Bool
-
-        init(pid: pid_t, bundleID: String?, localizedName: String?, locations: [String], canShowItems: Bool = true) {
-            self.pid = pid
-            self.bundleID = bundleID
-            self.localizedName = localizedName
-            self.locations = locations
-            self.canShowItems = canShowItems
-        }
-
-        init(_ app: NSRunningApplication) {
-            self.init(
-                pid: app.processIdentifier,
-                bundleID: app.bundleIdentifier,
-                localizedName: app.localizedName,
-                locations: ItemLocation.candidates(
-                    bundleID: app.bundleIdentifier, bundlePath: app.bundleURL?.path, executableName: app.executableURL?.lastPathComponent
-                ),
-                canShowItems: app.activationPolicy != .prohibited
-            )
-        }
+        var canShowItems = true
     }
 
     /// The items to add to the walk's:
@@ -244,6 +224,20 @@ nonisolated extension MenuBarItemAXProvider {
     }
 }
 
+nonisolated extension MenuBarItemAXProvider.App {
+    init(_ app: NSRunningApplication) {
+        self.init(
+            pid: app.processIdentifier,
+            bundleID: app.bundleIdentifier,
+            localizedName: app.localizedName,
+            locations: ItemLocation.candidates(
+                bundleID: app.bundleIdentifier, bundlePath: app.bundleURL?.path, executableName: app.executableURL?.lastPathComponent
+            ),
+            canShowItems: app.activationPolicy != .prohibited
+        )
+    }
+}
+
 extension MenuBarItemAXProvider.TableListedSource {
     /// The mechanism's own grants, reader and stores. Consent is an explicit grant for the file (a bookmark or
     /// Full Disk Access) that hasn't lapsed; a file that merely opens isn't consent. Reads go through
@@ -255,7 +249,6 @@ extension MenuBarItemAXProvider.TableListedSource {
             consent: {
                 (mechanism.canReadTable, mechanism.grantState(.tracked).isUsableForWrites)
             },
-            // MenuBarMechanism.withAccess marks a grant lapsed when the container refuses even after one re-resolve.
             readTable: { try? mechanism.withAccess(.table) { try control.table.read() } },
             readBar: { try? control.reader.snapshot() },
             readSwitchedOff: {

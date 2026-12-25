@@ -211,7 +211,6 @@ nonisolated enum LayoutBackups {
         reason: LayoutBackup.Reason,
         build: String,
         automatic: Bool = false,
-        drawn: Set<String>? = nil,
         now: Date = .now
     ) -> LayoutBackup {
         var sectionMap = itemSectionMap
@@ -230,8 +229,7 @@ nonisolated enum LayoutBackups {
             pinnedHiddenBundleIDs: pinnedHidden.sorted(),
             pinnedAlwaysHiddenBundleIDs: pinnedAlwaysHidden.sorted(),
             table: table,
-            automatic: automatic ? true : nil,
-            drawn: drawn?.sorted()
+            automatic: automatic ? true : nil
         )
     }
 

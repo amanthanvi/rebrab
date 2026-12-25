@@ -64,14 +64,10 @@ enum ItemEnumerationDump {
         let result: String
     }
 
-    @discardableResult
-    static func run(
-        in directory: URL = DiagnosticLogger.shared.logDirectory,
-        now: Date = Date(),
-        retentionDays: Int = DiagnosticLogger.itemDumpRetentionDays,
-        maxCount: Int = DiagnosticLogger.itemDumpMaxCount
-    ) -> URL? {
-        writeReport(collectReport(), in: directory, now: now, retentionDays: retentionDays, maxCount: maxCount)
+    static func run() -> URL? {
+        // The file is named for the start: collecting the report can take seconds.
+        let now = Date()
+        return writeReport(collectReport(), now: now)
     }
 
     /// Collects the report and atomically writes it straight to `destination`, leaving no copy in the log folder.
@@ -167,7 +163,6 @@ enum ItemEnumerationDump {
     }
 
     /// Writes `report` into `directory` as an `item-dump-*.json`, then prunes older dumps while keeping this file intact.
-    @discardableResult
     static func writeReport(
         _ report: Report,
         in directory: URL = DiagnosticLogger.shared.logDirectory,

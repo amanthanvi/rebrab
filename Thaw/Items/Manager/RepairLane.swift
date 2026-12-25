@@ -249,17 +249,10 @@ final class RepairLane {
     func enterIfFree(
         _ work: RepairOrchestrator.Work
     ) -> Hold? {
-        enterIfFree(work, at: timerClock.now())
-    }
-
-    func enterIfFree(
-        _ work: RepairOrchestrator.Work,
-        at now: ContinuousClock.Instant
-    ) -> Hold? {
         guard holder == nil, !hasExclusiveWaiter else { return nil }
         nextToken += 1
         let hold = Hold(work: work, token: nextToken, lane: self)
-        admit(hold, at: now)
+        admit(hold, at: timerClock.now())
         holderTask = Self.currentTaskID()
         return hold
     }
