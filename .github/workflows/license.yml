@@ -1,0 +1,55 @@
+# Runs on every change, documents and the site included: a minute of Linux time. The macOS builds are ci.yml.
+name: License
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  license:
+    name: License
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Check license
+        run: ./scripts/check-license.sh
+
+      - name: Test the license gate
+        run: bash scripts/tests/test-license-gate.sh
+
+      - name: Check the release website
+        run: |
+          python3 scripts/check-site.py --stage-worker "$RUNNER_TEMP/rebrab-site"
+          node --test scripts/site/worker.test.mjs
+
+      - name: Check notices and test the release tools
+        run: |
+          python3 scripts/check-bundled-notices.py
+          python3 scripts/check-localizations.py
+          python3 scripts/tests/test-localizations.py
+          python3 scripts/tests/test-bundled-notices.py
+          python3 scripts/tests/test-xcode-annotations.py
+          sh scripts/tests/test-package-selection.sh
+          python3 -B -m unittest discover -s scripts/release -p "test_*.py"
+
+      - name: Check the vendored MediaRemote adapter against its pin
+        run: sh scripts/check-mediaremote-adapter.sh --upstream
