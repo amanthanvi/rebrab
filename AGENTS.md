@@ -86,6 +86,8 @@ python3 scripts/string-catalog.py check-build "$build_root/xcode-derived"   # af
 - Run one build at a time against the shared derived-data path: put `BUILD_LOCK_TASK="<task>" sh scripts/build-lock.sh`
   before the `xcodebuild` command, or `BUILD_LOCK_LANE=packages` as well before `sh scripts/test-packages.sh`. It waits
   its turn and returns the command's status. Start it once in the background and wait for it to end; don't poll the lock.
+- `sh scripts/test-app.sh [ThawTests/<Suite> ...]` builds under that lock, then runs the hosted tests from a copy in a lane
+  of their own, so the next build starts while they run. Use it for a full run or any long one.
 - Run a batch of mutation checks from one checkout in one hold, up to about 15 minutes, not one hold each. Between holds
   another checkout's build replaces the shared products, so each mutant would wait again and rebuild everything.
 

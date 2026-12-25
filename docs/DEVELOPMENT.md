@@ -208,6 +208,8 @@ The same flag keeps a hosted test's status items off the Mac's menu bar. A test 
 
 Pass `-parallel-testing-enabled NO` to a local hosted run. The Thaw scheme marks ThawTests `parallelizable`, so `xcodebuild` otherwise asks LaunchServices for an extra Rebrab Test worker for each suite named with `-only-testing:`. They start with launchd as their parent, so they look like another task's test host, and exit within about 2 s as unused XCTest workers (not through the single-instance rule, which a test host skips) while every test runs in the first host. With the option, a run of 10 suites makes 1 launch instead of 11, runs the same 98 tests, and takes 42 s instead of 51.
 
+When several checkouts build on one Mac, use `sh scripts/test-app.sh`, or name suites: `sh scripts/test-app.sh ThawTests/SwapToggleTests`. It holds the build lock only for the build, then runs the tests from an APFS copy of the products under the `tests` lane, so a 10-minute run doesn't keep other checkouts from building. It does not run the string catalog's `check-build`, which reads the derived data and belongs in the same hold as its build.
+
 ### Tests don't draw on the desktop
 
 A test runs on the Mac a person works at, so it mustn't put a window where they can see it, or take the keys from the app they are using. The test bundle installs a tripwire (`ThawTests/Utilities/WindowGuard`, in the test target only; the app never has it) that exchanges AppKit's ordering and activation calls for ones that look first. **It judges every call made inside a test (in the test's own task), and, in a preview run, calls made outside any test too.** Inside a test it:
