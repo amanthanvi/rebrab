@@ -54,14 +54,35 @@ extension SettingsURIApprovalAlert {
 
     /// Shows the dialog until it is answered, or closes it once shouldClose answers true, with no time limit. True only
     /// for a click on Allow; the caller still weighs what happened while it was up (`SettingsURIHandler`).
-    static func runWithdrawable(_ display: Display, shouldClose: @escaping @MainActor () -> Bool) -> Bool {
+    /// now stands in for the clock in tests.
+    static func runWithdrawable(
+        _ display: Display,
+        now: @escaping @MainActor () -> ContinuousClock.Instant = { .now },
+        shouldClose: @escaping @MainActor () -> Bool
+    ) -> Bool {
+        let watch = watch(bound: nil, since: now(), now: now, shouldClose: shouldClose)
+        defer { watch.invalidate() }
+        return isApproval(runModal(make(display)))
+    }
+
+    /// The timer behind both dialogs: every boundTick it closes the dialog once shouldClose answers true, or once bound
+    /// has passed since start. A nil bound never passes.
+    static func watch(
+        bound: Duration?,
+        since start: ContinuousClock.Instant,
+        now: @escaping @MainActor () -> ContinuousClock.Instant,
+        shouldClose: @escaping @MainActor () -> Bool
+    ) -> Timer {
         let watch = Timer(timeInterval: boundTick, repeats: true) { _ in
             MainActor.assumeIsolated {
-                if shouldClose() { stopOwned(withdrawnResponse) }
+                if shouldClose() {
+                    stopOwned(withdrawnResponse)
+                } else if let bound, start.duration(to: now()) >= bound {
+                    stopOwned(timedOutResponse)
+                }
             }
         }
         RunLoop.current.add(watch, forMode: .common)
-        defer { watch.invalidate() }
-        return isApproval(runModal(make(display)))
+        return watch
     }
 }

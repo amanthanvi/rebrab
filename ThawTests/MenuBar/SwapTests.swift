@@ -274,6 +274,8 @@ struct SwapToggleTests {
 
     private func swapped(_ system: FakeSystem) async -> SwapController {
         let controller = SwapController()
+        // Every look at the bar still happens; only the real quarter second before each is cut.
+        controller.confirmPause = .milliseconds(10)
         controller.toggle(system.environment())
         await settle(controller)
         return controller

@@ -393,15 +393,46 @@ struct OwnedModalTests {
 
     @Test("A URL dialog has no expiry: it waits past the Shortcuts dialog's minute for an answer")
     func urlDialogWaitsWithoutExpiry() {
-        var answeredAt: Duration?
-        let start = ContinuousClock.now
+        let (approved, ticks) = afterADay { SettingsURIApprovalAlert.runWithdrawable(display, now: $0, shouldClose: $1) }
+        #expect(approved && ticks == 4, "still up a day later, and the person's Allow is what closed it")
+    }
+
+    @Test("The same day takes the Shortcuts dialog down at the timer's first look, so the test above can see an expiry")
+    func shortcutsDialogExpiresWithinTheDay() {
+        let (outcome, ticks) = afterADay { SettingsURIApprovalAlert.runBounded(display, now: $0, shouldClose: $1) }
+        #expect(outcome == .timedOut && ticks == 1)
+    }
+
+    /// The same in real time, for an expiry that doesn't go by the dialog's own clock. CI runs it.
+    @Test("A URL dialog is still up after 62 real seconds", .enabled(if: ProcessInfo.processInfo.environment["REBRAB_REAL_TIME_TESTS"] == "1"))
+    func urlDialogWaitsInRealTime() {
+        var answered = false
         let allow = after(62) {
-            answeredAt = start.duration(to: .now)
-            if SettingsURIApprovalAlert.isShowing { NSApp.stopModal(withCode: SettingsURIApprovalAlert.allowResponse) }
+            answered = SettingsURIApprovalAlert.isShowing
+            if answered { NSApp.stopModal(withCode: SettingsURIApprovalAlert.allowResponse) }
         }
         defer { allow.invalidate() }
         let approved = SettingsURIApprovalAlert.runWithdrawable(display) { false }
-        #expect(answeredAt != nil && approved, "still up after 62 s, and the person's Allow is what closed it")
+        #expect(answered && approved, "still up after 62 s, and the person's Allow is what closed it")
+    }
+
+    /// Shows a dialog whose clock jumps a day ahead at its timer's first look, and clicks Allow at the fourth if it is
+    /// still up. Returns the dialog's answer and how often its timer looked.
+    private func afterADay<Answer>(
+        _ show: (_ now: @escaping @MainActor () -> ContinuousClock.Instant, _ shouldClose: @escaping @MainActor () -> Bool) -> Answer
+    ) -> (Answer, ticks: Int) {
+        var now = ContinuousClock.now
+        var ticks = 0
+        // Only for a timer that never looks: without it the dialog would stay up for good.
+        let giveUp = after(20) { NSApp.stopModal(withCode: SettingsURIApprovalAlert.denyResponse) }
+        defer { giveUp.invalidate() }
+        let answer = show({ now }) {
+            ticks += 1
+            if ticks == 1 { now = now.advanced(by: .seconds(86400)) }
+            if ticks == 4 { NSApp.stopModal(withCode: SettingsURIApprovalAlert.allowResponse) }
+            return false
+        }
+        return (answer, ticks)
     }
 }
 
