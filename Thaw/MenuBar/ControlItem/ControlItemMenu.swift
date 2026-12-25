@@ -42,7 +42,6 @@ final class ControlItemMenuController: NSObject {
         }
         addNotices(to: menu, appState: appState)
 
-        // The appearance editor's entry is in ControlItemMenu+Appearance.swift.
         [settingsItem(), appearanceEditorItem(), whatsNewItem(), updatesItem()].forEach(menu.addItem)
         menu.addItem(.separator())
         menu.addItem(searchItem(appState: appState))
