@@ -5,8 +5,8 @@
 #   BUILD_LOCK_LANE=packages BUILD_LOCK_TASK="layout packages" sh scripts/build-lock.sh sh scripts/test-packages.sh
 #
 # Waits its turn, runs the command, and lets the next one in when it ends, however it ends. The exit status is the
-# command's. Lanes, one job each: xcodebuild (the default; whatever writes the shared derived data) and packages
-# (swift test, which builds in the checkout). First come, first served. BUILD_LOCK_PRIORITY=compile puts a short compile
+# command's. Lanes, one job each: xcodebuild (the default; whatever writes the shared derived data), packages (swift
+# test, which builds in the checkout) and tests (scripts/test-app.sh, a run from its own copy). First come, first served. BUILD_LOCK_PRIORITY=compile puts a short compile
 # gate ahead of ordinary jobs. A job started inside a hold of the same lane runs in that hold. A holder or waiter whose
 # process is gone is skipped, but not while the job it started still runs. Never delete a live job's lock.
 #
@@ -68,7 +68,7 @@ else
     root="$(dirname -- "$common")/.build"
 fi
 case "${BUILD_LOCK_LANE:-xcodebuild}" in
-    xcodebuild | packages) lane=${BUILD_LOCK_LANE:-xcodebuild} ;;
+    xcodebuild | packages | tests) lane=${BUILD_LOCK_LANE:-xcodebuild} ;;
     *) echo "build-lock: no lane named $BUILD_LOCK_LANE" >&2; exit 2 ;;
 esac
 [ "$#" -gt 0 ] || { echo "usage: sh scripts/build-lock.sh <command> [argument ...]" >&2; exit 2; }
