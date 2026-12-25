@@ -11,16 +11,22 @@ import MenuBarModel
 
 extension MenuBarItemManager {
     /// Where macOS puts an item of a split app under the hiding that is
-    /// running, or nil when its section in Layout holds.
-    func appWideOverride(for item: MenuBarItem, appState: AppState) -> AppWideOverride? {
+    /// running, or nil when its section in Layout holds. Only its own app's items count, so a
+    /// caller asking about many items can pass each one those (itemsByApp).
+    func appWideOverride(for item: MenuBarItem, among items: [MenuBarItem]? = nil, appState: AppState) -> AppWideOverride? {
         let menuBarManager = appState.menuBarManager
         let controller = menuBarManager.sectionController
         return AppSiblingSections.appWideOverride(
             of: item,
-            among: itemCache.managedItems,
+            among: items ?? itemCache.managedItems,
             rule: AppWideHidingRule(nativeAppHidingActive: menuBarManager.nativeAppHidingExperiment.isActive),
             section: { controller.authoredSection(for: $0.uniqueIdentifier) }
         )
+    }
+
+    /// Every item by its app, for a caller asking about many of them.
+    func itemsByApp() -> [MenuBarItemTag.Namespace: [MenuBarItem]] {
+        Dictionary(grouping: itemCache.managedItems, by: \.tag.namespace)
     }
 
     /// Every item of item's app, so the app can be moved as one.

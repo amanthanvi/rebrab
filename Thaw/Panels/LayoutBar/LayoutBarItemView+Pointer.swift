@@ -118,6 +118,12 @@ extension LayoutBarItemView {
             .withSymbolConfiguration(NSImage.SymbolConfiguration(paletteColors: [.systemOrange]))
     }
 
+    /// VoiceOver's name, worked out when asked, as the tooltip's is: looking up an app's name is a
+    /// LaunchServices call, and the bar rebuilds with every changed scan.
+    override func accessibilityLabel() -> String? {
+        shownName
+    }
+
     /// The tooltip and VoiceOver help for whichever badge applies, the unresponsive one first.
     func refreshBadgeHelp() {
         let help = isOwnerUnresponsive
