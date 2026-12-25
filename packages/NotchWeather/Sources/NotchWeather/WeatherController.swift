@@ -13,7 +13,8 @@ import Observation
 ///
 /// It asks for nothing until it is started, and requests only through the data source, which makes none while Rebrab's network
 /// switch is off. One timer sets the next refresh (30 minutes, or a backoff after a failure), and a wake, a change of place or
-/// the network switch coming on refresh at once, so nothing loops.
+/// the network switch coming on refresh at once, so nothing loops. After a failure, the Mac getting a network back makes one read
+/// ahead of that timer (`WeatherEarlyRead`).
 @MainActor
 @Observable
 public final class WeatherController {
@@ -63,11 +64,17 @@ public final class WeatherController {
     @ObservationIgnored private var readFromWake = false
     /// Whether the timer now set is a wake's read held back by the minute: it reads with the wake's mark.
     @ObservationIgnored private var timerFromWake = false
+    /// Whether the timer now set is the early read the network's return makes.
+    @ObservationIgnored private(set) var timerIsEarly = false
+    /// When the timer now set reads, nil when none is. The continuous clock's time, which the timer sleeps on.
+    @ObservationIgnored private(set) var timerDue: ContinuousClock.Instant?
+    /// Listens for the network's return, only between a failed read and the next report.
+    @ObservationIgnored var earlyRead = WeatherEarlyRead()
     /// When a search request last went out: searches are at least `searchSpacing` apart.
     @ObservationIgnored var lastSearchAt: Date?
     @ObservationIgnored var reports: [String: WeatherReport] = [:]
-    /// When a request was last made, failed ones included: the spacing of a minute counts from it.
-    @ObservationIgnored private var lastRequestAt: Date?
+    /// When a request was last made, failed ones included: the spacing of a minute counts from it, whatever the date is set to.
+    @ObservationIgnored private(set) var lastRequestAt: ContinuousClock.Instant?
     /// How many timers were set, and the delay of the one now set (nil when none is), for tests.
     @ObservationIgnored private(set) var timersSet = 0
     @ObservationIgnored private(set) var timerDelay: TimeInterval?
@@ -98,7 +105,7 @@ public final class WeatherController {
         locationTasks.values.forEach { $0.cancel() }
         fetchTask = nil
         locationTasks.removeAll()
-        endConditions()
+        endConditionsAndListening()
         endAlerts()
     }
 
@@ -129,18 +136,19 @@ public final class WeatherController {
             report = nil
             status = .needsPlace
             endAlerts()
-            endConditions()
+            endConditionsAndListening()
             return
         }
         if let blocked = reasonNotToRequest(for: place) {
             status = blocked
             endAlerts()
-            endConditions()
+            endConditionsAndListening()
             return
         }
         status = .loading
         let now = services.clock()
-        lastRequestAt = now
+        lastRequestAt = services.instant()
+        earlyRead.requestWent()
         fetchTask = Task { @MainActor [weak self, source = services.source] in
             do {
                 let report = try await source.forecast(for: place.coordinate, now: now)
@@ -171,12 +179,11 @@ public final class WeatherController {
     func refreshRespectingSpacing(placeChanged: Bool = false, fromWake: Bool = false) {
         guard isRunning else { return }
         // Nothing to request (no place, Location off, the switch off): say so at once, whatever the spacing.
-        guard let place = settings.activePlace, reasonNotToRequest(for: place) == nil, let last = lastRequestAt else {
+        guard let place = settings.activePlace, reasonNotToRequest(for: place) == nil else {
             refresh(fromWake: fromWake)
             return
         }
-        // A clock set back makes the elapsed time negative: the wait never exceeds the spacing.
-        let wait = min(Self.manualRefreshSpacing, Self.manualRefreshSpacing - services.clock().timeIntervalSince(last))
+        let wait = spacingLeft
         guard wait > 0 else {
             refresh(fromWake: fromWake)
             return
@@ -199,6 +206,7 @@ public final class WeatherController {
         // The network may not be back the moment the Mac wakes: the first read after it that fails is tried once more soon,
         // before the backoff applies. A read already loading is that read.
         failures = 0
+        earlyRead.startOver()
         guard fetchTask == nil else {
             readFromWake = true
             return
@@ -231,7 +239,7 @@ public final class WeatherController {
         status = .networkOff
         endAlerts()
         // A forecast with no way to keep it current isn't shown in the ear as if it were.
-        endConditions()
+        endConditionsAndListening()
     }
 }
 
@@ -242,6 +250,7 @@ extension WeatherController {
         guard isRunning, !Task.isCancelled, place == settings.activePlace else { return }
         fetchTask = nil
         failures = 0
+        earlyRead.end(startingOver: true)
         reports[place.id] = report
         self.report = report
         status = .ready
@@ -257,17 +266,20 @@ extension WeatherController {
     private func failed(_ failure: WeatherFailure, for place: WeatherPlace) {
         guard isRunning, place == settings.activePlace else { return }
         fetchTask = nil
-        if failure == .networkOff {
+        // The switch can go off while a read loads, and the read fail before the change is told.
+        if failure == .networkOff || !services.source.isAvailable {
             enterNetworkOff()
             return
         }
         status = .failed(failure)
         services.log(.info, "refresh failed: \(failure)")
         endConditionsIfStale()
+        listenForNetworkReturn()
         if readFromWake {
             arm(Self.wakeRetry)
             return
         }
+        if armHeldRetry() { return }
         failures += 1
         arm(min(Self.retryFloor * pow(2, Double(failures - 1)), Self.refreshInterval))
     }
@@ -308,9 +320,11 @@ extension WeatherController {
         ))
     }
 
-    private func arm(_ requested: TimeInterval, fromWake: Bool = false) {
+    func arm(_ requested: TimeInterval, fromWake: Bool = false, isEarly: Bool = false) {
         cancelTimerNow()
         timerFromWake = fromWake
+        timerIsEarly = isEarly
+        timerDue = services.instant().advanced(by: .seconds(requested))
         var delay = requested
         var endsEarOnly = false
         // While the ear shows the report, the timer also wakes up for the moment it goes stale; that wake only ends the ear.
@@ -330,7 +344,7 @@ extension WeatherController {
             if endsEarOnly {
                 // No request: the schedule stays the one NETWORK.md states.
                 self?.endConditions()
-                self?.arm(remaining, fromWake: fromWake)
+                self?.arm(remaining, fromWake: fromWake, isEarly: isEarly)
             } else {
                 self?.refresh(fromWake: fromWake)
             }
@@ -341,6 +355,8 @@ extension WeatherController {
         cancelTimer?()
         cancelTimer = nil
         timerDelay = nil
+        timerDue = nil
         timerFromWake = false
+        timerIsEarly = false
     }
 }

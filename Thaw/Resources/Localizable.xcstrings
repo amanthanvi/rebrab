@@ -34275,6 +34275,46 @@
         }
       }
     },
+    "After a failed request, Weather listens for macOS to report that this Mac lost its network or has one again, so it can try again sooner. Listening does not contact a server or send network details. It stops when a forecast arrives or when you turn off Weather or its network access." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nach einer fehlgeschlagenen Anfrage wartet „Wetter“ auf die Meldung von macOS, dass dieser Mac sein Netzwerk verloren hat oder wieder eines hat, um es früher erneut zu versuchen. Dafür wird kein Server kontaktiert und es werden keine Netzwerkdetails gesendet. Das Warten endet, wenn eine Vorhersage eintrifft oder wenn du „Wetter“ oder dessen Netzwerkzugriff deaktivierst."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Después de una solicitud fallida, Tiempo espera a que macOS avise de que este Mac ha perdido la red o vuelve a tenerla, para poder reintentarlo antes. Para ello no se conecta a ningún servidor ni envía datos de la red. Deja de hacerlo cuando llega una previsión o cuando desactivas Tiempo o su acceso a la red."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Après une requête qui a échoué, Météo attend que macOS signale que ce Mac a perdu le réseau ou l’a retrouvé, afin de réessayer plus tôt. Cette écoute ne contacte aucun serveur et n’envoie aucune information sur le réseau. Elle s’arrête lorsqu’une prévision arrive ou lorsque vous désactivez Météo ou son accès au réseau."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "リクエストに失敗すると、「天気」は早めに再試行できるよう、この Mac のネットワークが切断または復旧したことを macOS が知らせるのを待ちます。そのためにサーバに接続したり、ネットワークの詳細を送信したりすることはありません。予報を受信するか、「天気」またはそのネットワークアクセスをオフにすると停止します。"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Depois de uma solicitação que falhou, o Tempo aguarda o macOS informar que este Mac perdeu a rede ou voltou a tê-la, para tentar novamente mais cedo. Para isso, ele não acessa servidores nem envia detalhes da rede. A espera termina quando uma previsão chega ou quando você desativa o Tempo ou o acesso dele à rede."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "请求失败后，“天气”会等待 macOS 报告此 Mac 的网络已断开或已恢复，以便更早重试。为此，它不会连接服务器或发送网络详情。收到天气预报后，或者当你关闭“天气”或其网络访问时，它会停止等待。"
+          }
+        }
+      }
+    },
     "After revealing" : {
       "localizations" : {
         "cs" : {

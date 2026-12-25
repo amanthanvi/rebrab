@@ -224,6 +224,12 @@ extension NotchSuiteController {
                     if access.isActive { handler() }
                 }
             },
+            networkRoute: { [weak self] handler in
+                guard let self, access.isActive else { return {} }
+                return observeNetworkRoute { hasNetwork in
+                    if access.isActive { handler(hasNetwork) }
+                }
+            },
             log: { level, message in Self.log(level, message, from: id) },
             toggleOwnPage: { [weak self] in if access.isActive { self?.toggleTray(onPageOf: id) } },
             callMarker: { [safeMode] name in access.isActive ? safeMode.callMarker(for: id.rawValue, name: name) : .none }
