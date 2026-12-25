@@ -175,8 +175,11 @@ public struct AdapterStreamDecoder {
         artworkID = id
     }
 
-    private static func decodeArtwork(_ value: Any?) -> Data? {
+    static func decodeArtwork(_ value: Any?) -> Data? {
         guard let base64 = value as? String, !base64.isEmpty, base64.utf8.count <= maxArtworkBase64 else { return nil }
-        return Data(base64Encoded: base64)
+        // The adapter escapes each slash, and a JSON string that had an escape comes bridged with no plain buffer.
+        // Foundation's String initializer reads that a character at a time, tens of milliseconds on the main actor
+        // for a 4 MB cover, where `Data` copies it in blocks. Text without an escape is quick either way.
+        return Data(base64Encoded: Data(base64.utf8))
     }
 }
