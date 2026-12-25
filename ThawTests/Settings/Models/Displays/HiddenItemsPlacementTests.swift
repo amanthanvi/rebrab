@@ -172,6 +172,22 @@ struct HoverRevealAreaTests {
         }
     }
 
+    @Test("Sync turning hover on in an older profile starts with the icon, and leaves an area the profile has")
+    func syncedHover() throws {
+        for (area, expected) in [(nil, HoverRevealArea.icon), (HoverRevealArea.menuBar, .menuBar)] {
+            var general = GeneralSettingsSnapshot.defaults
+            general.showOnHover = true
+            let incoming = SyncPreferences(general: general, advanced: .defaults)
+            var profile = Profile(name: "Desk", content: Bartender7ProfileTemplate.defaultBase)
+            profile.generalSettings.showOnHover = false
+            profile.generalSettings.hoverArea = area
+            incoming.apply(to: &profile)
+            // Saved and read again, as sync leaves it.
+            let reloaded = try JSONDecoder().decode(Profile.self, from: JSONEncoder().encode(profile))
+            #expect(reloaded.generalSettings.showOnHover && reloaded.generalSettings.hoverArea == expected)
+        }
+    }
+
     @Test("The question turns hover on for the icon, or offers to keep a wider hover to it")
     func question() {
         typealias Choice = HoverChoice
