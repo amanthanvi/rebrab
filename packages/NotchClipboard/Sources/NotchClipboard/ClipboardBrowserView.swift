@@ -232,7 +232,7 @@ private struct ClipIcon: View {
             let permit = history.gate.issue(), store = history.store, now = history.context.now, id = row.id
             let result = await Task.detached(priority: .utility) { () -> CGImage? in
                 guard case let .image(data) = try? store.item(id, now: now, permit: permit) else { return nil }
-                return ClipboardImage.preview(data, edge: 96)
+                return ClipboardImage.icon(ofStored: data)
             }.value
             guard !Task.isCancelled, permit.current, history.browser.owns(id, owner: owner) else { return }
             preview = result
