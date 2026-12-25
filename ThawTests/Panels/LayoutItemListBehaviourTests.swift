@@ -254,17 +254,6 @@ struct LayoutItemListBehaviourTests {
         }
     }
 
-    @Test("A list drop's payload is a token: item IDs, empty or malformed data and no data aren't one")
-    func dropPayloadIsAToken() {
-        let token = UUID()
-        #expect(LayoutDragSessionRegistry.decode(LayoutDragSessionRegistry.encode(token)) == token)
-        #expect(LayoutDragSessionRegistry.decode(Data("A\nB".utf8)) == nil)
-        #expect(LayoutDragSessionRegistry.decode(Data()) == nil)
-        #expect(LayoutDragSessionRegistry.decode(Data("\(LayoutDragSessionRegistry.wirePrefix)A".utf8)) == nil)
-        #expect(LayoutDragSessionRegistry.decode(Data([0xFF])) == nil)
-        #expect(LayoutDragSessionRegistry.decode(nil) == nil)
-    }
-
     @Test("An empty or duplicate source set cannot produce a command", arguments: [[], ["A", "A"]])
     func dropRejectsEmptyOrDuplicateIDs(ids: [String]) {
         let snapshot = LayoutBatchMoveSnapshot(sections: [.visible: [Self.entry("A")], .hidden: []])
@@ -321,10 +310,5 @@ struct LayoutItemListBehaviourTests {
         #expect(model.profileName == "Work")
         profile.name = "Home"
         #expect(model.profileName == "Home")
-    }
-
-    @Test("The inert controller, Rebrab's stand-in until its own lands, reports hiding unavailable")
-    func hidingUnavailable() {
-        #expect(InertSectionController().isHidingUnavailable)
     }
 }

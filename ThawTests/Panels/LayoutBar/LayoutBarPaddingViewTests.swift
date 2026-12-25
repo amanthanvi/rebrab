@@ -10,18 +10,24 @@ import MenuBarModel
 import Testing
 @testable import Thaw
 
-/// A drag as a layout bar sees it, from a chosen source at a fixed spot in the window.
+/// A drag as a layout bar sees it, from a chosen source, spot in the window and pasteboard.
 @MainActor
 final class BarDrag: NSObject, NSDraggingInfo {
     let draggingSource: Any?
     var draggingLocation: NSPoint
+    let draggingPasteboard: NSPasteboard
     var draggingFormation = NSDraggingFormation.default
     var animatesToDestination = false
     var numberOfValidItemsForDrop = 1
 
-    init(source: Any?, location: NSPoint) {
+    init(
+        source: Any?,
+        location: NSPoint = .zero,
+        pasteboard: NSPasteboard = NSPasteboard(name: NSPasteboard.Name("ThawTests.LayoutBarPadding"))
+    ) {
         self.draggingSource = source
         self.draggingLocation = location
+        self.draggingPasteboard = pasteboard
     }
 
     var draggingDestinationWindow: NSWindow? {
@@ -38,10 +44,6 @@ final class BarDrag: NSObject, NSDraggingInfo {
 
     var draggedImage: NSImage? {
         nil
-    }
-
-    var draggingPasteboard: NSPasteboard {
-        NSPasteboard(name: NSPasteboard.Name("ThawTests.LayoutBarPadding"))
     }
 
     var draggingSequenceNumber: Int {

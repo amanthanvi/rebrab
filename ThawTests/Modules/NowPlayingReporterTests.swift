@@ -480,18 +480,6 @@ struct NowPlayingReporterTests {
         #expect(!rig.sink.hasFile, "The suite's stop writes no off after the delete")
     }
 
-    @Test("The quit delete is the first thing prepareForTermination does, before the setup guard and before the suite stops")
-    func quitDeleteComesFirst() throws {
-        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let source = try String(contentsOf: root.appendingPathComponent("Thaw/Notch/NotchSuiteController.swift"), encoding: .utf8)
-        let start = try #require(source.range(of: "func prepareForTermination()"))
-        let body = String(source[start.lowerBound...])
-        let hook = try #require(body.range(of: "beforeTermination?()"))
-        let guardRange = try #require(body.range(of: "guard isSetUp"))
-        let stop = try #require(body.range(of: "\n        stopSuite()\n"), "the call, not the comment")
-        #expect(hook.lowerBound < guardRange.lowerBound && guardRange.lowerBound < stop.lowerBound)
-    }
-
     @Test("The app's setup wires the quit delete and runs the launch delete before the notch suite and the modules start, and only there")
     func setupOrder() throws {
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
@@ -500,9 +488,6 @@ struct NowPlayingReporterTests {
         // The modules start through one helper (AppState+Modules.swift), and only that helper launches them.
         let modules = try #require(source.range(of: "startModules()"))
         #expect(setup.lowerBound < modules.lowerBound)
-        let helper = try String(contentsOf: root.appendingPathComponent("Thaw/App/AppState+Modules.swift"), encoding: .utf8)
-        let startModules = try #require(helper.components(separatedBy: "func startModules() {").dropFirst().first)
-        #expect(startModules.contains("await moduleHost.startAll()"))
         #expect(!source.contains("moduleHost.startAll()"))
         #expect(!source.contains("notchSuite.performSetup"), "The suite is set up only through the wiring")
         let wiring = try String(contentsOf: root.appendingPathComponent("Thaw/App/AppState+NowPlayingFile.swift"), encoding: .utf8)

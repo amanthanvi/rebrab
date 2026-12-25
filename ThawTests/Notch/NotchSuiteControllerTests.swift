@@ -75,9 +75,7 @@ private final class MarkerClock {
 
     func release() {
         isReleased = true
-        let pending = waiters
-        waiters.removeAll()
-        pending.forEach { $0.continuation.resume() }
+        releasePending()
     }
 
     private func resume(_ id: UUID) {
@@ -147,12 +145,11 @@ struct NotchSuiteControllerTests {
             summary: "Fake",
             systemImage: "circle",
             hasLanded: true,
-            make: { FakeModule(id: id, recorder: recorder, throwsOnStart: throwsOnStart) }
+            make: { FakeModule(id: id, recorder: recorder, throwsOnStart: throwsOnStart) },
+            id: id
         )
     }
 
-    /// The entries carry one type, so their IDs come from the instances; the controller
-    /// matches them by the IDs the registry lists.
     private func controller(
         _ ids: [ModuleID],
         enabled: Set<ModuleID>? = nil,
@@ -163,7 +160,7 @@ struct NotchSuiteControllerTests {
         let settings = NotchSettings(store: store)
         settings.isEnabled = true
         settings.enabledModules = enabled ?? Set(ids)
-        let entries = ids.map { id in IdentifiedEntry(id: id, base: entry(id, throwsOnStart: throwing.contains(id))).entry }
+        let entries = ids.map { entry($0, throwsOnStart: throwing.contains($0)) }
         let controller = NotchSuiteController(
             settings: settings,
             safeMode: NotchSafeMode(store: store, launchID: launchID),
@@ -809,24 +806,6 @@ struct NotchSuiteControllerTests {
         #expect(controller.applyNotchPart(of: old).isEmpty)
         #expect(controller.settings.isModuleEnabled("alpha"))
         #expect(controller.settings.moduleOrder == ["alpha"])
-    }
-}
-
-/// Gives a registry entry an ID of its own, since the fake modules share one type.
-@MainActor
-private struct IdentifiedEntry {
-    let entry: NotchModuleEntry
-
-    init(id: ModuleID, base: NotchModuleEntry) {
-        entry = NotchModuleEntry(
-            type: base.type,
-            name: base.name,
-            summary: base.summary,
-            systemImage: base.systemImage,
-            hasLanded: true,
-            make: base.make,
-            id: id
-        )
     }
 }
 

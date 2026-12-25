@@ -67,7 +67,7 @@ struct ClipboardCommandTests {
         #expect(history.pastes.isEmpty)
         let row = try #require(fixture.model.selectedResult)
         panel.activate(row)
-        #expect(try panel.handleKeyDown(fixture.repeatedReturn()) == nil)
+        #expect(try panel.handleKeyDown(panel.testKey(.returnKey, isARepeat: true)) == nil)
         #expect(fixture.model.notchScopes.pasteTask == nil)
         #expect(try panel.handleKeyDown(panel.testKey(.downArrow)) == nil)
         #expect(fixture.model.selection != row.id)

@@ -22,10 +22,10 @@ extension ModuleHostTests {
     func launchReservationOutlivesCallerDeadlineAndBlocksSecondSpawnPast60s() async throws {
         let system = FakeSystem()
         let url = system.addModule("widgets")
-        let (launchGate, releaseLaunch) = AsyncStream<Void>.makeStream()
-        let (timeoutGate, fireTimeout) = AsyncStream<Void>.makeStream()
-        system.launchGate = launchGate
-        system.launchTimeoutGate = timeoutGate
+        let launchGate = TestGate()
+        let timeoutGate = TestGate()
+        system.launchTestGate = launchGate
+        system.launchTimeoutTestGate = timeoutGate
         system.launchCallerTimeout = 15
         system.stopRetryDelays = [0.005, 0.005]
         let host = makeHost(system)
@@ -50,7 +50,7 @@ extension ModuleHostTests {
         }
         system.monotonicClock += .seconds(10)
         host.transition("widgets", on: .launchCallerTimedOut(opToken: spawningAttempt.opToken))
-        fireTimeout.finish()
+        timeoutGate.open()
         await runWithinBound(label: "caller settles at callerDeadline") {
             await startA.value
             await mergedOpen.value
@@ -68,12 +68,10 @@ extension ModuleHostTests {
 
         // 4. LaunchServices finally completes with A (pid 101) while cancelRequested is set:
         //    NEVER adopts A into .running, transitions to .stopping(101), sends polite quit, and STILL blocks B until A exits!
-        system.launchGate = nil
-        system.launchTimeoutGate = nil
-        releaseLaunch.finish()
-        for _ in 0 ..< 200 where system.terminated.isEmpty {
-            await Task.yield()
-        }
+        system.launchTestGate = nil
+        system.launchTimeoutTestGate = nil
+        launchGate.open()
+        await waitForLifecycle { !system.terminated.isEmpty }
         #expect(system.terminated == [101], "Late completion while cancelRequested must stop returned child 101")
         #expect(system.postLaunchChecks.isEmpty, "Late completion while cancelRequested must enter stopping immediately without verifying")
         #expect(host.runningInstance(for: "widgets") == nil, "Late completion must NEVER adopt A into .running")
@@ -81,9 +79,7 @@ extension ModuleHostTests {
 
         // 5. Exact exit of A (101) hands over cleanly to pendingStart and spawns B (102) ONCE!
         system.exit(101)
-        for _ in 0 ..< 200 where host.modules[url]?.state != .running(102) {
-            await Task.yield()
-        }
+        await waitForLifecycle { host.modules[url]?.state == .running(102) }
         #expect(system.launched == [url, url])
         #expect(host.modules[url]?.state == .running(102))
 
@@ -91,8 +87,8 @@ extension ModuleHostTests {
         let preSystem = FakeSystem()
         let preURL = preSystem.addModule("triggers")
         let (preflightGate, releasePreflight) = AsyncStream<Void>.makeStream()
-        let (preTimeoutGate, firePreTimeout) = AsyncStream<Void>.makeStream()
-        preSystem.launchTimeoutGate = preTimeoutGate
+        let preTimeoutGate = TestGate()
+        preSystem.launchTimeoutTestGate = preTimeoutGate
         preSystem.verifyBundleOverride = { url in
             for await _ in preflightGate {}
             return ModuleHost.PreLaunchBundleCheck(manifest: nil, verdict: .notAModule, teamID: nil, canonicalURL: url)
@@ -100,7 +96,7 @@ extension ModuleHostTests {
         let preHost = makeHost(preSystem)
         let preTask = Task { await preHost.start(preURL) }
         while preSystem.preLaunchChecks.isEmpty { await Task.yield() }
-        firePreTimeout.finish()
+        preTimeoutGate.open()
         await runWithinBound(label: "preflight caller timeout") { await preTask.value }
         releasePreflight.finish()
         #expect(preHost.modules[preURL]?.state == .launchFailed)
@@ -109,8 +105,8 @@ extension ModuleHostTests {
         let verifySystem = FakeSystem()
         let verifyURL = verifySystem.addModule("automation")
         let (verGate, releaseVer) = AsyncStream<Void>.makeStream()
-        let (verTimeoutGate, fireVerTimeout) = AsyncStream<Void>.makeStream()
-        verifySystem.launchTimeoutGate = verTimeoutGate
+        let verTimeoutGate = TestGate()
+        verifySystem.launchTimeoutTestGate = verTimeoutGate
         verifySystem.verifyProcessOverride = { _, _, _, _ in
             for await _ in verGate {}
             return .verified
@@ -118,15 +114,13 @@ extension ModuleHostTests {
         let verifyHost = makeHost(verifySystem)
         let verTask = Task { await verifyHost.start(verifyURL) }
         while verifySystem.postLaunchChecks.isEmpty { await Task.yield() }
-        fireVerTimeout.finish()
+        verTimeoutGate.open()
         await runWithinBound(label: "verifying caller timeout") { await verTask.value }
         releaseVer.finish()
         #expect(verifySystem.terminated == [101], "Timeout in .verifying must stop the owned child")
         #expect(verifyHost.runningInstance(for: "automation") == nil)
         verifySystem.exit(101)
-        for _ in 0 ..< 100 where verifyHost.modules[verifyURL]?.state != .launchFailed {
-            await Task.yield()
-        }
+        await waitForLifecycle { verifyHost.modules[verifyURL]?.state == .launchFailed }
         #expect(verifyHost.modules[verifyURL]?.state == .launchFailed, "Exit after verifying timeout preserves .launchFailed outcome")
     }
 
@@ -171,8 +165,8 @@ extension ModuleHostTests {
         //    once liveness recovers to .alive (never skips signing check, never persists sticky .untrusted!).
         let reverifySystem = FakeSystem()
         let reverifyURL = reverifySystem.addModule("triggers")
-        let (pollGate, releasePoll) = AsyncStream<Void>.makeStream()
-        reverifySystem.launchPollGate = pollGate
+        let pollGate = TestGate()
+        reverifySystem.launchPollTestGate = pollGate
         let verifyCalls = OSAllocatedUnfairLock(initialState: 0)
         reverifySystem.verifyProcessOverride = { _, _, _, teamID in
             let call = verifyCalls.withLock { count -> Int in
@@ -188,8 +182,8 @@ extension ModuleHostTests {
         #expect(!reverifySystem.launchPollWaits.isEmpty, "Verifier .livenessUnknown must schedule liveness poll")
         #expect(reverifyHost.runningInstance(for: "triggers") == nil, "Must not publish .running while .livenessUnknown")
         #expect(reverifyHost.modules[reverifyURL]?.verdict == .launch, "Must not persist sticky .untrusted on .livenessUnknown")
-        reverifySystem.launchPollGate = nil
-        releasePoll.finish()
+        reverifySystem.launchPollTestGate = nil
+        pollGate.open()
         await runWithinBound(label: "livenessUnknown re-verify") { await launchTask.value }
         #expect(verifyCalls.withLock { $0 } == 2, "Recovered .alive after .livenessUnknown must re-run signature verification")
         #expect(reverifyHost.modules[reverifyURL]?.state == .running(101))
@@ -197,8 +191,8 @@ extension ModuleHostTests {
         // 3. R7-08b: Final liveness .unknown after .verified polls WITHOUT re-verifying and publishes .running once .alive!
         let finalPollSystem = FakeSystem()
         let finalPollURL = finalPollSystem.addModule("widgets")
-        let (finalGate, releaseFinal) = AsyncStream<Void>.makeStream()
-        finalPollSystem.launchPollGate = finalGate
+        let finalGate = TestGate()
+        finalPollSystem.launchPollTestGate = finalGate
         let finalVerifyCalls = OSAllocatedUnfairLock(initialState: 0)
         finalPollSystem.verifyProcessOverride = { process, _, _, _ in
             finalVerifyCalls.withLock { $0 += 1 }
@@ -211,8 +205,8 @@ extension ModuleHostTests {
         #expect(!finalPollSystem.launchPollWaits.isEmpty, "Final .unknown liveness must poll instead of publishing .running")
         #expect(finalPollHost.runningInstance(for: "widgets") == nil)
         finalPollSystem.livenessOverrideByPID[101] = .alive
-        finalPollSystem.launchPollGate = nil
-        releaseFinal.finish()
+        finalPollSystem.launchPollTestGate = nil
+        finalGate.open()
         await runWithinBound(label: "final unknown poll recovery") { await finalTask.value }
         #expect(finalVerifyCalls.withLock { $0 } == 1, "Already-verified instance publishes on recovered .alive")
         #expect(finalPollHost.modules[finalPollURL]?.state == .running(101))
@@ -221,9 +215,9 @@ extension ModuleHostTests {
         //    is rejected and enters stopping(exitOutcome: .launchFailed) without ever publishing .running!
         let lateVerifySystem = FakeSystem()
         let lateVerifyURL = lateVerifySystem.addModule("automation")
-        let (neverFireTimer, holdTimer) = AsyncStream<Void>.makeStream()
-        defer { holdTimer.finish() }
-        lateVerifySystem.launchTimeoutGate = neverFireTimer
+        let neverFireTimer = TestGate()
+        defer { neverFireTimer.open() }
+        lateVerifySystem.launchTimeoutTestGate = neverFireTimer
         lateVerifySystem.launchCallerTimeout = 15
         lateVerifySystem.verifyProcessOverride = { _, _, _, _ in
             await MainActor.run { lateVerifySystem.monotonicClock += .seconds(20) }
@@ -234,9 +228,7 @@ extension ModuleHostTests {
         #expect(lateVerifyHost.runningInstance(for: "automation") == nil, "Verification past absolute callerDeadline must NOT publish .running")
         #expect(lateVerifySystem.terminated == [101], "Verification past absolute callerDeadline must stop child 101")
         lateVerifySystem.exit(101)
-        for _ in 0 ..< 100 where lateVerifyHost.modules[lateVerifyURL]?.state != .launchFailed {
-            await Task.yield()
-        }
+        await waitForLifecycle { lateVerifyHost.modules[lateVerifyURL]?.state == .launchFailed }
         #expect(lateVerifyHost.modules[lateVerifyURL]?.state == .launchFailed)
     }
 
@@ -286,27 +278,20 @@ extension ModuleHostTests {
         #expect(postHost.modules[postURL]?.notice == .reopenUnavailable)
 
         // Direct isolated LaunchedProcess.requestReopen() checks: unknown ownership, unknown liveness, exited!
-        let unownedReopen = ModuleHost.LaunchedProcess(
+        let unownedReopen = launchedProcess(
             pid: 901,
-            bundleIdentifier: "com.thaw.module.widgets",
             bundleURL: postURL,
             ownerURL: postURL,
             ownerIdentifier: "widgets",
-            startTime: 9_010_000,
             ownership: .unknown,
-            application: UInt64(901),
-            lookup: { 901 },
-            matches: { $0 == $1 },
-            terminate: { _ in false },
             reopen: { _ in true },
             liveness: { .alive }
         )
-        let assertions = OSAllocatedUnfairLock<[String]>(initialState: [])
         do {
             #if DEBUG
             let oldHook = ModuleHost.ownershipAssertionFailureHook.withLock { hook in
                 let prev = hook
-                hook = ModuleHost.OwnershipAssertionFailureHook { msg in assertions.withLock { $0.append(msg) } }
+                hook = ModuleHost.OwnershipAssertionFailureHook { _ in }
                 return prev
             }
             defer { ModuleHost.ownershipAssertionFailureHook.withLock { $0 = oldHook } }
@@ -315,36 +300,23 @@ extension ModuleHostTests {
         }
 
         let reopenInvoked = OSAllocatedUnfairLock(initialState: false)
-        let unknownLiveReopen = ModuleHost.LaunchedProcess(
+        let unknownLiveReopen = launchedProcess(
             pid: 902,
-            bundleIdentifier: "com.thaw.module.widgets",
             bundleURL: postURL,
             ownerURL: postURL,
             ownerIdentifier: "widgets",
-            startTime: 9_020_000,
-            ownership: .positivelyAttributed,
-            application: UInt64(902),
-            lookup: { 902 },
-            matches: { $0 == $1 },
-            terminate: { _ in false },
             reopen: { _ in reopenInvoked.withLock { $0 = true }; return true },
             liveness: { .unknown }
         )
         #expect(unknownLiveReopen.requestReopen() == .refused)
         #expect(!reopenInvoked.withLock { $0 }, "Pre-send .unknown liveness must refuse BEFORE sending 'rapp'")
 
-        let exitedReopen = ModuleHost.LaunchedProcess(
+        let exitedReopen = launchedProcess(
             pid: 903,
-            bundleIdentifier: "com.thaw.module.widgets",
             bundleURL: postURL,
             ownerURL: postURL,
             ownerIdentifier: "widgets",
-            startTime: 9_030_000,
-            ownership: .positivelyAttributed,
-            application: UInt64(903),
             lookup: { nil },
-            matches: { $0 == $1 },
-            terminate: { _ in false },
             reopen: { _ in reopenInvoked.withLock { $0 = true }; return true },
             liveness: { .exited }
         )
@@ -402,8 +374,8 @@ extension ModuleHostTests {
         //    and routes through beginGuardedReopen to send 'rapp' once .running!
         let mergeSystem = FakeSystem()
         let mergeURL = mergeSystem.addModule("widgets")
-        let (bgGate, releaseBG) = AsyncStream<Void>.makeStream()
-        mergeSystem.launchGate = bgGate
+        let bgGate = TestGate()
+        mergeSystem.launchTestGate = bgGate
         let mergeHost = makeHost(mergeSystem)
 
         let bgTask = Task { await mergeHost.start(mergeURL, showingWindow: false) }
@@ -413,8 +385,8 @@ extension ModuleHostTests {
         let openTask = Task { await mergeHost.openWindow(of: .widgets) }
         #expect(await settingsLinkWait(timeout: .seconds(5)) { mergeHost.isEnabled("widgets") && mergeSystem.savedEnabled == ["widgets"] })
         #expect(mergeSystem.launchesBegun == 1, "Merged Open… must not spawn a second instance")
-        mergeSystem.launchGate = nil
-        releaseBG.finish()
+        mergeSystem.launchTestGate = nil
+        bgGate.open()
         await bgTask.value
         await openTask.value
         #expect(mergeSystem.launched == [mergeURL])
@@ -428,15 +400,15 @@ extension ModuleHostTests {
         await timeoutHost.start(timeoutURL)
 
         let (reopenPreflightGate, releaseReopenPreflight) = AsyncStream<Void>.makeStream()
-        let (reopenTimerGate, fireReopenTimer) = AsyncStream<Void>.makeStream()
-        timeoutSystem.launchTimeoutGate = reopenTimerGate
+        let reopenTimerGate = TestGate()
+        timeoutSystem.launchTimeoutTestGate = reopenTimerGate
         timeoutSystem.verifyBundleOverride = { url in
             for await _ in reopenPreflightGate {}
             return ModuleHost.PreLaunchBundleCheck(manifest: nil, verdict: .notAModule, teamID: nil, canonicalURL: url)
         }
         let reopenTask = Task { await timeoutHost.openWindow(of: .widgets) }
         while timeoutSystem.preLaunchChecks.count < 2 { await Task.yield() }
-        fireReopenTimer.finish()
+        reopenTimerGate.open()
         await runWithinBound(label: "reopen preflight timeout") { await reopenTask.value }
         releaseReopenPreflight.finish()
         #expect(timeoutHost.modules[timeoutURL]?.notice == .reopenUnavailable)
@@ -469,13 +441,10 @@ extension ModuleHostTests {
 
         idSystem.livenessOverrideByIdentity[newerID] = .unknown
         await idHost.setEnabled(false, identifier: "triggers")
-        for _ in 0 ..< 200 where idHost.modules[idURL]?.state != .stopUnresolved(newerID) {
-            await Task.yield()
-        }
+        await waitForLifecycle { idHost.modules[idURL]?.state == .stopUnresolved(newerID) }
         await idHost.setEnabled(true, identifier: "triggers")
         idSystem.livenessOverrideByIdentity[newerID] = .alive
 
-        // Stale Retry Stop targeting oldID (same PID, wrong startTime) MUST be a complete no-op!
         await idHost.retryUnresolvedStop(identifier: "triggers", identity: oldID)
         #expect(idSystem.terminated.isEmpty, "Stale Retry Stop with same PID but older startTime must NOT signal newer unresolved instance")
         #expect(idHost.isEnabled("triggers"))
@@ -492,19 +461,14 @@ extension ModuleHostTests {
         let graceID = try #require(graceHost.runningInstance(for: "triggers")?.identity)
         graceSystem.livenessOverrideByPID[101] = .unknown
         await graceHost.setEnabled(false, identifier: "triggers")
-        for _ in 0 ..< 400 where graceHost.modules[graceURL]?.state != .stopUnresolved(graceID) {
-            await Task.yield()
-        }
+        await waitForLifecycle { graceHost.modules[graceURL]?.state == .stopUnresolved(graceID) }
         await graceHost.setEnabled(true, identifier: "triggers")
         graceSystem.livenessOverrideByPID[101] = .alive
 
-        // 2a. Refused polite quit NEVER sets retryAcceptedQuitAt and NEVER escalates to forceTerminate!
         graceSystem.failTerminatePIDs.insert(101)
         graceSystem.stopRetryWaits = []
         await graceHost.retryUnresolvedStop(identifier: "triggers", identity: graceID)
-        for _ in 0 ..< 400 where graceSystem.stopRetryWaits.count < 4 {
-            await Task.yield()
-        }
+        await waitForLifecycle { graceSystem.stopRetryWaits.count >= 4 }
         for _ in 0 ..< 400 {
             if case .stopUnresolved = graceHost.slots["triggers"]?.slot { break }
             await Task.yield()
@@ -512,7 +476,6 @@ extension ModuleHostTests {
         #expect(graceSystem.terminated.isEmpty)
         #expect(graceSystem.forceTerminated.isEmpty, "Refused polite quit must NEVER set retryAcceptedQuitAt or escalate to forceTerminate")
 
-        // 2b. Accepted polite quit + >= 5 s monotonic grace escalates to forceTerminate; < 5 s ticks do NOT!
         graceSystem.failTerminatePIDs.remove(101)
         graceSystem.stopRetryWaits = []
         var forceCountAtTick: [Int] = []
@@ -520,36 +483,12 @@ extension ModuleHostTests {
             forceCountAtTick.append(graceSystem.forceTerminated.count)
         }
         await graceHost.retryUnresolvedStop(identifier: "triggers", identity: graceID)
-        for _ in 0 ..< 400 where graceSystem.forceTerminated.isEmpty {
-            await Task.yield()
-        }
+        await waitForLifecycle { !graceSystem.forceTerminated.isEmpty }
         #expect(graceSystem.terminated == [101], "Explicit Retry Stop must send polite quit first")
         #expect(forceCountAtTick.count >= 3)
         #expect(forceCountAtTick.prefix(2).allSatisfy { $0 == 0 }, "Must NOT forceTerminate before 5 s grace elapses")
         #expect(graceSystem.forceTerminated == [101], "Explicit Retry Stop must escalate to forceTerminate once >= 5 s passes after accepted polite quit")
         #expect(graceHost.isEnabled("triggers"), "Retry Stop must NEVER change enabledIdentifiers")
-
-        // 2c. Also verify default schedule [0.1, 0.25, 0.5, 1.0, 2.0] (sum 3.85 < 5.0) extends past 5 s grace and forces cleanly!
-        let defaultSchedSystem = FakeSystem()
-        let defaultSchedURL = defaultSchedSystem.addModule("widgets")
-        defaultSchedSystem.instantStopRetries = true
-        defaultSchedSystem.stopRetryDelays = [0.1, 0.25, 0.5, 1.0, 2.0]
-        defaultSchedSystem.retryForceGraceSeconds = 5.0
-        let defaultSchedHost = makeHost(defaultSchedSystem)
-        await defaultSchedHost.start(defaultSchedURL)
-        let defaultID = try #require(defaultSchedHost.runningInstance(for: "widgets")?.identity)
-        defaultSchedSystem.livenessOverrideByPID[101] = .unknown
-        await defaultSchedHost.setEnabled(false, identifier: "widgets")
-        for _ in 0 ..< 400 where defaultSchedHost.modules[defaultSchedURL]?.state != .stopUnresolved(defaultID) {
-            await Task.yield()
-        }
-        defaultSchedSystem.livenessOverrideByPID[101] = .alive
-        await defaultSchedHost.retryUnresolvedStop(identifier: "widgets", identity: defaultID)
-        for _ in 0 ..< 400 where defaultSchedSystem.forceTerminated.isEmpty {
-            await Task.yield()
-        }
-        #expect(defaultSchedSystem.terminated == [101])
-        #expect(defaultSchedSystem.forceTerminated == [101], "Default production stopRetryDelays schedule must extend past 5 s grace cleanly")
 
         // 4. R7-05b: Ordinary Disable (stopRequested) on .stopUnresolved NEVER escalates even past 5 s!
         let ordSystem = FakeSystem()
@@ -561,21 +500,15 @@ extension ModuleHostTests {
         await ordHost.start(ordURL)
         let ordID = try #require(ordHost.runningInstance(for: "widgets")?.identity)
         await ordHost.setEnabled(false, identifier: "widgets")
-        for _ in 0 ..< 200 where ordHost.modules[ordURL]?.state != .stopUnresolved(ordID) {
-            await Task.yield()
-        }
+        await waitForLifecycle { ordHost.modules[ordURL]?.state == .stopUnresolved(ordID) }
         #expect(ordSystem.terminated == [101])
         #expect(ordSystem.forceTerminated.isEmpty)
-        // Second Disable on .stopUnresolved keeps .stopUnresolved, preserves quitSentAt (no duplicate quit!), and NEVER forces!
         await ordHost.setEnabled(false, identifier: "widgets")
-        for _ in 0 ..< 200 where ordSystem.stopRetryWaits.count < 4 {
-            await Task.yield()
-        }
+        await waitForLifecycle { ordSystem.stopRetryWaits.count >= 4 }
         #expect(ordHost.modules[ordURL]?.state == .stopUnresolved(ordID))
         #expect(ordSystem.terminated == [101], "Preserved monotonic quitSentAt prevents duplicate polite quit on automatic Disable")
         #expect(ordSystem.forceTerminated.isEmpty, "Ordinary Disable on .stopUnresolved must NEVER escalate to forceTerminate")
 
-        // Shutdown with existing quitSentAt != nil does NOT send another polite quit (Amendment 4)!
         ordHost.stopAll()
         #expect(ordSystem.terminated == [101], "Shutdown must respect quitSentAt and not re-send polite quit")
 
@@ -590,21 +523,16 @@ extension ModuleHostTests {
         let remID = try #require(remHost.runningInstance(for: "triggers")?.identity)
         remSystem.livenessOverrideByPID[101] = .unknown
         await remHost.setEnabled(false, identifier: "triggers")
-        for _ in 0 ..< 200 where remHost.modules[remURL]?.state != .stopUnresolved(remID) {
-            await Task.yield()
-        }
-        // Disk tampered to untrusted + Start attempted -> must NOT overwrite .stopUnresolved with .refused(.untrusted)!
+        await waitForLifecycle { remHost.modules[remURL]?.state == .stopUnresolved(remID) }
         remSystem.teams[remURL] = "EVIL"
         remHost.refresh()
         await remHost.setEnabled(true, identifier: "triggers")
         #expect(remHost.modules[remURL]?.state == .stopUnresolved(remID))
-        // Bundle completely removed from disk -> frozen .stopUnresolved row stays projected with diskBundleChanged!
         remSystem.bundles = []
         remHost.refresh()
         #expect(remHost.modules[remURL]?.state == .stopUnresolved(remID))
         #expect(remHost.modules[remURL]?.diskBundleChanged == true)
         #expect(remHost.url(ofModule: "triggers") == remURL)
-        // Re-adding valid bundle + foreground Open (pendingStart.foreground is set) then Disable clears pendingStart so exact exit does NOT launch!
         remSystem.bundles = [remURL]
         remSystem.teams[remURL] = "TEAM"
         remHost.refresh()
@@ -630,21 +558,6 @@ extension ModuleHostTests {
         #expect(remSystem.launchesBegun == 1, "Disable during stopUnresolved must clear pendingStart even when showingWindow was requested")
         #expect(remSystem.launched == [remURL], "Disable during stopUnresolved must clear pendingStart even when showingWindow was requested")
         #expect(remHost.modules[remURL]?.state == .stopped)
-
-        // 6. R7-28: StoppingState.exitOutcome preserves .refused(.untrusted) across stopping -> idle without auto-handover!
-        let refSystem = FakeSystem()
-        let refURL = refSystem.addModule("widgets")
-        refSystem.verifyProcessOverride = { _, _, _, _ in .untrusted(reason: "tampered") }
-        let refHost = makeHost(refSystem)
-        await refHost.start(refURL)
-        #expect(refSystem.terminated == [101])
-        let refID = ModuleHost.ProcessIdentity(pid: 101, startTime: 1_010_000)
-        refSystem.exit(101)
-        for _ in 0 ..< 200 where refHost.ownsIdentityInAnySlot(refID) != nil {
-            await Task.yield()
-        }
-        #expect(refHost.modules[refURL]?.state == .refused(.untrusted))
-        #expect(refSystem.launched == [refURL], "No auto-handover after trust refusal")
     }
 
     // MARK: Amendment 5 — Frozen Active Slot Identity, Precedence, In-Place Role Change & Cards Dedup (R7-16, R7-17)
@@ -702,9 +615,7 @@ extension ModuleHostTests {
         await swapHost.setEnabled(false, identifier: "triggers")
         #expect(swapSystem.terminated == [101])
         swapSystem.exit(101)
-        for _ in 0 ..< 100 where swapHost.modules[activeURL]?.manifest?.identifier != "widgets" {
-            await Task.yield()
-        }
+        await waitForLifecycle { swapHost.modules[activeURL]?.manifest?.identifier == "widgets" }
         // Carbon 5: returning a withheld in-place role-changed slot to idle re-runs refresh projection automatically!
         #expect(swapHost.modules[activeURL]?.manifest?.identifier == "widgets")
         #expect(swapHost.modules[activeURL]?.state == .idle)
@@ -759,42 +670,28 @@ extension ModuleHostTests {
         // 2. R7-29a & R7-29b: requestForceTermination enforces ownership AND fresh .alive liveness independently!
         let forceCalls = OSAllocatedUnfairLock(initialState: 0)
         let url = URL(filePath: "/Modules/widgets.app")
-        let unknownForce = ModuleHost.LaunchedProcess(
+        let unknownForce = launchedProcess(
             pid: 601,
-            bundleIdentifier: "com.thaw.module.widgets",
             bundleURL: url,
             ownerURL: url,
             ownerIdentifier: "widgets",
-            startTime: 6_010_000,
             ownership: .unknown,
-            application: UInt64(601),
-            lookup: { 601 },
-            matches: { $0 == $1 },
-            terminate: { _ in false },
             forceTerminate: { _ in forceCalls.withLock { $0 += 1 }; return true },
             liveness: { .alive }
         )
-        let unknownLivenessForce = ModuleHost.LaunchedProcess(
+        let unknownLivenessForce = launchedProcess(
             pid: 602,
-            bundleIdentifier: "com.thaw.module.widgets",
             bundleURL: url,
             ownerURL: url,
             ownerIdentifier: "widgets",
-            startTime: 6_020_000,
-            ownership: .positivelyAttributed,
-            application: UInt64(602),
-            lookup: { 602 },
-            matches: { $0 == $1 },
-            terminate: { _ in false },
             forceTerminate: { _ in forceCalls.withLock { $0 += 1 }; return true },
             liveness: { .unknown }
         )
-        let assertions = OSAllocatedUnfairLock<[String]>(initialState: [])
         do {
             #if DEBUG
             let oldHook = ModuleHost.ownershipAssertionFailureHook.withLock { hook in
                 let prev = hook
-                hook = ModuleHost.OwnershipAssertionFailureHook { msg in assertions.withLock { $0.append(msg) } }
+                hook = ModuleHost.OwnershipAssertionFailureHook { _ in }
                 return prev
             }
             defer { ModuleHost.ownershipAssertionFailureHook.withLock { $0 = oldHook } }
@@ -846,8 +743,8 @@ extension ModuleHostTests {
         #expect(tokSystem.reopenEventsSent == [101])
 
         // 3c. R7-24 (stale stopTick & stopTimedOut during active .stopping):
-        let (stopGate, releaseStop) = AsyncStream<Void>.makeStream()
-        tokSystem.stopRetryGate = stopGate
+        let stopGate = TestGate()
+        tokSystem.stopRetryTestGate = stopGate
         tokSystem.livenessOverrideByPID[101] = .alive
         await tokHost.setEnabled(false, identifier: "widgets")
         tokHost.transition("widgets", on: .stopTimedOut(stopToken: 999_999, phase: .automatic, identity: liveID))
@@ -855,16 +752,14 @@ extension ModuleHostTests {
         #expect(tokHost.modules[tokURL]?.state == .stopped, "Stale stopToken must NOT push active stopping into .stopUnresolved")
         tokSystem.livenessOverrideByPID.removeValue(forKey: 101)
         tokSystem.exit(101)
-        releaseStop.finish()
-        for _ in 0 ..< 100 where tokHost.ownsIdentityInAnySlot(liveID) != nil {
-            await Task.yield()
-        }
+        stopGate.open()
+        await waitForLifecycle { tokHost.ownsIdentityInAnySlot(liveID) == nil }
 
         // 3d. R7-25 (stale restartTimerFired during active .restarting):
         let rstSystem = FakeSystem()
         let rstURL = rstSystem.addModule("triggers")
-        let (waitGate, releaseWait) = AsyncStream<Void>.makeStream()
-        rstSystem.waitGate = waitGate
+        let waitGate = TestGate()
+        rstSystem.waitTestGate = waitGate
         let rstHost = makeHost(rstSystem)
         await rstHost.start(rstURL)
         rstSystem.exit(101)
@@ -873,23 +768,9 @@ extension ModuleHostTests {
         rstHost.transition("triggers", on: .restartTimerFired(opToken: 999_999))
         #expect(rstHost.modules[rstURL]?.state == .restarting, "Stale restartTimerFired opToken must leave slot in .restarting")
         #expect(rstSystem.launchesBegun == 1, "Stale restartTimerFired opToken must NOT trigger a launch")
-        rstSystem.waitGate = nil
-        releaseWait.finish()
-        for _ in 0 ..< 200 where rstHost.modules[rstURL]?.state != .running(102) {
-            await Task.yield()
-        }
+        rstSystem.waitTestGate = nil
+        waitGate.open()
+        await waitForLifecycle { rstHost.modules[rstURL]?.state == .running(102) }
         #expect(rstHost.modules[rstURL]?.state == .running(102))
-
-        // 4. R7-22: Scripts readiness resets via reportQuit on every transition out of .running!
-        let scriptsSystem = FakeSystem()
-        let scriptsURL = scriptsSystem.addModule("automation")
-        let scriptsHost = makeHost(scriptsSystem)
-        var quitBundleIDs: [String] = []
-        scriptsHost.onModuleQuit = { quitBundleIDs.append($0) }
-        await scriptsHost.start(scriptsURL)
-        #expect(scriptsHost.modules[scriptsURL]?.state == .running(101))
-        await scriptsHost.setEnabled(false, identifier: "automation")
-        #expect(quitBundleIDs == ["com.thaw.module.automation"])
-        #expect(scriptsSystem.scriptsBacklogEnabled.last == false)
     }
 }

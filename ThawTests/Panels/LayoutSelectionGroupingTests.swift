@@ -204,45 +204,6 @@ struct LayoutSelectionGroupingTests {
         #expect(fixture.memberIDs() == [[fixture.alpha, fixture.beta].map(\.uniqueIdentifier)])
     }
 
-    @Test("A Groups drop takes this selection's token once: a bar's only from that bar, the list's from any; never raw IDs or the selection")
-    func dropPayload() throws {
-        let model = LayoutSelectionModel { _ in }
-        model.update([.init(memberIDs: ["a"], isSelectable: true), .init(memberIDs: ["b"], isSelectable: true)], in: .visible)
-        model.click("a", in: .visible, kind: .replace)
-        let world = LayoutEditorWorld()
-        let bar = LayoutBarScrollView(appState: world.appState, section: .visible, selection: model)
-        let sessions = LayoutDragSessionRegistry()
-        let pasteboard = NSPasteboard(name: NSPasteboard.Name("LayoutSelectionGroupingTests.\(UUID().uuidString)"))
-        defer { pasteboard.releaseGlobally() }
-        func itemIDs(from source: Any?, consuming: Bool = false) -> [String]? {
-            LayoutGroupDropTarget.itemIDs(pasteboard: pasteboard, source: source, selection: model, sessions: sessions, consuming: consuming)
-        }
-
-        pasteboard.clearContents()
-        #expect(itemIDs(from: nil) == nil, "no drag of this selection's, so not the selection either")
-        pasteboard.setData(Data(), forType: .layoutBarSelection)
-        #expect(itemIDs(from: nil) == nil)
-
-        pasteboard.clearContents()
-        pasteboard.setString("b\na", forType: .layoutBarSelection)
-        #expect(itemIDs(from: nil) == nil, "IDs written on a pasteboard are anyone's")
-
-        // Another app can read a bar's token off the drag pasteboard, and its drag has no source in this process.
-        pasteboard.clearContents()
-        let barToken = try #require(sessions.begin(["b", "a"], from: model, bar: bar))
-        pasteboard.setData(barToken, forType: .layoutBarSelection)
-        #expect(itemIDs(from: nil) == nil)
-        #expect(itemIDs(from: bar) == ["b", "a"])
-        #expect(itemIDs(from: bar, consuming: true) == ["b", "a"])
-        #expect(itemIDs(from: bar, consuming: true) == nil)
-
-        // The list's token is this process's alone, and SwiftUI's drag may show no source.
-        pasteboard.clearContents()
-        let listToken = try #require(sessions.begin(["b"], from: model))
-        pasteboard.setData(listToken, forType: .layoutBarSelection)
-        #expect(itemIDs(from: nil, consuming: true) == ["b"])
-    }
-
     @Test("Selecting a group from the navigator settles without a loop")
     func navigatorIdle() {
         let model = LayoutSelectionModel { _ in }

@@ -49,21 +49,11 @@ struct LayoutHoldScanTests {
         #expect(inOrder(refusal, [Self.check, "restoreAfterGroupDrop(handle)", "finishDrag(view"]))
     }
 
-    @Test("A selection drag is refused before its token is read or taken: a bar's, the list's and a folder row's")
+    @Test("Each list drop passes its app state, and a folder row's drop asks whether the layout is held")
     func dragTokens() throws {
-        let bar = "Thaw/Panels/LayoutBar/LayoutBarScrollView.swift"
-        let entered = try body(bar, from: "override func draggingEntered(", to: "override func draggingUpdated(")
-        #expect(inOrder(entered, [Self.check, "draggedSelection(sender, consuming: false)", "draggedIDs = ids"]))
-        let dropped = try body(bar, from: "override func performDragOperation(", to: "private func selectionDragOperation(")
-        #expect(inOrder(dropped, [Self.check, "draggedSelection(sender, consuming: true)", "dropDraggedItems("]))
-        let list = "Thaw/Panels/LayoutDashboard/LayoutItemListActions.swift"
-        let finish = try body(list, from: "static func finish(", to: "static func afterMouseUp(")
-        #expect(inOrder(finish, ["editableTarget() == target", Self.check, "sessions.consume(", "await perform("]))
         let rows = try source("Thaw/Panels/LayoutDashboard/LayoutItemListRowView.swift")
         let loads = rows.components(separatedBy: "LayoutItemListDrop.load(").dropFirst()
         #expect(loads.count == 2 && loads.allSatisfy { call in call.prefix { $0 != "\n" }.contains("appState: appState") }, "each list drop passes its app state")
-        let groups = try body("Thaw/Panels/LayoutDashboard/LayoutGroupNavigation.swift", from: "override func performDragOperation(", to: "private func draggedIDs(")
-        #expect(inOrder(groups, ["refusesDrop?() != true", "draggedIDs(sender, consuming: true)", "perform?(ids)"]))
         let folder = try body("Thaw/Panels/LayoutDashboard/LayoutGroupNavigation.swift", from: "func refusesDropWhileLayoutHeld(", to: "/// What the pane says")
         #expect(folder.contains("refusesWhileLayoutHeld()"))
         let row = try body("Thaw/Settings/SettingsPanes/Layout/MenuBarLayoutGroupsSection.swift", from: "LayoutGroupDropTarget(", to: "navigation.add(ids, to: group)")
@@ -114,8 +104,8 @@ struct LayoutHoldScanTests {
             "LayoutSelectionActions.swift": "performMove (sortSelectionAndKeyboard)",
             "LayoutSelectionModel.swift": "the mover performMove runs",
             "LayoutBarContainer+Selection.swift": "the bars' selection menus and drags, through performMove",
-            "LayoutBarScrollView.swift": "a bar's selection drop, before its token (dragTokens)",
-            "LayoutItemListRowView.swift": "the list's drops, refused in finish before the token (dragTokens)",
+            "LayoutBarScrollView.swift": "a bar's selection drop, before its token (LayoutForeignDragValidationTests)",
+            "LayoutItemListRowView.swift": "the list's drops, refused in finish before the token (dragTokens, LayoutForeignDragValidationTests)",
             "MenuBarLayoutGroupsSection.swift": "a Groups row's drop, refused on a folder before the token (dragTokens)",
             "LayoutItemListActions.swift": "the Layout window's list, through performMove",
             "LayoutItemVisibility.swift": "the list's show and hide, through performMove",

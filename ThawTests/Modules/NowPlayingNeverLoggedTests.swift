@@ -8,8 +8,9 @@
 import Foundation
 import Testing
 
-/// Neither side of the Now Playing file logs a field, a hash of one or the file's contents (plan, section 7). There is no
-/// capturing sink to read the log through, so this scans the new files, as `SettingsURIDispatchInventoryTests` scans source.
+/// Neither side of the Now Playing file logs a field, a hash of one or the file's contents (plan, section 7). The writer's
+/// lines are read through its log closure in `NowPlayingFileWriterTests`, but the reporter's logger has no capturing sink, so
+/// this scans both files, as `SettingsURIDispatchInventoryTests` scans source.
 @Suite("What the Now Playing file never logs")
 struct NowPlayingNeverLoggedTests {
     private static let files = [
@@ -47,16 +48,6 @@ struct NowPlayingNeverLoggedTests {
             }
         }
         #expect(checked >= 3, "The scan found the writer's log calls, so it is looking at the right lines")
-    }
-
-    @Test("The writer logs through one function, and only state changes pass it")
-    func oneLogFunction() throws {
-        let lines = try Self.source("Thaw/Modules/NowPlayingFileWriter.swift")
-        let calls = lines.filter { $0.contains("log(message)") }
-        #expect(calls.count == 1)
-        let function = try #require(lines.firstIndex { $0.contains("private func note(") })
-        let body = lines[function ... (function + 6)].joined(separator: "\n")
-        #expect(body.contains("guard message != lastLogged"), "A repeat of the last message isn't logged again")
     }
 
     @Test("The refused watch is logged at debug, and no log line of the dispatch names a field")

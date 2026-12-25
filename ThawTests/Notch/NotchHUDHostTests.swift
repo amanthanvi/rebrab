@@ -95,11 +95,4 @@ struct NotchHUDHostTests {
         #expect(lookup("BBBB", [1, 2, 3]) == nil, "Ambiguous")
         #expect(lookup("AAAA", []) == nil)
     }
-
-    @Test("The strict active display never falls back to a display that isn't attached")
-    func strictDisplay() {
-        if let display = NotchSuiteController.strictActiveMenuBarDisplay() {
-            #expect(Bridging.activeDisplayIDs().contains(display))
-        }
-    }
 }

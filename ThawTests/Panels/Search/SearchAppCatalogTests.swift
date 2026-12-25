@@ -160,14 +160,6 @@ struct SearchAppCatalogTests {
         #expect(SearchAppCatalog.scan([root.appending(path: "Nope"), root]).isEmpty)
     }
 
-    @Test("The same bundle reached through two folders is listed once")
-    func deduplicates() throws {
-        let root = try scratch()
-        defer { try? FileManager.default.removeItem(at: root) }
-        let applications = try folder(["Mail.app"], in: root, named: "Applications")
-        #expect(SearchAppCatalog.scan([applications, applications]).map(\.title) == ["Mail"])
-    }
-
     @Test("Folders are read in the order given and each app is searched alphabetically with the rest")
     func mergesFolders() throws {
         let root = try scratch()

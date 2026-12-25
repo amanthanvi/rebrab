@@ -24,7 +24,7 @@ struct NotchEarsTests {
 
     /// Far off every display, so the windows the suite makes never draw where anyone sees them.
     private static let frame = CGRect(x: -40000, y: -40000, width: 1728, height: 1117)
-    private static let metrics = NotchScreenMetrics(
+    static let metrics = NotchScreenMetrics(
         screenFrame: frame,
         notch: CGRect(x: frame.midX - 90, y: frame.maxY - 32, width: 180, height: 32)
     )
@@ -371,10 +371,8 @@ struct NotchEarsTests {
         #expect(reads.count >= 5)
     }
 
-    @Test("With the suite running, a capsule crowded out by an item returns when the walk's snapshot clears")
-    func waitingCapsuleReturnsThroughTheObserver() async throws {
-        let screen = Self.screen
-        let menus = CGRect(x: screen.frame.minX, y: screen.frame.maxY - 24, width: 200, height: 24)
+    /// A running suite's controller whose displays all stand in for notchless ones.
+    private func capsuleController(menuFrames: NotchMenuFrames) -> NotchSuiteController {
         let settings = NotchSettings(store: store)
         settings.isEnabled = true
         // One display whatever the Mac has: the main one, standing in for a notchless one.
@@ -385,13 +383,23 @@ struct NotchEarsTests {
             safeMode: NotchSafeMode(store: store, launchID: UUID().uuidString),
             modules: [],
             markerWait: {},
-            menuFrames: NotchMenuFrames(read: { _ in menus }, sleep: { _ in await Task.yield() }),
+            menuFrames: menuFrames,
             usesSystemPermissions: false
         )
         // Every display stands in for a notchless one, its frame moved off every display, so the
         // pill this test makes draws nowhere.
         controller.forcesCapsule = true
         controller.islandScreenFrame = { $0.frame.offsetBy(dx: 0, dy: -40000) }
+        return controller
+    }
+
+    @Test("With the suite running, a capsule crowded out by an item returns when the walk's snapshot clears")
+    func waitingCapsuleReturnsThroughTheObserver() async throws {
+        let screen = Self.screen
+        let menus = CGRect(x: screen.frame.minX, y: screen.frame.maxY - 24, width: 200, height: 24)
+        let controller = capsuleController(
+            menuFrames: NotchMenuFrames(read: { _ in menus }, sleep: { _ in await Task.yield() })
+        )
         let appState = AppState()
         let cg = CGDisplayBounds(screen.displayID)
         let crowding = Self.barItem(MenuBarItemTag(namespace: .string("com.example.app"), title: "Item-0", instanceIndex: 0), x: cg.minX + 240, y: cg.minY + 4)
@@ -424,21 +432,8 @@ struct NotchEarsTests {
         let cg = CGDisplayBounds(screen.displayID)
         let menus = CGRect(x: screen.frame.minX, y: screen.frame.maxY - 24, width: 200, height: 24)
         let reads = Reads([menus])
-        let settings = NotchSettings(store: store)
-        settings.isEnabled = true
-        settings.displayChoice = .preferNotch
-        settings.showsWithoutNotch = true
         let menuFrames = frames(reads)
-        let controller = NotchSuiteController(
-            settings: settings,
-            safeMode: NotchSafeMode(store: store, launchID: UUID().uuidString),
-            modules: [],
-            markerWait: {},
-            menuFrames: menuFrames,
-            usesSystemPermissions: false
-        )
-        controller.forcesCapsule = true
-        controller.islandScreenFrame = { $0.frame.offsetBy(dx: 0, dy: -40000) }
+        let controller = capsuleController(menuFrames: menuFrames)
         let appState = AppState()
         let tag = MenuBarItemTag(namespace: .string("com.example.app"), title: "Item-0", instanceIndex: 0)
         appState.itemManager.onScreenItemSnapshot.update([Self.barItem(tag, x: cg.minX + 240, y: cg.minY + 4)])
@@ -513,21 +508,8 @@ struct NotchEarsTests {
         let screen = Self.screen
         let menus = CGRect(x: screen.frame.minX, y: screen.frame.maxY - 24, width: 200, height: 24)
         let known = Reads([nil])
-        let settings = NotchSettings(store: store)
-        settings.isEnabled = true
-        settings.displayChoice = .preferNotch
-        settings.showsWithoutNotch = true
         let menuFrames = NotchMenuFrames(read: { _ in known.next() }, sleep: { _ in await Task.yield() })
-        let controller = NotchSuiteController(
-            settings: settings,
-            safeMode: NotchSafeMode(store: store, launchID: UUID().uuidString),
-            modules: [],
-            markerWait: {},
-            menuFrames: menuFrames,
-            usesSystemPermissions: false
-        )
-        controller.forcesCapsule = true
-        controller.islandScreenFrame = { $0.frame.offsetBy(dx: 0, dy: -40000) }
+        let controller = capsuleController(menuFrames: menuFrames)
         let appState = AppState()
         let cg = CGDisplayBounds(screen.displayID)
         let crowding = Self.barItem(MenuBarItemTag(namespace: .string("com.example.app"), title: "Item-0", instanceIndex: 0), x: cg.minX + 240, y: cg.minY + 4)

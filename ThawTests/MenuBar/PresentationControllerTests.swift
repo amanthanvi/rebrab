@@ -659,7 +659,7 @@ struct SpotlightControllerTests {
 }
 
 @MainActor
-private final class RecordingSpotlight: MenuBarItemSpotlighting {
+final class RecordingSpotlight: MenuBarItemSpotlighting {
     var isSupported = true
     var landing = true
     private(set) var calls: [String] = []

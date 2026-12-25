@@ -22,15 +22,6 @@ struct RevealLockVisibleBarAndEditorTests {
     private static let palLoose = RevealLockListsWorld.item(app: "Pal", "PalLoose")
     private static let other = RevealLockListsWorld.item(app: "Other", "Other")
 
-    private func visibleBar(in lists: RevealLockListsWorld, selection: LayoutSelectionModel) throws -> (LayoutBarScrollView, LayoutBarContainer) {
-        let scrollView = LayoutBarScrollView(appState: lists.appState, section: .visible, selection: selection)
-        scrollView.translatesAutoresizingMaskIntoConstraints = true
-        scrollView.frame = CGRect(x: 0, y: 0, width: 600, height: 48)
-        let container = try #require(scrollView.documentView?.subviews.lazy.compactMap { $0 as? LayoutBarContainer }.first)
-        container.rebuildViews()
-        return (scrollView, container)
-    }
-
     private func tiles(_ container: LayoutBarContainer) -> [String] {
         container.arrangedViews.compactMap { ($0 as? LayoutBarItemView)?.item.uniqueIdentifier }
     }
@@ -40,7 +31,7 @@ struct RevealLockVisibleBarAndEditorTests {
         let lists = try RevealLockListsWorld()
         lists.world.seat([Self.palLoose, Self.other], in: .visible)
         lists.assign([Self.palHidden.uniqueIdentifier: .hidden])
-        let (scrollView, container) = try visibleBar(in: lists, selection: LayoutSelectionModel { _ in })
+        let (scrollView, container) = try lists.bar(.visible)
         #expect(tiles(container) == [Self.other.uniqueIdentifier], "Pal's loose item is Hidden's while Hidden is locked")
 
         lists.gate.installSectionGrants(lists.gate.grant(), for: [.hidden])
@@ -111,7 +102,7 @@ struct RevealLockVisibleBarAndEditorTests {
         #expect(!closed.withLock { $0 }, "nothing is screened yet")
 
         // A bar held by an inspector or a drag thaws and drops the tile once its item is screened.
-        let (scrollView, container) = try visibleBar(in: lists, selection: selection)
+        let (scrollView, container) = try lists.bar(.visible, selection: selection)
         #expect(tiles(container).contains(Self.palLoose.uniqueIdentifier))
         // The bar's own observation has started and read the gate once before the bar is held.
         for _ in 0 ..< 20 { await Task.yield() }

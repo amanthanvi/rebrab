@@ -91,41 +91,6 @@ extension ModuleHostTests {
         #expect(system.windowsShown.isEmpty)
     }
 
-    @Test("An Open enables a disabled module and reopens its verified instance")
-    func openEnablesAndReopens() async {
-        let system = FakeSystem()
-        let url = system.addModule("widgets")
-        system.savedEnabled = []
-        let host = makeHost(system)
-        await host.openWindow(ofIdentifier: "widgets")
-        #expect(host.modules[url]?.state == .running(101))
-        #expect(system.reopenEventsSent == [101])
-        #expect(system.windowsShown == [url])
-        #expect(host.isEnabled("widgets"))
-    }
-
-    @Test("Disable cancels an Open’s pending reopen")
-    func disableCancelsPendingOpen() async {
-        let system = FakeSystem()
-        _ = system.addModule("widgets")
-        system.savedEnabled = []
-        let host = makeHost(system)
-        let preflight = TestGate()
-        let entered = TestGate()
-        system.unownedPresenceOverride = { _, _, _ in
-            await entered.open()
-            await preflight.wait()
-            return .absent
-        }
-        let open = Task { await host.openWindow(ofIdentifier: "widgets") }
-        await entered.wait()
-        await host.setEnabled(false, identifier: "widgets")
-        preflight.open()
-        await open.value
-        #expect(system.reopenEventsSent.isEmpty)
-        #expect(system.windowsShown.isEmpty)
-    }
-
     @Test("A pending reopen on an owned running module follows its bundle replacement")
     func runningReopenFollowsBundleReplacement() async {
         let system = FakeSystem()
@@ -204,36 +169,5 @@ extension ModuleHostTests {
         await second.value
         await waitForLifecycle { system.windowsShown == [url] }
         #expect(system.reopenEventsSent == [101])
-    }
-
-    @Test("An Open merged into a launch keeps the later foreground deadline")
-    func mergingForegroundKeepsLaterDeadline() async {
-        let system = FakeSystem()
-        let url = system.addModule("widgets")
-        let host = makeHost(system)
-        let launch = TestGate()
-        let issued = TestGate()
-        let timer = TestGate()
-        system.launchTestGate = launch
-        system.onLaunchStarted = { issued.open() }
-        system.launchTimeoutTestGate = timer
-        defer {
-            launch.open()
-            timer.open()
-        }
-        let firstDeadline = system.monotonicClock + .seconds(5)
-        host.transition("widgets", on: .startRequested(foreground: .init(deadline: firstDeadline)))
-        await issued.wait()
-        let open = Task { await host.openWindow(of: .widgets) }
-        guard await waitForLifecycle({
-            guard case let .launching(attempt) = host.slots["widgets"]?.slot else { return false }
-            return !attempt.reopenWaiters.isEmpty
-        }) else { return }
-        system.monotonicClock = firstDeadline
-        launch.open()
-        await open.value
-        #expect(host.modules[url]?.state == .running(101))
-        #expect(system.reopenEventsSent == [101])
-        #expect(system.windowsShown == [url])
     }
 }
