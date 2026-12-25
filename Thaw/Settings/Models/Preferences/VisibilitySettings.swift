@@ -272,7 +272,7 @@ final class VisibilitySettings: SettingsURIHandling {
         }
         Defaults.ifPresent(key: .showOnClick, assign: &showOnClick)
         Defaults.ifPresent(key: .showOnHover, assign: &showOnHover)
-        hoverArea = HoverRevealArea.reading(Defaults.string(forKey: .hoverArea)) ?? hoverArea
+        hoverArea = Defaults.string(forKey: .hoverArea).flatMap(HoverRevealArea.init(rawValue:)) ?? hoverArea
         Defaults.ifPresent(key: .showOnScroll, assign: &showOnScroll)
         Defaults.ifPresent(key: .autoRehide, assign: &autoRehide)
         Defaults.ifPresent(key: .rehideInterval, assign: &rehideInterval)

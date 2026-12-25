@@ -26,7 +26,7 @@ nonisolated struct Bartender7Settings {
 
     /// Older keys first, so a newer key read later for the same setting wins.
     static let rules: [(key: String, area: Bartender7ImportReport.Area, apply: Rule)] = [
-        ("MouseOverMenuBarTogglesBartender", .behavior, { settings, value in settings.setBool(value) { $0.general.showOnHover = $1 } }),
+        ("MouseOverMenuBarTogglesBartender", .behavior, { settings, value in settings.setBool(value) { $0.general.importHover($1) } }),
         ("MouseOverDelay", .behavior, { settings, value in settings.setHoverDelay(value) }),
         ("ShowAllItemsWhenDragging", .behavior, { settings, value in settings.setBool(value) { $0.advanced.showAllSectionsOnUserDrag = $1 } }),
         ("showMenuBarIcon", .behavior, { settings, value in settings.setBool(value) { $0.general.showThawIcon = $1 } }),

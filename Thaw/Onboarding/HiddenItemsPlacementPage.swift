@@ -8,14 +8,15 @@
 import SwiftUI
 import ThawUI
 
-/// The question alone, for someone already set up. Closing its window keeps their settings, and it isn't asked again.
+/// The question alone, for someone already set up. It counts as asked once it shows, so closing its window, or quitting,
+/// keeps their settings and doesn't bring it back.
 struct HiddenItemsPlacementQuestion: View {
     @Environment(AppState.self) private var appState
     let onFinish: () -> Void
 
     var body: some View {
         HiddenItemsPlacementPage(isSetup: false, onContinue: onFinish)
-            .onDisappear { appState.settings.displaySettings.noteAskedForPlacement() }
+            .onAppear { appState.settings.displaySettings.noteAskedForPlacement() }
     }
 }
 
@@ -70,7 +71,8 @@ struct HiddenItemsPlacementPage: View {
             OnboardingContinueButton(title: "Continue", action: apply)
         }
         .onAppear {
-            choice = appState.settings.displaySettings.suggestedPlacement ?? .bar
+            // Only a replayed setup starts on the choice in use; the question alone always suggests the Bar.
+            choice = isSetup ? appState.settings.displaySettings.suggestedPlacement ?? .bar : .bar
             hover = .offered(isOn: appState.settings.visibility.showOnHover, area: appState.settings.visibility.hoverArea)
         }
     }

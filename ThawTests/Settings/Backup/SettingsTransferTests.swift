@@ -94,6 +94,7 @@ struct SettingsTransferTests {
             #expect(imported.automation == nil)
             #expect(imported.appearanceConfiguration.leftMargin == 8)
             #expect(imported.generalSettings.requireOptionForSpacerEdit == true)
+            #expect(imported.generalSettings.hoverArea == .menuBar)
             #expect(copy.associatedDisplayUUID == nil && copy.associatedSpaceKey == nil)
             #expect(throws: TransferFailure.changed) { try transfer.perform(.confirm(review.id), app: app) }
             _ = try transfer.perform(.undo(undo), app: app)

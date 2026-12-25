@@ -26,7 +26,7 @@ nonisolated struct GeneralSettingsSnapshot: Codable {
     var requireOptionForSpacerEdit: Bool?
     var showOnClick: Bool
     var showOnHover: Bool
-    /// Profiles saved before the choice leave the area alone.
+    /// Nil leaves the area alone (HoverRevealArea.saved).
     var hoverArea: HoverRevealArea?
     var showOnScroll: Bool
     var autoRehide: Bool
@@ -145,7 +145,7 @@ nonisolated extension GeneralSettingsSnapshot {
         thawBarLocationOnHotkey = try container.decode(.thawBarLocationOnHotkey, default: Self.defaults.thawBarLocationOnHotkey)
         showOnClick = try container.decode(.showOnClick, default: Self.defaults.showOnClick)
         showOnHover = try container.decode(.showOnHover, default: Self.defaults.showOnHover)
-        hoverArea = HoverRevealArea.reading(try? container.decodeIfPresent(String.self, forKey: .hoverArea))
+        hoverArea = try HoverRevealArea.saved(container.decodeIfPresent(String.self, forKey: .hoverArea), hoverIsOn: showOnHover)
         showOnScroll = try container.decode(.showOnScroll, default: Self.defaults.showOnScroll)
         autoRehide = try container.decode(.autoRehide, default: Self.defaults.autoRehide)
         rehideStrategyRawValue = try container.decode(.rehideStrategyRawValue, default: Self.defaults.rehideStrategyRawValue)

@@ -27,7 +27,7 @@ nonisolated struct SettingsBackupContent: Codable {
     let spaceOverrides: [String: MenuBarAppearanceConfigurationV2]?
     let barLocation: ThawBarLocation
     let temporaryItemPlacement: TemporaryItemPlacement?
-    /// Missing in earlier snapshots, which leave the current choice alone.
+    /// Missing in earlier snapshots.
     let hoverArea: String?
     // Local checkpoints require these four fields. The portable format forbids all four.
     let template: DisplayThawBarConfiguration?
@@ -141,6 +141,10 @@ nonisolated struct SettingsBackupContent: Codable {
         showSearchShortcuts = Defaults.bool(forKey: .showSearchShortcutBar)
     }
 
+    var savedHoverArea: HoverRevealArea? {
+        HoverRevealArea.saved(hoverArea, hoverIsOn: visibility.hover)
+    }
+
     private static func recover<Value>(_ values: [String: Value], limit: Int, validKey: (String) -> Bool) -> [String: Value] {
         let keys = values.keys.filter(validKey).sorted().prefix(limit)
         return keys.reduce(into: [:]) { $0[$1] = values[$1] }
@@ -201,7 +205,7 @@ nonisolated struct SettingsBackupContent: Codable {
         settings.appearance.screenCornerRadius = screenCornerRadius
         settings.thawBar.thawBarLocation = barLocation
         if let temporaryItemPlacement { settings.thawBar.temporaryItemPlacement = temporaryItemPlacement }
-        if let area = HoverRevealArea.reading(hoverArea) { settings.visibility.hoverArea = area }
+        if let savedHoverArea { settings.visibility.hoverArea = savedHoverArea }
         if !portable, let template, let displays, let wideDisplay, let minimumWidth {
             settings.displaySettings.globalConfiguration = template
             settings.displaySettings.assignConfigurations(displays, writeOnly: true)

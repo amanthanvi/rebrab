@@ -23,7 +23,7 @@ struct LiveActivitiesNote: View {
     static func text(hasSwitches: Bool) -> LocalizedStringResource {
         hasSwitches
             ? "macOS manages Live Activities. Choose which apps show them in System Settings › Menu Bar."
-            : "macOS manages Live Activities. Turning them off for each app needs macOS 27.3 or later."
+            : "macOS manages Live Activities. Choosing which apps show them on this Mac needs macOS 27.3 or later."
     }
 
     var body: some View {

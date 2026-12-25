@@ -94,7 +94,8 @@ extension AppState {
     /// recovery window's state alone and the menu bar runs behind it.
     func openLaunchWindow(for stage: OnboardingSequencer.Stage) {
         switch stage {
-        case .none: break
+        // Set up and owed nothing: turning the Bar off later is an answer, not a reason to ask.
+        case .none: settings.displaySettings.noteAskedForPlacement()
         case .placement: openWindow(.permissions)
         case .onboarding, .recovery: openPermissionsWindowOnce()
         }

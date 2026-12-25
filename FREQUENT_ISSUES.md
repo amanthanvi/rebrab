@@ -138,8 +138,8 @@ The Game Mode indicator stays on the menu bar whichever section you put it in.
 - **Shortcuts and Focus.** macOS 27 can hide the Shortcuts item at launch, and the Focus icon may
   not be visible to Rebrab at all.
 - **Live Activities.** macOS manages these. Rebrab can't move them or bring one back on demand, and
-  Standard hiding keeps them off the bar while anything is hidden. macOS 27.3 or later has a switch
-  for each app. Apple explains [how to turn them off](https://support.apple.com/120684).
+  Standard hiding keeps them off the bar while anything is hidden. On macOS 27.3 or later you can
+  choose which apps show them on this Mac. Apple explains [how to turn them off](https://support.apple.com/120684).
 - **CrossOver and Wine tray icons.** Windows apps in CrossOver and Wine report no app identity, and
   hiding depends on one, so Rebrab can't move or hide their items.
 - **Items switched off in System Settings.** macOS 27 has its own switch for each app's menu bar

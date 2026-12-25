@@ -71,8 +71,9 @@ extension DisplaySettingsManager {
         configurations = configurations.mapValues(placement.applied)
     }
 
-    /// Closing the question without answering keeps the settings as they are, and it isn't asked again.
+    /// Settles the question, answered or not, so it never comes back.
     func noteAskedForPlacement() {
+        guard !hasAskedForPlacement else { return }
         store.set(true, forKey: Defaults.Key.hiddenItemsPlacementAsked.rawValue)
     }
 }

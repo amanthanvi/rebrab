@@ -262,6 +262,10 @@ struct ProfileSnapshotPageModelTests {
             #expect(settings.visibility.hoverArea == .menuBar)
             #expect(!ProfileLayoutDiff.settingChanges(current: current, profile: older).contains { $0.key == "hoverArea" })
         }
+        // Hover answered to the whole menu bar when this profile was saved.
+        let hovering = try JSONDecoder().decode(GeneralSettingsSnapshot.self, from: Data(#"{"showOnHover": true}"#.utf8))
+        #expect(hovering.hoverArea == .menuBar)
+
         var icon = current
         icon.hoverArea = .icon
         let changes = ProfileLayoutDiff.settingChanges(current: current, profile: icon)

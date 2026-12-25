@@ -316600,6 +316600,46 @@
         }
       }
     },
+    "macOS manages Live Activities. Choosing which apps show them on this Mac needs macOS 27.3 or later." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "macOS verwaltet Live-Aktivitäten. Um auf diesem Mac auszuwählen, welche Apps sie anzeigen, ist macOS 27.3 oder neuer erforderlich."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "macOS gestiona las actividades en directo. Para elegir qué apps las muestran en este Mac se necesita macOS 27.3 o posterior."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "macOS gère les activités en direct. Pour choisir les apps qui les affichent sur ce Mac, macOS 27.3 ou version ultérieure est nécessaire."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ライブアクティビティは macOS が管理します。この Mac で表示するアプリを選ぶには macOS 27.3 以降が必要です。"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O macOS gerencia as Atividades ao Vivo. Para escolher quais apps as mostram neste Mac, é necessário o macOS 27.3 ou posterior."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "实时活动由 macOS 管理。要在此 Mac 上选择哪些 App 显示实时活动，需要 macOS 27.3 或更高版本。"
+          }
+        }
+      }
+    },
     "macOS manages Live Activities. See what Apple lets you turn off." : {
       "localizations" : {
         "de" : {
@@ -316636,46 +316676,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "实时活动由 macOS 管理。了解 Apple 允许关闭哪些内容。"
-          }
-        }
-      }
-    },
-    "macOS manages Live Activities. Turning them off for each app needs macOS 27.3 or later." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "macOS verwaltet Live-Aktivitäten. Um sie für einzelne Apps zu deaktivieren, ist macOS 27.3 oder neuer erforderlich."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "macOS gestiona las actividades en directo. Para desactivarlas en cada app se necesita macOS 27.3 o posterior."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "macOS gère les activités en direct. Pour les désactiver app par app, macOS 27.3 ou version ultérieure est nécessaire."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "ライブアクティビティは macOS が管理します。アプリごとにオフにするには macOS 27.3 以降が必要です。"
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "O macOS gerencia as Atividades ao Vivo. Para desativá-las em cada app, é necessário o macOS 27.3 ou posterior."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "实时活动由 macOS 管理。要为单个 App 关闭实时活动，需要 macOS 27.3 或更高版本。"
           }
         }
       }

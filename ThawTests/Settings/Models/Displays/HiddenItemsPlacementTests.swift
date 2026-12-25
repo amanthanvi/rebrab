@@ -87,6 +87,20 @@ struct HiddenItemsPlacementTests {
         #expect(try !updatedInstall(configurations).owesPlacementQuestion)
     }
 
+    @Test("A launch that owes nothing settles it, so turning the Bar off later never brings the question up")
+    func laterChangeAsksNothing() throws {
+        let app = AppState()
+        let displays = app.settings.displaySettings
+        // As the Settings page turns it off, which answers no question.
+        func turnBar(_ isOn: Bool) { displays.globalConfiguration = displays.globalConfiguration.withUseThawBar(isOn) }
+        turnBar(false)
+        #expect(displays.owesPlacementQuestion, "an unsettled install with the Bar off is asked")
+        turnBar(true)
+        app.openLaunchWindow(for: .none)
+        turnBar(false)
+        #expect(displays.hiddenItemsPlacement == .menuBar && !displays.owesPlacementQuestion)
+    }
+
     @Test("The notch-only rule is a choice too")
     func notchRuleIsAChoice() throws {
         Defaults.set(true, forKey: .useThawBarOnlyOnNotchedDisplay)

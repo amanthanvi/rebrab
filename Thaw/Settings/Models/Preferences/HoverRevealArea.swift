@@ -30,8 +30,11 @@ nonisolated enum HoverRevealArea: String, CaseIterable, Codable, Identifiable {
         self == .menuBar || !showsIcon
     }
 
-    /// A stored value this build doesn't know reads as no choice, so it never costs a profile its other settings.
-    static func reading(_ raw: String?) -> HoverRevealArea? {
-        raw.flatMap(HoverRevealArea.init(rawValue:))
+    /// The area a saved profile or backup carries, or nil to leave the current one alone. A file from before the choice
+    /// has none; if hover was on in it, hover answered to the whole menu bar. A value this build doesn't know is no
+    /// choice, so it never costs the file its other settings.
+    static func saved(_ raw: String?, hoverIsOn: Bool) -> HoverRevealArea? {
+        guard let raw else { return hoverIsOn ? .menuBar : nil }
+        return HoverRevealArea(rawValue: raw)
     }
 }

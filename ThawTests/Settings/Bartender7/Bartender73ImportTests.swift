@@ -301,13 +301,13 @@ struct Bartender73ImportTests {
         }
     }
 
-    @Test("Bartender's hover answers to the whole menu bar, so an import keeps that reach")
+    @Test("Bartender's hover answers to the whole menu bar, so an import keeps that reach, from its older key and its newer one")
     func hoverKeepsItsReach() {
-        var general = GeneralSettingsSnapshot.defaults
-        general.importHover(false)
-        #expect(!general.showOnHover && general.hoverArea == nil)
-        general.importHover(true)
-        #expect(general.showOnHover && general.hoverArea == .menuBar)
+        for domain: [String: Any] in [["MouseOverMenuBarTogglesBartender": true], ["GoldenGateEmptyMenuBarTrigger": ["hover": [String: Any]()]]] {
+            let general = Bartender7Settings(domain: domain).general
+            #expect(general.showOnHover && general.hoverArea == .menuBar)
+        }
+        #expect(Bartender7Settings(domain: ["MouseOverMenuBarTogglesBartender": false]).general.hoverArea != .menuBar)
     }
 
     @Test("Hover delay is bounded, and only the empty-bar timer sets automatic rehide")
