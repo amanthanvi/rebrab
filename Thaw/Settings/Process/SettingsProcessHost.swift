@@ -82,7 +82,7 @@ final class SettingsProcessHost {
     private var handedOverFrame: CGRect?
     /// Per-generation ordered deduplicated targets requested before that child proves it accepted its parent.
     /// Kept until confirmed by an authenticated child, opened in-app by the host, or handed to caller fallback.
-    var unconfirmedGenerations: [Int: UnconfirmedGeneration] = [:]
+    var unconfirmedGenerations: [Int: [String]] = [:]
     /// Latched whenever a settings child exits with `EX_NOPERM`, avoiding doomed respawns.
     var childAuthRefusedThisLaunch = false
 
@@ -159,9 +159,7 @@ final class SettingsProcessHost {
             return false
         }
         if retiringGeneration != nil {
-            if !deliveredQuit {
-                pendingOpen = PendingOpen(pane: pane, simpleMode: simpleMode, fallbackInApp: fallbackInApp)
-            }
+            pendingOpen = PendingOpen(pane: pane, simpleMode: simpleMode, fallbackInApp: fallbackInApp)
             return true
         }
         return launch(pane: pane)
