@@ -20,7 +20,6 @@ nonisolated struct HotkeyOwner: Hashable, Sendable {
         /// A notch action, keyed `<module>.<action>`.
         case notch
 
-        /// The store this kind of shortcut is saved in.
         func store(defaults: UserDefaults?) -> HotkeyBindingStore {
             let key: Defaults.Key = switch self {
             case .action: .hotkeys

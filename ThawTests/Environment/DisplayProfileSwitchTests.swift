@@ -213,6 +213,8 @@ private final class RecordingTarget: DisplayProfileTarget {
         applied.append(match.id)
         activeProfileID = match.id
     }
+
+    func reconcileDisplayEpisode(displayUUID _: String?, connectedUUIDs _: Set<String>?) {}
 }
 
 @MainActor

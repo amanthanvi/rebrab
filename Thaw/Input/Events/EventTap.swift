@@ -169,22 +169,6 @@ final nonisolated class EventTap: @unchecked Sendable {
     }
 
     #if DEBUG
-    /// Builds an inert tap without opening a Mach port or touching the tap pool, so unit tests
-    /// can exercise tap callbacks on trusted hosts without allocating live Core Graphics taps.
-    init(
-        inertForTestingLabel label: String,
-        callback: @escaping (_ tap: EventTap, _ event: CGEvent) -> CGEvent?
-    ) {
-        self.label = label
-        self.callback = callback
-        self.runLoop = CFRunLoopGetMain()
-        self.creationTypes = [.null]
-        self.creationLocation = .sessionEventTap
-        self.creationPlacement = .headInsertEventTap
-        self.creationOption = .listenOnly
-        state.withLock { $0.isInvalidated = true }
-    }
-
     /// Invokes this tap's private callback directly for unit tests without a Mach port.
     @discardableResult
     func invokeCallbackForTesting(_ event: CGEvent) -> CGEvent? {
