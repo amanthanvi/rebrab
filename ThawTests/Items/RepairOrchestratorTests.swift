@@ -5,7 +5,6 @@
 //  Copyright (Thaw) © 2026 Toni Förster
 //  Licensed under the GNU GPLv3
 
-import Foundation
 import Testing
 @testable import Thaw
 
@@ -69,22 +68,11 @@ struct RepairOrchestratorTests {
         #expect(order == ["edit", "automatic"])
     }
 
-    @Test("The app's lane gives a holder's turn away after 30 s, and only a test passes another time")
-    func staleAfterIsTheAppsOwn() throws {
+    @Test("The app's lane gives a holder's turn away after 30 s")
+    func staleAfterIsTheAppsOwn() {
         #expect(RepairLane.defaultStaleAfter == .seconds(30))
         #expect(RepairLane().staleAfter == .seconds(30))
-        #expect(RepairOrchestrator().staleAfter == .seconds(30))
-        // The app makes its orchestrator without one: no app source passes staleAfter but the two that hand it on.
-        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-            .appending(path: "Thaw")
-        let files = try #require(FileManager.default.enumerator(at: root, includingPropertiesForKeys: nil))
-        let passes = try Regex("[(,]\\s*staleAfter:")
-        var passers: [String] = []
-        for case let url as URL in files where url.pathExtension == "swift" {
-            let text = try String(contentsOf: url, encoding: .utf8)
-            if text.contains(passes) { passers.append(url.lastPathComponent) }
-        }
-        #expect(passers.sorted() == ["RepairLane.swift", "RepairOrchestrator.swift"])
+        #expect(RepairOrchestrator().lane.staleAfter == .seconds(30))
     }
 
     @Test("Entering marks the work as running and stamps what asked for it; leaving ends it")

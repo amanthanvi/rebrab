@@ -129,16 +129,15 @@ extension GroupFolders {
         given: [MenuBarItem],
         completion: (([MenuBarItem]) -> Void)?,
         declined: (() -> Void)? = nil
-    ) -> [MenuBarItem] {
+    ) {
         guard isFolder(.user(id)) else {
             declined?()
-            return []
+            return
         }
         let members = liveMembers(of: group, adding: given)
         dissolving([id], keeping: [], change: nil, folderOff: true) { outcome in
             if case .done = outcome { completion?(members) } else { declined?() }
         }
-        return members
     }
 
     /// The restore's writes, inside the grant so the controller's own check (allowsMove) sees it. A move hiding can't

@@ -168,8 +168,6 @@ enum LayoutEditUndo {
                     pending?.discard()
                     return
                 }
-                // The undo, which runs the inverse. The inverse can wait for Touch ID, so it is registered at the start of the
-                // undo, as the redo, and filled in once it lands (#353).
                 let undo = folderUndo(
                     undoing: isFolder,
                     origin: origin,

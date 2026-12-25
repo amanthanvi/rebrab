@@ -146,20 +146,10 @@ extension MenuBarItemManager {
         }
 
         while true {
-            if itemCache == context.cache {
-                return acceptPreparedCacheScan(
-                    context: context,
-                    running: running,
-                    publicationGeneration: publicationGeneration,
-                    livenessQuitSeq: livenessQuitSeq,
-                    trustAtStart: trustAtStart,
-                    freshIdentifiers: freshIdentifiers,
-                    observationOnly: observationOnly
-                )
-            }
+            let isUnchanged = itemCache == context.cache
 
             // Validate only changed caches to catch garbled reflow scans without retrying stable violations forever.
-            if !observationOnly, !isScanSanityCheckSuspended,
+            if !isUnchanged, !observationOnly, !isScanSanityCheckSuspended,
                let violation = scanSanityViolation(for: context.cache, on: displayID)
             {
                 let maximumSanityAttempts = 2
@@ -205,7 +195,7 @@ extension MenuBarItemManager {
                 freshIdentifiers: freshIdentifiers,
                 observationOnly: observationOnly
             )
-            if accepted, let displayID { recordVisibleControlObservation(items: items, displayID: displayID) }
+            if accepted, !isUnchanged, let displayID { recordVisibleControlObservation(items: items, displayID: displayID) }
             return accepted
         }
     }
@@ -476,9 +466,7 @@ extension MenuBarItemManager {
             lastKnownControlItems = nil
             let controlItems = cacheDividers(on: displayID)
             noteControlRegistration(registration)
-            await MainActor.run {
-                self.areControlItemsMissing = registration.controlsMissing(isSettling: self.barSettling.isSettling)
-            }
+            areControlItemsMissing = registration.controlsMissing(isSettling: barSettling.isSettling)
             MenuBarItemManager.diagLog.debug("cacheItemsRegardless: control item dividers not enumerable on macOS 27 (zero-width => no AX element); synthesized single-section pair so the layout still populates.")
             return (controlItems, items)
         }
@@ -767,9 +755,6 @@ extension MenuBarItemManager {
             MenuBarItemManager.diagLog.debug("cacheItemsRegardless: startup settling active, skipping restore")
             return
         }
-
-        // Retain resolved dividers for synchronous drop-handler pre-seating, which cannot afford another AX walk.
-        await MainActor.run { self.lastKnownControlItems = CacheDividers.live(controlItems) }
 
         // applySavedLayout owns cooldowns; profile apply marks restoring and recaches, while rejection leaves current-cache persistence enabled.
         // Skip post-apply refresh reentry: transient Control Center window-ID churn would otherwise loop on no-op applies.

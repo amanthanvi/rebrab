@@ -84,12 +84,10 @@ extension GroupFolders {
         let notesWhollyUnreadable = unreadableStores.contains(.notes)
             && !(Defaults.store.object(forKey: FolderPriorSections.defaultsKey) is [String: Any])
         groupManager.adoptAfterSetAside()
-        if unreadableStores.contains(.notes) {
-            // Read in part, an unreadable entry is already kept empty (FolderPriorSections.load). Not read at all, every
-            // folder gets one: none can be told from a folder made before notes were kept.
-            for id in folderIDs where notesWhollyUnreadable && priorSections.entry(for: id) == nil {
-                priorSections.replace([:], for: id)
-            }
+        // Read in part, an unreadable entry is already kept empty (FolderPriorSections.load). Not read at all, every
+        // folder gets one: none can be told from a folder made before notes were kept.
+        for id in folderIDs where notesWhollyUnreadable && priorSections.entry(for: id) == nil {
+            priorSections.replace([:], for: id)
         }
         saveAsReadAfterSetAside()
         savePriorSections()
