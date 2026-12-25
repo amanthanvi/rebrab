@@ -41,11 +41,7 @@ struct RevealLockHostUnlockTests {
         gate.presentationOpened(host)
         let selection = LayoutSelectionModel { _ in }
         selection.presentationID = host
-        let scrollView = LayoutBarScrollView(appState: lists.appState, section: .visible, selection: selection)
-        scrollView.translatesAutoresizingMaskIntoConstraints = true
-        scrollView.frame = CGRect(x: 0, y: 0, width: 600, height: 48)
-        let container = try #require(scrollView.documentView?.subviews.lazy.compactMap { $0 as? LayoutBarContainer }.first)
-        container.rebuildViews()
+        let (scrollView, container) = try lists.bar(.visible, selection: selection)
         #expect(!tiles(container).contains(Self.loose), "locked for the host before its Unlock")
         // The bar's own observation has started before anything changes.
         for _ in 0 ..< 20 { await Task.yield() }

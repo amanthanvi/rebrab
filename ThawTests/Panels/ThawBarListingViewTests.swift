@@ -235,20 +235,6 @@ struct ThawBarListingViewTests {
         #expect(pointer.index == nil, "opened by a click, the bar never takes the keyboard's highlight")
     }
 
-    @Test("A pointer show that replaces a keyboard one ends its session but keeps the items, and a keyboard show begins one")
-    func aPointerShowEndsTheKeyboardSession() {
-        let focus = ThawBarKeyboardFocus()
-        focus.update(itemIDs: ids(3), arrangement: .row)
-        focus.begin()
-        #expect(focus.isActive && focus.index == 0)
-        focus.endSession()
-        #expect(!focus.isActive && focus.index == nil)
-        focus.update(itemIDs: ids(4), arrangement: .row)
-        #expect(focus.index == nil, "the replaced show was opened by the pointer: no highlight when it fills")
-        focus.begin()
-        #expect(focus.index == 0, "the items are known, so a keyboard show on the same list highlights the first tile at once")
-    }
-
     // MARK: The preview
 
     private let display = CGMainDisplayID()

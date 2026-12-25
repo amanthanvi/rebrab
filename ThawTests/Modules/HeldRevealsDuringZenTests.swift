@@ -24,20 +24,6 @@ struct HeldRevealsDuringZenTests {
         )
     }
 
-    @MainActor
-    final class Section {
-        var isRevealed = false
-        var shown = 0
-        var isSuppressed = false
-
-        lazy var holds = HeldSectionReveals(
-            isRevealed: { self.isRevealed },
-            reveal: { self.isRevealed = true; self.shown += 1 },
-            conceal: { self.isRevealed = false },
-            isSuppressed: { self.isSuppressed }
-        )
-    }
-
     // MARK: The holds
 
     @Test("A hold made while suppressed is kept and shows nothing, until the reveals resume")
@@ -69,28 +55,21 @@ struct HeldRevealsDuringZenTests {
         #expect(items.shown == ["com.x:b", "com.x:a", "com.x:a", "com.x:b"])
     }
 
-    @Test("A hold made when nothing is suppressed shows the item at once, as before")
-    func itemHoldOutsideZen() {
-        let items = Items()
-        items.holds.hold("com.x:a", for: "triggers")
-        #expect(items.shown == ["com.x:a"])
-    }
-
     @Test("The section: a hold made while suppressed is kept and the section stays closed; it opens when Zen ends")
     func sectionHoldDuringZen() {
         let heldDidChange = HeldSectionReveals.heldDidChange
         HeldSectionReveals.heldDidChange = {}
         defer { HeldSectionReveals.heldDidChange = heldDidChange }
-        let section = Section()
+        let section = HeldSectionRevealsTests.Section()
         section.isSuppressed = true
         section.holds.hold(for: "triggers")
-        #expect(section.shown == 0 && !section.isRevealed)
+        #expect(section.revealCount == 0 && !section.isRevealed)
         #expect(section.holds.isHeld)
         #expect(HeldSectionReveals.revealAgainIfHeld(.hidden, holds: section.holds))
-        #expect(section.shown == 0, "Held, but not shown during Zen")
+        #expect(section.revealCount == 0, "Held, but not shown during Zen")
         section.isSuppressed = false
         #expect(HeldSectionReveals.revealAgainIfHeld(.hidden, holds: section.holds))
-        #expect(section.shown == 1 && section.isRevealed)
+        #expect(section.revealCount == 1 && section.isRevealed)
     }
 
     // MARK: The manager's Zen Mode

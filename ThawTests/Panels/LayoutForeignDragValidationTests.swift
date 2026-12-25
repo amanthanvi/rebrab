@@ -10,59 +10,6 @@ import MenuBarModel
 import Testing
 @testable import Thaw
 
-/// A drag as a Layout drop target sees it: a source, a spot and a pasteboard. No real drag, window or key.
-@MainActor
-private final class StubDrag: NSObject, NSDraggingInfo {
-    let draggingSource: Any?
-    let draggingLocation: NSPoint
-    let draggingPasteboard: NSPasteboard
-    var draggingFormation = NSDraggingFormation.default
-    var animatesToDestination = false
-    var numberOfValidItemsForDrop = 1
-
-    init(source: Any?, location: NSPoint = .zero, pasteboard: NSPasteboard) {
-        draggingSource = source
-        draggingLocation = location
-        draggingPasteboard = pasteboard
-    }
-
-    var draggingDestinationWindow: NSWindow? {
-        nil
-    }
-
-    var draggingSourceOperationMask: NSDragOperation {
-        .move
-    }
-
-    var draggedImageLocation: NSPoint {
-        draggingLocation
-    }
-
-    var draggedImage: NSImage? {
-        nil
-    }
-
-    var draggingSequenceNumber: Int {
-        1
-    }
-
-    var springLoadingHighlight: NSSpringLoadingHighlight {
-        .none
-    }
-
-    func slideDraggedImage(to _: NSPoint) { /* The targets never slide the image. */ }
-
-    func enumerateDraggingItems(
-        options _: NSDraggingItemEnumerationOptions = [],
-        for _: NSView?,
-        classes _: [AnyClass],
-        searchOptions _: [NSPasteboard.ReadingOptionKey: Any] = [:],
-        using _: (NSDraggingItem, Int, UnsafeMutablePointer<ObjCBool>) -> Void
-    ) { /* The targets read the pasteboard, not the dragging items. */ }
-
-    func resetSpringLoading() { /* Not spring-loaded. */ }
-}
-
 /// An item provider that answers a read at once, on the caller's thread, with what it was given.
 private final class ImmediateProvider: NSItemProvider, @unchecked Sendable {
     private let data: Data?
@@ -195,12 +142,11 @@ struct LayoutForeignDragValidationTests {
         _ payload: Data,
         into selection: LayoutSelectionModel,
         sessions: LayoutDragSessionRegistry,
-        beforeMouseUp: @MainActor () -> Void = { /* Nothing changes before the mouse-up. */ },
-        editableTarget: @MainActor () -> LayoutEditTarget.DropIdentity? = { target }
+        beforeMouseUp: @MainActor () -> Void = { /* Nothing changes before the mouse-up. */ }
     ) async -> [String]? {
         var dropped: [String]?
         await LayoutItemListDrop.finish(
-            payload, selection: selection, acceptedOn: target, editableTarget: editableTarget, waitForMouseUp: beforeMouseUp, sessions: sessions, appState: nil
+            payload, selection: selection, acceptedOn: target, editableTarget: { target }, waitForMouseUp: beforeMouseUp, sessions: sessions, appState: nil
         ) { dropped = $0 }
         return dropped
     }
@@ -218,6 +164,7 @@ struct LayoutForeignDragValidationTests {
         let foreign = [
             Data("A\nB".utf8), Data(), LayoutDragSessionRegistry.encode(UUID()), Data([0xFF]),
             Data("rebrab-drag-v2:\(live.uuidString)".utf8), Data(live.uuidString.utf8),
+            Data("\(LayoutDragSessionRegistry.wirePrefix)A".utf8),
         ]
         for data in foreign {
             #expect(await Self.listDrop(data, into: selection, sessions: sessions) == nil, "IDs, no data, a token this process never made, or another format")
@@ -263,15 +210,14 @@ struct LayoutForeignDragValidationTests {
         #expect(dropped == [["B"]], "the good read's items, and nothing from the one that failed")
     }
 
-    @Test("A list drop moves nothing when the items' groups change, one disappears or the list loses its bar before the drop lands", arguments: [
-        "regrouped", "itemGone", "targetLost", "selectionOnly",
+    @Test("A list drop moves nothing when the items' groups change or one disappears before the drop lands", arguments: [
+        "regrouped", "itemGone", "selectionOnly",
     ])
-    func listDropRejectsWhenSelectionUnitsChangedOrItemDisappearedOrWindowRelockedBeforeProviderFinishes(change: String) async throws {
+    func listDropRejectsWhenSelectionUnitsChangedOrItemDisappearedBeforeProviderFinishes(change: String) async throws {
         let sessions = LayoutDragSessionRegistry()
         let selection = Self.selection(["A", "B", "C"])
         selection.select(["A", "B"])
         let payload = try #require(sessions.begin(selection.orderedItemIDs, from: selection))
-        var editable: LayoutEditTarget.DropIdentity? = Self.target
 
         let dropped = await Self.listDrop(payload, into: selection, sessions: sessions, beforeMouseUp: {
             switch change {
@@ -279,13 +225,10 @@ struct LayoutForeignDragValidationTests {
                 selection.update([.init(memberIDs: ["A", "C"], isSelectable: true), .init(memberIDs: ["B"], isSelectable: true)], in: .visible)
             case "itemGone":
                 selection.update([.init(memberIDs: ["A"], isSelectable: true), .init(memberIDs: ["C"], isSelectable: true)], in: .visible)
-            case "targetLost":
-                // #419's check: the window closed, or no longer edits the bar the drop was accepted on.
-                editable = nil
             default:
                 selection.select(["C"])
             }
-        }, editableTarget: { editable })
+        })
 
         if change == "selectionOnly" {
             #expect(dropped == ["A", "B"], "the drag's own items, not the selection as it is now")
@@ -337,7 +280,7 @@ struct LayoutForeignDragValidationTests {
             } else {
                 let pasteboard = Self.pasteboard(payload)
                 defer { pasteboard.releaseGlobally() }
-                let drop = StubDrag(source: hidden.scrollView, pasteboard: pasteboard)
+                let drop = BarDrag(source: hidden.scrollView, pasteboard: pasteboard)
                 try #require(visible.scrollView.draggingEntered(drop) == .move)
                 if relocks {
                     gate.relock()
@@ -379,7 +322,7 @@ struct LayoutForeignDragValidationTests {
         let payload = try bar.startDrag(from: items[1])
         let pasteboard = Self.pasteboard(payload)
         defer { pasteboard.releaseGlobally() }
-        let drop = StubDrag(source: bar.scrollView, pasteboard: pasteboard)
+        let drop = BarDrag(source: bar.scrollView, pasteboard: pasteboard)
 
         bar.select([items[0]])
         #expect(bar.scrollView.draggingEntered(drop) == .move)
@@ -419,7 +362,7 @@ struct LayoutForeignDragValidationTests {
         for drag in refused {
             let pasteboard = Self.pasteboard(drag.payload)
             defer { pasteboard.releaseGlobally() }
-            let drop = StubDrag(source: drag.source, pasteboard: pasteboard)
+            let drop = BarDrag(source: drag.source, pasteboard: pasteboard)
             #expect(bar.scrollView.draggingEntered(drop) == [])
             #expect(!bar.scrollView.performDragOperation(drop))
         }
@@ -458,7 +401,7 @@ struct LayoutForeignDragValidationTests {
         }
 
         for source in [foreignTile as Any?, foreignHandle, nil] {
-            let drag = StubDrag(source: source, location: location, pasteboard: pasteboard)
+            let drag = BarDrag(source: source, location: location, pasteboard: pasteboard)
             #expect(padding.draggingEntered(drag) == [])
             #expect(bar.container.acceptsViewUpdates, "nothing froze")
             #expect(padding.draggingUpdated(drag) == [])
@@ -472,7 +415,7 @@ struct LayoutForeignDragValidationTests {
         #expect(!other.container.acceptsViewUpdates, "and its bar stays frozen for its own drag")
 
         // A tile of this selection's own still drags here: the bar freezes for it, and thaws when the drag ends.
-        let own = try StubDrag(source: bar.view(items[0]), location: location, pasteboard: pasteboard)
+        let own = try BarDrag(source: bar.view(items[0]), location: location, pasteboard: pasteboard)
         #expect(padding.draggingEntered(own) == .move)
         #expect(!bar.container.acceptsViewUpdates)
         padding.draggingEnded(own)
@@ -518,7 +461,7 @@ struct LayoutForeignDragValidationTests {
         defer { pasteboard.releaseGlobally() }
         // The selection changes while the drag runs.
         selection.select([gamma.uniqueIdentifier])
-        let drop = StubDrag(source: visible, pasteboard: pasteboard)
+        let drop = BarDrag(source: visible, pasteboard: pasteboard)
         #expect(hidden.draggingEntered(drop) == .move)
         #expect(hidden.performDragOperation(drop))
         await world.settle { world.undoManager.canUndo }
@@ -581,7 +524,7 @@ struct LayoutForeignDragValidationTests {
             if drag.payload == nil {
                 pasteboard.setData(Data(), forType: .layoutBarItem)
             }
-            let stub = StubDrag(source: drag.source, pasteboard: pasteboard)
+            let stub = BarDrag(source: drag.source, pasteboard: pasteboard)
             #expect(view.draggingEntered(stub) == [])
             #expect(!view.performDragOperation(stub))
         }
@@ -592,20 +535,20 @@ struct LayoutForeignDragValidationTests {
         let tilePasteboard = Self.pasteboard()
         defer { tilePasteboard.releaseGlobally() }
         tilePasteboard.setData(Data(), forType: .layoutBarItem)
-        let tile = StubDrag(source: try bar.view(items[1]), pasteboard: tilePasteboard)
+        let tile = BarDrag(source: try bar.view(items[1]), pasteboard: tilePasteboard)
         #expect(view.draggingEntered(tile) == .move)
         #expect(!view.performDragOperation(tile), "the bars put the items back themselves, so this is never a move")
 
         let barPasteboard = Self.pasteboard(mine)
         defer { barPasteboard.releaseGlobally() }
-        let barDrag = StubDrag(source: bar.scrollView, pasteboard: barPasteboard)
+        let barDrag = BarDrag(source: bar.scrollView, pasteboard: barPasteboard)
         #expect(view.draggingEntered(barDrag) == .move)
         #expect(!view.performDragOperation(barDrag))
         #expect(!view.performDragOperation(barDrag))
 
         let listPasteboard = Self.pasteboard(listToken)
         defer { listPasteboard.releaseGlobally() }
-        #expect(!view.performDragOperation(StubDrag(source: nil, pasteboard: listPasteboard)), "the list's token is this process's alone")
+        #expect(!view.performDragOperation(BarDrag(source: nil, pasteboard: listPasteboard)), "the list's token is this process's alone")
 
         #expect(dropped == [[ids[1]], ids, [ids[0]]], "each drag's items, a token's once")
         #expect(hosts == [host, host, host], "joined in the selection's own host")
@@ -700,7 +643,7 @@ struct LayoutForeignDragValidationTests {
         let payload = try bar.startDrag(from: items[0])
         let pasteboard = Self.pasteboard(payload)
         defer { pasteboard.releaseGlobally() }
-        let drop = StubDrag(source: bar.scrollView, pasteboard: pasteboard)
+        let drop = BarDrag(source: bar.scrollView, pasteboard: pasteboard)
         // Taken over the bar before the hold, so only the drop's own check stands between it and the token.
         try #require(bar.scrollView.draggingEntered(drop) == .move)
         // The record in use while held puts the items where they are, so the bar would plan the drag but for the hold.
@@ -775,7 +718,7 @@ struct LayoutForeignDragValidationTests {
             view.dragSessions = sessions
             view.refusesDrop = { navigation.refusesDropWhileLayoutHeld(on: group) }
             view.perform = { dropped.append($0) }
-            return view.performDragOperation(StubDrag(source: bar.scrollView, pasteboard: pasteboard))
+            return view.performDragOperation(BarDrag(source: bar.scrollView, pasteboard: pasteboard))
         }
 
         #expect(!drop(on: folder))

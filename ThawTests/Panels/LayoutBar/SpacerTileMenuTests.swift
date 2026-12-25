@@ -51,12 +51,6 @@ struct SpacerTileMenuTests {
         }
     }
 
-    private func titles(for item: MenuBarItem) -> [String] {
-        world.seat([item])
-        let menu = LayoutBarItemMenu.menu(subject: .item(item), section: .visible, orderedItems: [item], appState: world.appState)
-        return menu?.items.map(\.title) ?? []
-    }
-
     /// The menu a tile gets, with Simple Mode as given.
     private func menu(for item: MenuBarItem, simpleMode: Bool = false) throws -> NSMenu {
         world.appState.settings.general.simpleMode = simpleMode
@@ -68,9 +62,8 @@ struct SpacerTileMenuTests {
     func entriesOnlyForASpacer() throws {
         defer { removeAll() }
         let id = try addSpacer()
-        world.appState.settings.general.simpleMode = false
 
-        let spacerTitles = titles(for: Self.tile(spacer: id))
+        let spacerTitles = try menu(for: Self.tile(spacer: id)).items.map(\.title)
         #expect(Array(spacerTitles.prefix(2)) == [Self.edit, Self.remove])
 
         let others = [
@@ -80,7 +73,7 @@ struct SpacerTileMenuTests {
             Self.tile(spacer: UUID()),
         ]
         for item in others {
-            let other = titles(for: item)
+            let other = try menu(for: item).items.map(\.title)
             #expect(!other.contains(Self.edit), "\(item.tag)")
             #expect(!other.contains(Self.remove), "\(item.tag)")
         }
@@ -181,7 +174,8 @@ struct SpacerTileMenuTests {
             // Another app's item with a spacer's name, or untitled.
             MenuBarItemTag(namespace: .string("com.example.other"), title: prefix + ids[0].uuidString, instanceIndex: 0),
             MenuBarItemTag(namespace: .string("com.example.other"), title: "Item-0", instanceIndex: 0),
-            // Rebrab's own, but no spacer's: not an id, an id of no spacer, a removed spacer's, a folder's, a control item's.
+            // Rebrab's own, but no spacer's: untitled, not an id, an id of no spacer, a removed spacer's, a folder's, a control item's.
+            MenuBarItemTag(namespace: .string(own), title: "Item-0", instanceIndex: 0),
             MenuBarItemTag(namespace: .string(own), title: prefix + "Item-0", instanceIndex: 0),
             MenuBarItemTag(namespace: .string(own), title: prefix + UUID().uuidString, instanceIndex: 0),
             MenuBarItemTag(namespace: .string(own), title: prefix + removed.uuidString, instanceIndex: 0),
@@ -191,18 +185,6 @@ struct SpacerTileMenuTests {
         for tag in nothing {
             #expect(spacers.spacerID(for: Self.tile(tag)) == nil, "\(tag)")
         }
-    }
-
-    @Test("Rebrab's own untitled tile (Item-0) gets no spacer actions: its window can't say which spacer it is")
-    func untitledTileGetsNothing() throws {
-        defer { removeAll() }
-        _ = try addSpacer()
-        let untitled = Self.tile(MenuBarItemTag(namespace: .string(ThawMenuBarIdentity.bundleIdentifier), title: "Item-0", instanceIndex: 0))
-
-        #expect(spacers.spacerID(for: untitled) == nil)
-        let entries = try menu(for: untitled).items.map(\.title)
-        #expect(!entries.contains(Self.edit))
-        #expect(!entries.contains(Self.remove))
     }
 
     @Test("Edit Spacer… for a spacer gone since its menu was built asks Settings for nothing")

@@ -116,8 +116,6 @@ struct LayoutBarItemMenuTests {
         let group = try #require(world.appState.itemGroupManager.resolvedGroups(for: pair).first)
         let name = world.appState.itemGroupManager.displayName(for: group, in: pair, isScreened: { _ in false })
         let menu = try #require(LayoutBarItemMenu.menu(subject: .group(group), section: .visible, orderedItems: pair, appState: world.appState))
-        // By title, not only by count, so an entry swapped for another, or a removed one, still fails here (#398).
-        #expect(menu.items.count == 2)
         #expect(menu.items.map(\.title) == [String(localized: "Show “\(name)” as a Folder"), String(localized: "Ungroup “\(name)”")])
         #expect(!menu.items.contains { $0.title == String(localized: "Show When Its Icon Changes") })
     }

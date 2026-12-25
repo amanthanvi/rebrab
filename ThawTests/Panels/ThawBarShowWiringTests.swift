@@ -42,11 +42,7 @@ struct ThawBarShowWiringTests {
         panel.dismissesOnOutsideClick = false
         // The real placement and show, with the entrance's fade-in and the keys taken out: the panel is treated as it is ordered,
         // and what it would ask the window system for is recorded. A test never makes a nonactivating panel key (WindowTripwire).
-        panel.showing.environment.present = { panel, remainsCurrent in
-            guard remainsCurrent() else { return }
-            OffDesktop.treat(panel)
-            panel.orderFrontRegardless()
-        }
+        OffDesktop.installPresenter(on: panel)
         panel.showing.environment.makeKey = { _ in
             keyAsks.count += 1
             keyAsks.isKey = true

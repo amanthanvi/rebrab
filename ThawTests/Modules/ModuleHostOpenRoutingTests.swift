@@ -31,15 +31,6 @@ struct ModuleHostOpenRoutingTests {
         return host
     }
 
-    private func waitFor(sourceLocation: SourceLocation = #_sourceLocation, _ condition: () -> Bool) async -> Bool {
-        for _ in 0 ..< 50000 {
-            if condition() { return true }
-            await Task.yield()
-        }
-        Issue.record("The expected lifecycle event did not arrive", sourceLocation: sourceLocation)
-        return false
-    }
-
     @Test("A settings-process Open during crash backoff joins the scheduled restart and launches only when it ends")
     func settingsOpenJoinsTheScheduledRestart() async throws {
         let system = FakeSystem()
@@ -61,7 +52,7 @@ struct ModuleHostOpenRoutingTests {
 
         let feature = SettingsAppFeature.modules(host: host, profiles: ProfilesFeature())
         try feature.commands[ModulesLink.start]?(#require(SettingsLinkPayload.encode(ModulesLink.Start(identifier: "widgets"))))
-        _ = await waitFor {
+        await waitForLifecycle {
             if case .idle(.restarting(_, _?), _, _) = host.slots["widgets"]?.slot { return true }
             return system.launchesBegun > 1
         }
@@ -77,8 +68,8 @@ struct ModuleHostOpenRoutingTests {
         #expect(system.waits == [30])
 
         releaseBackoff.open()
-        guard await waitFor({ host.modules[url]?.state == .running(102) }) else { return }
-        _ = await waitFor { system.reopenEventsSent == [102] }
+        guard await waitForLifecycle({ host.modules[url]?.state == .running(102) }) else { return }
+        await waitForLifecycle { system.reopenEventsSent == [102] }
         #expect(system.launchesBegun == 2)
     }
 
@@ -124,8 +115,8 @@ struct ModuleHostOpenRoutingTests {
 
         releasePreflight.open()
         releaseBackoff.open()
-        guard await waitFor({ host.modules[url]?.state == .running(102) }) else { return }
-        _ = await waitFor { system.reopenEventsSent == [102] }
+        guard await waitForLifecycle({ host.modules[url]?.state == .running(102) }) else { return }
+        await waitForLifecycle { system.reopenEventsSent == [102] }
         #expect(system.windowsShown == [url])
         #expect(system.launchesBegun == 2)
     }
@@ -138,12 +129,12 @@ struct ModuleHostOpenRoutingTests {
         await host.start(url)
         let identity = try #require(host.runningInstance(for: "widgets")?.identity)
         system.exit(identity)
-        guard await waitFor({ host.modules[url]?.state == .gaveUp }) else { return }
+        guard await waitForLifecycle({ host.modules[url]?.state == .gaveUp }) else { return }
         #expect(system.waits.isEmpty)
 
         await host.openWindow(of: .widgets)
-        guard await waitFor({ host.modules[url]?.state == .running(102) }) else { return }
-        _ = await waitFor { system.reopenEventsSent == [102] }
+        guard await waitForLifecycle({ host.modules[url]?.state == .running(102) }) else { return }
+        await waitForLifecycle { system.reopenEventsSent == [102] }
         #expect(system.launchesBegun == 2)
     }
 }
