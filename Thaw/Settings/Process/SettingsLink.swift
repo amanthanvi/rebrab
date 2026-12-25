@@ -36,8 +36,7 @@ nonisolated enum SettingsLinkMessage: Codable, Equatable, Sendable {
 }
 
 nonisolated extension SettingsLinkMessage {
-    // A 16 MiB Profiles import is base64 inside the action and again in its request.
-    // Even doubling the inner base64 for escaped slashes leaves room below this shared ceiling.
+    /// The largest line either process reads; `SettingsLinkBudget` narrows it for each message.
     static let maximumLineBytes = 64 * 1024 * 1024
 
     /// The frame limit of the link a reply is being built for. The host sets it to its endpoint's while an immediate

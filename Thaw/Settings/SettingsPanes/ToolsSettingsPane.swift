@@ -27,8 +27,6 @@ struct ToolsSettingsPane: View {
     @State private var statusAction: MaintenanceToolAction?
     @State private var errorMessage: String?
     @State private var failedAction: MaintenanceToolAction?
-    // The backups list reloads on this rather than watching the folder: a rebuild and a restore are the
-    // only things on this pane that write a backup.
     @State private var tab = TroubleshootingTab.diagnostics
     /// Bumped after a tool that saves a layout backup, so the list reloads.
     @State private var backupsRefresh = 0

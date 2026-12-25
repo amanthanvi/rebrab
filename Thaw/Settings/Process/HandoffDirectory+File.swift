@@ -24,12 +24,11 @@ nonisolated extension HandoffDirectory {
         name.hasPrefix("import-") && canonicalUUID(String(name.dropFirst("import-".count))) != nil
     }
 
-    /// Creates `import-<id>` (`O_CREAT | O_EXCL | O_NOFOLLOW`, `0600`), records its identity from the descriptor, writes data
-    /// through that descriptor and closes it, and only then runs `during` (r7 §2). An inner `defer` closes the descriptor on
-    /// every path; a failed `close` fails the handoff, isn't retried, and the descriptor counts as closed either way. Once the
-    /// identity is recorded, a `defer` removes the name on every way out (success, failure, cancellation) only if
-    /// `fstatat(NOFOLLOW)` still shows that identity, reading `dirFD` when it runs; `ENOENT`, after the host claimed the file,
-    /// is normal. If the first `fstat` fails, nothing is recorded and the name is left for `release` or the sweep.
+    /// Creates `import-<id>`, writes data to it, closes it, and only then runs `during` (r7 §2). A failed `close` fails the
+    /// handoff and isn't retried: the descriptor counts as closed either way. However this ends, the name is removed only if it
+    /// is still the file made here; finding none is normal, since the host unlinks the file it claims. `dirFD` is read when that
+    /// removal runs, since `release` may close it meanwhile. If the first `fstat` fails, the name is left for `release` or the
+    /// sweep.
     func withHandoffFile<T>(
         _ id: UUID,
         writing data: Data,
@@ -83,11 +82,9 @@ nonisolated extension HandoffDirectory {
         if let failure { throw .io(failure) }
     }
 
-    /// The host's read of `import-<id>`, once (r3 §6). It opens the name `O_RDONLY | O_NONBLOCK | O_NOFOLLOW`, so a FIFO can't
-    /// block it, and takes the file only if the descriptor is a regular file of the user's own with no group or other access,
-    /// one link and at most maxBytes; `fstatat(NOFOLLOW)` must still show that file. It unlinks the name before it reads, and a
-    /// failed unlink refuses. A refusal never unlinks: the name then belongs to something not verified. `betweenOpenAndCompare`
-    /// runs after the open (tests swap the name there).
+    /// The host's read of `import-<id>`, once (r3 §6). `O_NONBLOCK` keeps a FIFO from blocking it, and the name is unlinked before
+    /// the read. A refusal never unlinks: the name then belongs to something not verified. `betweenOpenAndCompare` runs after the
+    /// open (tests swap the name there).
     func readHandoffFile(
         _ id: UUID,
         maxBytes: Int = ProfileImportPolicy.maxBytes,
