@@ -218,11 +218,7 @@ extension LayoutBarScrollView: NSDraggingSource {
     }
 
     func draggingSession(_: NSDraggingSession, endedAt _: NSPoint, operation _: NSDragOperation) {
-        endSelectionDrag()
-    }
-
-    /// The drag this bar started is over: its token serves at most one late drop, as a list's provider delivers.
-    private func endSelectionDrag() {
+        // The drag this bar started is over: its token serves at most one late drop, as a list's provider delivers.
         dragSessions.end(dragPayload)
         dragPayload = nil
     }

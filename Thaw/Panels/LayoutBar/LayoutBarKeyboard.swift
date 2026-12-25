@@ -243,7 +243,7 @@ enum LayoutBarKeyboard {
         )
         guard newOrder.map(\.tag) != items.map(\.tag) else { return }
         // The focused item, or its group, is what moved: never a neighbour it stepped past.
-        applySectionOrder(newOrder, previousOrder: items, moved: memberIndices.map { items[$0] }, section: section, appState: appState, undoManager: appState.layoutUndo, actionName: moveActionName(items[index], appState))
+        applySectionOrder(newOrder, previousOrder: items, moved: memberIndices.map { items[$0] }, section: section, appState: appState, undoManager: appState.layoutUndo, actionName: LayoutSectionMoveUndo.actionName(moving: items[index], appState: appState))
         announce(
             direction == .left
                 ? String(localized: "Moved \(view.item.displayName) left")
@@ -417,10 +417,6 @@ enum LayoutBarKeyboard {
     }
 
     // MARK: Helpers
-
-    private static func moveActionName(_ item: MenuBarItem, _ appState: AppState) -> String {
-        LayoutSectionMoveUndo.actionName(moving: item, appState: appState)
-    }
 
     private static func announce(_ message: String) {
         NSAccessibility.post(

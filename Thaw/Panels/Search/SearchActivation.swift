@@ -27,19 +27,10 @@ nonisolated enum SearchActivation: Equatable, CaseIterable, Sendable {
 
     /// The activation for Return held with modifiers, or nil when the combination means nothing.
     init?(returnKeyModifiers modifiers: Modifiers) {
-        if modifiers.isEmpty {
-            self = .click
-        } else if modifiers == .command {
-            self = .rightClick
-        } else if modifiers == .shift {
-            self = .showOnly
-        } else if modifiers == .option {
-            self = .optionClick
-        } else if modifiers == [.option, .command] {
-            self = .optionRightClick
-        } else {
+        guard let match = Self.allCases.first(where: { Modifiers(nsEventFlags: $0.returnKeyModifiers) == modifiers }) else {
             return nil
         }
+        self = match
     }
 
     /// The modifier keys' glyphs to show beside Return, empty for the plain key.

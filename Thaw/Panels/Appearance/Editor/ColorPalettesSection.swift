@@ -26,19 +26,13 @@ enum ColorSwatchImage {
     }
 }
 
-/// Where a saved color can be put to use in the look being edited.
-enum SavedColorTarget {
-    case shapeFill
-    case background
-}
-
 /// Saved colors grouped in named palettes. Each color copies out as hex, CSS, NSColor, UIColor
 /// or a SwiftUI Color, and can be used as the shape fill or background color.
 struct ColorPalettesSection: View {
     @Binding var palettes: [ColorPalette]
     /// Whether a shape exists to take a shape fill.
     let canFillShape: Bool
-    let use: (SavedColor, SavedColorTarget) -> Void
+    let use: (SavedColor, AppearanceFillKind) -> Void
 
     var body: some View {
         ThawSection {
@@ -67,7 +61,7 @@ struct ColorPalettesSection: View {
 private struct PaletteRow: View {
     @Binding var palette: ColorPalette
     let canFillShape: Bool
-    let use: (SavedColor, SavedColorTarget) -> Void
+    let use: (SavedColor, AppearanceFillKind) -> Void
     let delete: () -> Void
 
     @State private var draft = Color.accentColor
@@ -78,7 +72,7 @@ private struct PaletteRow: View {
     init(
         palette: Binding<ColorPalette>,
         canFillShape: Bool,
-        use: @escaping (SavedColor, SavedColorTarget) -> Void,
+        use: @escaping (SavedColor, AppearanceFillKind) -> Void,
         delete: @escaping () -> Void
     ) {
         _palette = palette
@@ -90,9 +84,7 @@ private struct PaletteRow: View {
 
     /// Commits the typed name through rename, which trims it and keeps the old name when it is blank.
     private func commitName() {
-        var palettes = [palette]
-        palettes.rename(palette.id, to: nameDraft)
-        palette = palettes[0]
+        palette.rename(to: nameDraft)
         nameDraft = palette.name
     }
 
@@ -113,9 +105,7 @@ private struct PaletteRow: View {
                     .labelsHidden()
                 Button("Save Color") {
                     guard let color = SavedColor(NSColor(draft).cgColor) else { return }
-                    var palettes = [palette]
-                    palettes.add(color, toPalette: palette.id)
-                    palette = palettes[0]
+                    palette.add(color)
                 }
                 .disabled(palette.colors.count >= [ColorPalette].maximumColorsPerPalette)
                 .accessibilityLabel("Save color to \(palette.name)")
@@ -160,9 +150,7 @@ private struct PaletteRow: View {
             Button("Use as Background") { use(color, .background) }
             Divider()
             Button("Remove Color", role: .destructive) {
-                var palettes = [palette]
-                palettes.remove(colorID: color.id, fromPalette: palette.id)
-                palette = palettes[0]
+                palette.colors.removeAll { $0.id == color.id }
             }
         } label: {
             // A borderless menu draws its label as a menu button title and image, so a SwiftUI shape there

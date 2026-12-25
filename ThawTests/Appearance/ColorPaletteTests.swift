@@ -141,20 +141,18 @@ struct ColorPaletteTests {
     }
 
     @Test("A palette keeps each color once, up to its limit")
-    func colorsAreUniqueAndBounded() throws {
-        var palettes = [ColorPalette]()
-        let created = palettes.addPalette()
-        let id = try #require(created)
-        let firstAdded = palettes.add(orange, toPalette: id)
-        let duplicateAdded = palettes.add(SavedColor(red: 1, green: 0.5, blue: 0), toPalette: id)
+    func colorsAreUniqueAndBounded() {
+        var palette = ColorPalette(name: "A")
+        let firstAdded = palette.add(orange)
+        let duplicateAdded = palette.add(SavedColor(red: 1, green: 0.5, blue: 0))
         #expect(firstAdded)
         #expect(!duplicateAdded)
-        #expect(palettes[0].colors.count == 1)
+        #expect(palette.colors.count == 1)
 
         for index in 0 ..< ([ColorPalette].maximumColorsPerPalette + 5) {
-            palettes.add(SavedColor(red: Double(index) / 100, green: 0, blue: 1), toPalette: id)
+            palette.add(SavedColor(red: Double(index) / 100, green: 0, blue: 1))
         }
-        #expect(palettes[0].colors.count == [ColorPalette].maximumColorsPerPalette)
+        #expect(palette.colors.count == [ColorPalette].maximumColorsPerPalette)
     }
 
     @Test("The number of palettes is bounded")
@@ -168,18 +166,14 @@ struct ColorPaletteTests {
         #expect(extra == nil)
     }
 
-    @Test("Colors and palettes remove by id, and a blank name keeps the old one")
+    @Test("Palettes remove by id, and a blank name keeps the old one")
     func removalAndRename() throws {
         var palettes = [ColorPalette]()
         let created = palettes.addPalette(named: "A")
         let id = try #require(created)
-        palettes.add(orange, toPalette: id)
-        palettes.remove(colorID: orange.id, fromPalette: id)
-        #expect(palettes[0].colors.isEmpty)
-
-        palettes.rename(id, to: "   ")
+        palettes[0].rename(to: "   ")
         #expect(palettes[0].name == "A")
-        palettes.rename(id, to: "  Brand ")
+        palettes[0].rename(to: "  Brand ")
         #expect(palettes[0].name == "Brand")
 
         palettes.removePalette(id)
