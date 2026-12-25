@@ -269,34 +269,11 @@ extension MenuBarItemManager {
             )
         }
 
-        // An item dragged out of a hidden section is still seated among the
-        // hidden icons; the pane drag cannot move it while concealed, so this
-        // pass places it.
-        var strandNeedsRetry = false
         guard !writing.userWorkIsWaiting else {
             MenuBarItemManager.diagLog.debug("post-restriction repair: stepping aside for user work before the strand repair")
             return true
         }
-        do {
-            let controlItemWindowIDs = liveControlItemWindowIDs()
-            let strand = await repairVisibleItemsSeatedAmongHidden(
-                liveItems: liveItems,
-                controller: controller,
-                experimentalSystemItemHiding: appState.settings.layout.enableExperimentalSystemItemHiding,
-                hiddenControlItemWindowID: controlItemWindowIDs.hidden,
-                alwaysHiddenControlItemWindowID: controlItemWindowIDs.alwaysHidden,
-                whileRevealing: nil,
-                permit: permit
-            )
-            guard !strand.aborted else { return false }
-            liveItems = strand.items
-            strandNeedsRetry = strand.strandsRemaining
-            if strandNeedsRetry {
-                MenuBarItemManager.diagLog.info(
-                    "post-restriction repair: visible boundary strands remain; re-entering"
-                )
-            }
-        }
+        guard !arrangementIsManual, !barSettling.isSettling, !isUserArrangingMenuBar, !Task.isCancelled else { return false }
 
         // Every write is done. What follows reads the result, so the next pass need not wait for it.
         writing.end(permit)
@@ -307,10 +284,9 @@ extension MenuBarItemManager {
         guard !Task.isCancelled else { return false }
         appState.hidEventManager.refreshMenuBarItemBoundsLookup()
 
-        // No pulse, so nothing to confirm and no second read of the bar. A strand attempted
-        // above keeps the loop alive, since the agent needs a beat to re-seat it.
+        // No pulse, so nothing to confirm and no second read of the bar.
         guard needsPulse else {
-            return strandNeedsRetry
+            return false
         }
 
         let afterItems = await MenuBarItem.getMenuBarItems(option: .activeSpace)
@@ -342,7 +318,7 @@ extension MenuBarItemManager {
                 afterParkedIDs.contains($0.windowID)
         }
 
-        return stillParked || !blankTags.isEmpty || strandNeedsRetry
+        return stillParked || !blankTags.isEmpty
     }
 
     private func unparkAnchorAmong(
