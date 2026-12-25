@@ -18,6 +18,7 @@ struct HeldSectionRevealsTests {
         var isRevealed = false
         var revealCount = 0
         var concealCount = 0
+        var isSuppressed = false
 
         lazy var holds = HeldSectionReveals(
             isRevealed: { self.isRevealed },
@@ -28,7 +29,8 @@ struct HeldSectionRevealsTests {
             conceal: {
                 self.isRevealed = false
                 self.concealCount += 1
-            }
+            },
+            isSuppressed: { self.isSuppressed }
         )
     }
 

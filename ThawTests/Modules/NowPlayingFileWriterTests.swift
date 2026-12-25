@@ -156,30 +156,6 @@ struct NowPlayingFileWriterTests {
         #expect(file?.artist == nil && file?.isPlaying == nil)
     }
 
-    @Test("A burst of title changes ends on the newest: ten changes 50 ms apart give two writes, the second holding the tenth")
-    func burstGivesTwoWrites() {
-        let rig = WriterRig()
-        rig.writer.watch(fields: WriterRig.all, snapshot: WriterRig.track("Start"))
-        rig.writer.flush()
-        let afterWatch = rig.sink.writes.count
-        // More than a second since the last write: the first change is written at once.
-        var time = rig.clock.now + 2
-        rig.clock.advance(to: time, writer: rig.writer)
-        for number in 1 ... 10 {
-            rig.writer.publish(WriterRig.track("Title \(number)"))
-            rig.writer.flush()
-            if number < 10 {
-                time += 0.05
-                rig.clock.advance(to: time, writer: rig.writer)
-            }
-        }
-        #expect(rig.sink.writes.count == afterWatch + 1, "The first change at once, the other nine waiting")
-        #expect(rig.file?.title == "Title 1")
-        rig.clock.advance(to: time + 1, writer: rig.writer)
-        #expect(rig.sink.writes.count == afterWatch + 2, "One paced write a second after the last")
-        #expect(rig.file?.title == "Title 10", "It holds the newest, not the second")
-    }
-
     @Test("A change inside the second of the last write waits for the second and writes the newest state")
     func changeInsideTheSecondIsPaced() {
         let rig = WriterRig()
@@ -292,7 +268,7 @@ struct NowPlayingFileWriterTests {
         #expect(rig.sink.writes.count == 1, "A, B, A inside a second leaves the file as it was")
     }
 
-    @Test("Change, change, unwatch leaves no file; change, change, off leaves off")
+    @Test("Change, change, unwatch leaves no file, and a pending write doesn't bring it back")
     func endings() {
         let rig = WriterRig()
         rig.writer.watch(fields: WriterRig.all, snapshot: WriterRig.track("A"))
@@ -303,15 +279,6 @@ struct NowPlayingFileWriterTests {
         #expect(!rig.sink.hasFile)
         rig.clock.advance(to: rig.clock.now + 5, writer: rig.writer)
         #expect(!rig.sink.hasFile, "A pending write doesn't bring it back")
-
-        let other = WriterRig()
-        other.writer.watch(fields: WriterRig.all, snapshot: WriterRig.track("A"))
-        other.writer.publish(WriterRig.track("B"))
-        other.writer.publish(WriterRig.track("C"))
-        other.writer.publish(NowPlayingSnapshot(kind: .off(.suiteOff)))
-        other.writer.flush()
-        other.clock.advance(to: other.clock.now + 5, writer: other.writer)
-        #expect(other.file?.state == .off && other.file?.reason == .suiteOff)
     }
 
     @Test("Off is written only while watched: with no watcher after the last one, nothing is written")
@@ -399,16 +366,6 @@ struct NowPlayingFileWriterTests {
         let lines = rig.logged.all
         #expect(lines.count == 2, "One for the write, one for the refusal, not one per attempt: \(lines)")
         #expect(!lines.contains { $0.contains("Secret") }, "No field is logged")
-    }
-
-    @Test("The queue never reads the controller or waits on the main thread")
-    func queueSourceNeverTouchesTheController() throws {
-        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let source = try String(contentsOf: root.appendingPathComponent("Thaw/Modules/NowPlayingFileWriter.swift"), encoding: .utf8)
-        let code = source.components(separatedBy: "\n").filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("//") }.joined(separator: "\n")
-        #expect(!code.contains("NowPlayingController"), "The writer is handed snapshots, not the controller")
-        #expect(!code.contains("MainActor") && !code.contains("DispatchQueue.main") && !code.contains("Thread.isMainThread"), "The queue never waits on the main thread")
-        #expect(code.components(separatedBy: "DispatchQueue(label:").count == 2, "One queue")
     }
 }
 

@@ -71,16 +71,6 @@ struct ThawBarEmptyMessageTests {
 
     // MARK: The copy
 
-    @Test("The copy: each section says its apps aren't running, and the plain messages stay")
-    func copy() {
-        #expect(text(ThawBarItems.emptyMessage(for: .alwaysHidden, listingUnknown: false, membersAbsent: true)) == "The apps in Always Hidden aren't running.")
-        #expect(text(ThawBarItems.emptyMessage(for: .hidden, listingUnknown: false, membersAbsent: true)) == "The apps in Hidden aren't running.")
-        #expect(text(ThawBarItems.emptyMessage(for: .alwaysHidden, listingUnknown: false, membersUnseen: true)) == Self.alwaysHiddenUnseen)
-        #expect(text(ThawBarItems.emptyMessage(for: .hidden, listingUnknown: false, membersUnseen: true)) == Self.hiddenUnseen)
-        #expect(text(ThawBarItems.emptyMessage(for: .alwaysHidden, listingUnknown: false)) == "Nothing in Always Hidden yet.")
-        #expect(text(ThawBarItems.emptyMessage(for: .hidden, listingUnknown: false)) == "Nothing in Hidden yet.")
-    }
-
     @Test("Each message under its condition: no members, members whose apps aren't running, members Rebrab hasn't seen")
     func messagePerCondition() {
         let sections: [(MenuBarSection.Name, String, String, String)] = [

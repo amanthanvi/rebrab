@@ -38,6 +38,8 @@ struct RevealLockPresentationHostTests {
 
         host.open()
         #expect(gate.presentations.isOpen(host.id))
+        #expect(!gate.presentations.isOpen(nil))
+        #expect(!gate.presentations.isOpen(UUID()), "a host that never opened isn't open with it")
         await gate.unlockForPresentation([.hidden], presentationID: host.id) { granted(gate) }
         #expect(!gate.isLocked(.hidden, for: host.id), "unlocked while open")
 
@@ -59,19 +61,6 @@ struct RevealLockPresentationHostTests {
         #expect(modifier.contains(".onAppear { host.open() }"), "opened as it appears")
         #expect(modifier.contains(".onDisappear { host.close() }"), "closed as it goes")
         #expect(!modifier.contains("presentationOpened") && !modifier.contains("presentationClosed"), "only through the host")
-    }
-
-    @Test("Unlock is off for a host that isn't open: none, one never opened, or one that closed")
-    func unlockNeedsAnOpenHost() {
-        let presentations = RevealLockPresentations()
-        let id = UUID()
-        #expect(!presentations.isOpen(nil))
-        #expect(!presentations.isOpen(id))
-        presentations.open(id)
-        #expect(presentations.isOpen(id))
-        #expect(!presentations.isOpen(UUID()))
-        presentations.close(id)
-        #expect(!presentations.isOpen(id))
     }
 
     @Test("The Layout popover's close ends the panel unless show() has already made the next popover")

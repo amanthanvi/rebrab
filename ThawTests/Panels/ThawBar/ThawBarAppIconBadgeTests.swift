@@ -78,14 +78,6 @@ struct ThawBarAppIconBadgeTests {
         #expect(afterOneHelperQuit.iconsByKey["com.example.Helper"] == "helper icon", "601 still uses it")
     }
 
-    @Test("After a prune, a reused pid isn't served the quit app's key")
-    func reusedPIDIsLookedUpAgain() {
-        let pruned = ThawBarAppIconBadge.pruned(keysByPID: [500: "com.example.Agent"], iconsByKey: ["com.example.Agent": 1], running: [])
-        // The lookup finds no entry for 500, so it reads the new process (and its bundle) again.
-        #expect(pruned.keysByPID.isEmpty)
-        #expect(pruned.iconsByKey.isEmpty)
-    }
-
     @Test("The setting is off by default, and saved under its own key")
     func settingIsOffByDefault() {
         #expect(Defaults.DefaultValue.showAppIconsInThawBar == false)

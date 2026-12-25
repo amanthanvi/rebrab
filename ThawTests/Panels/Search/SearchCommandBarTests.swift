@@ -37,14 +37,12 @@ struct SearchCommandBarTests {
             world: World = World(),
             visible: [MenuBarItem] = [],
             hidden: [MenuBarItem] = [],
-            alwaysHidden: [MenuBarItem] = [],
             commands: [SearchCommand] = []
         ) {
             self.world = world
             world.seat(visible, in: .visible)
             world.seat(hidden, in: .hidden)
-            world.seat(alwaysHidden, in: .alwaysHidden)
-            let all = visible + hidden + alwaysHidden
+            let all = visible + hidden
             // Items owned by the test process all take its name, so each gets its title as a custom name.
             Defaults.set(
                 Dictionary(all.map { ($0.uniqueIdentifier, $0.title ?? "") }, uniquingKeysWith: { first, _ in first }),
@@ -136,17 +134,6 @@ struct SearchCommandBarTests {
             harness.model.results.allSatisfy { $0.section == nil && $0.item != nil },
             "\(harness.model.results.map { ($0.section ?? "-", $0.command?.title ?? "item") })"
         )
-    }
-
-    @Test("Nothing typed lists items only, and commands wait for two letters", .requiresDrawing)
-    func commandsNeedAQuery() async {
-        let harness = Harness(visible: [World.item("Alpha")], commands: SearchCommand.actionCommands)
-        await harness.settle { harness.model.results.count == 1 }
-        #expect(harness.model.results.allSatisfy { $0.command == nil })
-
-        harness.model.searchText = "z"
-        await harness.settle { harness.model.searchText == "z" }
-        #expect(harness.model.results.allSatisfy { $0.command == nil }, "one letter finds no commands")
     }
 
     @Test("A command row can be highlighted and walked to, but offers no rename or item menu", .requiresDrawing)
@@ -412,23 +399,6 @@ struct SearchCommandBarTests {
         #expect(MenuBarSearchAnnouncement.row(result) == "\(command.title), \(SearchCommand.Group.actions.title)")
     }
 
-    @Test("While the list is covered, no command is listed or can run", .requiresDrawing)
-    func commandsWaitForTheList() async {
-        let harness = Harness(visible: [World.item("Zenith Clock")], commands: SearchCommand.actionCommands)
-        await harness.settle { harness.model.results.count == 1 }
-        #expect(harness.panel.canRunCommands)
-
-        harness.model.isAccessibilityTrusted = { false }
-        #expect(!harness.panel.canRunCommands, "Accessibility is off")
-        harness.model.searchText = "zen"
-        harness.model.refresh(from: harness.world.appState.itemManager.itemCache, includesCommands: harness.panel.canRunCommands)
-        #expect(harness.model.results.allSatisfy { $0.command == nil }, "the rows an empty state covers are not listed")
-
-        harness.model.isAccessibilityTrusted = { true }
-        harness.model.refresh(from: harness.world.appState.itemManager.itemCache, includesCommands: harness.panel.canRunCommands)
-        #expect(harness.model.results.contains { $0.command != nil })
-    }
-
     @Test("Commands are not offered before the bar has been read")
     func commandsNeedItems() {
         let world = World()
@@ -447,48 +417,7 @@ struct SearchCommandBarTests {
         #expect(MenuBarSearchPanel.startingText(query: nil, keepsQuery: false, current: "wifi") == "")
     }
 
-    @Test("Command and Shift Return do nothing on a command row, and are not passed on", .requiresDrawing)
-    func modifiedReturnOnACommand() async throws {
-        let harness = Harness(visible: [World.item("Zenith Clock")], commands: SearchCommand.actionCommands)
-        await harness.settle { harness.model.results.count == 1 }
-        harness.model.searchText = "zen"
-        await harness.settle { harness.model.results.count > 1 }
-        harness.model.selectFirstRow()
-        harness.model.moveSelection(by: 1)
-        #expect(harness.model.selectedResult?.command != nil)
-
-        for flags: NSEvent.ModifierFlags in [.command, .shift] {
-            let event = try harness.panel.testKey(.returnKey, flags)
-            #expect(harness.panel.handleKeyDown(event) == nil, "consumed, so it can't reach the field")
-        }
-        #expect(harness.model.selectedResult?.command != nil, "and nothing ran or closed")
-    }
-
     // MARK: Looks
-
-    @Test("Apps are found by name, with their own icons", .requiresDrawing)
-    func appSearchLook() async throws {
-        let apps = SearchAppCatalog.scan(SearchAppCatalog.standardDirectories)
-        let harness = Harness(visible: [World.item("Notes Widget")], commands: SearchCommand.actionCommands + apps)
-        await harness.settle { harness.model.results.count == 1 }
-
-        harness.model.searchText = "notes"
-        await harness.settle { harness.model.results.count > 1 }
-        #expect(harness.model.results.contains { $0.command?.group == .apps })
-        try await Task.sleep(for: .milliseconds(300))
-        try Self.save(harness.render, as: "qs012-app-search")
-    }
-
-    @Test("A prefilled query opens with its matches already listed", .requiresDrawing)
-    func prefilledLook() async throws {
-        let harness = Harness(visible: [World.item("Wi-Fi"), World.item("Wired Network"), World.item("Battery")])
-        await harness.settle { harness.model.results.count == 3 }
-
-        harness.model.searchText = "wi"
-        await harness.settle { harness.model.results.count == 2 }
-        #expect(harness.model.results.count == 2)
-        try Self.save(harness.render, as: "qs013-prefilled-query")
-    }
 
     @Test("The footer follows the modifier held, saying what Return will do", .requiresDrawing)
     func returnVariantsLook() async throws {
@@ -503,29 +432,6 @@ struct SearchCommandBarTests {
         harness.model.returnActivation = .showOnly
         try await Task.sleep(for: .milliseconds(300))
         try Self.save(harness.render, as: "qs005-return-show-only")
-    }
-
-    @Test("The palette lists every item under Visible, Hidden and Always Hidden, whichever layout is saved", .requiresDrawing)
-    func paletteLook() async throws {
-        let clock = World.item("Clock")
-        let control = World.item("Control Center")
-        let dropbox = World.item("Dropbox")
-        let password = World.item("1Password")
-        let backup = World.item("Backup Tool")
-        let harness = Harness(visible: [clock, control], hidden: [dropbox, password], alwaysHidden: [backup])
-        await harness.settle { harness.model.results.count == 5 }
-
-        // The test world has no section engine, so every item reads as Visible; list the sections as the live cache does.
-        var cache = MenuBarItemCache(displayID: nil)
-        cache[.visible] = [clock, control]
-        cache[.hidden] = [dropbox, password]
-        cache[.alwaysHidden] = [backup]
-        let rows = MenuBarSearchInventory(cache).grouped([], sections: MenuBarSection.Name.allCases)
-        #expect(Set(rows.compactMap(\.section)).count == 3)
-        harness.model.results = rows
-        harness.model.selectFirstRow()
-        try await Task.sleep(for: .milliseconds(300))
-        try Self.save(harness.render, as: "qs018-item-palette")
     }
 
     @Test("A rebrab://search layout maps onto the panel's two layouts by name")

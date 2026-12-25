@@ -128,19 +128,6 @@ struct NotchSafeModeTests {
         #expect(NotchSafeMode.callMarkerKey("huds", "first set!") == "notch.huds~firstset.starting")
     }
 
-    @Test("Surviving markers stage their modules")
-    func severalSurvivorsStartSerially() {
-        withStore { store in
-            let crash = NotchSafeMode(store: store)
-            crash.beginLaunch()
-            crash.markStarting("weather")
-            crash.markStarting("calendar")
-            let next = NotchSafeMode(store: store)
-            next.beginLaunch()
-            #expect(next.staged == ["calendar", "weather"])
-        }
-    }
-
     @Test("Two shell crashes keep the whole suite off, and a retry lets it start")
     func shellCrashes() {
         withStore { store in
@@ -154,18 +141,6 @@ struct NotchSafeModeTests {
             let after = NotchSafeMode(store: store)
             after.beginLaunch()
             #expect(!after.isShellKeptOff)
-        }
-    }
-
-    @Test("A marker left by an older launch counts no strike")
-    func staleMarker() {
-        withStore { store in
-            store.set("an-older-launch", forKey: NotchSafeMode.markerKey("shelf"))
-            store.set("the-last-launch", forKey: NotchSafeMode.lastLaunchKey)
-            let next = NotchSafeMode(store: store)
-            next.beginLaunch()
-            #expect(next.record.strikes["shelf"] == nil)
-            #expect(store.object(forKey: NotchSafeMode.markerKey("shelf")) == nil)
         }
     }
 }

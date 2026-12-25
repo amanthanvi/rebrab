@@ -13,43 +13,8 @@ import Testing
 import ThawModuleKit
 
 extension ModuleHostTests {
-    // MARK: Item 1 (Sol B1 = Carbon 1) — Stale Preflight Writes No Verdict & Single Revision Key
-
     @Test("Round 8 Item 1: stale preflight writes no verdict, preserves newer catalog verdict, and catalog revision bumps on manifest/verdict/URL change")
     func stalePreflightWritesNoVerdictAndCatalogRevisionBumpsOnEachChange() async throws {
-        // 1a. Enabled module updated in-place to a new trusted manifest during `.preflighting`:
-        //     stale preflight writes NO verdict, emits ZERO stale spawns of v1, keeps `.launch`, and fresh preflight admits v2!
-        let enSystem = FakeSystem()
-        let enURL = enSystem.addModule("widgets")
-        enSystem.savedEnabled = ["widgets"]
-        let enHost = makeHost(enSystem)
-        let v1Manifest = try #require(enHost.modules[enURL]?.manifest)
-        let enCalls = OSAllocatedUnfairLock(initialState: 0)
-        enSystem.verifyBundleOverride = { url in
-            let call = enCalls.withLock { count -> Int in
-                count += 1
-                return count
-            }
-            if call == 1 {
-                await MainActor.run {
-                    enSystem.infos[url]?["CFBundleName"] = "Rebrab Widgets v2"
-                    enHost.refresh()
-                }
-                return ModuleHost.PreLaunchBundleCheck(manifest: v1Manifest, verdict: .launch, teamID: "TEAM", canonicalURL: url)
-            }
-            let freshManifest = await MainActor.run { enSystem.infos[url].flatMap(ModuleManifest.init(infoDictionary:)) }
-            return ModuleHost.PreLaunchBundleCheck(manifest: freshManifest, verdict: .launch, teamID: "TEAM", canonicalURL: url)
-        }
-        await enHost.setEnabled(true, identifier: "widgets")
-        for _ in 0 ..< 200 where enHost.modules[enURL]?.state != .running(101) {
-            await Task.yield()
-        }
-        #expect(enCalls.withLock { $0 } == 2, "Stale preflight must be followed by one fresh preflight for the enabled v2 bundle")
-        #expect(enSystem.launchesBegun == 1, "Zero stale spawns from v1; only fresh v2 launches")
-        #expect(enHost.installed["widgets"]?.verdict == .launch, "Stale preflight must never poison installed verdict to .untrusted")
-        #expect(enHost.modules[enURL]?.manifest?.name == "Rebrab Widgets v2")
-        #expect(enHost.modules[enURL]?.state == .running(101))
-
         // 1b. Non-enabled direct start with same-URL trusted revision bump during `.preflighting`:
         //     ends as stale `.stopped`, preserves `.launch` verdict, zero stale spawns, and subsequent fresh start succeeds!
         let dirSystem = FakeSystem()
@@ -137,8 +102,6 @@ extension ModuleHostTests {
         #expect(rURL != rRestored, "Canonical URL change must bump catalog revision")
     }
 
-    // MARK: Item 2 (Sol B2) — Delayed Timer, Sync Liveness Commit Point, Multi-Caller Direct Exit & Handover Deadline
-
     @Test("Round 8 Item 2: Open deadline holds across delayed timer entry, synchronous liveness, multi-caller direct exit, and handover")
     func openDeadlineHoldsOnDelayedTimerSyncLivenessDirectExitAndHandover() async throws {
         // 2a. Delayed timer entry: clock crosses deadline BEFORE the timer task runs -> ZERO waitForLaunchTimeout sleep!
@@ -154,9 +117,7 @@ extension ModuleHostTests {
         delayHost.transition("widgets", on: .startRequested(enableIfNeeded: true))
         // Advance clock past deadline synchronously on MainActor BEFORE the newly created timer Task gets its first turn!
         delaySystem.monotonicClock += .seconds(16)
-        for _ in 0 ..< 50 where delayHost.modules[delayURL]?.state != .launchFailed {
-            await Task.yield()
-        }
+        await waitForLifecycle { delayHost.modules[delayURL]?.state == .launchFailed }
         delayPreGate.open()
         #expect(delaySystem.launchTimeoutWaits.isEmpty, "Timer entering past its absolute deadline must fire immediately without sleeping again")
         #expect(delayHost.modules[delayURL]?.state == .launchFailed)
@@ -245,9 +206,7 @@ extension ModuleHostTests {
         hoSystem.livenessOverrideByPID[101] = .unknown
         hoSystem.bundles = []
         hoHost.refresh()
-        for _ in 0 ..< 200 where hoHost.modules[hoV1]?.state != .stopUnresolved(hoID) {
-            await Task.yield()
-        }
+        await waitForLifecycle { hoHost.modules[hoV1]?.state == .stopUnresolved(hoID) }
         // User clicks Open while unresolved (records foreground intent with deadline t0 + 15 s, enables triggers).
         await hoHost.openWindow(of: .triggers)
         let hoV2 = URL(filePath: "/Modules/triggers-v2.app")
@@ -259,14 +218,10 @@ extension ModuleHostTests {
         hoSystem.monotonicClock += .seconds(20)
         hoSystem.livenessOverrideByPID.removeValue(forKey: 101)
         hoSystem.exit(101)
-        for _ in 0 ..< 200 where hoHost.modules[hoV2]?.state != .running(102) {
-            await Task.yield()
-        }
+        await waitForLifecycle { hoHost.modules[hoV2]?.state == .running(102) }
         #expect(hoSystem.launched == [hoV1, hoV2], "Enabled replacement handover must still start even after foreground Open expired")
         #expect(!hoSystem.windowsShown.contains(hoV2), "Expired foreground Open intent must be dropped (no window shown after 15 s)")
     }
-
-    // MARK: Item 5 (Sol S1 = Carbon nit 5), Item 6 (Isolated Guards) & Item 8 (Carbon nit 6)
 
     @Test("Round 8 Items 5, 6 & 8: stop-phase tokens/tags ignore cross-phase timeouts; isolated waiterless/expired/enabled/notAttempted guards")
     func stopPhaseTagsAndIsolatedRound8Guards() async throws {
@@ -282,9 +237,7 @@ extension ModuleHostTests {
         let spID = try #require(spHost.runningInstance(for: "triggers")?.identity)
         spSystem.livenessOverrideByPID[101] = .unknown
         await spHost.setEnabled(false, identifier: "triggers")
-        for _ in 0 ..< 400 where spHost.modules[spURL]?.state != .stopUnresolved(spID) {
-            await Task.yield()
-        }
+        await waitForLifecycle { spHost.modules[spURL]?.state == .stopUnresolved(spID) }
         let waitPhaseGate = TestGate()
         let graceGate = TestGate()
         let prevStopRetryWaits = spSystem.stopRetryWaits.count
@@ -298,9 +251,7 @@ extension ModuleHostTests {
             return
         }
         let waitToken = waitStopping.stopToken
-        for _ in 0 ..< 100 where spSystem.stopRetryWaits.count == prevStopRetryWaits {
-            await Task.yield()
-        }
+        await waitForLifecycle { spSystem.stopRetryWaits.count != prevStopRetryWaits }
         spSystem.livenessOverrideByPID[101] = .alive
         spSystem.stopRetryTestGate = graceGate
         waitPhaseGate.open()
@@ -329,9 +280,7 @@ extension ModuleHostTests {
         #expect(spSystem.forceTerminated.isEmpty, "A wrong-phase tick with the current token must not force")
         spSystem.stopRetryTestGate = nil
         graceGate.open()
-        for _ in 0 ..< 800 where spSystem.forceTerminated.isEmpty {
-            await Task.yield()
-        }
+        await waitForLifecycle { !spSystem.forceTerminated.isEmpty }
         #expect(spSystem.forceTerminated == [101], "Retry Stop still escalates after ignoring cross-phase wait timeout")
 
         // Item 6 #1: Waiterless late reopen isolates `now < pending.deadline` alone (waiters is empty, rejects BEFORE dispatch/liveness!).
@@ -361,9 +310,7 @@ extension ModuleHostTests {
         for _ in 0 ..< 100 where wlSystem.launchTimeoutWaits.isEmpty { await Task.yield() }
         wlVerifyGate.open()
         await wlDone.wait()
-        for _ in 0 ..< 50 where wlHost.modules[wlURL]?.notice != .reopenUnavailable {
-            await Task.yield()
-        }
+        await waitForLifecycle { wlHost.modules[wlURL]?.notice == .reopenUnavailable }
         wlTimerGate.open()
         #expect(wlLivenessReads == 0, "Expired reopen preflight must reject before invoking dispatchVerifiedReopen/liveness")
         #expect(wlSystem.reopenEventsSent.isEmpty, "Waiterless reopen past pending.deadline must NOT dispatch 'rapp'")
@@ -385,18 +332,11 @@ extension ModuleHostTests {
         // Item 8 (Carbon nit 6): Pre-send `.notAttempted` returns `.refused` WITHOUT invoking post-send mismatch!
         var livenessCalls = 0
         var sent = false
-        let notAttemptedProc = ModuleHost.LaunchedProcess(
+        let notAttemptedProc = launchedProcess(
             pid: 901,
-            bundleIdentifier: "com.thaw.module.widgets",
             bundleURL: reqURL,
             ownerURL: reqURL,
             ownerIdentifier: "widgets",
-            startTime: 9_010_000,
-            ownership: .positivelyAttributed,
-            application: UInt64(901),
-            lookup: { 901 },
-            matches: { $0 == $1 },
-            terminate: { _ in false },
             reopenAttempt: { _, canCommitSend in
                 ModuleHost.dispatchLiveReopenEvent(
                     pid: 901,

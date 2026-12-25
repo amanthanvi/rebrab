@@ -14,10 +14,10 @@ import ThawUI
 
 extension MenuBarSearchPanel {
     /// An event for the panel's real handler without ordering a window or sending a system key.
-    func testKey(_ code: KeyCode, _ flags: NSEvent.ModifierFlags = []) throws -> NSEvent {
+    func testKey(_ code: KeyCode, _ flags: NSEvent.ModifierFlags = [], isARepeat: Bool = false) throws -> NSEvent {
         try #require(NSEvent.keyEvent(
             with: .keyDown, location: .zero, modifierFlags: flags, timestamp: 0, windowNumber: windowNumber,
-            context: nil, characters: "", charactersIgnoringModifiers: "", isARepeat: false, keyCode: UInt16(code.rawValue)
+            context: nil, characters: "", charactersIgnoringModifiers: "", isARepeat: isARepeat, keyCode: UInt16(code.rawValue)
         ))
     }
 }

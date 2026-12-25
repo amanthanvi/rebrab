@@ -22,9 +22,10 @@ struct TestingLaunchOptionsTests {
         #expect(!TestingLaunchOptions.isRequested(flag, in: ["Rebrab"]))
     }
 
-    @Test("A test run, launched without the flag, does not skip onboarding")
+    @Test("A test run, launched without the flags, does not skip onboarding or make Now Playing give up")
     func offWithoutTheFlag() {
         #expect(!TestingLaunchOptions.skipsOnboarding)
+        #expect(!TestingLaunchOptions.forcesNowPlayingGiveUp)
     }
 
     @Test("No item capture needs a true value, and a test run passes none")

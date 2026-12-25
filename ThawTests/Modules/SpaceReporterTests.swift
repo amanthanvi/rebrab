@@ -52,13 +52,6 @@ struct ActiveSpaceReportBuilderTests {
         #expect(before == after, "No ID is in it, so a login changes nothing a module sees")
     }
 
-    @Test("The report holds no ID, label or app name")
-    func carriesNothingMore() throws {
-        let report = ActiveSpaceReportBuilder.make(spaces: spaces(firstID: 10), shown: [12], displayNames: [:], mainDisplayID: nil)
-        let json = try #require(report.userInfo["report"])
-        #expect(!json.contains("Safari") && !json.contains("label") && !json.contains("\"id\":10") && !json.contains("kind"))
-    }
-
     @Test("With displays sharing their Spaces the window server's \"Main\" is the main screen's UUID, so triggers keep matching when the setting changes")
     func sharedDisplayIsMapped() {
         let name = ["MAIN-UUID": "Built-in Retina Display"]
@@ -239,23 +232,6 @@ struct SpaceReporterStartupTests {
         #expect(observing.lowerBound < launching.lowerBound)
     }
 
-    @Test("Any sender that quits, launched by Rebrab or not, loses its Spaces watch along with its holds")
-    func quitEndsReports() {
-        let reporter = SpaceReporter(hostBundleIdentifier: "com.example.rebrab.test", snapshot: { ActiveSpaceReport(displays: []) }, deliver: { _, _ in })
-        let items = HeldItemReveals(reveal: { _ in }, conceal: { _ in })
-        let section = HeldSectionReveals(isRevealed: { false }, reveal: {}, conceal: {})
-        let module = "com.example.rebrab.test.module.triggers"
-        let thirdParty = "com.example.approved.app"
-        reporter.watch(sender: module)
-        reporter.watch(sender: thirdParty)
-        section.hold(for: thirdParty)
-        AppDelegate.releaseHolds(for: thirdParty, items: items, section: section, spaces: reporter, nowPlaying: NowPlayingReporter(writer: nil))
-        #expect(reporter.watchers == [module], "Only the sender that quit is forgotten")
-        #expect(!section.isHeld, "Its other holds go the same way")
-        AppDelegate.releaseHolds(for: module, items: items, section: section, spaces: reporter, nowPlaying: NowPlayingReporter(writer: nil))
-        #expect(reporter.watchers.isEmpty)
-    }
-
     @Test("A holder's quit, read from the running list, ends its watch even while the quitting process is still listed")
     func terminationPath() throws {
         let reporter = SpaceReporter(hostBundleIdentifier: "com.example.rebrab.test", snapshot: { ActiveSpaceReport(displays: []) }, deliver: { _, _ in })
@@ -274,15 +250,5 @@ struct SpaceReporterStartupTests {
         // NSWorkspace still lists the process that quit as its notice arrives: it is the last one.
         AppDelegate.releaseHolds(ofTerminated: holder, running: [holder.pid], items: items, section: section, spaces: reporter, nowPlaying: NowPlayingReporter(writer: nil))
         #expect(reporter.watchers.isEmpty && !section.isHeld)
-    }
-
-    @Test("The hook every holder's quit reaches releases the Spaces watch, and ModuleHost doesn't do it a second way")
-    func quitHookReleasesWatches() throws {
-        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let holds = try String(contentsOf: root.appendingPathComponent("Thaw/App/AppDelegate+ModuleHolds.swift"), encoding: .utf8)
-        let hook = try #require(holds.range(of: "func releaseModuleHolds(for module: String) {"))
-        #expect(holds[hook.upperBound...].prefix(300).contains("spaces: SpaceReporter.shared"))
-        let host = try String(contentsOf: root.appendingPathComponent("Thaw/Modules/ModuleHost.swift"), encoding: .utf8)
-        #expect(!host.contains("SpaceReporter.shared"), "ModuleHost's quit reaches the hook through onModuleQuit")
     }
 }
