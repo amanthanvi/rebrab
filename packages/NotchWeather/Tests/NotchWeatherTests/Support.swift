@@ -229,3 +229,15 @@ func settings(home: WeatherPlace? = zurich, away: WeatherPlace? = nil, unit: Wea
 func eventually(_ condition: () -> Bool) async {
     for _ in 0 ..< 400 where !condition() { try? await Task.sleep(for: .milliseconds(5)) }
 }
+
+/// Lets work already queued on the main actor run.
+@MainActor
+func settle() async {
+    for _ in 0 ..< 10 { await Task.yield() }
+}
+
+/// How many times the conditions ear was published.
+@MainActor
+func ears(_ recorder: Recorder) -> Int {
+    recorder.published.filter { $0.id.key == WeatherActivity.conditions }.count
+}

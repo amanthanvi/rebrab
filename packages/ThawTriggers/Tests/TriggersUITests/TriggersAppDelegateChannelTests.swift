@@ -16,14 +16,6 @@ import ThawModuleTestSupport
 @MainActor
 @Suite("Triggers authenticated event channel")
 struct TriggersAppDelegateChannelTests {
-    private final class StubSources: TriggerSources {
-        var report: (@MainActor ((inout TriggerEnvironment) -> Void) -> Void)?
-        func configure(_: SourceNeeds) {}
-        func refreshPermissions() {}
-        func requestPermission(_: TriggerPermission) {}
-        func currentPlace() async -> (latitude: Double, longitude: Double)? { nil }
-    }
-
     private func makeShortTempRoot() throws -> URL {
         let root = URL(fileURLWithPath: "/tmp/t-\(UUID().uuidString.prefix(8))", isDirectory: true)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
@@ -70,14 +62,7 @@ struct TriggersAppDelegateChannelTests {
         #expect(manager.save(trigger))
         manager.start(
             sources: sources,
-            outputs: TriggerOutputs(
-                holdItem: { _ in },
-                releaseItem: { _ in },
-                holdHiddenSection: {},
-                releaseHiddenSection: {},
-                applyProfile: { appliedProfiles.append($0.profileID) },
-                itemIDs: { _ in [] }
-            ),
+            outputs: .applying { appliedProfiles.append($0.profileID) },
             clock: TriggerClock(now: { Date() }, after: { _, action in action(); return {} }),
             awaitsProfileReport: true
         )
@@ -127,9 +112,7 @@ struct TriggersAppDelegateChannelTests {
         #expect(hostQuitCount == 0)
         #expect(appliedProfiles.isEmpty)
 
-        // 3. Behavioural Opus S-C check through the REAL TriggersAppDelegate bridge:
-        //    authenticated A -> disconnect -> authenticated nil -> trigger B activates & clears -> MUST NOT restore stale A!
-        //    Reverting TriggersAppDelegate.swift:activeProfileCleared() to stopWaitingForProfile() fails this assertion.
+        // 3. Authenticated A, disconnect, authenticated nil, then trigger B activates and clears: stale A must not come back.
         let host1 = HostIncarnation(pid: 100, startTime: 1000, pidVersion: 1)
         let host2 = HostIncarnation(pid: 200, startTime: 2000, pidVersion: 1)
         bridge.handle(
@@ -204,14 +187,7 @@ struct TriggersAppDelegateChannelTests {
 
         manager.start(
             sources: sources,
-            outputs: TriggerOutputs(
-                holdItem: { _ in },
-                releaseItem: { _ in },
-                holdHiddenSection: {},
-                releaseHiddenSection: {},
-                applyProfile: { applied.append($0.profileID); requests.append($0) },
-                itemIDs: { _ in [] }
-            ),
+            outputs: .applying { applied.append($0.profileID); requests.append($0) },
             clock: TriggerClock(now: { Date() }, after: { _, action in action(); return {} }),
             awaitsProfileReport: true
         )
@@ -296,14 +272,7 @@ struct TriggersAppDelegateChannelTests {
 
         manager.start(
             sources: sources,
-            outputs: TriggerOutputs(
-                holdItem: { _ in },
-                releaseItem: { _ in },
-                holdHiddenSection: {},
-                releaseHiddenSection: {},
-                applyProfile: { applied.append($0.profileID) },
-                itemIDs: { _ in [] }
-            ),
+            outputs: .applying { applied.append($0.profileID) },
             clock: TriggerClock(now: { Date() }, after: { _, action in action(); return {} }),
             awaitsProfileReport: true
         )
@@ -345,14 +314,7 @@ struct TriggersAppDelegateChannelTests {
         var appliedA: [UUID] = []
         var scheduledClocks: [@MainActor () -> Void] = []
         let engineA = TriggerEngine(
-            outputs: TriggerOutputs(
-                holdItem: { _ in },
-                releaseItem: { _ in },
-                holdHiddenSection: {},
-                releaseHiddenSection: {},
-                applyProfile: { appliedA.append($0.profileID) },
-                itemIDs: { _ in [] }
-            ),
+            outputs: .applying { appliedA.append($0.profileID) },
             // Keep confirmation timers pending (not fired) so expected still holds B on reconnect!
             clock: TriggerClock(now: { Date() }, after: { _, action in
                 scheduledClocks.append(action)
@@ -402,14 +364,7 @@ struct TriggersAppDelegateChannelTests {
         var persistedSessionUpdates: [TriggerProfileSession?] = []
         let saved = TriggerProfileSession(owner: UUID(), applied: profileA, restoreTo: profileX, restores: true)
         let engineB = TriggerEngine(
-            outputs: TriggerOutputs(
-                holdItem: { _ in },
-                releaseItem: { _ in },
-                holdHiddenSection: {},
-                releaseHiddenSection: {},
-                applyProfile: { appliedB.append($0.profileID) },
-                itemIDs: { _ in [] }
-            ),
+            outputs: .applying { appliedB.append($0.profileID) },
             clock: TriggerClock(now: { Date() }, after: { _, action in action(); return {} }),
             debounce: 0,
             awaitingProfileReport: true,
@@ -461,14 +416,7 @@ struct TriggersAppDelegateChannelTests {
         let manager = TriggersManager(store: suite)
         manager.start(
             sources: StubSources(),
-            outputs: TriggerOutputs(
-                holdItem: { _ in },
-                releaseItem: { _ in },
-                holdHiddenSection: {},
-                releaseHiddenSection: {},
-                applyProfile: { _ in },
-                itemIDs: { _ in [] }
-            ),
+            outputs: .applying { _ in },
             awaitsProfileReport: true
         )
         defer { manager.stop(restoringProfile: false) }

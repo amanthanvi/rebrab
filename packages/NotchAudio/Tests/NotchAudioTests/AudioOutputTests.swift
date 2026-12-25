@@ -11,6 +11,7 @@ import Foundation
 @testable import NotchAudio
 import NotchCoreUI
 import NotchModuleTestSupport
+import Synchronization
 import Testing
 
 /// Outputs in memory, used as CoreAudio is: on its own serial queue. It records each call and
@@ -293,15 +294,16 @@ struct AudioOutputDecisionTests {
 }
 
 @MainActor
+private func running(_ system: FakeOutputSystem, _ recorder: ContextRecorder) async -> AudioOutputController {
+    let controller = AudioOutputController(system: system, context: recorder.context)
+    controller.start()
+    await eventually { controller.current != nil }
+    return controller
+}
+
+@MainActor
 @Suite("AudioOutputController")
 struct AudioOutputControllerTests {
-    private func running(_ system: FakeOutputSystem, _ recorder: ContextRecorder) async -> AudioOutputController {
-        let controller = AudioOutputController(system: system, context: recorder.context)
-        controller.start()
-        await eventually { controller.current != nil }
-        return controller
-    }
-
     @Test func startReadsTheCurrentOutputAndWatchesIt() async throws {
         let recorder = try ContextRecorder(module: "audioOutput")
         defer { recorder.tearDown() }
@@ -525,13 +527,6 @@ struct AudioOutputControllerTests {
 @MainActor
 @Suite("AudioOutputController, review round 2")
 struct AudioOutputControllerRoundTwoTests {
-    private func running(_ system: FakeOutputSystem, _ recorder: ContextRecorder) async -> AudioOutputController {
-        let controller = AudioOutputController(system: system, context: recorder.context)
-        controller.start()
-        await eventually { controller.current != nil }
-        return controller
-    }
-
     @Test func anOutputChangeDuringAWriteShowsTheNewDevicesVolume() async throws {
         let recorder = try ContextRecorder(module: "audioOutput")
         defer { recorder.tearDown() }
@@ -770,24 +765,6 @@ struct AudioOutputControllerRoundTwoTests {
     }
 }
 
-/// Values seen from CoreAudio's queue.
-final class Seen: @unchecked Sendable {
-    private let lock = NSLock()
-    private var seen: [String] = []
-
-    func add(_ value: String) {
-        lock.lock()
-        defer { lock.unlock() }
-        seen.append(value)
-    }
-
-    var values: [String] {
-        lock.lock()
-        defer { lock.unlock() }
-        return seen
-    }
-}
-
 @Suite("CoreAudio listener bookkeeping")
 struct AudioOutputListenerTests {
     /// Device IDs no CoreAudio device has, so watching them sets the bookkeeping and registers
@@ -816,16 +793,16 @@ struct AudioOutputListenerTests {
 
     @Test func aControlListChangeReportsToTheCurrentObservation() {
         let system = CoreAudioOutputSystem()
-        let seen = Seen()
+        let seen = Mutex<[String]>([])
         system.queue.sync {
-            system.observe { _ in seen.add("first") }
+            system.observe { _ in seen.withLock { $0.append("first") } }
             // A new observation replaces the first, as a restart does.
-            system.observe { change in seen.add(change == .volume ? "volume" : "devices") }
+            system.observe { change in seen.withLock { $0.append(change == .volume ? "volume" : "devices") } }
             system.watch(device: Self.deviceB)
             system.controlListChanged(on: Self.deviceB)
             system.stopObserving()
         }
-        #expect(seen.values == ["volume"], "the observation current now, never one replaced")
+        #expect(seen.withLock { $0 } == ["volume"], "the observation current now, never one replaced")
     }
 
     @Test func listenersOnThisMacsOutputAreAddedAndRemovedCleanly() {

@@ -21,9 +21,7 @@ struct WidgetSourceReadingTests {
         #expect(!readings.isReadingGPU)
         #expect(readings.read(needs: .gpu, now: Date()).gpu == nil)
         #expect(readings.isReadingGPU)
-        for _ in 0 ..< 100 where readings.isReadingGPU {
-            try await Task.sleep(for: .milliseconds(10))
-        }
+        await eventually { !readings.isReadingGPU }
         #expect(readings.read(needs: .gpu, now: Date()).gpu == 0.48)
         readings.stop()
         #expect(!readings.isReadingGPU)

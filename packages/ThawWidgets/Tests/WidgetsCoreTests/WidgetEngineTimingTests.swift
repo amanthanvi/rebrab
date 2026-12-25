@@ -10,54 +10,39 @@ import Testing
 @_spi(Testing) import ThawModuleKit
 @testable import WidgetsCore
 
-@MainActor
-private final class QuietPublisher: WidgetItemPublishing {
-    func apply(_: WidgetPresentation, for _: WidgetDefinition) { /* The test reads the script's own log. */ }
-    func remove(widget _: WidgetDefinition, permanently _: Bool) { /* Nothing to take down. */ }
-}
-
-@MainActor
-private final class QuietReadings: ReadingsProviding {
-    func read(needs _: SourceNeeds, now _: Date) -> SourceReadings { SourceReadings() }
-    func stop() { /* Nothing is held. */ }
-}
-
-private final class MemoryLibrary: WidgetLibraryStoring {
-    var library = WidgetLibrary()
-    func load() -> WidgetLibrary { library }
-    func save(_: WidgetLibrary) { /* Not kept. */ }
-}
-
 extension ProgramTests {
 @MainActor
 @Suite("A script runs again one interval after it finished, on the engine's own timer")
 struct WidgetEngineTimingTests {
+    /// An engine over one widget that shows what a script prints, run every 2 seconds.
+    private func engine(running body: String, in folder: URL) throws -> WidgetEngine {
+        let script = folder.appending(path: "script.sh")
+        try Data("#!/bin/sh\n\(body)\n".utf8).write(to: script)
+        try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: script.path)
+        var settings = ScriptSettings(intervalSeconds: 2)
+        settings.chooseProgram(script)
+        let store = MemoryStore()
+        store.library = WidgetLibrary(widgets: [WidgetDefinition(title: "Script", nodes: [
+            WidgetNode(id: "s", name: "Script", kind: .script(settings)),
+            WidgetNode(id: "t", name: "T", kind: .text(TextSettings()), inputs: ["s"]),
+        ])])
+        return WidgetEngine(
+            store: store, publisher: FakePublisher(), readings: FakeReadings(), external: ExternalSources(networkSwitch: { false })
+        )
+    }
+
     @Test("A slow script isn't held to the next beat of a fixed grid")
     func slowScriptFollowsItsOwnDueDate() async throws {
         let folder = FileManager.default.temporaryDirectory.appending(path: "WidgetTiming-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: folder) }
         let log = folder.appending(path: "log.txt")
-        let script = folder.appending(path: "slow.sh")
         // Notes when it started with millisecond precision, takes a second, then prints.
-        try Data("""
-        #!/bin/sh
+        let engine = try engine(running: """
         /usr/bin/perl -MTime::HiRes=time -e 'printf "%.3f\\n", time' >> '\(log.path)'
         sleep 1
         echo ok
-        """.utf8).write(to: script)
-        try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: script.path)
-        var settings = ScriptSettings(intervalSeconds: 2)
-        settings.chooseProgram(script)
-        let widget = WidgetDefinition(title: "Slow", nodes: [
-            WidgetNode(id: "s", name: "Script", kind: .script(settings)),
-            WidgetNode(id: "t", name: "T", kind: .text(TextSettings()), inputs: ["s"]),
-        ])
-        let store = MemoryLibrary()
-        store.library = WidgetLibrary(widgets: [widget])
-        let engine = WidgetEngine(
-            store: store, publisher: QuietPublisher(), readings: QuietReadings(), external: ExternalSources(networkSwitch: { false })
-        )
+        """, in: folder)
         engine.start()
         var starts: [Double] = []
         for _ in 0 ..< 400 where starts.count < 3 {
@@ -66,9 +51,7 @@ struct WidgetEngineTimingTests {
         }
         engine.stop()
         // The run in flight is cancelled and reaped on its own thread; the next test counts running programs.
-        for _ in 0 ..< 200 where BoundedCommand.runningCount > 0 {
-            try await Task.sleep(for: .milliseconds(20))
-        }
+        await eventually { BoundedCommand.runningCount == 0 }
         try #require(starts.count >= 3, "the script should have run three times in 20 s")
         // It started, took a second, and is due an interval (2 s) after it ended: 3 s after it started. A fixed
         // beat of 2 s would run it every 4 s or more, never sooner. Other tests share the machine, so one gap may
@@ -82,28 +65,13 @@ struct WidgetEngineTimingTests {
         let folder = FileManager.default.temporaryDirectory.appending(path: "WidgetSpin-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: folder) }
-        let script = folder.appending(path: "long.sh")
-        try Data("#!/bin/sh\nsleep 3\necho ok\n".utf8).write(to: script)
-        try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: script.path)
-        var settings = ScriptSettings(intervalSeconds: 2)
-        settings.chooseProgram(script)
-        let widget = WidgetDefinition(title: "Long", nodes: [
-            WidgetNode(id: "s", name: "Script", kind: .script(settings)),
-            WidgetNode(id: "t", name: "T", kind: .text(TextSettings()), inputs: ["s"]),
-        ])
-        let store = MemoryLibrary()
-        store.library = WidgetLibrary(widgets: [widget])
-        let engine = WidgetEngine(
-            store: store, publisher: QuietPublisher(), readings: QuietReadings(), external: ExternalSources(networkSwitch: { false })
-        )
+        let engine = try engine(running: "sleep 3\necho ok", in: folder)
         engine.start()
         try await Task.sleep(for: .seconds(8))
         engine.stop()
         // Runs at 0 and about 5 and 10 s; each wakes the engine to start it and each ends with a call to arm.
         #expect(engine.wakeCount <= 6, "woke \(engine.wakeCount) times in 8 s")
-        for _ in 0 ..< 200 where BoundedCommand.runningCount > 0 {
-            try await Task.sleep(for: .milliseconds(20))
-        }
+        await eventually { BoundedCommand.runningCount == 0 }
     }
 }
 }

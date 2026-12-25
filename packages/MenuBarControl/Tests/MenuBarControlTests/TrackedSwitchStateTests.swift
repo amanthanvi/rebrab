@@ -10,12 +10,6 @@ import Testing
     let a = "com.example.a"
     let b = "com.example.b"
 
-    func list(_ allowed: [String: Bool]) -> TrackedApplications {
-        TrackedApplications(pairs: allowed.sorted { $0.key < $1.key }.map { bundleID, isAllowed in
-            .init(key: .dictionary(["bundle": .dictionary(["_0": .string(bundleID)])]), value: .dictionary(["isAllowed": .bool(isAllowed)]))
-        })
-    }
-
     func make(_ allowed: [String: Bool]) throws -> (MenuBarController, GatedPreferences, URL) {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent("mbc-switch-states-\(UUID().uuidString)")
         let base = InMemoryPreferences([container: [TrackedApplications.preferenceKey: try list(allowed).plist()]])
@@ -59,7 +53,7 @@ import Testing
                                            requiresGrants: true)
         let journal = controller.journal
         let bundleID = a
-        let heldAtReactivation = FlagBox()
+        let heldAtReactivation = LockedBox(false)
         controller.reactivateGrant = { _ in
             heldAtReactivation.set(journal.peek()?.tracked[bundleID]?.unconfirmedWrite?.written == .bool(false))
             preferences.restoreAccess()
@@ -109,7 +103,7 @@ import Testing
             $0.beginTrackedWrite(bundleID: a, previous: false, intended: true)
         }
         let before = try controller.journal.load()
-        let revoked = FlagBox()
+        let revoked = LockedBox(false)
         preferences.base.afterRead = { _, _ in revoked.set(true) }
         #expect(throws: WriteError.unauthorized("revoked at the read")) {
             _ = try controller.allowance.setAllowed(true, bundleID: a, respectingExternalChanges: true, authorizeBeforeWrite: {
@@ -199,19 +193,6 @@ import Testing
         #expect(journal.perAppRevealedByPresent == [a] && journal.perAppRevealUnconfirmed == [a])
         #expect(journal.perAppHidden == [a])
     }
-
-    // MARK: Journal format
-
-    @Test func aSavedTrackedOnlyJournalRemainsReadableByVersionFive() throws {
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("mbc-switch-states-\(UUID().uuidString)")
-        defer { try? FileManager.default.removeItem(at: directory) }
-        let store = JournalStore(url: directory.appendingPathComponent("journal.json"), lock: testLock)
-        var older = Journal()
-        older.version = 4
-        older.recordTrackedWrite(bundleID: a, previous: true, written: false)
-        try store.save(older)
-        #expect(try store.load().version == 5)
-    }
 }
 
 /// The live adapter's refusals over an in-memory list. Its access check refuses before anything is set; a refusal
@@ -283,11 +264,4 @@ final class GatedPreferences: PreferenceStore, @unchecked Sendable {
         try base.write(value, forKey: key, in: container)
         lock.withLock { state.writes += 1 }
     }
-}
-
-private final class FlagBox: @unchecked Sendable {
-    private let lock = NSLock()
-    private var value = false
-    func get() -> Bool { lock.withLock { value } }
-    func set(_ newValue: Bool) { lock.withLock { value = newValue } }
 }

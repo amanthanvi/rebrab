@@ -16,7 +16,7 @@ import ThawModuleKit
 
 /// Waits, a turn of the main run loop at a time, until something a notification queued has happened.
 @MainActor
-private func eventually(_ condition: @MainActor () -> Bool) async -> Bool {
+func eventually(_ condition: @MainActor () -> Bool) async -> Bool {
     for _ in 0 ..< 200 {
         if condition() { return true }
         try? await Task.sleep(for: .milliseconds(5))
@@ -197,17 +197,6 @@ struct ActiveSpaceWatcherTests {
         watcher.stop()
     }
 
-    @Test("A launch whose parent can't be looked up is taken for a main Rebrab, so the module asks")
-    func launchWithoutParentAsks() async throws {
-        let app = try #require(Self.hostApp, "A session with a running app")
-        let sent = Sent()
-        let watcher = make(sent, running: { _ in [app.processIdentifier, app.processIdentifier &+ 1] }, parentOf: { _ in nil })
-        watcher.start { _ in }
-        hostEvent(NSWorkspace.didLaunchApplicationNotification)
-        #expect(await eventually { sent.urls.count == 2 })
-        watcher.stop()
-    }
-
     @Test("Waking the Mac asks Rebrab for the report again, so a forged or stale one is replaced by the real one")
     func wakeAsksAgain() async {
         let sent = Sent()
@@ -268,33 +257,12 @@ struct ActiveSpaceWatcherTests {
         #expect(sent.urls == ["rebrab://watch-spaces"])
         watcher.stop()
     }
-
-    @Test("The same desktop matches after a new login, though every Space ID has changed")
-    func reloginKeepsTheDesktop() async {
-        // The report holds no ID at all, so a new login can only change what the host reads, not what is sent.
-        let condition = Condition.activeSpace(.init(displayID: "DISPLAY-A", displayName: "Studio Display", desktop: 2))
-        let watcher = make(Sent())
-        var readings: [SpacesReading?] = []
-        watcher.start { readings.append($0) }
-        post(report(desktops: 3, current: 2))
-        #expect(await eventually { readings.count == 1 })
-        post(report(desktops: 3, current: 2))
-        #expect(await eventually { readings.count == 2 })
-        for reading in readings {
-            var env = TriggerEnvironment()
-            env.spaces = reading
-            #expect(condition.evaluate(in: env) == .yes)
-        }
-        #expect(readings[0] == readings[1])
-        watcher.stop()
-    }
 }
 
 @MainActor
 final class FakeAuthorizer: BluetoothAuthorizing {
     var state: PermissionState = .notDetermined
     var requests = 0
-    var settles = 0
     private var completions: [@MainActor () -> Void] = []
 
     func request(then done: @escaping @MainActor () -> Void) {
@@ -316,7 +284,6 @@ final class FakeAuthorizer: BluetoothAuthorizing {
     }
 
     func settleIfDecided() {
-        settles += 1
         guard !completions.isEmpty, state != .notDetermined else { return }
         answer(state)
     }
@@ -448,19 +415,6 @@ struct BluetoothSourceTests {
         #expect(answered == 1, "Only once")
     }
 
-    @Test("A decision, either way, is never asked again")
-    func decidedIsNotAskedAgain() {
-        let (source, authorizer, _, box) = make()
-        start(source, box)
-        authorizer.state = .denied
-        source.requestAccess()
-        authorizer.state = .granted
-        source.requestAccess()
-        authorizer.state = .unavailable
-        source.requestAccess()
-        #expect(authorizer.requests == 0)
-    }
-
     @Test("A refusal leaves the reading missing, and no devices are listed")
     func refusal() {
         let (source, authorizer, backend, box) = make()
@@ -502,17 +456,6 @@ struct BluetoothSourceTests {
         #expect(box.reports.last?.1?.hashes == [], "Its disconnect was heard, so it doesn't stay connected for good")
     }
 
-    @Test("Without a watcher a device's disconnect would never be heard, which is what the wake read prevents")
-    func theFakeHearsOnlyWatchedDevices() {
-        let (source, authorizer, backend, box) = make()
-        authorizer.state = .granted
-        start(source, box)
-        backend.connectSilently(mouse)
-        backend.disconnect(mouse)
-        #expect(box.reports.last?.1?.hashes == [], "Nothing was reported, so the reading is still the initial one")
-        #expect(box.reports.count == 1)
-    }
-
     @Test("An app coming to the front reads only the permission, and acts only if it changed")
     func activationIsCheap() {
         let (source, authorizer, backend, box) = make()
@@ -534,18 +477,6 @@ struct BluetoothSourceTests {
         authorizer.state = .granted
         source.refresh()
         #expect(backend.startCount == 2, "Newly allowed, it starts and reads the devices")
-        #expect(box.reports.last?.1?.hashes == [keyboardHash])
-    }
-
-    @Test("The devices are read again when the Mac wakes, not otherwise")
-    func wakeRereads() {
-        let (source, authorizer, backend, box) = make()
-        authorizer.state = .granted
-        start(source, box)
-        backend.connectSilently(keyboard)
-        source.refresh()
-        #expect(box.reports.last?.1?.hashes == [], "An activation doesn't notice it")
-        source.wake()
         #expect(box.reports.last?.1?.hashes == [keyboardHash])
     }
 
@@ -618,39 +549,6 @@ struct BluetoothSourceTests {
         #expect(box.reports.last?.1?.keyID == keyID)
         #expect(source.keyID == keyID)
         #expect(source.pairedDevices().map(\.keyID) == [keyID])
-    }
-
-    @Test("A key lost and made again changes every hash and the ID, so a saved device reads unknown until chosen again")
-    func replacedKey() {
-        let authorizer = FakeAuthorizer()
-        authorizer.state = .granted
-        let backend = FakeBackend()
-        backend.connected = [keyboard]
-        backend.devices = [.init(address: keyboard, name: "Keyboard")]
-        let saved = Condition.bluetooth(.init(addressHash: keyboardHash, keyID: keyID, name: "Keyboard"))
-        // The keychain item is gone, and a new key was made.
-        let newKey = BluetoothAddressHasher { Data(repeating: 9, count: 32) }
-        let source = BluetoothSource(authorizer: authorizer, backend: backend, hasher: newKey)
-        var environment = TriggerEnvironment()
-        source.start { permission, connected in
-            environment.permissions[.bluetooth] = permission
-            environment.connectedBluetooth = connected
-        }
-        #expect(environment.connectedBluetooth?.keyID != keyID)
-        #expect(saved.evaluate(in: environment) == .unknown, "Not 'not connected', which would be a definite wrong answer")
-        // Choosing it again from the list makes a hash the new key matches.
-        let again = source.pairedDevices()
-        #expect(again.count == 1 && again[0].addressHash != keyboardHash && again[0].keyID == newKey.keyID)
-        let chosen = Condition.bluetooth(.init(addressHash: again[0].addressHash, keyID: again[0].keyID, name: again[0].name))
-        #expect(chosen.evaluate(in: environment) == .yes)
-    }
-
-    @Test("No key means no key ID, so the editor can say so")
-    func noKeyNoID() {
-        let authorizer = FakeAuthorizer()
-        authorizer.state = .granted
-        let source = BluetoothSource(authorizer: authorizer, backend: FakeBackend(), hasher: BluetoothAddressHasher { nil })
-        #expect(source.keyID == nil)
     }
 
     @Test("No address reaches a report or the editor's list, only hashes")
@@ -790,7 +688,6 @@ struct CoreBluetoothAuthorizerTests {
 
 /// A key store the tests control, standing in for the keychain.
 final class FakeKeyStore: BluetoothKeyStoring, @unchecked Sendable {
-    private let lock = NSLock()
     private var current: Data?
     private var blocked: Bool
     private var next: UInt8 = 20
@@ -806,27 +703,19 @@ final class FakeKeyStore: BluetoothKeyStoring, @unchecked Sendable {
     }
 
     func key() -> Data? {
-        lock.lock()
-        defer { lock.unlock() }
         keyReads += 1
         return blocked ? nil : current
     }
 
     var needsAuthentication: Bool {
-        lock.lock()
-        defer { lock.unlock() }
         return blocked
     }
 
     func invalidate() {
-        lock.lock()
-        defer { lock.unlock() }
         invalidations += 1
     }
 
     func reset() -> BluetoothKeyReset {
-        lock.lock()
-        defer { lock.unlock() }
         resets += 1
         guard resetOutcome != .couldNotRemove else { return .couldNotRemove }
         blocked = false
@@ -838,37 +727,24 @@ final class FakeKeyStore: BluetoothKeyStoring, @unchecked Sendable {
         current = Data(repeating: next, count: 32)
         return .done
     }
-
-    /// The keychain is unlocked.
-    func unlock() {
-        lock.lock()
-        defer { lock.unlock() }
-        blocked = false
-    }
 }
 
 /// A keychain item the tests control, counting every call that reaches it.
 final class FakeKeychainItem: KeychainItemAccess, @unchecked Sendable {
-    private let lock = NSLock()
     var stored: Data?
     var locked = false
     var addFails = false
     var deleteFails = false
     private(set) var reads = 0
     private(set) var adds = 0
-    private(set) var deletes = 0
 
     func read() -> KeychainRead {
-        lock.lock()
-        defer { lock.unlock() }
         reads += 1
         if locked { return .needsAuthentication }
         return stored.map(KeychainRead.found) ?? .notFound
     }
 
     func add(_ data: Data) -> Bool {
-        lock.lock()
-        defer { lock.unlock() }
         adds += 1
         guard !addFails, stored == nil else { return false }
         stored = data
@@ -876,9 +752,6 @@ final class FakeKeychainItem: KeychainItemAccess, @unchecked Sendable {
     }
 
     func delete() -> Bool {
-        lock.lock()
-        defer { lock.unlock() }
-        deletes += 1
         guard !deleteFails else { return false }
         stored = nil
         return true

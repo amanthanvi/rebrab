@@ -172,9 +172,7 @@ struct WidgetReadingTests {
         let sources = ExternalSources()
         let start = Date(timeIntervalSinceReferenceDate: 100)
         _ = sources.values(for: widget, now: start)
-        for _ in 0 ..< 150 where sources.heldValueCount == 0 {
-            try await Task.sleep(for: .milliseconds(20))
-        }
+        await eventually { sources.heldValueCount > 0 }
         #expect(sources.values(for: widget, now: start.addingTimeInterval(0.5))["f"] == .text("hello"))
         #expect(sources.startedReads == 1)
         _ = sources.values(for: widget, now: start.addingTimeInterval(1.5))
@@ -214,15 +212,11 @@ struct WidgetReadingTests {
         let sources = ExternalSources()
         let start = Date(timeIntervalSinceReferenceDate: 100)
         _ = sources.values(for: widget(first), now: start)
-        for _ in 0 ..< 100 where sources.heldValueCount == 0 {
-            try await Task.sleep(for: .milliseconds(20))
-        }
+        await eventually { sources.heldValueCount > 0 }
         #expect(sources.values(for: widget(first), now: start.addingTimeInterval(0.1))["f"] == .text("one"))
         // The path is edited a moment later: the old value must not be served for the new path.
         #expect(sources.values(for: widget(second), now: start.addingTimeInterval(0.2))["f"] == nil)
-        for _ in 0 ..< 100 where sources.values(for: widget(second), now: start.addingTimeInterval(0.3))["f"] == nil {
-            try await Task.sleep(for: .milliseconds(20))
-        }
+        await eventually { sources.values(for: widget(second), now: start.addingTimeInterval(0.3))["f"] != nil }
         #expect(sources.values(for: widget(second), now: start.addingTimeInterval(0.4))["f"] == .text("two"))
         sources.stopAll()
     }

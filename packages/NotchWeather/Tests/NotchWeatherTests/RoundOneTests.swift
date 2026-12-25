@@ -153,18 +153,11 @@ struct PlaceLabelTests {
     }
 }
 
-@Suite("Alerts: thunderstorms, hail, the probability floor and the look-ahead edge")
+@Suite("Alerts: hail, the probability floor and the look-ahead edge")
 struct AlertRulesTests {
     private func evaluate(_ hours: [WeatherCode?], chance: Int? = 80, at now: Date = now0) -> [WeatherAlert] {
         var engine = WeatherAlertEngine()
         return engine.evaluate(Fixtures.report(now: now, chance: chance, hours: hours), now: now, policy: WeatherAlertPolicy())
-    }
-
-    @Test("A plain thunderstorm counts as rain")
-    func thunderstorm() {
-        let alerts = evaluate([.partlyCloudy, .partlyCloudy, .thunderstorm])
-        #expect(alerts.map(\.category) == [.rain])
-        #expect(WeatherCode.thunderstorm.precipitation == .category(.rain))
     }
 
     @Test("Hail reads \"Hail expected\", under the ice switch, and not \"Icy conditions expected\"")

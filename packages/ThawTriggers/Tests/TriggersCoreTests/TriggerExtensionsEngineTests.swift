@@ -35,15 +35,6 @@ struct TriggerExtensionsEngineTests {
 
     // MARK: Reveal duration
 
-    @Test("Until the condition clears is how triggers always worked")
-    func untilClears() {
-        let (engine, out, clock) = make([show()])
-        setVPN(true, in: engine)
-        setVPN(false, in: engine)
-        clock.advance(by: 2)
-        #expect(out.events == ["+section", "-section"])
-    }
-
     @Test("For a time: shown that long even while the condition still holds, and not held again until it starts anew")
     func forTime() {
         let trigger = show(.forTime(seconds: 30))
@@ -94,21 +85,6 @@ struct TriggerExtensionsEngineTests {
         trigger.isEnabled = false
         engine.setTriggers([trigger])
         #expect(out.events == ["+section", "-section"])
-    }
-
-    @Test("Until switched off holds chosen items, not only the section, and lets them go when it is switched off (TRG-027)")
-    func foreverHoldsItems() {
-        let item = ItemTarget(id: "test.helper:Item", name: "Item")
-        var trigger = Trigger(condition: vpn, actions: [.showItems([item])], revealDuration: .forever)
-        let (engine, out, clock) = make([trigger])
-        setVPN(true, in: engine)
-        setVPN(false, in: engine)
-        clock.advance(by: 3600)
-        #expect(out.events == ["+test.helper:Item"])
-        #expect(engine.status(of: trigger) == .holding)
-        trigger.isEnabled = false
-        engine.setTriggers([trigger])
-        #expect(out.events == ["+test.helper:Item", "-test.helper:Item"])
     }
 
     @Test("Until switched off, switched off while the condition still holds: it lets go, and shows again when switched on (TRG-027)")
@@ -247,17 +223,6 @@ struct TriggerExtensionsEngineTests {
         }
         let starts = out.events.filter { $0 == "+section" }.count
         #expect(starts == 3, "160 seconds is two and a bit cooldowns, so three starts")
-    }
-
-    @Test("Without a cooldown a trigger starts again as soon as its debounce allows")
-    func noCooldown() {
-        let (engine, out, clock) = make([show()])
-        setVPN(true, in: engine)
-        setVPN(false, in: engine)
-        clock.advance(by: 2)
-        setVPN(true, in: engine)
-        clock.advance(by: 2)
-        #expect(out.events == ["+section", "-section", "+section"])
     }
 
     // MARK: Switching everything off

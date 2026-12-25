@@ -6,6 +6,8 @@
 //  Licensed under the GNU GPLv3
 
 import Foundation
+import Testing
+import ThawModuleTestSupport
 @testable import TriggersCore
 
 /// A clock the test moves by hand, so debounce and delays need no waiting.
@@ -136,4 +138,35 @@ extension TriggersManager {
     func observedProfile(_ id: UUID) {
         engine?.observedProfile(id)
     }
+}
+
+/// A manager over a scratch store at a fixed time, stopped when the body ends. The body starts it.
+@MainActor
+func withManager(_ body: (TriggersManager, UserDefaults, FakeSources, RecordedOutputs, ManualClock) throws -> Void) throws {
+    let suite = ScratchSuites.name("TriggersManager")
+    let store = try #require(UserDefaults(suiteName: suite))
+    defer { ScratchSuites.remove(suite) }
+    let manager = TriggersManager(store: store, now: { Date(timeIntervalSince1970: 1_800_000_000) })
+    let sources = FakeSources()
+    let outputs = RecordedOutputs()
+    let clock = ManualClock()
+    defer { manager.stop() }
+    try body(manager, store, sources, outputs, clock)
+}
+
+@MainActor
+func start(_ manager: TriggersManager, _ sources: FakeSources, _ outputs: RecordedOutputs, _ clock: ManualClock) {
+    manager.start(sources: sources, outputs: outputs.outputs, clock: clock.triggerClock)
+}
+
+/// Rebrab's answer to `request`.
+func reply(
+    _ request: TriggerProfileRequest, _ outcome: ThawProfileReplies.ApplyOutcome = .applied, settings: Bool = true, retry: Bool = false,
+    episode: UUID?? = .none
+) -> ThawProfileReplies.Applied {
+    ThawProfileReplies.Applied(
+        requestID: request.requestID.uuidString, profileID: request.profileID,
+        episodeGeneration: episode ?? request.episodeGeneration, outcome: outcome, settingsApplied: settings,
+        retryPending: retry, problem: nil
+    )
 }

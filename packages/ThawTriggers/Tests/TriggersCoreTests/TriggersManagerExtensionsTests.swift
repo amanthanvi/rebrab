@@ -7,28 +7,11 @@
 
 import Foundation
 import Testing
-import ThawModuleTestSupport
 @testable import TriggersCore
 
 @MainActor
 @Suite("Triggers manager: the switch above every trigger, test runs and the log")
 struct TriggersManagerExtensionsTests {
-    private func withManager(_ body: (TriggersManager, UserDefaults, FakeSources, RecordedOutputs, ManualClock) throws -> Void) throws {
-        let suite = ScratchSuites.name("TriggersManagerExtensionsTests")
-        let store = try #require(UserDefaults(suiteName: suite))
-        defer { ScratchSuites.remove(suite) }
-        let manager = TriggersManager(store: store, now: { Date(timeIntervalSince1970: 1_800_000_000) })
-        let sources = FakeSources()
-        let outputs = RecordedOutputs()
-        let clock = ManualClock()
-        defer { manager.stop() }
-        try body(manager, store, sources, outputs, clock)
-    }
-
-    private func start(_ manager: TriggersManager, _ sources: FakeSources, _ outputs: RecordedOutputs, _ clock: ManualClock) {
-        manager.start(sources: sources, outputs: outputs.outputs, clock: clock.triggerClock)
-    }
-
     private let vpnTrigger = Trigger(condition: .vpn(.init()), actions: [.showHiddenSection])
 
     @Test("Switched off, no source runs, nothing is held, and the choice is kept for next time")

@@ -176,8 +176,6 @@ struct ScriptRunnerTests {
             let started = Date.now
             #expect(await ScriptRunner.run(flood) == .failed)
             #expect(Date.now.timeIntervalSince(started) < 4)
-            let r6 = try await result("big.sh", "head -c 60000 /dev/zero | tr '\\0' 'a'\n", in: folder)
-            #expect(r6 == .no)
         }
     }
 

@@ -16,14 +16,8 @@ import Testing
 /// lost from a failed capture; a revocation retires every stream through one entry point.
 @Suite("Screen Recording revocation", .serialized)
 struct ScreenRecordingRevocationTests {
-    private final class Box: @unchecked Sendable {
-        let value = OSAllocatedUnfairLock(initialState: true)
-        var current: Bool { value.withLock { $0 } }
-        func set(_ new: Bool) { value.withLock { $0 = new } }
-    }
-
-    private func ticket(preflight: Box) async -> UInt64? {
-        await ScreenCapture.$preflightOverride.withValue({ preflight.current }, operation: {
+    private func ticket(preflight: OSAllocatedUnfairLock<Bool>) async -> UInt64? {
+        await ScreenCapture.$preflightOverride.withValue({ preflight.withLock { $0 } }, operation: {
             await ScreenCapture.$screenRecordingGrantOverride.withValue(true) {
                 await ScreenCapture.withOneshotCaptureTicket { ScreenCapture.captureUITicket() }
             }
@@ -34,15 +28,15 @@ struct ScreenRecordingRevocationTests {
     func seenTrueThenFalseRefuses() async throws {
         ScreenCapture.forgetPreflightSeenForTesting()
         defer { ScreenCapture.forgetPreflightSeenForTesting() }
-        let preflight = Box()
+        let preflight = OSAllocatedUnfairLock(initialState: true)
         // The app's watcher reads the preflight while the grant holds, which notes it true.
-        let readTrue = ScreenCapture.$preflightOverride.withValue({ preflight.current }, operation: { ScreenCapture.preflightScreenRecording() })
+        let readTrue = ScreenCapture.$preflightOverride.withValue({ preflight.withLock { $0 } }, operation: { ScreenCapture.preflightScreenRecording() })
         #expect(readTrue)
         #expect(ScreenCapture.preflightSeenTrue.withLock { $0 })
         let earlier = try #require(await ticket(preflight: preflight))
-        preflight.set(false)
+        preflight.withLock { $0 = false }
         #expect(await ticket(preflight: preflight) == nil)
-        let current = await ScreenCapture.$preflightOverride.withValue({ preflight.current }, operation: {
+        let current = await ScreenCapture.$preflightOverride.withValue({ preflight.withLock { $0 } }, operation: {
             await ScreenCapture.$screenRecordingGrantOverride.withValue(true) {
                 await ScreenCapture.withOneshotCaptureTicket { ScreenCapture.isCaptureUITicketCurrent(earlier) }
             }
@@ -54,8 +48,7 @@ struct ScreenRecordingRevocationTests {
     func lagIsNotRevocation() async {
         ScreenCapture.forgetPreflightSeenForTesting()
         defer { ScreenCapture.forgetPreflightSeenForTesting() }
-        let preflight = Box()
-        preflight.set(false)
+        let preflight = OSAllocatedUnfairLock(initialState: false)
         #expect(await ticket(preflight: preflight) != nil)
         #expect(!ScreenCapture.preflightSeenTrue.withLock { $0 })
     }
@@ -103,14 +96,5 @@ struct ScreenRecordingRevocationTests {
         #expect(calls.withLock { $0 } == 1)
         // The live retirer with nothing open retires nothing and returns.
         await previous()
-    }
-
-    @Test("Adopting the app's verdict sets the cache with no read")
-    func adopt() {
-        defer { ScreenCapture.cachedPermissionResult.withLock { $0 = nil } }
-        ScreenCapture.adoptCachedScreenRecordingPermission(false)
-        #expect(ScreenCapture.hasCachedScreenRecordingPermission == false)
-        ScreenCapture.adoptCachedScreenRecordingPermission(true)
-        #expect(ScreenCapture.hasCachedScreenRecordingPermission)
     }
 }

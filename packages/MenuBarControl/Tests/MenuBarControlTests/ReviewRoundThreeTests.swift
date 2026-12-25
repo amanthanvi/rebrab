@@ -5,32 +5,7 @@ import Testing
 
 /// Council round 3 on PR #3: "restore original layout" puts the order table back to the snapshot, whatever
 /// happened since (MenuBarAgent normalization or a user's drag), and clears the journal.
-@Suite struct ReviewRoundThreeTests {
-    let container = PreferenceContainer.menuBar(home: "/nonexistent")
-    func key(_ name: String) -> ItemKey { ItemKey("status:com.example.\(name.lowercased())::\(name)") }
-
-    func table(_ values: [String: Double]) -> [String: PlistValue] {
-        var raw: [String: PlistValue] = ["module:Clock": .real(0), "module:BentoBox-0": .real(151)]
-        for (name, value) in values { raw[key(name).rawValue] = .real(value) }
-        return raw
-    }
-
-    func makeStore(_ raw: [String: PlistValue], directory: URL? = nil) -> (InMemoryPreferences, PositionTableStore, URL) {
-        let directory = directory ?? FileManager.default.temporaryDirectory.appendingPathComponent("mbc-review3-\(UUID().uuidString)")
-        let preferences = InMemoryPreferences([container: [PositionTable.preferenceKey: .dictionary(raw)]])
-        let store = PositionTableStore(preferences: preferences, container: container,
-                                       journal: JournalStore(url: directory.appendingPathComponent("journal.json"), lock: testLock))
-        return (preferences, store, directory)
-    }
-
-    func external(_ preferences: InMemoryPreferences, _ changes: [String: Double?]) {
-        var raw = preferences.externalRead(PositionTable.preferenceKey, in: container)?.dictionaryValue ?? [:]
-        for (name, value) in changes { raw[key(name).rawValue] = value.map(PlistValue.real) }
-        preferences.externalWrite(.dictionary(raw), forKey: PositionTable.preferenceKey, in: container)
-    }
-
-    func drawn(_ names: [String]) -> Set<ItemKey> { Set(names.map(key)).union([.clock, ItemKey("module:BentoBox-0")]) }
-
+@Suite struct ReviewRoundThreeTests: PositionTableSuite {
     /// B1: the touched key is not drawn, and its neighbour slides onto its stale value.
     @Test func b1UndrawnTouchedKeyIsRestored() throws {
         let original = table(["K": 241, "B": 211, "M": 181])
