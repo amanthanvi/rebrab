@@ -20,10 +20,6 @@ import Testing
 struct OrganizeConcurrentEditTests {
     private typealias World = ConcealedOrderWriteWorld
 
-    private static let open = OrganizeRun.Gates(
-        underRebrab: true, canWriteTable: true, stoodDown: false, screenLocked: false, barHidden: false, roomInForce: false
-    )
-
     /// The read the app takes, from the world's cache and table: every cached item keyed by its status key.
     private static func read(_ seams: ConcealedWriteSeams) -> OrganizeRun.Read {
         let items = seams.manager.itemCache.managedItems
@@ -114,7 +110,7 @@ struct OrganizeConcurrentEditTests {
         await hold.take(seams.manager.repairs)
         let undoing = Task {
             await seams.run {
-                await OrganizeRun.undo(written, gates: Self.open, repairs: seams.manager.repairs, environment: Self.environment(seams))
+                await OrganizeRun.undo(written, gates: OrganizeNowTests.open, repairs: seams.manager.repairs, environment: Self.environment(seams))
             }
         }
         await ConcealedWriteSeams.letStartedTaskWait()

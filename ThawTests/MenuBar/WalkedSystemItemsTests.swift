@@ -93,11 +93,7 @@ extension UnnamedItemOrderTests {
         let (store, _, directory) = make(Self.laidOut)
         defer { try? FileManager.default.removeItem(at: directory) }
         let (w, b0, b1, clock) = items()
-        let staleTwin = MenuBarItem(
-            tag: MenuBarItemTag(namespace: .string("com.example.w"), title: "W", instanceIndex: 1),
-            windowID: 99_001, ownerPID: 100, sourcePID: Self.wPID,
-            bounds: CGRect(x: 1300, y: 0, width: 24, height: 24), title: "W", isOnScreen: true
-        )
+        let staleTwin = app("w", "W", x: 1300, pid: Self.wPID, instance: 1)
         let table = try #require(store.readTable())
         let peers = [w, b0, b1, clock, staleTwin]
         #expect(store.resolve(w, in: table, peers: peers) == nil, "without a walk, a namesake still makes it ambiguous")
@@ -113,13 +109,7 @@ extension UnnamedItemOrderTests {
     @Test("An unlisted namesake at the listed item's place, or with its process drawing more than the walk lists, still blocks resolve")
     func aNamesakeThatMayRemainStillBlocks() throws {
         let (w, b0, b1, clock) = items()
-        let twin = { (x: Double) in
-            MenuBarItem(
-                tag: MenuBarItemTag(namespace: .string("com.example.w"), title: "W", instanceIndex: 1),
-                windowID: 99_002, ownerPID: 100, sourcePID: Self.wPID,
-                bounds: CGRect(x: x, y: 0, width: 24, height: 24), title: "W", isOnScreen: true
-            )
-        }
+        let twin = { (x: Double) in app("w", "W", x: x, pid: Self.wPID, instance: 1) }
         let walk = WalkedScope.Listed([w, b0, b1, clock])
         // At W's own place: what a renumbered walk looks like.
         let (store, _, directory) = make(Self.laidOut)
@@ -161,11 +151,7 @@ extension UnnamedItemOrderTests {
         defer { try? FileManager.default.removeItem(at: directory) }
         let walk = walkAfterTheSwap()
         let concealed = app("c", "C", x: 1100, pid: Self.cPID)
-        let twin = MenuBarItem(
-            tag: MenuBarItemTag(namespace: .string("com.example.c"), title: "C", instanceIndex: 1),
-            windowID: 99_003, ownerPID: 100, sourcePID: Self.cPID,
-            bounds: CGRect(x: 1080, y: 0, width: 24, height: 24), title: "C", isOnScreen: true
-        )
+        let twin = app("c", "C", x: 1080, pid: Self.cPID, instance: 1)
         let written = onTheWalk(walk.walked, moved: [concealed]) {
             store.applyOrder(desiredOrder: [walk.w, concealed].map(\.uniqueIdentifier), liveItems: walk.live + [concealed, twin], experimentalSystemItemHiding: false)
         }
@@ -180,11 +166,7 @@ extension UnnamedItemOrderTests {
         let (store, _, directory) = make(Self.laidOut, bar: Bar(drawsWTwin: true))
         defer { try? FileManager.default.removeItem(at: directory) }
         let (w, b0, b1, clock) = items()
-        let staleTwin = MenuBarItem(
-            tag: MenuBarItemTag(namespace: .string("com.example.w"), title: "W", instanceIndex: 1),
-            windowID: 99_004, ownerPID: 100, sourcePID: 999_999,
-            bounds: CGRect(x: 1200, y: 0, width: 24, height: 24), title: "W", isOnScreen: true
-        )
+        let staleTwin = app("w", "W", x: 1200, pid: 999_999, instance: 1)
         let table = try #require(store.readTable())
         WalkedScope.$listed.withValue(WalkedScope.Listed([w, b0, b1, clock])) {
             #expect(store.resolve(w, in: table, peers: [w, b0, b1, clock, staleTwin]) == nil)
@@ -196,11 +178,7 @@ extension UnnamedItemOrderTests {
     @Test("An empty bar read keeps an unlisted namesake elsewhere blocking")
     func anEmptyReadKeepsANamesakeBlocking() throws {
         let (w, b0, b1, clock) = items()
-        let twin = MenuBarItem(
-            tag: MenuBarItemTag(namespace: .string("com.example.w"), title: "W", instanceIndex: 1),
-            windowID: 99_006, ownerPID: 100, sourcePID: Self.wPID,
-            bounds: CGRect(x: 1200, y: 0, width: 24, height: 24), title: "W", isOnScreen: true
-        )
+        let twin = app("w", "W", x: 1200, pid: Self.wPID, instance: 1)
         let walk = WalkedScope.Listed([w, b0, b1, clock])
         let key = ItemKey("status:com.example.w::W")
         do {
@@ -224,18 +202,13 @@ extension UnnamedItemOrderTests {
         }
     }
 
-    /// Council round 2 on #50, 5: the namesake guard's no-bar-read branch.
     @Test("Without a bar read an unlisted namesake still blocks")
     func aNamesakeBlocksWithoutABarRead() throws {
         let bar = Bar()
         let (store, _, directory) = make(Self.laidOut, bar: bar)
         defer { try? FileManager.default.removeItem(at: directory) }
         let (w, b0, b1, clock) = items()
-        let twin = MenuBarItem(
-            tag: MenuBarItemTag(namespace: .string("com.example.w"), title: "W", instanceIndex: 1),
-            windowID: 99_005, ownerPID: 100, sourcePID: Self.wPID,
-            bounds: CGRect(x: 1300, y: 0, width: 24, height: 24), title: "W", isOnScreen: true
-        )
+        let twin = app("w", "W", x: 1300, pid: Self.wPID, instance: 1)
         let table = try #require(store.readTable())
         bar.failsReads = true
         WalkedScope.$listed.withValue(WalkedScope.Listed([w, b0, b1, clock])) {

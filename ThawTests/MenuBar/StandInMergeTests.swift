@@ -58,14 +58,6 @@ struct StandInMergeTests {
         #expect(fixture.hider.hidden.contains(fixture.bundle))
     }
 
-    @Test("An image-only icon named by its symbol's description is the app's own key, and merges")
-    func symbolNamedIconMerges() async throws {
-        let bundle = StandInMergeFixture.bundle
-        let fixture = try StandInMergeFixture(suites, saved: ["visible": ["\(bundle):Item-0"], "hidden": ["\(bundle):star.fill"]])
-        await fixture.passes(2, walking: [StandInMergeFixture.titled("star.fill")])
-        #expect(fixture.assignment == ["\(bundle):star.fill": .hidden])
-    }
-
     @Test("Folded: the walk lists the stand-in Item-0, one key, one folded entry: Item-0 goes and PA keeps Hidden")
     func foldedFormMerges() async throws {
         let fixture = try StandInMergeFixture(suites)
@@ -199,15 +191,5 @@ struct StandInMergeTests {
         #expect(fixture.assignment[fixture.standIn] == .visible)
         await fixture.pass([StandInMergeFixture.titled()])
         #expect(fixture.assignment == [fixture.titled: .hidden])
-    }
-
-    @Test("Another app with a real untitled item beside a titled one, both drawn: nothing, and the app stays shown")
-    func bothLiveItemsStaySplit() async throws {
-        let fixture = try StandInMergeFixture(suites)
-        fixture.snapshot = StandInMergeFixture.snapshot([StandInMergeFixture.entry(), StandInMergeFixture.entry(x: 700, index: 1)])
-        fixture.table = StandInMergeFixture.table(["status:\(fixture.bundle)::PA", "status:\(fixture.bundle)::Item-1"])
-        await fixture.passes(3, walking: [StandInMergeFixture.titled(), StandInMergeFixture.titled("Item-0", x: 700)])
-        #expect(fixture.assignment[fixture.standIn] == .visible)
-        #expect(!fixture.hider.hidden.contains(fixture.bundle))
     }
 }

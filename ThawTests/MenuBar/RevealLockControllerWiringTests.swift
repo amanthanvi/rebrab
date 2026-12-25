@@ -19,24 +19,10 @@ struct RevealLockControllerWiringTests {
     private static let a = "com.example.a:A"
     private static let b = "com.example.b:B"
 
-    /// The app's own setup, as `MenuBarManager.performSetup` does it: the manager made with the inert controller, then the
-    /// live one installed.
-    private func installLive(in lists: RevealLockListsWorld) -> RebrabSectionController {
-        let controller = RebrabSectionController(context: nil, hider: RevealLockListsNoopHider(), defaults: lists.defaults, ownBundleIDs: [])
-        lists.appState.menuBarManager.sectionController = controller
-        return controller
-    }
-
-    private func turns(_ count: Int = 20) async {
-        for _ in 0 ..< count {
-            await Task.yield()
-        }
-    }
-
     @Test("Installing the live controller binds the gate, and commits behind a lock move the revision once, a turn later")
     func installingTheLiveControllerBindsTheGateAndCoalescesCommits() async throws {
         let lists = try RevealLockListsWorld()
-        let controller = installLive(in: lists)
+        let controller = lists.installLive([])
         let gate = lists.gate
         let before = gate.screeningRevision
 
@@ -47,7 +33,7 @@ struct RevealLockControllerWiringTests {
         #expect(gate.isScreened(Self.a), "the live record is read at once")
         #expect(gate.screeningRevision == before, "a commit's bump waits for the next turn")
         await RevealLockFixture.yield { gate.screeningRevision != before }
-        await turns()
+        await RevealLockFixture.yield { false }
         #expect(gate.screeningRevision == before + 1, "two commits in one turn move it once")
 
         _ = ExplicitLayoutEdit.perform { controller.setSection(.visible, identifier: Self.a) }
@@ -59,12 +45,12 @@ struct RevealLockControllerWiringTests {
     @Test("With no lock on a commit leaves the revision; a switch, a grant and a relock move it at once, taking in a waiting bump")
     func theRevisionIsGatedAndDirectChangesFlushIt() async throws {
         let lists = try RevealLockListsWorld(locking: [])
-        let controller = installLive(in: lists)
+        let controller = lists.installLive([])
         let gate = lists.gate
         let start = gate.screeningRevision
 
         _ = ExplicitLayoutEdit.perform { controller.setSection(.hidden, identifier: Self.a) }
-        await turns()
+        await RevealLockFixture.yield { false }
         #expect(gate.screeningRevision == start, "no lock on: nothing a list shows changed")
 
         gate.setLock(true, .hidden)
@@ -77,7 +63,7 @@ struct RevealLockControllerWiringTests {
         gate.relockAndHide(because: "a test")
         let relocked = gate.screeningRevision
         #expect(relocked == locked + 1, "a relock moves it at once")
-        await turns()
+        await RevealLockFixture.yield { false }
         #expect(gate.screeningRevision == relocked, "the waiting bump was taken in")
 
         gate.installSectionGrants(gate.grant(), for: [.hidden])

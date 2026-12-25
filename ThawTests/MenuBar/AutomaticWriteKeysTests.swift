@@ -21,35 +21,9 @@ import Testing
 @MainActor
 @Suite("Automatic passes write only Rebrab's keys (MB-SEC-037)", .serialized)
 struct AutomaticWriteKeysTests {
-    /// Which works an explicit edit can run as. Exhaustive, so a new work has to be placed here.
-    nonisolated enum Kind { case automatic, driftCorrection, explicitWhenAsked }
-
-    nonisolated static func kind(_ work: RepairOrchestrator.Work) -> Kind {
-        switch work {
-        case .structuralNormalization, .postRestrictionRepair, .overflowRebalance, .deferredLayoutReconcile,
-             .arrivalOrderRestore, .storeHygiene, .revealReconcile, .preRevealOrder, .standInMerge:
-            .automatic
-        case .driftCorrection:
-            .driftCorrection
-        // Run inside an explicit edit when the user asks (a Layout edit, a profile, a move from a menu); outside one,
-        // the same rule holds as for an automatic pass, which the test below checks for them too.
-        case .authoredOrderApply, .profileLayoutApply, .manualLayoutEdit, .itemMove, .permissionReset:
-            .explicitWhenAsked
-        }
-    }
-
-    @Test("The automatic works are the ones the boundary names")
-    func automaticWorks() {
-        let automatic = RepairOrchestrator.Work.allCases.filter { Self.kind($0) == .automatic }
-        #expect(Set(automatic) == [
-            .structuralNormalization, .postRestrictionRepair, .overflowRebalance, .deferredLayoutReconcile,
-            .arrivalOrderRestore, .storeHygiene, .revealReconcile, .preRevealOrder, .standInMerge,
-        ])
-    }
-
     @Test(
         "Outside an explicit edit, a pass holding the work's permit changes only Rebrab's own keys",
-        arguments: RepairOrchestrator.Work.allCases.filter { AutomaticWriteKeysTests.kind($0) != .driftCorrection }
+        arguments: RepairOrchestrator.Work.allCases.filter { if case .driftCorrection = $0 { false } else { true } }
     )
     func onlyOwnKeys(_ work: RepairOrchestrator.Work) async throws {
         let fixture = try Fixture()
@@ -106,16 +80,9 @@ struct AutomaticWriteKeysTests {
             let table: [String: Double] = [
                 Self.userA: 600, divider: 550, icon: 500, Self.userB: 450, Self.undrawn: 400, "module:WiFi": 220.5, "module:Clock": 0,
             ]
-            directory = FileManager.default.temporaryDirectory.appending(path: "AutomaticWriteKeysTests-\(UUID().uuidString)")
-            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-            preferences = InMemoryPreferences([
-                .menuBar(home: "/nonexistent"): [PositionTable.preferenceKey: .dictionary(table.mapValues(PlistValue.real))],
-            ])
-            let control = MenuBarController(
-                stateDirectory: directory, preferences: preferences, home: "/nonexistent",
-                lock: MechanismLock.at(directory.appending(path: "mechanism.lock")), reader: Bar(), requiresGrants: false
-            )
-            store = PermittedPositionStore(wrapping: MechanismPositionStore(mechanism: MenuBarMechanism(testing: control)))
+            let store: MechanismPositionStore
+            (store, preferences, directory) = MechanismPositionStore.scratch("AutomaticWriteKeysTests", table: table, reader: Bar())
+            self.store = PermittedPositionStore(wrapping: store)
             a = Self.app("a", "A", x: 1000)
             b = Self.app("b", "B", x: 1090)
             items = [a, Self.own("Thaw.ControlItem.Hidden", x: 1030), Self.own("Thaw.ControlItem.Visible", x: 1060), b]
@@ -126,9 +93,7 @@ struct AutomaticWriteKeysTests {
         }
 
         func table() -> [String: Double] {
-            guard let table = try? PositionTable(plist: preferences.externalRead(PositionTable.preferenceKey, in: .menuBar(home: "/nonexistent")))
-            else { return [:] }
-            return Dictionary(uniqueKeysWithValues: table.keys.compactMap { key in table[key].map { (key.rawValue, $0) } })
+            preferences.orderTable
         }
 
         static func changedKeys(_ before: [String: Double], _ after: [String: Double]) -> Set<String> {
@@ -192,11 +157,7 @@ struct AutomaticWriteKeysTests {
                 DrawnItem(kind: .systemItem, frame: CGRect(x: 1310, y: 0, width: 24, height: 24), ownerPID: 1, identifier: "com.apple.menuextra.wifi"),
                 DrawnItem(kind: .systemItem, frame: CGRect(x: 1401.5, y: 0, width: 198.5, height: 24), ownerPID: 1, identifier: "com.apple.menuextra.clock"),
             ]
-            return MenuBarSnapshot(agentPID: 1, barFrame: nil, items: items.enumerated().map { index, item in
-                var item = item
-                item.childIndex = index
-                return item
-            })
+            return MenuBarSnapshot(agentPID: 1, barFrame: nil, items: items.numbered())
         }
 
         func settledSnapshot(timeout _: TimeInterval, interval _: TimeInterval) throws -> MenuBarSnapshot {

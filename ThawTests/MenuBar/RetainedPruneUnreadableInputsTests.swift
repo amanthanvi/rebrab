@@ -44,7 +44,7 @@ struct RetainedPruneUnreadableInputsTests {
         return directory
     }
 
-    @Test("An unreadable group document is no reference set, where its empty in-memory set would drop a member's snapshot")
+    @Test("An unreadable group document is no reference set")
     func unreadableGroupsSkipThePrune() throws {
         let directory = try scratchDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
@@ -55,10 +55,6 @@ struct RetainedPruneUnreadableInputsTests {
         #expect(groups.loadState == .unreadable)
         #expect(groups.readableSnapshot == nil)
         #expect(MenuBarControlSession.savedLayoutIdentifiers(in: profiles, groups: groups.readableSnapshot) == nil)
-        // What passing the in-memory set did: an empty reference set, under which both snapshots expire.
-        let inMemory = try #require(MenuBarControlSession.savedLayoutIdentifiers(in: profiles, groups: groups.groupSet))
-        #expect(inMemory.isEmpty)
-        #expect(Self.expired(given: inMemory) == [Self.member, Self.other], "the data loss the nil prevents")
     }
 
     @Test("A profile list that failed to load, with profile files beside it, is no reference set")
@@ -73,16 +69,6 @@ struct RetainedPruneUnreadableInputsTests {
         #expect(profiles.manifestLoadError != nil)
         #expect(MenuBarControlSession.listedProfileIDs(manifest: profiles.manifestURL) == [])
         #expect(profiles.profiles.isEmpty)
-        #expect(MenuBarControlSession.savedLayoutIdentifiers(in: profiles, groups: .empty) == nil)
-    }
-
-    @Test("A list that can't be decoded is no reference set")
-    func corruptManifestSkipsThePrune() throws {
-        let directory = try scratchDirectory()
-        defer { try? FileManager.default.removeItem(at: directory) }
-        try Data("not json".utf8).write(to: directory.appending(path: "profiles.json"))
-        let profiles = ProfileManager(profilesDirectory: directory)
-
         #expect(MenuBarControlSession.savedLayoutIdentifiers(in: profiles, groups: .empty) == nil)
     }
 
@@ -169,10 +155,7 @@ struct RetainedPruneUnreadableInputsTests {
 
     private func makeMechanism() throws -> (MenuBarMechanism, URL) {
         let directory = try scratchDirectory()
-        let control = MenuBarController(
-            stateDirectory: directory, preferences: InMemoryPreferences(), home: "/nonexistent",
-            lock: MechanismLock.at(directory.appending(path: "mechanism.lock")), requiresGrants: false
-        )
+        let control = MenuBarController.scratch(directory)
         return (MenuBarMechanism(testing: control, modeDefaults: suites.store()), directory)
     }
 

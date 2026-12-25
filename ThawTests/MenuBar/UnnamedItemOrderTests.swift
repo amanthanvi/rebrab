@@ -228,8 +228,6 @@ struct UnnamedItemOrderTests {
         #expect(refusals.messages.isEmpty)
     }
 
-    /// Council round 4 (the lead's decision after the live finding): an edit whose targets include an app known only
-    /// by position pairs from a list walked just before it.
     @Test("An edit of an Item-N app asks for a fresh walk first; one of named items doesn't")
     func itemNEditsAskForAFreshWalk() throws {
         let (store, _, directory) = make(Self.laidOut)
@@ -271,7 +269,6 @@ struct UnnamedItemOrderTests {
         #expect((value(Self.item0, in: preferences) ?? 300) < 200)
     }
 
-    /// Council round 2, 4 (asked again in round 3): a new table order against a bar read before it.
     @Test("A new table order seen against an older cached bar isn't paired")
     func aNewTableOrderAgainstTheCachedBarWaits() throws {
         let (store, preferences, directory) = make(Self.laidOut)
@@ -682,28 +679,19 @@ struct UnnamedItemOrderTests {
         }
     }
 
-    func app(_ name: String, _ title: String, x: Double, pid: Int32) -> MenuBarItem {
+    func app(_ name: String, _ title: String, x: Double, pid: Int32, instance: Int = 0) -> MenuBarItem {
         MenuBarItem(
-            tag: MenuBarItemTag(namespace: .string("com.example.\(name)"), title: title, instanceIndex: 0),
-            windowID: CGWindowID(x * 10) + 1, ownerPID: 100, sourcePID: pid,
+            tag: MenuBarItemTag(namespace: .string("com.example.\(name)"), title: title, instanceIndex: instance),
+            windowID: CGWindowID(x * 10) + 1 + CGWindowID(instance), ownerPID: 100, sourcePID: pid,
             bounds: CGRect(x: x, y: 0, width: 24, height: 24), title: title, isOnScreen: true
         )
     }
 
     func make(_ table: [String: Double], bar: Bar = Bar()) -> (MechanismPositionStore, InMemoryPreferences, URL) {
-        let directory = FileManager.default.temporaryDirectory.appending(path: "UnnamedItemOrderTests-\(UUID().uuidString)")
-        try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        let preferences = InMemoryPreferences([
-            .menuBar(home: "/nonexistent"): [PositionTable.preferenceKey: .dictionary(table.mapValues(PlistValue.real))],
-        ])
-        let control = MenuBarController(
-            stateDirectory: directory, preferences: preferences, home: "/nonexistent",
-            lock: MechanismLock.at(directory.appending(path: "mechanism.lock")), reader: bar, requiresGrants: false
-        )
-        return (MechanismPositionStore(mechanism: MenuBarMechanism(testing: control)), preferences, directory)
+        MechanismPositionStore.scratch("UnnamedItemOrderTests", table: table, reader: bar)
     }
 
     func value(_ key: String, in preferences: InMemoryPreferences) -> Double? {
-        (try? PositionTable(plist: preferences.externalRead(PositionTable.preferenceKey, in: .menuBar(home: "/nonexistent"))))?[ItemKey(key)]
+        preferences.orderTable[key]
     }
 }

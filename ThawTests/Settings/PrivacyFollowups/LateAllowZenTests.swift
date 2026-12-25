@@ -47,7 +47,7 @@ struct LateAllowZenTests {
         )
         #expect(reveal.runs && dispatched == 1)
 
-        stores.clock.advance(400)
+        stores.clock.advance(by: .seconds(400))
         let hold = PrivacyRequests.admitAndDispatch(
             PrivacyRequests.sectionHold, PrivacyRequests.stranger("hold"), stores: stores,
             consent: stores.consentContext { _, _ in true }, isZenModeActive: { true }, dispatched: &dispatched

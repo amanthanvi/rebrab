@@ -259,13 +259,6 @@ struct SwapToggleTests {
         }
     }
 
-    private func settle(_ controller: SwapController) async {
-        for _ in 0 ..< 1600 where controller.isBusy {
-            try? await Task.sleep(for: .milliseconds(5))
-        }
-        try? await Task.sleep(for: .milliseconds(20))
-    }
-
     private func until(_ condition: () -> Bool) async {
         for _ in 0 ..< 600 where !condition() {
             try? await Task.sleep(for: .milliseconds(5))
@@ -946,17 +939,6 @@ struct SwapToggleTests {
         #expect(system.events.count { $0 == "commit" } == 2, "The queued swap never ran")
         #expect(!controller.isSwapped && SwapMemory.load() == nil)
     }
-
-    @Test("Reset Settings trades a swapped bar back, with no order written, then clears the swap")
-    func resetTradesBack() async {
-        let system = FakeSystem()
-        let controller = await swapped(system)
-        let orders = system.arrivingOrders.count
-        await controller.tradeBackAndClear(system.environment())
-        #expect(system.layout.sectionMap == system.original.sectionMap)
-        #expect(system.arrivingOrders.count == orders)
-        #expect(!controller.isSwapped && SwapMemory.load() == nil)
-    }
 }
 
 /// The landing's routing through the item manager (round 5 on #62, 3).
@@ -1210,10 +1192,7 @@ struct SwapLayoutApplyTests {
         let directory = FileManager.default.temporaryDirectory.appending(path: "SwapLayoutApplyTests-\(UUID().uuidString)", directoryHint: .isDirectory)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
-        let control = MenuBarController(
-            stateDirectory: directory, preferences: InMemoryPreferences([:]), home: "/nonexistent",
-            lock: MechanismLock.at(directory.appending(path: "mechanism.lock")), requiresGrants: false
-        )
+        let control = MenuBarController.scratch(directory)
         let session = MenuBarControlSession(mechanism: MenuBarMechanism(testing: control))
         session.terminate = {}
         session.runningApplicationsForCoexistence = { [] }
@@ -1243,4 +1222,13 @@ struct SwapLayoutApplyTests {
         #expect(controller.commitScopes.isEmpty && SwapMemory.load() == nil && !swap.isSwapped, "the queued one commits nothing")
         #expect(MenuBarControlSession.restoring == 0)
     }
+}
+
+/// Waits for controller to finish its swap, then a moment for what that starts.
+@MainActor
+func settle(_ controller: SwapController) async {
+    for _ in 0 ..< 1600 where controller.isBusy {
+        try? await Task.sleep(for: .milliseconds(5))
+    }
+    try? await Task.sleep(for: .milliseconds(20))
 }

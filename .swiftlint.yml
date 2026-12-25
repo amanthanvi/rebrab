@@ -140,6 +140,12 @@ custom_rules:
     regex: '\bThawTogglePills\b'
     match_kinds: identifier
     severity: error
+  no_thaw_hud:
+    name: Use RebrabHUD
+    message: "Use RebrabHUD, not ThawUI's ThawHUD: only show() may size the panel (see RebrabHUD.swift)"
+    regex: '\bThawHUD\b'
+    match_kinds: identifier
+    severity: error
 
 # The Ice attribution line is optional: files whose last remaining
 # Baird-authored lines have been replaced drop it, and files that still carry

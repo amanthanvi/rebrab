@@ -106,10 +106,7 @@ struct LayoutBackupsRoundFourTests {
     func anEmptyReadIsNoRead() throws {
         let directory = folder()
         defer { try? FileManager.default.removeItem(at: directory) }
-        let control = MenuBarController(
-            stateDirectory: directory, preferences: InMemoryPreferences(), home: "/nonexistent",
-            lock: MechanismLock.at(directory.appending(path: "mechanism.lock")), reader: EmptyBar(), requiresGrants: false
-        )
+        let control = MenuBarController.scratch(directory, reader: EmptyBar())
         let mechanism = MenuBarMechanism(testing: control)
         #expect(LayoutBackups.barPlaces(of: [], mechanism: mechanism) == nil)
         #expect(LayoutBackups.barPlaces(of: [], mechanism: mechanism) == nil, "and again: nothing is kept")
@@ -120,45 +117,12 @@ struct LayoutBackupsRoundFourTests {
         func settledSnapshot(timeout _: TimeInterval, interval _: TimeInterval) throws -> MenuBarSnapshot { try snapshot() }
     }
 
-    /// Round 5, 3: the bar was readable when Rebuild was asked for and isn't by the time it holds the lane.
-    @Test("Rebuild whose bar can't be read once it holds the lane arms, commits and writes nothing, and says why")
-    func rebuildRefusesInTheLane() async {
-        let folder = folder()
-        defer { try? FileManager.default.removeItem(at: folder) }
-        let appState = AppState()
-        let controller = RecordingSectionController(order: [.visible: ["com.example.a:A"]])
-        appState.menuBarManager.sectionController = controller
-        let manager = appState.itemManager
-        manager.pinnedHiddenBundleIDs = ["com.example.pinned"]
-        let reads = ReadCount()
-        // Its backup seeded and saved (wringer 03#6), so it reaches the lane and reads no places for the backup.
-        let result = await refusal {
-            try await LayoutBackups.withTestPreimage {
-                try await LayoutBackups.rebuild(appState: appState, folder: folder, preflight: {}) { _ in
-                    reads.value += 1
-                    return reads.value == 1 ? [:] : nil
-                }
-            }
-        }
-        #expect(isBarUnreadable(result))
-        #expect(reads.value == 2, "read at request time and in the lane")
-        #expect(controller.commitScopes.isEmpty, "nothing committed or written")
-        #expect(manager.activeProfileLayout == nil && !manager.isApplyingProfileLayout, "nothing armed")
-        #expect(manager.pinnedHiddenBundleIDs == ["com.example.pinned"])
-        #expect(LayoutBackups.RestoreError.barUnreadable(hidden: false).errorDescription == "Rebrab can’t read the menu bar right now. Nothing was changed.")
-    }
-
-    @MainActor
-    private final class ReadCount {
-        var value = 0
-    }
-
-    /// Round 5, 6: under a hidden bar the refusal says how to fix it.
     @Test("The refusal under a hidden bar names the setting that hides it")
     func theHiddenBarMessage() {
         let hidden = LayoutBackups.RestoreError.barUnreadable(hidden: true).errorDescription ?? ""
         #expect(hidden.hasPrefix("Rebrab can’t read the menu bar while it’s hidden."))
         #expect(hidden.contains("Settings › Displays › Spaces") && hidden.contains("System Settings › Menu Bar"))
+        #expect(LayoutBackups.RestoreError.barUnreadable(hidden: false).errorDescription == "Rebrab can’t read the menu bar right now. Nothing was changed.")
     }
 
     /// Round 5, 4: Restore refused nothing without a bar read, and the writer's own read would then see no item drawn.
@@ -268,17 +232,6 @@ struct LayoutBackupsRoundFourTests {
         #expect(await LayoutBackups.BackupWriter.shared.save(unlisted, reason: .beforeRebuild, in: folder).recoverableURL == nil)
         #expect(files(in: folder).isEmpty)
         #expect(await LayoutBackups.BackupWriter.shared.save(backup(["com.example.a:A"]), reason: .beforeRebuild, in: folder).recoverableURL != nil)
-    }
-
-    // MARK: Round 3's nits (item 12)
-
-    @Test("A backup whose items have no order fails validation")
-    func anEmptyOrderFailsValidation() {
-        var empty = backup(["com.example.a:A"])
-        #expect(LayoutBackups.validate(empty))
-        empty.itemOrder = [:]
-        #expect(empty.itemCount == 1)
-        #expect(!LayoutBackups.validate(empty))
     }
 
     /// Dates are stored to the second; backups saved in the same second are told apart by file name.

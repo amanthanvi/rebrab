@@ -131,7 +131,6 @@ struct NativeVisibilityRecoveryModelTests {
         #expect(model.selectedBundleIDs == ["com.example.b"])
     }
 
-    /// Council round 4 on #33, 6: a restore that couldn't keep a copy of the list says so.
     @Test("A restore that kept no copy of the list says so beside what it switched on")
     func noCopyKeptIsSaid() async {
         let sentence = "No copy of Control Center’s app list could be kept first."

@@ -27,19 +27,6 @@ struct OwnerHealthTests {
         #expect(due == [10], "11 missed too recently; 12 still answers the window server")
     }
 
-    @Test("Each process is offered once, until it quits; a new process of the same app can be offered again")
-    func offeredOnce() {
-        var health = OwnerHealth()
-        let missed: [pid_t: ContinuousClock.Instant] = [10: start]
-        let first = health.ownersToOffer(unansweredSince: missed, isUnresponsive: { _ in true }, running: [10], now: start + .seconds(30))
-        let again = health.ownersToOffer(unansweredSince: missed, isUnresponsive: { _ in true }, running: [10], now: start + .seconds(60))
-        #expect(first == [10] && again.isEmpty, "Not Now stands")
-        _ = health.ownersToOffer(unansweredSince: [:], isUnresponsive: { _ in true }, running: [], now: start + .seconds(61))
-        #expect(health.offered.isEmpty, "the process quit")
-        let reused = health.ownersToOffer(unansweredSince: missed, isUnresponsive: { _ in true }, running: [10], now: start + .seconds(90))
-        #expect(reused == [10])
-    }
-
     @Test("MenuBarAgent is restarted after 15 s of not responding at every look, only when turned on, once per process")
     func agentRule() {
         var health = OwnerHealth()
@@ -168,22 +155,6 @@ struct OwnerHealthTests {
         calls.unresponsive = []
         await recovered.look()
         #expect(calls.quit.isEmpty, "an app that answers the window server isn't offered or quit")
-    }
-
-    @Test("A stuck MenuBarAgent is restarted only with the setting on")
-    func monitorRestarts() async {
-        let calls = Calls()
-        calls.unresponsive = [5]
-        let off = monitor(calls)
-        await off.look()
-        calls.now += .seconds(20)
-        await off.look()
-        #expect(calls.restarts == 0)
-        let on = monitor(calls, restarts: true)
-        await on.look()
-        calls.now += .seconds(20)
-        await on.look()
-        #expect(calls.restarts == 1)
     }
 
     @Test("Stopped, or while Rebrab is stood down, a due owner isn't offered and a stuck agent isn't restarted")

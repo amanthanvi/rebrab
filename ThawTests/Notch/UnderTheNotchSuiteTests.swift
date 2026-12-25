@@ -35,11 +35,6 @@ private final class OnePageModule: NotchModule {
 @MainActor
 @Suite(.serialized, .scratchDefaults, .enabled(if: NSScreen.screens.first != nil), .timeLimit(.minutes(1)))
 struct UnderTheNotchSuiteTests {
-    @MainActor
-    final class Count {
-        var value = 0
-    }
-
     private let suiteName = "UnderTheNotchSuiteTests.\(UUID().uuidString)"
     private static let main: CGDirectDisplayID = 1
     private static let markerKey = NotchSafeMode.callMarkerKey(SafeModeLedger.shell, NotchSuiteController.underTheNotchMarkerName)
@@ -70,7 +65,7 @@ struct UnderTheNotchSuiteTests {
         showsPage: Bool = true,
         safeMode: NotchSafeMode? = nil,
         appState: AppState = AppState(),
-        asked: Count? = nil
+        asked: FixtureState<Int>? = nil
     ) -> NotchSuiteController {
         let settings = NotchSettings(store: store)
         settings.isEnabled = true
@@ -256,11 +251,11 @@ struct UnderTheNotchSuiteTests {
         let directory = FileManager.default.temporaryDirectory.appending(path: "UnderTheNotchSuiteTests-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: directory) }
         let positionStore = UnderTheNotchPresenceTests.store(in: directory)
-        let asked = Count()
+        let asked = FixtureState(0)
         let controller = launch(appState: appState, asked: asked)
         defer { cleanUp(controller) }
         controller.underTheNotch.store = { positionStore }
-        let reads = Count()
+        let reads = FixtureState(0)
         let defaults = store
         let marked: @MainActor () -> Bool = { defaults.object(forKey: Self.markerKey) != nil }
         let presence = appState.nativeOverflowPresence

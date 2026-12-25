@@ -16,8 +16,6 @@ import Testing
 @MainActor
 @Suite("A Visible member left out of a pass is placed once it shows up")
 struct LeftOutMemberWatchTests {
-    /// A store of each test's own, so a manager's failure ledger never writes the global one, and the suite needn't
-    /// hold the scratch gate (#217).
     private let suites = ScratchSuites(prefix: "LeftOutMemberWatch")
 
     private typealias Situation = LeftOutMemberWatch.Situation

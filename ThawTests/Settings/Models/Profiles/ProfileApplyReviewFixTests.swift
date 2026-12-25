@@ -105,7 +105,7 @@ struct ProfileApplyReviewFixTests {
         try await run(seeding: ["A", "B"]) { h in
             h.manager.activeProfileID = h.id("A")
             try arrange(h, "B")
-            let backups = Count()
+            let backups = FixtureState(0)
             let input = ProfileApplication.TestInput(preflight: { nil }, backupFolder: h.directory, beforeBackup: {
                 backups.value += 1
             }, verify: { .failed(.arrangementMismatch, limits: []) })
@@ -132,7 +132,7 @@ struct ProfileApplyReviewFixTests {
         let coordinator = ProfileApplyCoordinator()
         let key = ProfileApplyEpisode.Key(profileID: UUID(), source: .trigger, conditionGeneration: UUID())
         let request = ProfileApplyRequest(attemptID: UUID(), profileID: key.profileID, origin: .automatic(key))
-        let answers = Count()
+        let answers = FixtureState(0)
         coordinator.retryAfterNextReadableSettle(key, result: request.result(layout: .refused(.barUnreadableBeforeBackup))) {
             Issue.record("An episode that isn't waiting for a settle doesn't start its retry")
             return true
@@ -154,7 +154,7 @@ struct ProfileApplyReviewFixTests {
             // A layout engine of sorts, so an arrangement apply can fully apply.
             h.appState.itemManager.appState = h.appState
             h.appState.menuBarManager.sectionController = RecordingSectionController(order: [:])
-            let backups = Count()
+            let backups = FixtureState(0)
             let (entered, enteredAnswer) = AsyncStream<Void>.makeStream()
             let (resume, resumeAnswer) = AsyncStream<Void>.makeStream()
             let input = ProfileApplication.TestInput(preflight: { nil }, backupFolder: h.directory, beforeBackup: {
@@ -164,7 +164,7 @@ struct ProfileApplyReviewFixTests {
                     for await _ in resume { break }
                 }
             }, verify: { .applied(limits: []) })
-            let applied = Count()
+            let applied = FixtureState(0)
             let announce = ProfileSwitchConfirmation.announce
             defer { ProfileSwitchConfirmation.announce = announce }
             // Every fully applied apply announces, whether or not it needed a backup.
@@ -189,37 +189,6 @@ struct ProfileApplyReviewFixTests {
             enteredAnswer.finish()
             resumeAnswer.finish()
             #expect(applied.value == (samePending ? 1 : 2), "the pending apply, then a reapply only after another profile's")
-        }
-    }
-
-    // MARK: Support
-
-    @MainActor
-    final class Count {
-        var value = 0
-    }
-
-    /// Gives the profile an arrangement, so its apply takes a backup.
-    private func arrange(_ h: Harness, _ name: String) throws {
-        var profile = try h.manager.loadProfile(id: h.id(name))
-        profile.menuBarLayout.itemOrder = ["visible": ["com.example.work:Work"]]
-        try h.manager.replaceProfile(profile)
-    }
-
-    /// Runs body with the HUD recorded and put back after, as the Focus restore suite does.
-    private func run(seeding names: [String], _ body: (Harness) async throws -> Void) async throws {
-        let harness = try Harness(seeding: names)
-        defer { try? FileManager.default.removeItem(at: harness.directory) }
-        let present = ProfileSwitchConfirmation.present, inFront = ProfileSwitchConfirmation.isSettingsInFront
-        defer {
-            ProfileSwitchConfirmation.present = present
-            ProfileSwitchConfirmation.isSettingsInFront = inFront
-        }
-        ProfileSwitchConfirmation.present = { harness.shown.append($0) }
-        ProfileSwitchConfirmation.isSettingsInFront = { false }
-        try await body(harness)
-        if let notice = harness.manager.applyCoordinator.notice {
-            await harness.manager.applyCoordinator.dismissNotice(for: notice.attemptID)
         }
     }
 }

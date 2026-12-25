@@ -21,7 +21,6 @@ import Testing
 @Suite("The Always Hidden panel lists what the record puts there", .serialized)
 struct AlwaysHiddenPanelListingTests {
     private let fixture = ListingFixture(prefix: "AlwaysHiddenPanelListingTests")
-    /// Its own defaults store, so the app state's records never reach Rebrab's defaults or another test's (#217).
     private let suites = ScratchSuites(prefix: "AlwaysHiddenPanelListing")
     private let appState: AppState
 

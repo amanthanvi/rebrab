@@ -78,7 +78,7 @@ struct SettingsURIApprovalFlowTests {
         let who = unapproved()
         _ = SettingsURIHandler.promptForAuthorization(sender: who, gate: gate, run: dialogs.run)
         #expect(gate.refusalsInARow == 1)
-        clock.advance(10)
+        clock.advance(by: .seconds(10))
         #expect(!SettingsURIHandler.promptForAuthorization(sender: who, gate: gate, run: dialogs.run))
         #expect(dialogs.shown.count == 1, "the same program is not asked again for 60 s")
         #expect(!SettingsURIHandler.isWhitelisted(sender: who, builtInTrust: { _ in false }))
@@ -210,9 +210,9 @@ struct SettingsURIApprovalFlowTests {
     /// MB-REV-016: Zen Mode starting while the approval dialog is up turns away what it would show; a hold still runs.
     @Test("Zen starting while the sender's dialog is up turns away a plain reveal or search with text the person approves", .scratchDefaults, arguments: SettingsURIApprovalFlowTests.plainReveals + [.searchPrefilled(SettingsURISearchQuery(text: "wifi", layout: nil))])
     func zenStartsDuringTheDialog(route: SettingsURIRoute) {
-        let zen = ZenFlag()
-        let admission = SettingsURIHandler.admit(SettingsURIRequest(route: route), identity: unapproved(), isZenModeActive: { zen.on }, prompt: { _ in
-            zen.on = true
+        let zen = FixtureState(false)
+        let admission = SettingsURIHandler.admit(SettingsURIRequest(route: route), identity: unapproved(), isZenModeActive: { zen.value }, prompt: { _ in
+            zen.value = true
             return true
         })
         #expect(admission == .stop("Zen is on"))
@@ -220,16 +220,12 @@ struct SettingsURIApprovalFlowTests {
 
     @Test("A hold approved while Zen starts still runs: it is kept and shown when Zen ends", .scratchDefaults, arguments: SettingsURIApprovalFlowTests.holds)
     func holdApprovedAsZenStarts(route: SettingsURIRoute) {
-        let zen = ZenFlag()
-        let admission = SettingsURIHandler.admit(SettingsURIRequest(route: route), identity: unapproved(), isZenModeActive: { zen.on }, prompt: { _ in
-            zen.on = true
+        let zen = FixtureState(false)
+        let admission = SettingsURIHandler.admit(SettingsURIRequest(route: route), identity: unapproved(), isZenModeActive: { zen.value }, prompt: { _ in
+            zen.value = true
             return true
         })
         #expect(admission == .run)
-    }
-
-    private final class ZenFlag {
-        var on = false
     }
 
     @Test("Only a reveal without a hold counts as a plain reveal")

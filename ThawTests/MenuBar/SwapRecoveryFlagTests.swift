@@ -25,13 +25,6 @@ struct SwapRecoveryFlagTests {
         Defaults.set(flag, forKey: .swapActive)
     }
 
-    private func settle(_ controller: SwapController) async {
-        for _ in 0 ..< 800 where controller.isBusy {
-            try? await Task.sleep(for: .milliseconds(5))
-        }
-        try? await Task.sleep(for: .milliseconds(20))
-    }
-
     /// What the swap held each time the confirmation read the bar.
     @MainActor
     private final class Seen {

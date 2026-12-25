@@ -136,14 +136,7 @@ struct OrganizeNowTests {
         let order = MenuBarItemManager.sectionOrder(.hidden, override: [.hidden: ["h2", "v", "h1"]], recorded: [:]) { sections[$0] }
         #expect(order == ["h2", "h1"])
         #expect(MenuBarItemManager.sectionOrder(.visible, override: [:], recorded: [.visible: ["v", "h1"]]) { sections[$0] } == ["v"])
-    }
-
-    @Test("A section apply takes its order from the override for any section, Hidden included, and else from the record")
-    func orderToApply() {
-        let recorded: [MenuBarSection.Name: [String]] = [.visible: ["v"], .hidden: ["h1", "h2"]]
-        #expect(MenuBarItemManager.orderToApply(.hidden, override: [.hidden: ["h2", "h1"]], recorded: recorded) == ["h2", "h1"])
-        #expect(MenuBarItemManager.orderToApply(.visible, override: [.hidden: ["h2", "h1"]], recorded: recorded) == ["v"])
-        #expect(MenuBarItemManager.orderToApply(.alwaysHidden, override: [:], recorded: recorded).isEmpty)
+        #expect(MenuBarItemManager.sectionOrder(.visible, override: [.hidden: ["h2", "h1"]], recorded: [.visible: ["v"]]) { sections[$0] } == ["v"], "Hidden's override isn't Visible's")
     }
 
     // MARK: The gates
@@ -665,16 +658,7 @@ struct OrganizeNowTests {
 
         init(table: [String: Double], bar: Bar, undrawn: [String] = [], withWiFi: Bool = false) throws {
             self.bar = bar
-            directory = FileManager.default.temporaryDirectory.appending(path: "OrganizeNowTests-\(UUID().uuidString)")
-            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-            preferences = InMemoryPreferences([
-                .menuBar(home: "/nonexistent"): [PositionTable.preferenceKey: .dictionary(table.mapValues(PlistValue.real))],
-            ])
-            let control = MenuBarController(
-                stateDirectory: directory, preferences: preferences, home: "/nonexistent",
-                lock: MechanismLock.at(directory.appending(path: "mechanism.lock")), reader: bar, requiresGrants: false
-            )
-            placing = MechanismPositionStore(mechanism: MenuBarMechanism(testing: control))
+            (placing, preferences, directory) = MechanismPositionStore.scratch("OrganizeNowTests", table: table, reader: bar)
             items = bar.apps.map { Self.app($0.0, x: $0.1) } + undrawn.enumerated().map { Self.app($1, x: 100 + Double($0) * 30) }
             if withWiFi { items.append(wifi) }
         }
@@ -688,17 +672,12 @@ struct OrganizeNowTests {
         }
 
         func raw() -> [String: Double] {
-            guard let table = try? PositionTable(plist: preferences.externalRead(PositionTable.preferenceKey, in: .menuBar(home: "/nonexistent")))
-            else { return [:] }
-            return Dictionary(uniqueKeysWithValues: table.keys.compactMap { key in table[key].map { (key.rawValue, $0) } })
+            preferences.orderTable
         }
 
         /// Another process writing one key.
         func setExternally(_ key: String, _ value: Double) {
-            let container = PreferenceContainer.menuBar(home: "/nonexistent")
-            guard case var .dictionary(entries)? = preferences.externalRead(PositionTable.preferenceKey, in: container) else { return }
-            entries[key] = .real(value)
-            try? preferences.write(.dictionary(entries), forKey: PositionTable.preferenceKey, in: container)
+            preferences.setOrderValue(value, forKey: key)
         }
 
         /// The table as a failed read sees it: empty.
@@ -820,11 +799,7 @@ struct OrganizeNowTests {
                     drawn.append(DrawnItem(kind: .systemItem, frame: CGRect(x: 710, y: 0, width: 24, height: 24), ownerPID: 1, identifier: "com.apple.menuextra.wifi"))
                 }
                 drawn.append(DrawnItem(kind: .systemItem, frame: CGRect(x: 801.5, y: 0, width: 198.5, height: 24), ownerPID: 1, identifier: "com.apple.menuextra.clock"))
-                return MenuBarSnapshot(agentPID: 1, barFrame: nil, items: drawn.sorted { $0.frame.minX < $1.frame.minX }.enumerated().map { index, item in
-                    var item = item
-                    item.childIndex = index
-                    return item
-                })
+                return MenuBarSnapshot(agentPID: 1, barFrame: nil, items: drawn.sorted { $0.frame.minX < $1.frame.minX }.numbered())
             }
 
             func settledSnapshot(timeout _: TimeInterval, interval _: TimeInterval) throws -> MenuBarSnapshot {

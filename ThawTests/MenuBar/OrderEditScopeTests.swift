@@ -73,8 +73,6 @@ struct AuthoredOrderApplySlotTests {
 @MainActor
 @Suite("A profile switch runs as the user's edit")
 struct ProfileEditWiringTests {
-    /// A store of each test's own for its manager, so what it saves never reaches Rebrab's defaults or another
-    /// test's (#217).
     private let suites = ScratchSuites(prefix: "ProfileEditWiring")
 
     @Test("Each step of a profile switch runs explicit, with its moved items and Apple keys")
@@ -160,7 +158,7 @@ struct ProfileEditWiringTests {
     func theLayoutInTheLane() {
         let requested = ProfileEdit.InLane(edit: nil, pinnedHidden: ["a"], pinnedAlwaysHidden: [], itemSectionMap: [:], itemOrder: ["visible": ["com.a:A"]])
         #expect(ProfileEdit.InLane.resolve(nil, requested: requested)?.itemOrder == requested.itemOrder)
-        let calls = Counter()
+        let calls = FixtureState(0)
         let newer = ProfileEdit.InLane(
             edit: ProfileEdit(moved: [], apple: AppleScope(owned: [], listed: [])), pinnedHidden: ["b"], pinnedAlwaysHidden: ["c"],
             itemSectionMap: [:], itemOrder: ["visible": ["com.b:B"]]
@@ -169,11 +167,6 @@ struct ProfileEditWiringTests {
         #expect(calls.value == 1)
         #expect(resolved?.pinnedHidden == ["b"] && resolved?.itemOrder == newer.itemOrder && resolved?.edit != nil)
         #expect(ProfileEdit.InLane.resolve({ nil }, requested: requested) == nil, "an override that can't read the bar refuses")
-    }
-
-    @MainActor
-    private final class Counter {
-        var value = 0
     }
 
     @Test("A profile's Apple scope comes from the items: every Apple-owned live item's key, and the listed ones")
@@ -228,19 +221,6 @@ struct ReviewRuleTests {
         #expect(!OrderWriteOrigin.mayPlan(user, isExplicit: false, ownPID: 42))
         #expect(OrderWriteOrigin.mayPlan(user, isExplicit: true, ownPID: 42))
     }
-
-    @Test("No ThawHUD. call is left in the app: every HUD is RebrabHUD")
-    func noThawHUDLeft() throws {
-        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-            .appending(path: "Thaw")
-        let files = try #require(FileManager.default.enumerator(at: root, includingPropertiesForKeys: nil))
-        var offenders: [String] = []
-        for case let url as URL in files where url.pathExtension == "swift" {
-            let text = try String(contentsOf: url, encoding: .utf8)
-            if text.contains("ThawHUD.") { offenders.append(url.lastPathComponent) }
-        }
-        #expect(offenders.isEmpty, "\(offenders)")
-    }
 }
 
 // MARK: - The bar and the store (S6, S8, S9)
@@ -260,13 +240,8 @@ struct FailClosedReadTests {
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
         let table = ["module:Clock": 0.0, "status:com.example.a::A": 100]
-        let preferences = InMemoryPreferences([
-            .menuBar(home: "/nonexistent"): [PositionTable.preferenceKey: .dictionary(table.mapValues(PlistValue.real))],
-        ])
-        let control = MenuBarController(
-            stateDirectory: directory, preferences: preferences, home: "/nonexistent",
-            lock: MechanismLock.at(directory.appending(path: "mechanism.lock")), reader: NoBar(), requiresGrants: false
-        )
+        let preferences = InMemoryPreferences(table: table)
+        let control = MenuBarController.scratch(directory, preferences: preferences, reader: NoBar())
         let store = MechanismPositionStore(mechanism: MenuBarMechanism(testing: control))
         let a = barItem("com.example.a", "A")
         let positions = try #require(store.readTable())

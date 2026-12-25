@@ -19,7 +19,7 @@ import ThawUI
 @Suite("A held saved layout's paths", .serialized, .scratchDefaults)
 struct HeldLayoutPathsTests {
     private let suites = ScratchSuites(prefix: "HeldLayoutPathsTests")
-    private static let c = HeldLayoutWorld.item("c", "C")
+    private static let c = FolderRestoreWorld.item("c", "C")
     private static let hiddenOrder = ["hidden": [c.uniqueIdentifier]]
 
     private static func scratchFolder() -> URL {
@@ -46,8 +46,6 @@ struct HeldLayoutPathsTests {
     func standInReadsItsOwnDefaults() throws {
         let order = ["hidden": [Self.c.uniqueIdentifier], "floating": ["com.example.f:F"]]
         let held = try HeldLayoutWorld(savedOrder: order)
-        #expect(held.context.savedSectionOrder.isEmpty, "as in the app when the controller is made")
-
         #expect(held.controller.sectionAssignment[Self.c.canonicalIdentifier] == .hidden)
         #expect(held.controller.recordHold?.savedOrderAtLaunch == order)
 
@@ -293,7 +291,7 @@ struct HeldLayoutPathsTests {
 
     @Test("Set Aside places an arrival that waited, but leaves one the record in use has assigned since")
     func setAsideLeavesALaterPlacement() throws {
-        let placed = HeldLayoutWorld.item("p", "P"), waiting = HeldLayoutWorld.item("w", "W")
+        let placed = FolderRestoreWorld.item("p", "P"), waiting = FolderRestoreWorld.item("w", "W")
         // Another build put P in Visible after it arrived here: the saved order the record in use comes from lists it.
         let held = try HeldLayoutWorld(savedOrder: ["visible": [placed.uniqueIdentifier]])
         let arrivals = [placed, waiting].map { NewIconArrivals.Placement(identifier: $0.uniqueIdentifier, section: .hidden, isNewApp: false) }
@@ -310,7 +308,7 @@ struct HeldLayoutPathsTests {
 
     @Test("At a launch that reads the layout, the icons that waited are placed once the bar lists them, and one placed since stays")
     func nextLaunchPlacesAfterTheListing() async throws {
-        let placed = HeldLayoutWorld.item("p", "P"), waiting = HeldLayoutWorld.item("w", "W")
+        let placed = FolderRestoreWorld.item("p", "P"), waiting = FolderRestoreWorld.item("w", "W")
         // A record this build reads, in which another build has put P in Visible since: nothing is held.
         var record = SectionLayoutRecord()
         _ = record.setSection(.visible, identifier: placed.uniqueIdentifier)

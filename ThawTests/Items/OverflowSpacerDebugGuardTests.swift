@@ -30,8 +30,8 @@ struct OverflowSpacerDebugGuardTests {
         @Test("Revoking trust after scheduleProbe runs zero AX queries upon resume")
         func resumedProbeSkipsAXWhenTrustRevoked() async throws {
             let trusted = FixtureState(true)
-            let sleepGate = ProbeSleepGate()
-            defer { sleepGate.resume() }
+            let sleepGate = AsyncGate()
+            defer { sleepGate.open() }
             var axCalls = 0
             var logs: [String] = []
 
@@ -47,7 +47,7 @@ struct OverflowSpacerDebugGuardTests {
             let spacer = OverflowSpacer(
                 isTrusted: { trusted.value },
                 configuredWidth: { 0 },
-                probeSleep: { _ in try await sleepGate.wait() },
+                probeSleep: { _ in await sleepGate.wait() },
                 axSource: fakeSource,
                 logSink: { logs.append($0) }
             )
@@ -59,7 +59,7 @@ struct OverflowSpacerDebugGuardTests {
 
             // Flip trust before the probe resumes (without calling handleAccessibilityRevoked).
             trusted.value = false
-            sleepGate.resume()
+            sleepGate.open()
             for _ in 0 ..< 20 { await Task.yield() }
 
             #expect(axCalls == 0, "resumed probe must recheck live trust and perform zero AX calls")
@@ -69,8 +69,8 @@ struct OverflowSpacerDebugGuardTests {
         @Test("apply() uses injected width without touching real defaults and handleAccessibilityRevoked cancels pending probe (RC8, Opus S3)")
         func applyAndRevokeEnforceTrust() async {
             let trusted = FixtureState(false)
-            let sleepGate = ProbeSleepGate()
-            defer { sleepGate.resume() }
+            let sleepGate = AsyncGate()
+            defer { sleepGate.open() }
             var axCalls = 0
 
             let fakeSource = OverflowSpacerAXSource(
@@ -86,7 +86,7 @@ struct OverflowSpacerDebugGuardTests {
             let spacer = OverflowSpacer(
                 isTrusted: { trusted.value },
                 configuredWidth: { 120 },
-                probeSleep: { _ in try await sleepGate.wait() },
+                probeSleep: { _ in await sleepGate.wait() },
                 axSource: fakeSource,
                 logSink: { _ in }
             )
@@ -99,7 +99,7 @@ struct OverflowSpacerDebugGuardTests {
             spacer.scheduleProbe(context: "cancel-test")
             for _ in 0 ..< 10 where !sleepGate.isWaiting { await Task.yield() }
             spacer.handleAccessibilityRevoked()
-            sleepGate.resume()
+            sleepGate.open()
             for _ in 0 ..< 20 { await Task.yield() }
             #expect(axCalls == 0, "handleAccessibilityRevoked must cancel pending probeTask")
         }
@@ -252,25 +252,6 @@ struct OverflowSpacerDebugGuardTests {
             #expect(!redactedScan.contains("AXPrivateVendorItem"))
         }
     #endif
-}
-
-@MainActor
-private final class ProbeSleepGate {
-    private var continuation: CheckedContinuation<Void, any Error>?
-    private var isResumed = false
-    var isWaiting: Bool { continuation != nil }
-
-    func wait() async throws {
-        guard !isResumed else { return }
-        try await withCheckedThrowingContinuation { continuation = $0 }
-    }
-
-    func resume() {
-        isResumed = true
-        let cont = continuation
-        continuation = nil
-        cont?.resume()
-    }
 }
 
 #if DEBUG

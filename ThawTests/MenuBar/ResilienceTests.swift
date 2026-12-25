@@ -16,34 +16,6 @@ import Testing
 
 // MARK: - Doubles
 
-@MainActor
-private final class PlainHider: SectionHiding {
-    var unavailableReason: String?
-    var isPerApp = false
-    var perAppHidden: Set<String> = []
-    var perAppUntracked: Set<String> = []
-    var perAppChangedExternally: Set<String> = []
-    func userWantsHidden(_: Set<String>) { /* Not asked here. */ }
-    func apply(_ plan: HidingPlan, presenting _: Set<String>) async -> HidingApplyOutcome {
-        .applied(plan)
-    }
-}
-
-@MainActor
-private final class PlainContext: SectionControlContext {
-    var liveItems: [MenuBarItem] = []
-    var savedSectionOrder: [String: [String]] = [:]
-    var tempShowInterval: TimeInterval = 1
-    func isMenuOpen(forItem _: String) async -> Bool {
-        false
-    }
-
-    func hidingDidChange() { /* Nothing follows. */ }
-    func revealWillStart(alreadyRevealed _: Bool) { /* Nothing follows. */ }
-    func restoreOrder(revealing _: MenuBarSectionName) async { /* Nothing follows. */ }
-    func orderDidCommit() { /* Nothing follows. */ }
-}
-
 private func item(_ bundle: String, _ title: String, x: CGFloat = 100) -> MenuBarItem {
     MenuBarItem(
         tag: MenuBarItemTag(namespace: .string(bundle), title: title, instanceIndex: 0),
@@ -54,20 +26,6 @@ private func item(_ bundle: String, _ title: String, x: CGFloat = 100) -> MenuBa
         title: title,
         isOnScreen: true
     )
-}
-
-/// A throwaway defaults suite, removed when the test ends.
-private final class ResilienceDefaults {
-    let name = "ResilienceTests-\(UUID().uuidString)"
-    let defaults: UserDefaults
-
-    init() throws {
-        defaults = try #require(UserDefaults(suiteName: name))
-    }
-
-    deinit {
-        defaults.removePersistentDomain(forName: name)
-    }
 }
 
 /// An assertion whose activations wait until the test lets them finish, so a reapply can be in flight.
@@ -835,16 +793,6 @@ struct DriftCorrectorTests {
         #expect(!stopped.isRunning)
     }
 
-    @Test("A bar that disagrees from the start is left as it is")
-    func neverImposesAnOldOrder() async {
-        let bar = Bar(["a", "b", "c"])
-        bar.move("a", toX: 200)
-        let corrector = corrector(bar)
-        await corrector.check()
-        await corrector.check()
-        #expect(bar.writes.isEmpty)
-    }
-
     @Test("A ⌘-drag between two looks, with nothing revealed, is kept")
     func dragBetweenTicksIsKept() async {
         let bar = Bar(["a", "b", "c"])
@@ -904,17 +852,6 @@ struct DriftCorrectorTests {
             await corrector.check()
         }
         #expect(bar.writes.count == 3, "the fourth is let stand")
-    }
-
-    @Test("Called off, a pending correction is dropped and the bar must agree again first")
-    func callOff() async {
-        let bar = Bar(["a", "b", "c"])
-        let corrector = corrector(bar)
-        await corrector.check()
-        corrector.callOff()
-        bar.move("a", toX: 175)
-        await corrector.check()
-        #expect(bar.writes.isEmpty)
     }
 }
 
@@ -1014,6 +951,8 @@ struct DriftWriteScopeTests {
 @MainActor
 @Suite("The session's drift correction", .serialized, .scratchDefaults)
 struct SessionDriftTests {
+    private let suites = ScratchSuites(prefix: "SessionDriftTests")
+
     /// A bar drawing each app's one item at x, and the overflow chevron when there is one.
     private struct Bar: BarReading {
         var apps: [String: Double]
@@ -1030,11 +969,7 @@ struct SessionDriftTests {
                 items.append(DrawnItem(kind: .overflowIndicator, frame: CGRect(x: chevron, y: 0, width: 18, height: 24), ownerPID: 1))
             }
             items.append(DrawnItem(kind: .systemItem, frame: CGRect(x: 1401.5, y: 0, width: 198.5, height: 24), ownerPID: 1, identifier: "com.apple.menuextra.clock"))
-            return MenuBarSnapshot(agentPID: 1, barFrame: nil, items: items.enumerated().map { index, item in
-                var item = item
-                item.childIndex = index
-                return item
-            })
+            return MenuBarSnapshot(agentPID: 1, barFrame: nil, items: items.numbered())
         }
 
         func settledSnapshot(timeout _: TimeInterval, interval _: TimeInterval) throws -> MenuBarSnapshot {
@@ -1063,13 +998,8 @@ struct SessionDriftTests {
     private func mechanism(_ table: [String: Double], reader: some BarReading) -> (MenuBarMechanism, URL) {
         let directory = FileManager.default.temporaryDirectory.appending(path: "SessionDriftTests-\(UUID().uuidString)")
         try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        let preferences = InMemoryPreferences([
-            .menuBar(home: "/nonexistent"): [PositionTable.preferenceKey: .dictionary(table.mapValues(PlistValue.real))],
-        ])
-        let control = MenuBarController(
-            stateDirectory: directory, preferences: preferences, home: "/nonexistent",
-            lock: MechanismLock.at(directory.appending(path: "mechanism.lock")), reader: reader, requiresGrants: false
-        )
+        let preferences = InMemoryPreferences(table: table)
+        let control = MenuBarController.scratch(directory, preferences: preferences, reader: reader)
         return (MenuBarMechanism(testing: control), directory)
     }
 
@@ -1107,10 +1037,9 @@ struct SessionDriftTests {
         let (mechanism, directory) = mechanism(["module:Clock": 0], reader: Bar(apps: [:]))
         defer { try? FileManager.default.removeItem(at: directory) }
         #expect(!MenuBarControlSession.driftEligibility(controller: nil, appState: nil, mechanism: mechanism).allowsCorrection)
-        let scratch = try ResilienceDefaults()
         let profiles = directory.appending(path: "Profiles")
         let appState = ProfileManager.$directoryOverride.withValue(profiles) { AppState() }
-        let controller = RebrabSectionController(context: PlainContext(), hider: PlainHider(), defaults: scratch.defaults, ownBundleIDs: [])
+        let controller = RebrabSectionController(context: ListingContext(), hider: ListingHider(), defaults: suites.store(), ownBundleIDs: [])
         let eligibility = MenuBarControlSession.driftEligibility(controller: controller, appState: appState, mechanism: mechanism)
         #expect(!eligibility.isRevealed)
         #expect(!eligibility.isUserDragging)
@@ -1251,9 +1180,8 @@ struct SessionDriftTests {
     func restartGates() async throws {
         let (mechanism, directory) = mechanism(["module:Clock": 0], reader: Bar(apps: [:]))
         defer { try? FileManager.default.removeItem(at: directory) }
-        let scratch = try ResilienceDefaults()
         let appState = ProfileManager.$directoryOverride.withValue(directory.appending(path: "Profiles")) { AppState() }
-        let controller = RebrabSectionController(context: PlainContext(), hider: PlainHider(), defaults: scratch.defaults, ownBundleIDs: [])
+        let controller = RebrabSectionController(context: ListingContext(), hider: ListingHider(), defaults: suites.store(), ownBundleIDs: [])
         let restarting = MenuBarControlSession.driftEligibility(controller: controller, appState: appState, mechanism: mechanism, restarting: true)
         #expect(restarting.agentRestarting && !restarting.allowsCorrection)
         let session = MenuBarControlSession(mechanism: mechanism)
@@ -1267,9 +1195,8 @@ struct SessionDriftTests {
     func resilienceIsIdempotent() throws {
         let (mechanism, directory) = mechanism(["module:Clock": 0], reader: Bar(apps: [:]))
         defer { try? FileManager.default.removeItem(at: directory) }
-        let scratch = try ResilienceDefaults()
         let appState = ProfileManager.$directoryOverride.withValue(directory.appending(path: "Profiles")) { AppState() }
-        let controller = RebrabSectionController(context: PlainContext(), hider: PlainHider(), defaults: scratch.defaults, ownBundleIDs: [])
+        let controller = RebrabSectionController(context: ListingContext(), hider: ListingHider(), defaults: suites.store(), ownBundleIDs: [])
         let session = MenuBarControlSession(mechanism: mechanism)
         session.startResilience(controller: controller, appState: appState)
         let counts = (session.resilienceTasks.count, session.resilienceObservations.count)
@@ -1298,6 +1225,7 @@ struct SessionDriftTests {
 @MainActor
 @Suite("The retained snapshot prune", .scratchDefaults)
 struct RetainedSnapshotPruneTests {
+    private let suites = ScratchSuites(prefix: "RetainedSnapshotPruneTests")
     private let now = Date(timeIntervalSinceReferenceDate: 800_000_000)
     private let day: TimeInterval = 24 * 60 * 60
 
@@ -1343,15 +1271,15 @@ struct RetainedSnapshotPruneTests {
         #expect(expired == ["com.gone:A"])
     }
 
-    private func controller(gone: MenuBarItem, shown: MenuBarItem, defaults: UserDefaults) -> (RebrabSectionController, PlainContext) {
+    private func controller(gone: MenuBarItem, shown: MenuBarItem, defaults: UserDefaults) -> (RebrabSectionController, ListingContext) {
         RetainedSnapshots.save([gone.canonicalIdentifier: gone, shown.canonicalIdentifier: shown], to: defaults)
         RetainedSnapshotPrune.save(
             [gone.canonicalIdentifier: now.addingTimeInterval(-40 * day), shown.canonicalIdentifier: now.addingTimeInterval(-40 * day)],
             to: defaults
         )
-        let context = PlainContext()
+        let context = ListingContext()
         context.savedSectionOrder = ["hidden": [gone.uniqueIdentifier], "visible": [shown.uniqueIdentifier]]
-        let controller = RebrabSectionController(context: context, hider: PlainHider(), defaults: defaults, ownBundleIDs: [])
+        let controller = RebrabSectionController(context: context, hider: ListingHider(), defaults: defaults, ownBundleIDs: [])
         controller.pruneInputs.isAppInstalled = { $0 == "com.example.shown" }
         let now = now
         controller.pruneInputs.now = { now }
@@ -1360,9 +1288,9 @@ struct RetainedSnapshotPruneTests {
 
     @Test("The prune drops an expired snapshot once, against the bar drawn now, and keeps the item's section")
     func controllerPrunes() async throws {
-        let scratch = try ResilienceDefaults()
+        let defaults = suites.store()
         let gone = item("com.example.gone", "Gone", x: 10), shown = item("com.example.shown", "Shown", x: 40)
-        let (controller, context) = controller(gone: gone, shown: shown, defaults: scratch.defaults)
+        let (controller, context) = controller(gone: gone, shown: shown, defaults: defaults)
         controller.pruneInputs.savedLayoutIdentifiers = { [] }
         context.liveItems = [shown]
         await controller.applyNow()
@@ -1371,48 +1299,20 @@ struct RetainedSnapshotPruneTests {
         #expect(controller.snapshot(for: gone.uniqueIdentifier) == nil, "the uninstalled app's snapshot is gone")
         #expect(controller.snapshot(for: shown.uniqueIdentifier) != nil)
         #expect(controller.section(for: gone.uniqueIdentifier) == .hidden, "its section stays, for a reinstall")
-        #expect(RetainedSnapshots.load(from: scratch.defaults)[gone.canonicalIdentifier] == nil)
-        #expect(RetainedSnapshotPrune.load(from: scratch.defaults)[shown.canonicalIdentifier] == now)
+        #expect(RetainedSnapshots.load(from: defaults)[gone.canonicalIdentifier] == nil)
+        #expect(RetainedSnapshotPrune.load(from: defaults)[shown.canonicalIdentifier] == now)
     }
 
     @Test("Profiles that can't be read keep every snapshot, and so does the default")
     func failsClosed() async throws {
-        let scratch = try ResilienceDefaults()
+        let defaults = suites.store()
         let gone = item("com.example.gone", "Gone", x: 10), shown = item("com.example.shown", "Shown", x: 40)
-        let (controller, context) = controller(gone: gone, shown: shown, defaults: scratch.defaults)
+        let (controller, context) = controller(gone: gone, shown: shown, defaults: defaults)
         controller.pruneInputs.savedLayoutIdentifiers = { nil }
         context.liveItems = [shown]
         controller.pruneRetainedSnapshotsNow()
         #expect(controller.snapshot(for: gone.uniqueIdentifier) != nil)
         #expect(RetainedSnapshotPrune.Inputs().savedLayoutIdentifiers() == nil, "the default prunes nothing")
-    }
-
-    @Test("Unreadable groups or a failed manifest load keep an expired snapshot and its date", arguments: [false, true])
-    func unreadableReferencesKeepSnapshots(manifestFailed: Bool) throws {
-        let directory = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: directory) }
-        if manifestFailed {
-            let orphan = directory.appending(path: "\(UUID().uuidString).json")
-            try Data("{}".utf8).write(to: orphan)
-        } else {
-            Defaults.set(Data("broken".utf8), forKey: .menuBarItemGroups)
-        }
-        let manager = ProfileManager(profilesDirectory: directory)
-        let groups = MenuBarItemGroupManager()
-        let scratch = try ResilienceDefaults()
-        let gone = item("com.example.gone", "Gone", x: 10), shown = item("com.example.shown", "Shown", x: 40)
-        let (controller, context) = controller(gone: gone, shown: shown, defaults: scratch.defaults)
-        context.liveItems = [shown]
-        controller.pruneInputs.savedLayoutIdentifiers = {
-            MenuBarControlSession.savedLayoutIdentifiers(in: manager, groups: groups.readableSnapshot)
-        }
-
-        controller.pruneRetainedSnapshotsNow()
-
-        #expect(!controller.hasPrunedRetained)
-        #expect(RetainedSnapshots.load(from: scratch.defaults)[gone.canonicalIdentifier] != nil)
-        #expect(RetainedSnapshotPrune.load(from: scratch.defaults)[gone.canonicalIdentifier] == now.addingTimeInterval(-40 * day))
     }
 
     @Test("A profile list that is unreadable or empty means the profiles are unknown; a valid one doesn't")

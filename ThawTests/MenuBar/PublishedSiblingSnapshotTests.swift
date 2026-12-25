@@ -13,34 +13,6 @@ import Testing
 
 // MARK: - Doubles
 
-@MainActor
-private final class Hider: SectionHiding {
-    var unavailableReason: String?
-    var isPerApp = false
-    var perAppHidden: Set<String> = []
-    var perAppUntracked: Set<String> = []
-    var perAppChangedExternally: Set<String> = []
-    func userWantsHidden(_: Set<String>) { /* Not asked here. */ }
-    func apply(_ plan: HidingPlan, presenting _: Set<String>) async -> HidingApplyOutcome {
-        .applied(plan)
-    }
-}
-
-@MainActor
-private final class Context: SectionControlContext {
-    var liveItems: [MenuBarItem] = []
-    var savedSectionOrder: [String: [String]] = [:]
-    var tempShowInterval: TimeInterval = 1
-    func isMenuOpen(forItem _: String) async -> Bool {
-        false
-    }
-
-    func hidingDidChange() { /* Nothing follows. */ }
-    func revealWillStart(alreadyRevealed _: Bool) { /* Nothing follows. */ }
-    func restoreOrder(revealing _: MenuBarSectionName) async { /* Nothing follows. */ }
-    func orderDidCommit() { /* Nothing follows. */ }
-}
-
 // MARK: - The sibling count
 
 /// A press's sibling count (`PositiveItemIdentity`, wringer 02#5) reads the retained snapshots only as the controller
@@ -76,7 +48,7 @@ struct PublishedSiblingSnapshotTests {
         let keys = snapshots.map(\.canonicalIdentifier)
         SectionLayoutRecord(savedOrder: ["hidden": keys]).save(to: defaults)
         RetainedSnapshots.save(Dictionary(uniqueKeysWithValues: zip(keys, snapshots)), to: defaults)
-        let controller = RebrabSectionController(context: Context(), hider: Hider(), defaults: defaults, ownBundleIDs: [])
+        let controller = RebrabSectionController(context: ListingContext(), hider: ListingHider(), defaults: defaults, ownBundleIDs: [])
         controller.ownerlessInputs.concealed = { [] }
         controller.noteRunning(.make([.init(pid: Self.pid, bundleIdentifier: Self.pressedBundle, localizedName: "Pressed")]))
         return controller

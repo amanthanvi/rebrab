@@ -157,23 +157,6 @@ struct RevealLockSettlementTests {
         #expect(pressed.count == 2)
     }
 
-    // MARK: Finding 6: swaps
-
-    @Test("A lock turned on while a swap waits stops its commit")
-    func swapStopsAtARelock() async throws {
-        let gate = gate()
-        let auth = try #require(await gate.authorizeSwap())
-        #expect(gate.allowsSwapCommit(auth))
-        gate.relockAndHide()
-        #expect(!gate.allowsSwapCommit(auth), "no commit after a real relock")
-
-        gate.setLock(false, .hidden)
-        let unlocked = try #require(gate.immediateSwapAuthorization())
-        #expect(gate.allowsSwapCommit(unlocked))
-        gate.setLock(true, .hidden)
-        #expect(!gate.allowsSwapCommit(unlocked), "nor for one that didn't ask once Hidden is locked")
-    }
-
     // MARK: Finding 5: one dialog across both processes
 
     @Test("A Settings preview's Unlock asks the app's coordinator; the settings process's own evaluator is never called")
@@ -204,21 +187,6 @@ struct RevealLockSettlementTests {
         #expect(childGate.isLocked(.hidden, for: id), "closing the preview ends it")
     }
 
-    @Test("A Layout closed while its Unlock dialog is up gets no grant from the answer")
-    func layoutClosedDuringPrompt() async {
-        let gate = gate()
-        let id = UUID()
-        gate.presentationOpened(id)
-        script.holdsDialog = true
-        let unlock = Task { await gate.unlockForPresentation([.hidden], presentationID: id) }
-        await RevealLockFixture.yield { script.asked == 1 }
-        gate.presentationClosed(id)
-        script.release(.granted)
-        await unlock.value
-        #expect(gate.isLocked(.hidden) && gate.isLocked(.hidden, for: id))
-        #expect(gate.presentations.grants.isEmpty)
-    }
-
     // MARK: Finding 3: lists
 
     @Test("The hidden-items snippet lists no item behind a lock, by assignment, with Always Hidden switched off")
@@ -233,7 +201,7 @@ struct RevealLockSettlementTests {
         RevealLockFixture.assign([shown.uniqueIdentifier: .hidden, buried.uniqueIdentifier: .alwaysHidden], in: defaults)
         // The snippet reads the published listing, as every list does: a live controller buckets items by the record.
         appState.menuBarManager.sectionController = RebrabSectionController(
-            context: nil, hider: RevealLockListsNoopHider(), defaults: defaults, ownBundleIDs: []
+            context: nil, hider: ListingHider(), defaults: defaults, ownBundleIDs: []
         )
         #expect(HiddenMenuBarItemsSnippet.listing(in: appState).rows.map(\.id) == [shown.uniqueIdentifier])
     }

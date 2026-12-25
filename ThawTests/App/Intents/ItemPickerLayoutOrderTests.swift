@@ -5,7 +5,6 @@
 //  Copyright (C) 2026 Rebrab contributors
 //  Licensed under the GNU GPLv3
 
-import CoreGraphics
 import Foundation
 import MenuBarModel
 import Testing
@@ -20,56 +19,22 @@ import Testing
 /// Every app has its own PID, and none is a running process (they're ≥ 100000).
 @MainActor
 @Suite("Open Menu Bar Item's picker suggests in Layout's order", .serialized, .scratchDefaults)
-struct ItemPickerLayoutOrderTests {
-    private let fixture = ListingFixture(prefix: "ItemPickerLayoutOrder")
-    /// Its own defaults store, so the app state's records never reach Rebrab's defaults or another test's (#217).
+struct ItemPickerLayoutOrderTests: SectionListingSuite {
+    let fixture = ListingFixture(prefix: "ItemPickerLayoutOrder")
     private let suites = ScratchSuites(prefix: "ItemPickerLayoutOrderState")
-    private let appState: AppState
+    let appState: AppState
 
     init() {
         appState = AppState(defaultsStore: suites.store())
         appState.settings.layout.enableAlwaysHiddenSection = true
     }
 
-    /// App name's item, drawn at x, with its own process.
-    private static func tile(_ name: String, x: CGFloat, pid: pid_t, instance: Int = 0) -> MenuBarItem {
-        MenuBarItem(
-            tag: MenuBarItemTag(namespace: .string("com.\(name)"), title: name.uppercased(), instanceIndex: instance),
-            windowID: CGWindowID(x) + CGWindowID(instance) + 1, ownerPID: pid, sourcePID: pid,
-            bounds: CGRect(x: x, y: 0, width: 24, height: 24), title: name.uppercased(), isOnScreen: true
-        )
-    }
-
-    private static let a = tile("a", x: 100, pid: 100_710)
-    private static let b = tile("b", x: 140, pid: 100_720)
-    private static let c = tile("c", x: 180, pid: 100_730)
-    private static let h = tile("h", x: 220, pid: 100_740)
+    private static let a = listingTile("a", x: 100, pid: 100_710)
+    private static let b = listingTile("b", x: 140, pid: 100_720)
+    private static let c = listingTile("c", x: 180, pid: 100_730)
+    private static let h = listingTile("h", x: 220, pid: 100_740)
     /// Retained only: its key is assigned to Hidden, and the published cache doesn't hold it.
-    private static let x = tile("x", x: 260, pid: 100_750)
-
-    /// A controller with this record, made the app's section controller and the rules controller the listing reads.
-    private func controller(_ saved: [String: [String]]) throws -> RebrabSectionController {
-        let controller = try fixture.controller(saved: saved)
-        controller.ownerlessInputs.running = nil
-        appState.menuBarManager.sectionController = controller
-        return controller
-    }
-
-    private func publish(_ sections: [MenuBarSectionName: [MenuBarItem]]) {
-        var cache = MenuBarItemCache(displayID: listingDisplay)
-        for (section, items) in sections {
-            cache[section] = items
-        }
-        appState.itemManager.itemCache = cache
-    }
-
-    /// A gate of its own with Hidden locked, reading the app's section controller's record.
-    private func lockHidden() throws {
-        let gate = try RevealGate(defaults: fixture.defaults(), observesSystem: false)
-        gate.attach(appState.menuBarManager)
-        gate.settings.setLocks(true, .hidden)
-        appState.menuBarManager.revealGate = gate
-    }
+    private static let x = listingTile("x", x: 260, pid: 100_750)
 
     /// The picker's suggestions and what it resolves for identifiers, read as Shortcuts reads them: trusted, against this
     /// app state, with controller as the rules controller.

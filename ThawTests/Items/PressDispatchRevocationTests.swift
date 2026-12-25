@@ -136,51 +136,38 @@ struct PressDispatchRevocationTests {
     }
 
     @MainActor
-    private final class StubSectionHider: SectionHiding {
-        var unavailableReason: String?
-        var isPerApp = false
-        var perAppHidden: Set<String> { [] }
-        var perAppUntracked: Set<String> { [] }
-        var perAppChangedExternally: Set<String> { [] }
+    private final class StubSectionHider: ListingHider {
         private(set) var appliedPlans: [(plan: HidingPlan, presenting: Set<String>)] = []
-        private var waiters: [(minCount: Int, continuation: CheckedContinuation<Bool, Never>)] = []
 
-        func apply(_ plan: HidingPlan, presenting: Set<String>) async -> HidingApplyOutcome {
+        override func apply(_ plan: HidingPlan, presenting: Set<String>) async -> HidingApplyOutcome {
             appliedPlans.append((plan, presenting))
-            let count = appliedPlans.count
-            let ready = waiters.filter { count >= $0.minCount }
-            waiters.removeAll { count >= $0.minCount }
-            for waiter in ready {
-                waiter.continuation.resume(returning: true)
-            }
             return .applied(plan)
         }
 
         func waitForApplyCount(_ expected: Int, timeout: Duration = .seconds(2)) async -> Bool {
-            if appliedPlans.count >= expected { return true }
             let deadline = ContinuousClock.now + timeout
             while appliedPlans.count < expected, ContinuousClock.now < deadline {
                 try? await Task.sleep(for: .milliseconds(10))
             }
             return appliedPlans.count >= expected
         }
-
-        func userWantsHidden(_: Set<String>) {}
     }
 
+    /// The controller's window onto the gate, as AppSectionControlContext gives it in the app: a presentation that ends
+    /// ends only its own grant.
     @MainActor
-    private final class LiveRevealContext: SectionControlContext {
+    final class LiveRevealContext: SectionControlContext {
         let gate: RevealGate
-        init(gate: RevealGate) { self.gate = gate }
+        let tempShowInterval: TimeInterval
+        init(gate: RevealGate, tempShowInterval: TimeInterval = 15) {
+            self.gate = gate
+            self.tempShowInterval = tempShowInterval
+        }
+
         var liveItems: [MenuBarItem] { [] }
         var savedSectionOrder: [String: [String]] { [:] }
-        var tempShowInterval: TimeInterval { 15 }
         var menuOpen: (String) -> Bool = { _ in false }
         func isMenuOpen(forItem key: String) async -> Bool { menuOpen(key) }
-        func hidingDidChange() {}
-        func revealWillStart(alreadyRevealed _: Bool) {}
-        func restoreOrder(revealing _: MenuBarSectionName) async {}
-        func orderDidCommit() {}
         var lockedSections: Set<MenuBarSectionName> { gate.lockedSections }
         func isOpenedItem(_ key: String) -> Bool { gate.isOpenedItem(key) }
         func presentationEnded(_ key: String, grantID: UInt64?) {
@@ -483,7 +470,6 @@ struct PressDispatchRevocationTests {
         #expect(downPostedCount.withLock { $0 } == 0, "mouse-down must not be posted after revocation")
         #expect(upPostedCount.withLock { $0 } == 0, "mouse-up fallback must not run when mouse-down never posted")
 
-        // Verify ClickAttemptPolicy never retries or records unresponsiveOwner on refusal.
         let decision = ClickAttemptPolicy.afterFailure(
             attempt: 1,
             budget: 3,
@@ -1056,7 +1042,6 @@ struct PressDispatchRevocationTests {
         #expect(open2.mintedItemGrantID != nil, "Open 2 must own its own independent grant ID")
         #expect(open2.mintedItemGrantID != open1.mintedItemGrantID)
 
-        // Open 1 fails and cleans up its own token #1 and grant #1 -> Open 2's reveal and grant stay intact.
         appState.itemManager.cleanUpOwnedPressReveal(
             identifier: id,
             revealToken: token1,
@@ -1067,7 +1052,6 @@ struct PressDispatchRevocationTests {
         #expect(controller.presenting.contains(key), "Open 1 must not end Open 2's temporary reveal")
         #expect(open2.authorization.isStillAuthorized, "Open 1 must not end Open 2's item grant")
 
-        // Open 2 finishing cleans up cleanly.
         appState.itemManager.cleanUpOwnedPressReveal(
             identifier: id,
             revealToken: token2,
@@ -1129,7 +1113,6 @@ struct PressDispatchRevocationTests {
         let barAuth = try #require(barClick.authorization)
         #expect(barClick.mintedItemGrantID != nil)
 
-        // Advance past G1's 5-minute deadline: G1, G2, and barClick MUST ALL be expired!
         clock.advance(.seconds(31))
         #expect(!gate.isOpenedItem(key), "no covered grant may outlive the first grant's deadline")
         #expect(gate.needsItemGrant(id), "lock must require Touch ID again once G1 expires")
@@ -1137,7 +1120,6 @@ struct PressDispatchRevocationTests {
         #expect(open2.authorization.refusalReason() == .authorizationRevoked)
         #expect(barAuth.refusalReason() == .authorizationRevoked)
 
-        // Next open MUST ask Touch ID again.
         let open3 = try #require(await gate.admitItemPress(id, origin: .request, isConcealed: true))
         #expect(script.asked == 2)
         if let id3 = open3.mintedItemGrantID { gate.endItemGrant(key, id: id3) }
@@ -1167,19 +1149,16 @@ struct PressDispatchRevocationTests {
         let token2 = controller.beginTemporaryItemReveal(id, grantID: open2.mintedItemGrantID)
         #expect(open1.mintedItemGrantID != open2.mintedItemGrantID)
 
-        // Ending Open 2 first keeps Open 1's presentation and G1 alive (Sol #4b).
         controller.endTemporaryItemReveal(id, token: token2)
         #expect(controller.presenting.contains(key), "ending newer open must not hide older open's presentation")
         #expect(open1.authorization.isStillAuthorized)
         #expect(!open2.authorization.isStillAuthorized)
 
-        // Ending Open 1 re-hides and leaves zero grants alive.
         controller.endTemporaryItemReveal(id, token: token1)
         #expect(!controller.presenting.contains(key))
         #expect(!gate.isOpenedItem(key), "re-hiding must leave zero grants alive")
         #expect(gate.needsItemGrant(id))
 
-        // Direct concealTemporarilyRevealedItem when both owners are active ends ALL owned grants.
         let open3 = try #require(await gate.admitItemPress(id, origin: .request, isConcealed: true))
         _ = controller.beginTemporaryItemReveal(id, grantID: open3.mintedItemGrantID)
         let open4 = try #require(await gate.admitItemPress(id, origin: .request, isConcealed: true))
@@ -1234,7 +1213,6 @@ struct PressDispatchRevocationTests {
         #expect(script.asked == askedBeforeInPlace + 1, "first in-place open must ask Touch ID")
         #expect(gate.isOpenedItem(key), "authenticated Touch ID grant keeps its 5-minute window after in-place open")
 
-        // Second in-place open at T+4m does NOT ask Touch ID and ends its derived grant on return.
         clock.advance(.seconds(4 * 60))
         let secondInPlace = await runInPlaceRightClick(nil, nil) { _ in }
         #expect(secondInPlace == .completed(reactionObserved: true))
@@ -1242,7 +1220,6 @@ struct PressDispatchRevocationTests {
         #expect(script.asked == askedBeforeInPlace + 1, "second in-place open inside 5m window must not ask again")
         #expect(gate.isOpenedItem(key), "original authenticated grant remains valid until T+5m")
 
-        // Past T+5m from the original Touch ID, repeated opens NEVER extended the deadline -> asks again!
         clock.advance(.seconds(61))
         #expect(!gate.isOpenedItem(key), "repeated in-place opens must never extend past the 5m deadline")
         #expect(gate.needsItemGrant(id))
@@ -1252,7 +1229,6 @@ struct PressDispatchRevocationTests {
         #expect(script.asked == askedBeforeInPlace + 2, "open past the 5m deadline must ask Touch ID again")
         #expect(gate.isOpenedItem(key))
 
-        // Zen start revokes the authenticated Touch ID grant immediately.
         gate.noteZenStarted()
         #expect(!gate.isOpenedItem(key), "Zen start must revoke every active Touch ID grant at once")
         #expect(gate.needsItemGrant(id))
@@ -1394,7 +1370,6 @@ struct PressDispatchRevocationTests {
         #expect(userOpen.authorization.isStillAuthorized, "real RevealCaptureSession cleanup must not cancel user open's grant")
         #expect(gate.isOpenedItem(key))
 
-        // Ending userToken under a module hold STILL ends userOpen's grant while leaving module hold in presenting!
         controller.endTemporaryItemReveal(id, token: userToken)
         #expect(!userOpen.authorization.isStillAuthorized, "module hold must not block token-specific grant cleanup")
         #expect(controller.presenting.contains(key), "module hold stays in presenting")
@@ -1492,7 +1467,6 @@ struct PressDispatchRevocationTests {
         let barAuth = try #require(admission.authorization)
         let barGrantID = try #require(admission.mintedItemGrantID, "Bar handoff must mint an independent grant capped at Hidden's grant")
 
-        // Bar closes -> section grant ends, but barGrantID keeps the Bar click authorized.
         multiGate.relock()
         #expect(barAuth.isStillAuthorized, "multi-section Bar open must survive normal Bar close")
 
@@ -1518,7 +1492,6 @@ struct PressDispatchRevocationTests {
         let open2 = try #require(await gate.admitItemPress(id, origin: .request, isConcealed: true))
         #expect(open2.mintedItemGrantID == nil, "section grant covers open 2; no item grant minted")
 
-        // Open 1 fails and ends G1 -> Open 2 stays authorized (bound to section grant, NOT G1)!
         gate.endItemGrant(key, id: g1)
         #expect(!open1.authorization.isStillAuthorized)
         #expect(open2.authorization.isStillAuthorized, "ending open 1's item grant must not revoke section-authorized open 2")
@@ -1532,7 +1505,6 @@ struct PressDispatchRevocationTests {
         controller.endTemporaryItemReveal(id, token: grantlessToken)
         #expect(barAuth.isStillAuthorized, "ending a grantless reveal must not revoke an unrelated Bar grant")
 
-        // Real AppSectionControlContext.presentationEnded(key, grantID: nil) is also a strict no-op.
         let appContext = AppSectionControlContext(appState: appState, revealAttribution: RevealAttribution())
         appContext.presentationEnded(key, grantID: nil)
         #expect(barAuth.isStillAuthorized, "AppSectionControlContext nil-ID cleanup must leave other grants intact")

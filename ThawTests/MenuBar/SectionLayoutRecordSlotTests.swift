@@ -16,17 +16,6 @@ struct SectionLayoutRecordSlotTests {
         SectionLayoutRecord(savedOrder: ["visible": visible])
     }
 
-    @Test("Hidden and back (⌘2 then ⌘1 in Layout), an item is where it was, not last")
-    func backToItsPlace() {
-        var record = record(["com.a:A", "com.b:B", "com.c:C", "com.d:D"])
-        record.setSection(.hidden, identifier: "com.c:C")
-        #expect(record.members(of: .visible) == ["com.a:A", "com.b:B", "com.d:D"])
-        record.setSection(.visible, identifier: "com.c:C")
-        #expect(record.members(of: .visible) == ["com.a:A", "com.b:B", "com.c:C", "com.d:D"])
-        #expect(record.members(of: .hidden) == [])
-        #expect(record.assignedSection(of: "com.c:C") == .visible)
-    }
-
     @Test("The first and the last member come back to their ends too")
     func ends() {
         var record = record(["com.a:A", "com.b:B", "com.c:C"])
@@ -97,8 +86,10 @@ struct SectionLayoutRecordSlotTests {
         var record = record(["com.a:A", "com.b:B", "com.c:C", "com.d:D"])
         for _ in 0 ..< 3 {
             record.setSection(.hidden, identifier: "com.b:B")
+            #expect(record.members(of: .visible) == ["com.a:A", "com.c:C", "com.d:D"])
             record.setSection(.visible, identifier: "com.b:B")
             #expect(record.members(of: .visible) == ["com.a:A", "com.b:B", "com.c:C", "com.d:D"])
+            #expect(record.members(of: .hidden) == [])
         }
     }
 

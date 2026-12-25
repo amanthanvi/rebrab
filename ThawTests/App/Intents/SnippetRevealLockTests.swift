@@ -16,11 +16,6 @@ import Testing
 @MainActor
 @Suite("Reveal lock: the Hidden items snippet", .serialized, .scratchDefaults, .timeLimit(.minutes(1)))
 struct SnippetRevealLockTests {
-    @MainActor
-    final class Counter {
-        var count = 0
-    }
-
     private static let open = RevealLockListsWorld.item(app: "Open", "Open")
     private static let kept = RevealLockListsWorld.item(app: "Kept", "Kept")
 
@@ -74,25 +69,25 @@ struct SnippetRevealLockTests {
 
     @Test("Bumps ask for one reload on the next turn, however many one turn made; a switch and a commit behind a lock ask too")
     func screeningChangesAskForOneReloadATurn() async throws {
-        let counter = Counter()
-        try await HiddenItemsSnippetReload.$reloadForTesting.withValue({ counter.count += 1 }) {
+        let counter = FixtureState(0)
+        try await HiddenItemsSnippetReload.$reloadForTesting.withValue({ counter.value += 1 }) {
             let (lists, controller) = try world(locking: [])
             await turns()
-            var last = counter.count
+            var last = counter.value
             lists.gate.noteSettingsChanged()
             lists.gate.noteSettingsChanged()
-            #expect(counter.count == last, "it waits for the next turn")
+            #expect(counter.value == last, "it waits for the next turn")
             await turns()
-            #expect(counter.count == last + 1, "two bumps in one turn: one reload")
+            #expect(counter.value == last + 1, "two bumps in one turn: one reload")
 
-            last = counter.count
+            last = counter.value
             lists.gate.setLock(true, .alwaysHidden)
             await turns()
-            #expect(counter.count > last, "a lock turned on")
-            last = counter.count
+            #expect(counter.value > last, "a lock turned on")
+            last = counter.value
             _ = ExplicitLayoutEdit.perform { controller.setSection(.alwaysHidden, identifier: Self.open.uniqueIdentifier) }
-            await RevealLockFixture.yield { counter.count > last }
-            #expect(counter.count > last, "a commit behind a lock")
+            await RevealLockFixture.yield { counter.value > last }
+            #expect(counter.value > last, "a commit behind a lock")
         }
     }
 }

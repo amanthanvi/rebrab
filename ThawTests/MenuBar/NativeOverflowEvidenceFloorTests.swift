@@ -24,19 +24,14 @@ struct NativeOverflowEvidenceFloorTests {
     private let stale = ContinuousClock.now - .seconds(60)
     private let fresh = ContinuousClock.now + .seconds(60)
 
-    @MainActor
-    private final class Counter {
-        var value = 0
-    }
-
     private func controller() throws -> RebrabSectionController {
         let defaults = try #require(UserDefaults(suiteName: "NativeOverflowEvidenceFloorTests-\(UUID())"))
-        return RebrabSectionController(context: nil, hider: NativeOverflowRoundTwoTests.Hider(), defaults: defaults, ownBundleIDs: ["com.rebrab"])
+        return RebrabSectionController(context: nil, hider: ListingHider(), defaults: defaults, ownBundleIDs: ["com.rebrab"])
     }
 
     /// Runs body with the engine seeing a failed bar read that began at `read` and a probe memo of an absent chevron that began at
     /// `probe`; a warm only counts.
-    private func seeing<R>(read: ContinuousClock.Instant, probe: ContinuousClock.Instant, warmed: Counter = Counter(), _ body: () throws -> R) rethrows -> R {
+    private func seeing<R>(read: ContinuousClock.Instant, probe: ContinuousClock.Instant, warmed: FixtureState<Int> = FixtureState(0), _ body: () throws -> R) rethrows -> R {
         try NativeOverflowSignals.$barRead.withValue({ .noRead }) {
             try NativeOverflowSignals.$barReadStartedAt.withValue({ read }) {
                 try NativeOverflowSignals.$probe.withValue({ _ in (NativeOverflowReading.absent, probe) }) {
@@ -73,14 +68,14 @@ struct NativeOverflowEvidenceFloorTests {
         let engine = try controller()
         let presence = NativeOverflowPresence()
         presence.didChangeScreens(displays: [main], isSettingsProcess: false)
-        let warmed = Counter()
+        let warmed = FixtureState(0)
         seeing(read: stale, probe: fresh, warmed: warmed) {
             presence.refresh(displays: [main], from: engine)
         }
         let didWarm = try await eventually { warmed.value >= 1 }
         #expect(didWarm, "the read from before the change is not the answer")
         let current = try controller()
-        let quiet = Counter()
+        let quiet = FixtureState(0)
         seeing(read: fresh, probe: fresh, warmed: quiet) {
             presence.refresh(displays: [main], from: current)
         }
@@ -153,15 +148,6 @@ struct NativeOverflowEvidenceFloorTests {
         #expect(MenuBarItemAXProvider.currentChevronGeneration == start + 2)
     }
 
-    @Test("An engine reset marks every answer unknown, under the same rule")
-    func anEngineResetMarksTheAnswers() {
-        let presence = NativeOverflowPresence()
-        presence.refresh(displays: [main], state: { _ in .inactive })
-        presence.didResetEngine(displays: [main], isSettingsProcess: false)
-        #expect(presence.answers[main] == .unknown)
-        #expect(presence.evidenceFloor != nil)
-    }
-
     @Test("The app's context marks the answers when the controller reports a reset")
     func theContextMarksTheAnswers() {
         let appState = AppState()
@@ -174,10 +160,7 @@ struct NativeOverflowEvidenceFloorTests {
     func aRestartMarksTheAnswers() async throws {
         let directory = FileManager.default.temporaryDirectory.appending(path: "NativeOverflowEvidenceFloorTests-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: directory) }
-        let control = MenuBarController(
-            stateDirectory: directory, preferences: InMemoryPreferences(), home: "/nonexistent",
-            lock: MechanismLock.at(directory.appending(path: "mechanism.lock")), reader: NativeOverflowWiringTests.ChevronBar(), requiresGrants: false
-        )
+        let control = MenuBarController.scratch(directory, reader: NativeOverflowWiringTests.ChevronBar())
         let session = MenuBarControlSession(mechanism: MenuBarMechanism(testing: control))
         let appState = AppState()
         session.start(controller: try controller(), appState: appState)

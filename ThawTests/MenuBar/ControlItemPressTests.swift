@@ -57,13 +57,6 @@ struct ControlItemPressTests {
         #expect(!forwardedAt(4242, [], 100.3, CGPoint(x: 1208, y: 16)), "too late")
         #expect(!forwardedAt(4242, [], 100.02, CGPoint(x: 1300, y: 16)), "elsewhere")
         #expect(!ControlItemPressRecord.isForwarded(of: nil, sourcePID: 4242, ownPID: 4242, modifierFlags: [], timestamp: 100, location: .zero))
-        // What the divider then does: Always Hidden with the setting on, nothing with it off; no record is a toggle.
-        let intent = { (flags: NSEvent.ModifierFlags, alwaysHidden: Bool) in
-            ControlItem.primaryActionIntent(identifier: .hidden, modifierFlags: flags, clickCount: 1, usesDoubleClick: false, usesOptionClick: alwaysHidden)
-        }
-        #expect(intent(.option, true) == .toggleAlwaysHidden)
-        #expect(intent(.option, false) == ControlItem.PrimaryActionIntent.none)
-        #expect(intent([], true) == .toggleSection)
         // A mouse event in one of Rebrab's own windows (Settings, Layout) isn't the divider's.
         #expect(!ControlItem.isOwnMouseEvent(type: .leftMouseDown, age: 0.01, inOtherWindow: true))
     }
@@ -75,7 +68,6 @@ struct ControlItemPressTests {
             windowID: 7, ownerPID: 1, sourcePID: 1, bounds: CGRect(x: 1200, y: 0, width: 16, height: 24), title: nil, isOnScreen: true
         )
         #expect(ControlItemPressRecord.divider(at: CGPoint(x: 1208, y: 10), among: [divider], displays: []) == .hidden)
-        #expect(ControlItemPressRecord.divider(at: CGPoint(x: 1208, y: 10), among: [divider], displays: []) != .alwaysHidden)
         #expect(ControlItemPressRecord.divider(at: CGPoint(x: 1230, y: 10), among: [divider], displays: []) == nil)
         // Seen live: the icon's listed frame (1302, 35 wide) takes in the 1 pt divider at 1302; the divider wins.
         let thin = MenuBarItem(

@@ -14,8 +14,6 @@ import Testing
 @MainActor
 @Suite("Frames stated against several bars")
 struct MultiBarFramesTests {
-    /// A store of each test's own for its manager, so what it saves never reaches Rebrab's defaults or another
-    /// test's (#217).
     private let suites = ScratchSuites(prefix: "MultiBarFrames")
 
     /// Two side-by-side 1920 pt displays, as on the machine the bug was seen on.

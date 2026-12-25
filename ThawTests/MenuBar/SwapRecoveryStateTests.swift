@@ -49,48 +49,35 @@ struct SwapRecoveryStateTests {
         }
 
         func environment() -> SwapEnvironment {
-            SwapEnvironment(
+            var env = SwapEnvironment.inert(
                 layout: { self.layout },
-                canHide: { _ in true },
-                layoutApplying: { false },
-                layoutEditPending: { false },
-                barReadable: { true },
-                drawn: { items in Dictionary(uniqueKeysWithValues: items.map { ($0, SwapPlace.inline) }) },
-                drawnOrder: { self.layout?.order["visible"] },
-                name: { $0 },
-                membershipSettled: {},
-                enterLane: {
-                    self.lanes += 1
-                    guard self.laneOpen else { return nil }
-                    return { self.leaves += 1 }
-                },
-                prepare: {
-                    self.prepares += 1
-                    return []
-                },
-                restorePrepared: { _, _ in self.restoredPrepared += 1 },
-                commit: { layout in
-                    self.committed.append(layout)
-                    self.layout = self.saving(layout)
-                    return { work in Task { @MainActor in await work() } }
-                },
-                verifyCommitted: { SwapSections.matches(expected: $0, actual: self.layout ?? SwapLayout(sectionMap: [:], order: [:])) },
-                applyArrivingOrder: { _ in .done },
-                show: { _, text in self.shown.append(text) }
+                verifyCommitted: { SwapSections.matches(expected: $0, actual: self.layout ?? SwapLayout(sectionMap: [:], order: [:])) }
             )
+            env.drawn = { items in Dictionary(uniqueKeysWithValues: items.map { ($0, SwapPlace.inline) }) }
+            env.drawnOrder = { self.layout?.order["visible"] }
+            env.enterLane = {
+                self.lanes += 1
+                guard self.laneOpen else { return nil }
+                return { self.leaves += 1 }
+            }
+            env.prepare = {
+                self.prepares += 1
+                return []
+            }
+            env.restorePrepared = { _, _ in self.restoredPrepared += 1 }
+            env.commit = { layout in
+                self.committed.append(layout)
+                self.layout = self.saving(layout)
+                return { work in Task { @MainActor in await work() } }
+            }
+            env.show = { _, text in self.shown.append(text) }
+            return env
         }
     }
 
     private func saveSwap(_ memory: SwapMemory?, flag: Bool) {
         if let memory { memory.save() } else { SwapMemory.clear() }
         Defaults.set(flag, forKey: .swapActive)
-    }
-
-    private func settle(_ controller: SwapController) async {
-        for _ in 0 ..< 800 where controller.isBusy {
-            try? await Task.sleep(for: .milliseconds(5))
-        }
-        try? await Task.sleep(for: .milliseconds(20))
     }
 
     private func savedBytes() -> Data? {

@@ -17,8 +17,6 @@ import Testing
 @MainActor
 @Suite("The drawn-order projection never feeds an automatic path", .scratchDefaults, .barReadable)
 struct CacheOrderCallerTests {
-    /// A store of each test's own for its manager, so what it saves never reaches Rebrab's defaults or another
-    /// test's (#217).
     private let suites = ScratchSuites(prefix: "CacheOrderCaller")
 
     private let fixture = ListingFixture(prefix: "CacheOrderCallerTests")
@@ -156,7 +154,7 @@ struct CacheOrderCallerTests {
         let after = fixture.cache(["x", "u", "c"])
         context.liveItems = after[.visible]
         fixture.observe(controller, after, drawn: ["com.x:X", "com.u:U", "com.c:C"])
-        fixture.clock.advance(60)
+        fixture.clock.advance(by: .seconds(60))
         let manager = manager(controller, after)
         try RulesController.$override.withValue(.init(controller: controller)) {
             #expect(listingIDs(manager.sortListing(in: .visible, controller: controller, allowsAlwaysHidden: false)) == ["com.x:X", "com.u:U", "com.c:C"], "Layout lists the bar")

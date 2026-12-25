@@ -201,14 +201,6 @@ struct ThawBarListingTests {
         #expect(titles(liveListing(presence: unnamed).hidden) == ["H", "F"], "Hidden's part is today's in every case")
     }
 
-    @Test("Where the engine answered that macOS's overflow doesn't show, nothing is folded and the part is not withheld")
-    func noOverflowNoWithhold() {
-        seatLive()
-        let quiet = NativeOverflowPresence()
-        quiet.refresh(displays: [display], state: { _ in .inactive })
-        #expect(titles(liveListing(presence: quiet).visible) == ["A", "B", "F"])
-    }
-
     @Test("A press's folded set, which covers every display, keeps an item folded elsewhere out of both parts here")
     func anotherDisplaysFoldedItemIsInNeitherPart() {
         seatLive()

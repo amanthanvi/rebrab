@@ -22,41 +22,7 @@ import Testing
 @MainActor
 @Suite("An unchanged scan asks macOS's overflow again (#293)", .serialized, .scratchDefaults)
 struct OverflowAnswerUnchangedScanTests {
-    @MainActor
-    private final class Hider: SectionHiding {
-        var unavailableReason: String?
-        var isPerApp = false
-        var perAppHidden: Set<String> = []
-        var perAppUntracked: Set<String> = []
-        var perAppChangedExternally: Set<String> = []
-        func userWantsHidden(_: Set<String>) { /* Not asked here. */ }
-        func apply(_ plan: HidingPlan, presenting _: Set<String>) async -> HidingApplyOutcome {
-            .applied(plan)
-        }
-    }
-
-    /// Counts what the controller tells the app; the app's own context would then refresh the presence and list.
-    @MainActor
-    private final class Context: SectionControlContext {
-        var liveItems: [MenuBarItem] = []
-        var savedSectionOrder: [String: [String]] = [:]
-        var tempShowInterval: TimeInterval = 1
-        var overflowChanges = 0
-        func isMenuOpen(forItem _: String) async -> Bool {
-            false
-        }
-
-        func hidingDidChange() { /* Nothing follows. */ }
-        func revealWillStart(alreadyRevealed _: Bool) { /* Nothing follows. */ }
-        func restoreOrder(revealing _: MenuBarSectionName) async { /* Nothing follows. */ }
-        func orderDidCommit() { /* Nothing follows. */ }
-        func nativeOverflowDidChange() {
-            overflowChanges += 1
-        }
-
-        func nativeOverflowWasReset() { /* Not asked here. */ }
-    }
-
+    private let overflow = NativeOverflowRoundTwoTests()
     private let suites = ScratchSuites(prefix: "OverflowAnswerUnchangedScan")
 
     private static let hidden = MenuBarItem(
@@ -80,37 +46,8 @@ struct OverflowAnswerUnchangedScanTests {
         isOnScreen: true
     )
 
-    /// macOS's » showing: an app's item left of it, folded.
-    private func fullBar() -> MenuBarSnapshot {
-        MenuBarSnapshot(agentPID: 1, barFrame: CGRect(x: 0, y: 0, width: 1728, height: 33), items: [
-            DrawnItem(kind: .statusItem, frame: CGRect(x: 980, y: 0, width: 32, height: 33), ownerPID: 21, bundleID: "com.example.b", childIndex: 0),
-            DrawnItem(
-                kind: .overflowIndicator,
-                frame: CGRect(x: 995, y: 1, width: 18, height: 30),
-                ownerPID: 1,
-                identifier: ItemResolver.overflowIndicatorIdentifier,
-                childIndex: 1
-            ),
-            DrawnItem(kind: .systemItem, frame: CGRect(x: 1557, y: 0, width: 151, height: 33), ownerPID: 1, identifier: "com.apple.menuextra.clock", childIndex: 2),
-        ])
-    }
-
-    /// The bar once another app quit: room again, no ».
-    private func roomyBar() -> MenuBarSnapshot {
-        MenuBarSnapshot(agentPID: 1, barFrame: CGRect(x: 0, y: 0, width: 1728, height: 33), items: [
-            DrawnItem(kind: .statusItem, frame: CGRect(x: 1300, y: 0, width: 32, height: 33), ownerPID: 21, bundleID: "com.example.b", childIndex: 0),
-            DrawnItem(kind: .systemItem, frame: CGRect(x: 1557, y: 0, width: 151, height: 33), ownerPID: 1, identifier: "com.apple.menuextra.clock", childIndex: 1),
-        ])
-    }
-
-    private func controller(context: Context) throws -> RebrabSectionController {
-        RebrabSectionController(context: context, hider: Hider(), defaults: suites.store(), ownBundleIDs: ["com.rebrab"])
-    }
-
-    private func mainDisplay() throws -> CGDirectDisplayID {
-        let main = CGMainDisplayID()
-        try #require(CGDisplayBounds(main).contains(CGPoint(x: 864, y: 1)), "the main display holds the bar's middle")
-        return main
+    private func controller(context: NativeOverflowRoundTwoTests.Context) throws -> RebrabSectionController {
+        RebrabSectionController(context: context, hider: ListingHider(), defaults: suites.store(), ownBundleIDs: ["com.rebrab"])
     }
 
     /// The signals a look reads, set by the test between scans.
@@ -129,7 +66,7 @@ struct OverflowAnswerUnchangedScanTests {
     /// A test's world: a controller and presence installed for the item manager, the quitting app's item in its cache, the
     /// overflow published as active with a folded set listed.
     private struct World {
-        let context: Context
+        let context: NativeOverflowRoundTwoTests.Context
         let controller: RebrabSectionController
         let presence: NativeOverflowPresence
         let manager: MenuBarItemManager
@@ -137,8 +74,8 @@ struct OverflowAnswerUnchangedScanTests {
     }
 
     private func world() throws -> World {
-        let context = Context()
-        let main = try mainDisplay()
+        let context = NativeOverflowRoundTwoTests.Context()
+        let main = try overflow.mainDisplay()
         let manager = MenuBarItemManager(defaultsStore: suites.store())
         var cache = MenuBarItemManager.ItemCache(displayID: main)
         cache[.visible] = [Self.quitting]
@@ -148,7 +85,7 @@ struct OverflowAnswerUnchangedScanTests {
 
     /// Runs body in world's controller and presence, with the overflow published active and a folded set listed.
     private func whileActive(_ world: World, _ signals: Signals, _ body: () async throws -> Void) async throws {
-        signals.read = fullBar()
+        signals.read = overflow.fullBar()
         try await RulesController.$override.withValue(.init(controller: world.controller, presence: world.presence)) {
             try await withSignals(signals) {
                 publish(world.presence, world.controller)
@@ -173,7 +110,7 @@ struct OverflowAnswerUnchangedScanTests {
             #expect(world.manager.purgeItems(ownedBy: 31, bundleIdentifier: "com.example.quit"))
             #expect(world.presence.isPresent(on: world.main), "the answer from before the quit stands")
             // The scan after the quit reads a bar with room; its cache is unchanged, since the purge took the items.
-            signals.read = roomyBar()
+            signals.read = overflow.roomyBar()
             scanUnchanged(world.manager, on: world.main, observationOnly: observationOnly)
             let landed = try await eventually { world.context.overflowChanges == told + 1 }
             #expect(landed, "the look started the hold, which landed on its own: the app's context lists again")
@@ -191,7 +128,7 @@ struct OverflowAnswerUnchangedScanTests {
         let signals = Signals()
         try await whileActive(world, signals) {
             let told = world.context.overflowChanges
-            signals.read = roomyBar()
+            signals.read = overflow.roomyBar()
             world.manager.finishObservationOnlyScan()
             #expect(world.manager.publishedCacheAwaitsFullScan, "the full pass is still owed to the next complete scan")
             let landed = try await eventually { world.context.overflowChanges == told + 1 }
@@ -212,6 +149,9 @@ struct OverflowAnswerUnchangedScanTests {
                 scanUnchanged(world.manager, on: world.main)
                 try await Task.sleep(for: .milliseconds(100))
             }
+            // Another app quits; the bar is still full, so the » stays.
+            #expect(world.manager.purgeItems(ownedBy: 31, bundleIdentifier: "com.example.quit"))
+            scanUnchanged(world.manager, on: world.main)
             try await Task.sleep(for: NativeOverflowFilter.hold + .milliseconds(400))
             scanUnchanged(world.manager, on: world.main)
             #expect(world.presence.isPresent(on: world.main))
@@ -220,25 +160,6 @@ struct OverflowAnswerUnchangedScanTests {
             #expect(!world.presence.isListing)
             #expect(signals.listed == 0, "no listing read the bar or the table")
             #expect(world.presence.listings == listings, "the folded set stands as listed")
-        }
-    }
-
-    @Test("Another app quits while the overflow stays active: no change is told and nothing is listed")
-    func aQuitWhileTheOverflowStaysActiveListsNothing() async throws {
-        let world = try world()
-        let signals = Signals()
-        try await whileActive(world, signals) {
-            let answers = world.presence.answers, listings = world.presence.listings, told = world.context.overflowChanges
-            #expect(world.manager.purgeItems(ownedBy: 31, bundleIdentifier: "com.example.quit"))
-            // The bar is still full after the quit: the » stays.
-            scanUnchanged(world.manager, on: world.main)
-            try await Task.sleep(for: NativeOverflowFilter.hold + .milliseconds(400))
-            scanUnchanged(world.manager, on: world.main)
-            #expect(world.presence.isPresent(on: world.main))
-            #expect(world.presence.answers == answers)
-            #expect(world.context.overflowChanges == told)
-            #expect(signals.listed == 0)
-            #expect(world.presence.listings == listings)
         }
     }
 

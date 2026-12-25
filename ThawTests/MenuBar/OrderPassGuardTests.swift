@@ -10,6 +10,7 @@ import Foundation
 import MenuBarControl
 import MenuBarControlCore
 import MenuBarModel
+import os
 import Testing
 @testable import Thaw
 
@@ -57,41 +58,19 @@ struct OrderPassGuardTests {
         #expect(value("status:com.example.c::GC1", in: preferences) == 242, "C lands between W and N")
     }
 
-    @Test("S3 step 2: stepping C right of N lands it next to N, left of B's items, not past them and WiFi")
-    func planDoesNotOvershootOutsideKeys() throws {
-        let table = Self.liveValues.merging([
+    /// The live step has D's key (238) in the table. Without it, B's cached bounds come from a display to the right, where
+    /// nothing of B's is drawn: its Item-N items are still placed by their keys.
+    @Test("S3 step 2: stepping C right of N lands it next to N, left of B's items, not past them and WiFi", arguments: [(1190.0, true), (3190.0, false)])
+    func planDoesNotOvershootOutsideKeys(bX: Double, tableHasD: Bool) throws {
+        var table = Self.liveValues.merging([
             "status:com.example.w::W": 242.5, "status:com.example.c::GC1": 242, "status:com.example.n::N": 241,
-            "status:com.example.d::D": 238,
         ]) { $1 }
+        if tableHasD { table["status:com.example.d::D"] = 238 }
         let (store, preferences, directory) = make(table, bar: Bar(apps: ["w": 1100, "c": 1130, "n": 1160], b: [1190, 1220], focus: true))
         defer { try? FileManager.default.removeItem(at: directory) }
         let w = app("w", "W", x: 1100), c = app("c", "GC1", x: 1130), n = app("n", "N", x: 1160)
         // B's items (Item-1 left of Item-0) can't be keyed for certain: the plan leaves them out.
-        let b1 = app("b", "Item-1", x: 1190), b0 = app("b", "Item-0", x: 1220)
-        let focus = system("com.apple.menuextra.focusmode", x: 1350, width: 22)
-        let clock = system("com.apple.menuextra.clock", x: 1401.5, width: 198.5)
-        let live = [w, c, n, b1, b0, focus, clock]
-        let written = ExplicitLayoutEdit.perform {
-            EditScope.$moved.withValue([MenuBarItemTag.canonicalPersistentIdentifier(c.uniqueIdentifier)]) {
-                holding { store.applyOrder(desiredOrder: [w, n, c, b1, b0, focus, clock].map(\.uniqueIdentifier), liveItems: live, experimentalSystemItemHiding: false) }
-            }
-        }
-        #expect(written == ["status:com.example.c::GC1"])
-        let landed = try #require(value("status:com.example.c::GC1", in: preferences))
-        #expect(landed > 234 && landed < 241, "right of N, left of B's Item-1 (234); landed at \(landed)")
-        #expect(value("status:com.example.b::Item-1", in: preferences) == 234)
-    }
-
-    @Test("B's Item-N items are placed by their keys even with another display's bounds, so C still stops at B")
-    func itemNItemsPlacedByKey() throws {
-        let table = Self.liveValues.merging([
-            "status:com.example.w::W": 242.5, "status:com.example.c::GC1": 242, "status:com.example.n::N": 241,
-        ]) { $1 }
-        let (store, preferences, directory) = make(table, bar: Bar(apps: ["w": 1100, "c": 1130, "n": 1160], b: [1190, 1220], focus: true))
-        defer { try? FileManager.default.removeItem(at: directory) }
-        let w = app("w", "W", x: 1100), c = app("c", "GC1", x: 1130), n = app("n", "N", x: 1160)
-        // Their cached bounds come from a display to the right, where nothing of B's is drawn.
-        let b1 = app("b", "Item-1", x: 3190), b0 = app("b", "Item-0", x: 3220)
+        let b1 = app("b", "Item-1", x: bX), b0 = app("b", "Item-0", x: bX + 30)
         let focus = system("com.apple.menuextra.focusmode", x: 1350, width: 22)
         let clock = system("com.apple.menuextra.clock", x: 1401.5, width: 198.5)
         let live = [w, c, n, b1, b0, focus, clock]
@@ -101,6 +80,7 @@ struct OrderPassGuardTests {
         #expect(written == ["status:com.example.c::GC1"])
         let landed = try #require(value("status:com.example.c::GC1", in: preferences))
         #expect(landed > 234 && landed < 241, "right of N, left of B's Item-1 (234); landed at \(landed)")
+        #expect(value("status:com.example.b::Item-1", in: preferences) == 234)
     }
 
     @Test("Without B, WiFi drawn away from its table value has no key to read: C goes next to N, still left of WiFi")
@@ -131,52 +111,35 @@ struct OrderPassGuardTests {
 
     // MARK: What the edit moved
 
-    @Test("Live S3 rerun: a one-slot step left past Wispr's Item-0 writes C, not the neighbour it stepped past")
-    func leftStepWritesTheMovedKey() throws {
+    @Test("Live S3 rerun: a one-slot step past Wispr's Item-0 (W), left or right, writes C, not the neighbour it stepped past", arguments: [
+        (236.0, ["N", "U1", "GC1", "W", "B1", "B0"], 242.5, 270.0, "between W and U1"),
+        (250.0, ["N", "U1", "W", "GC1", "B1", "B0"], 234.0, 242.5, "between B's Item-1 and W"),
+    ])
+    func stepWritesTheMovedKey(c: Double, titles: [String], above: Double, below: Double, place: String) throws {
         // B's items are titled B1 and B0, not their Item-N keys: drawn without a key, they send the plan to the fallback.
-        let (store, preferences, directory, live) = makeStepBar(c: 236)
+        let (store, preferences, directory, live) = makeStepBar(c: c)
         defer { try? FileManager.default.removeItem(at: directory) }
         let byTitle = Dictionary(uniqueKeysWithValues: live.map { ($0.tag.title, $0) })
-        let order = ["N", "U1", "GC1", "W", "B1", "B0"].compactMap { byTitle[$0] }
+        let order = titles.compactMap { byTitle[$0] }
         let written = stepC(store, order: order, live: live)
         #expect(written == ["status:com.example.c::GC1"], "the unmoved W stays")
         #expect(value("status:com.example.w::W", in: preferences) == 242.5)
         let landed = try #require(value("status:com.example.c::GC1", in: preferences))
-        #expect(landed > 242.5 && landed < 270, "between W and U1; landed at \(landed)")
+        #expect(landed > above && landed < below, "\(place); landed at \(landed)")
     }
 
-    @Test("The mirror step: a one-slot step right past W writes C, landing between W and B")
-    func rightStepWritesTheMovedKey() throws {
-        let (store, preferences, directory, live) = makeStepBar(c: 250)
+    @Test("Live run 6b: C stepped past W, with an unkeyed item G beyond it, lands between W and G, not past G", arguments: [
+        (236.0, 260.0, ["P", "ChatGPT", "GC1", "W"], 242.5, 260.0),
+        (250.0, 230.0, ["P", "W", "GC1", "ChatGPT"], 230.0, 242.5),
+    ])
+    func stepStaysOnTheNearSideOfAnUnknownItem(c: Double, g: Double, titles: [String], above: Double, below: Double) throws {
+        let (store, preferences, directory, live) = makeUnknownBar(c: c, g: g)
         defer { try? FileManager.default.removeItem(at: directory) }
         let byTitle = Dictionary(uniqueKeysWithValues: live.map { ($0.tag.title, $0) })
-        let order = ["N", "U1", "W", "GC1", "B1", "B0"].compactMap { byTitle[$0] }
-        let written = stepC(store, order: order, live: live)
+        let written = stepC(store, order: titles.compactMap { byTitle[$0] }, live: live)
         #expect(written == ["status:com.example.c::GC1"])
         let landed = try #require(value("status:com.example.c::GC1", in: preferences))
-        #expect(landed > 234 && landed < 242.5, "between B's Item-1 and W; landed at \(landed)")
-    }
-
-    @Test("Live run 6b: C stepped left past W, with an unkeyed item G left of it, lands between W and G, not past G")
-    func leftStepStaysOnTheNearSideOfAnUnknownItem() throws {
-        let (store, preferences, directory, live) = makeUnknownBar(c: 236, g: 260)
-        defer { try? FileManager.default.removeItem(at: directory) }
-        let byTitle = Dictionary(uniqueKeysWithValues: live.map { ($0.tag.title, $0) })
-        let written = stepC(store, order: ["P", "ChatGPT", "GC1", "W"].compactMap { byTitle[$0] }, live: live)
-        #expect(written == ["status:com.example.c::GC1"])
-        let landed = try #require(value("status:com.example.c::GC1", in: preferences))
-        #expect(landed > 242.5 && landed < 260, "between W and G's own key; landed at \(landed)")
-    }
-
-    @Test("The mirror: C stepped right past W, with an unkeyed item G right of it, lands between W and G")
-    func rightStepStaysOnTheNearSideOfAnUnknownItem() throws {
-        let (store, preferences, directory, live) = makeUnknownBar(c: 250, g: 230)
-        defer { try? FileManager.default.removeItem(at: directory) }
-        let byTitle = Dictionary(uniqueKeysWithValues: live.map { ($0.tag.title, $0) })
-        let written = stepC(store, order: ["P", "W", "GC1", "ChatGPT"].compactMap { byTitle[$0] }, live: live)
-        #expect(written == ["status:com.example.c::GC1"])
-        let landed = try #require(value("status:com.example.c::GC1", in: preferences))
-        #expect(landed > 230 && landed < 242.5, "between G's own key and W; landed at \(landed)")
+        #expect(landed > above && landed < below, "between W and G's own key; landed at \(landed)")
     }
 
     @Test("With an unkeyed item on both sides of the moved key, the edit is refused; with none, it lands as before")
@@ -361,14 +324,9 @@ struct OrderPassGuardTests {
         #expect(OverflowOrderPolicy.mayWriteHidden("com.a:A", isExplicitEdit: false, isProfileEdit: false, editMoved: []))
     }
 
-    @Test("A drawn item dropped into Hidden lands between the hidden items it was dropped between")
-    func drawnDropIntoHidden() throws {
-        try dropIntoHidden(drawn: true)
-    }
-
-    @Test("An item moved into Hidden from another concealed section lands between them too")
-    func concealedDropIntoHidden() throws {
-        try dropIntoHidden(drawn: false)
+    @Test("An item moved into Hidden, drawn or from another concealed section, lands between the hidden items it was dropped between", arguments: [true, false])
+    func moveIntoHidden(drawn: Bool) throws {
+        try dropIntoHidden(drawn: drawn)
     }
 
     @Test("A sort inside Hidden lands: there everything outside one common subsequence counts as moved")
@@ -804,41 +762,43 @@ struct OrderPassGuardTests {
             scope.agreeing = agreeing
             return scope
         }
+        /// What the store wrote for order over a bar drawing apps, and C's value then.
+        func apply(
+            _ order: [MenuBarItem], live: [MenuBarItem], drawn: [String: Double], table: [String: Double], under scope: DriftCorrectionScope.Scope
+        ) -> (written: [String], c: Double?) {
+            let (store, preferences, directory) = make(table, bar: Bar(apps: drawn))
+            defer { try? FileManager.default.removeItem(at: directory) }
+            let written = DriftCorrectionScope.$current.withValue(scope) {
+                holding { store.applyOrder(desiredOrder: order.map(\.uniqueIdentifier), liveItems: live, experimentalSystemItemHiding: false) }
+            }
+            return (written, value("status:com.example.c::GC1", in: preferences))
+        }
+        let bar: [String: Double] = ["u1": 1000, "w": 1060, "n": 1090, "c": 1150]
+        let barWithP = bar.merging(["p": 1030]) { $1 }
+        let prepared = scope(key: "status:com.example.c::GC1")
         for (label, order, key) in [
             ("a late arrival P between U1 and C", [u1, p, c, w, n], "status:com.example.c::GC1"),
             ("a sibling took the scoped key", [u1, c, w, n], "status:com.example.c::Item-0"),
         ] {
-            let (store, preferences, directory) = make(table, bar: Bar(apps: ["u1": 1000, "p": 1030, "w": 1060, "n": 1090, "c": 1150]))
-            defer { try? FileManager.default.removeItem(at: directory) }
-            let written = DriftCorrectionScope.$current.withValue(scope(key: key)) {
-                holding { store.applyOrder(desiredOrder: order.map(\.uniqueIdentifier), liveItems: [u1, p, w, n, c], experimentalSystemItemHiding: false) }
-            }
-            #expect(written.isEmpty, "\(label): wrote \(written)")
-            #expect(value("status:com.example.c::GC1", in: preferences) == 236, "\(label)")
+            let result = apply(order, live: [u1, p, w, n, c], drawn: barWithP, table: table, under: scope(key: key))
+            #expect(result.written.isEmpty, "\(label): wrote \(result.written)")
+            #expect(result.c == 236, "\(label)")
         }
-        let (store, preferences, directory) = make(table, bar: Bar(apps: ["u1": 1000, "w": 1060, "n": 1090, "c": 1150]))
-        defer { try? FileManager.default.removeItem(at: directory) }
-        let written = DriftCorrectionScope.$current.withValue(scope(key: "status:com.example.c::GC1")) {
-            holding { store.applyOrder(desiredOrder: [u1, c, w, n].map(\.uniqueIdentifier), liveItems: [u1, w, n, c], experimentalSystemItemHiding: false) }
-        }
-        #expect(written == ["status:com.example.c::GC1"], "the plan as prepared is written")
-        #expect(value("status:com.example.c::GC1", in: preferences) != 236)
+        let asPrepared = apply([u1, c, w, n], live: [u1, w, n, c], drawn: bar, table: table, under: prepared)
+        #expect(asPrepared.written == ["status:com.example.c::GC1"], "the plan as prepared is written")
+        #expect(asPrepared.c != 236)
         // S1: on the write's own table C has the value it had when the bar agreed: no sign it moved.
-        let (store2, preferences2, directory2) = make(table, bar: Bar(apps: ["u1": 1000, "w": 1060, "n": 1090, "c": 1150]))
-        defer { try? FileManager.default.removeItem(at: directory2) }
-        let unmoved = DriftCorrectionScope.$current.withValue(scope(key: "status:com.example.c::GC1", agreedValue: 236)) {
-            holding { store2.applyOrder(desiredOrder: [u1, c, w, n].map(\.uniqueIdentifier), liveItems: [u1, w, n, c], experimentalSystemItemHiding: false) }
-        }
-        #expect(unmoved.isEmpty, "wrote \(unmoved)")
-        #expect(value("status:com.example.c::GC1", in: preferences2) == 236)
+        let unmoved = apply([u1, c, w, n], live: [u1, w, n, c], drawn: bar, table: table, under: scope(key: "status:com.example.c::GC1", agreedValue: 236))
+        #expect(unmoved.written.isEmpty, "wrote \(unmoved.written)")
+        #expect(unmoved.c == 236)
         // R1: C has moved when the store plans (236), and is put back at its agreeing value (235) between that read and
         // the write's re-read under the lock. 235 keeps C's rank (right of N, left of B's keys at 232 and 234), so neither the
         // write's rank check nor the unplanned-key guard refuses; only the final read's evidence check does.
         let (store4, preferences4, directory4) = make(table, bar: Bar(apps: ["u1": 1000, "w": 1060, "n": 1090, "c": 1150]))
         defer { try? FileManager.default.removeItem(at: directory4) }
-        let putBack = OnceFlag()
+        let putBack = OSAllocatedUnfairLock(initialState: false)
         let hold = PositionWriteHold(label: "test") {
-            if putBack.set() { Self.setValue("status:com.example.c::GC1", 235, in: preferences4) }
+            if putBack.withLock({ isSet in defer { isSet = true }; return !isSet }) { Self.setValue("status:com.example.c::GC1", 235, in: preferences4) }
             return true
         }
         let finalRead = DriftCorrectionScope.$current.withValue(scope(key: "status:com.example.c::GC1", agreedValue: 235)) {
@@ -846,34 +806,22 @@ struct OrderPassGuardTests {
                 store4.applyOrder(desiredOrder: [u1, c, w, n].map(\.uniqueIdentifier), liveItems: [u1, w, n, c], experimentalSystemItemHiding: false)
             }
         }
-        #expect(putBack.isSet && finalRead.isEmpty, "wrote \(finalRead)")
+        #expect(putBack.withLock { $0 } && finalRead.isEmpty, "wrote \(finalRead)")
         #expect(value("status:com.example.c::GC1", in: preferences4) == 235)
         // R2: P is drawn but has no key, so it can't be placed in the result: nothing is written.
-        let (store5, preferences5, directory5) = make(table, bar: Bar(apps: ["u1": 1000, "p": 1030, "w": 1060, "n": 1090, "c": 1150]))
-        defer { try? FileManager.default.removeItem(at: directory5) }
-        let keyless = DriftCorrectionScope.$current.withValue(scope(key: "status:com.example.c::GC1")) {
-            holding { store5.applyOrder(desiredOrder: [u1, c, w, n].map(\.uniqueIdentifier), liveItems: [u1, p, w, n, c], experimentalSystemItemHiding: false) }
-        }
-        #expect(keyless.isEmpty, "wrote \(keyless)")
-        #expect(value("status:com.example.c::GC1", in: preferences5) == 236)
+        let keyless = apply([u1, c, w, n], live: [u1, p, w, n, c], drawn: barWithP, table: table, under: prepared)
+        #expect(keyless.written.isEmpty, "wrote \(keyless.written)")
+        #expect(keyless.c == 236)
         // R2, narrowed after the live check: a keyless P drawn away from where C lands (right of N) doesn't stop it.
-        let (store6, preferences6, directory6) = make(table, bar: Bar(apps: ["u1": 1000, "w": 1060, "n": 1090, "c": 1150, "p": 1180]))
-        defer { try? FileManager.default.removeItem(at: directory6) }
         let pFar = app("p", "P", x: 1180)
-        let elsewhere = DriftCorrectionScope.$current.withValue(scope(key: "status:com.example.c::GC1")) {
-            holding { store6.applyOrder(desiredOrder: [u1, c, w, n].map(\.uniqueIdentifier), liveItems: [u1, w, n, c, pFar], experimentalSystemItemHiding: false) }
-        }
-        #expect(elsewhere == ["status:com.example.c::GC1"], "wrote \(elsewhere)")
-        #expect(value("status:com.example.c::GC1", in: preferences6) != 236)
+        let elsewhere = apply([u1, c, w, n], live: [u1, w, n, c, pFar], drawn: bar.merging(["p": 1180]) { $1 }, table: table, under: prepared)
+        #expect(elsewhere.written == ["status:com.example.c::GC1"], "wrote \(elsewhere.written)")
+        #expect(elsewhere.c != 236)
         // S2: P first appears in the write's own walk, not in the order asked for; C would end next to it.
         let withP = table.merging(["status:com.example.p::P": 400]) { $1 }
-        let (store3, preferences3, directory3) = make(withP, bar: Bar(apps: ["u1": 1000, "p": 1030, "w": 1060, "n": 1090, "c": 1150]))
-        defer { try? FileManager.default.removeItem(at: directory3) }
-        let besideP = DriftCorrectionScope.$current.withValue(scope(key: "status:com.example.c::GC1")) {
-            holding { store3.applyOrder(desiredOrder: [u1, c, w, n].map(\.uniqueIdentifier), liveItems: [u1, p, w, n, c], experimentalSystemItemHiding: false) }
-        }
-        #expect(besideP.isEmpty, "wrote \(besideP)")
-        #expect(value("status:com.example.c::GC1", in: preferences3) == 236)
+        let besideP = apply([u1, c, w, n], live: [u1, p, w, n, c], drawn: barWithP, table: withP, under: prepared)
+        #expect(besideP.written.isEmpty, "wrote \(besideP.written)")
+        #expect(besideP.c == 236)
     }
 
     @Test("Without the scope an automatic pass writes none of the user's keys")
@@ -904,10 +852,10 @@ struct OrderPassGuardTests {
         /// The Clock alone: a drawn bar always lists it, and a read that lists nothing is no read (HiddenBarGate).
         var clock = false
         /// Reads that list nothing before the bar reads: the store has no bar read for them (barSnapshot).
-        var emptyReads: CountDown?
+        var emptyReads: OSAllocatedUnfairLock<Int>?
 
         func snapshot() throws -> MenuBarSnapshot {
-            if let emptyReads, emptyReads.take() { return MenuBarSnapshot(agentPID: 1, barFrame: nil, items: []) }
+            if let emptyReads, emptyReads.withLock({ left in defer { left -= 1 }; return left > 0 }) { return MenuBarSnapshot(agentPID: 1, barFrame: nil, items: []) }
             var items = apps.sorted { $0.value < $1.value }.map { name, x in
                 DrawnItem(
                     kind: .statusItem, frame: CGRect(x: x, y: 0, width: 24, height: 24), ownerPID: OrderPassGuardTests.pid(name),
@@ -932,11 +880,7 @@ struct OrderPassGuardTests {
             if focus || clock {
                 items.append(DrawnItem(kind: .systemItem, frame: CGRect(x: 1401.5, y: 0, width: 198.5, height: 24), ownerPID: 1, identifier: "com.apple.menuextra.clock"))
             }
-            return MenuBarSnapshot(agentPID: 1, barFrame: nil, items: items.enumerated().map { index, item in
-                var item = item
-                item.childIndex = index
-                return item
-            })
+            return MenuBarSnapshot(agentPID: 1, barFrame: nil, items: items.numbered())
         }
 
         func settledSnapshot(timeout _: TimeInterval, interval _: TimeInterval) throws -> MenuBarSnapshot {
@@ -967,83 +911,20 @@ struct OrderPassGuardTests {
     }
 
     private func make(_ table: [String: Double], bar: Bar) -> (MechanismPositionStore, InMemoryPreferences, URL) {
-        let directory = FileManager.default.temporaryDirectory.appending(path: "OrderPassGuardTests-\(UUID().uuidString)")
-        try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        let preferences = InMemoryPreferences([
-            .menuBar(home: "/nonexistent"): [PositionTable.preferenceKey: .dictionary(table.mapValues(PlistValue.real))],
-        ])
-        let control = MenuBarController(
-            stateDirectory: directory, preferences: preferences, home: "/nonexistent",
-            lock: MechanismLock.at(directory.appending(path: "mechanism.lock")), reader: bar, requiresGrants: false
-        )
-        return (MechanismPositionStore(mechanism: MenuBarMechanism(testing: control)), preferences, directory)
+        MechanismPositionStore.scratch("OrderPassGuardTests", table: table, reader: bar)
     }
 
     /// Sets one key in the fake table, as another writer would.
     private static func setValue(_ key: String, _ value: Double, in preferences: InMemoryPreferences) {
-        let container = PreferenceContainer.menuBar(home: "/nonexistent")
-        guard case var .dictionary(entries)? = preferences.externalRead(PositionTable.preferenceKey, in: container) else { return }
-        entries[key] = .real(value)
-        try? preferences.write(.dictionary(entries), forKey: PositionTable.preferenceKey, in: container)
+        preferences.setOrderValue(value, forKey: key)
     }
 
     private func value(_ key: String, in preferences: InMemoryPreferences) -> Double? {
-        (try? PositionTable(plist: preferences.externalRead(PositionTable.preferenceKey, in: .menuBar(home: "/nonexistent"))))?[ItemKey(key)]
+        preferences.orderTable[key]
     }
 
     private func holding<T>(_ body: () throws -> T) rethrows -> T {
         try PositionWriteHold.$current.withValue(PositionWriteHold(label: "test") { true }, operation: body)
-    }
-}
-
-// MARK: MB-SEC-041, through the real writer
-
-extension OrderPassGuardTests {
-    /// A new app's first icon N, drawn where macOS put it (left of everything), placed right of W by the placement's own
-    /// write (ArrivalPlacement.write), whose concealed closure runs the store's order write as writeConcealedOrderNow does.
-    private func placeN(_ table: [String: Double]) async -> (ArrivalPlacement.Outcome, SwapLanding, InMemoryPreferences, URL) {
-        let drawn: [String: Double] = ["n": 970, "u1": 1000, "w": 1060, "p": 1120]
-        let (store, preferences, directory) = make(table, bar: Bar(apps: drawn))
-        let n = app("n", "N", x: 970), u1 = app("u1", "U1", x: 1000), w = app("w", "W", x: 1060), p = app("p", "P", x: 1120)
-        let live = [n, u1, w, p]
-        let log = ArrivalPlacementTests.Log()
-        var environment = ArrivalPlacementTests.environment(log)
-        environment.writeConcealed = { _ in
-            !self.holding { store.applyOrder(desiredOrder: [u1, w, n, p].map(\.uniqueIdentifier), liveItems: live, experimentalSystemItemHiding: false) }.isEmpty
-        }
-        let landing = await ArrivalPlacement.write(n.canonicalIdentifier, in: .hidden, since: .now, environment: environment)
-        return (ArrivalPlacement.outcome(of: landing, for: n.canonicalIdentifier), landing, preferences, directory)
-    }
-
-    @Test("MB-SEC-041: a first icon placed at the marker writes its key alone, every other value exact, and the store says it wrote it")
-    func arrivalWritesItsKeyAlone() async {
-        let table: [String: Double] = [
-            "module:Clock": 0, "status:com.example.u1::U1": 542.5, "status:com.example.w::W": 242.5, "status:com.example.p::P": 237,
-            "status:com.example.n::N": 600,
-        ]
-        let (outcome, landing, preferences, directory) = await placeN(table)
-        defer { try? FileManager.default.removeItem(at: directory) }
-        #expect(outcome == .placed && landing.placed == ["com.example.n:N"])
-        let placed = value("status:com.example.n::N", in: preferences) ?? 600
-        #expect(placed < 242.5 && placed > 237, "N lands between W and P")
-        for key in table.keys where key != "status:com.example.n::N" {
-            #expect(value(key, in: preferences) == table[key], "\(key) is exactly as it was")
-        }
-    }
-
-    @Test("MB-SEC-041: with no whole number between the marker's neighbours the respace is refused whole and nothing is written")
-    func arrivalRespaceIsRefused() async {
-        let table: [String: Double] = [
-            "module:Clock": 0, "status:com.example.u1::U1": 542.5, "status:com.example.w::W": 241, "status:com.example.p::P": 240,
-            "status:com.example.n::N": 600,
-        ]
-        let (outcome, landing, preferences, directory) = await placeN(table)
-        defer { try? FileManager.default.removeItem(at: directory) }
-        #expect(outcome == .refused("placing it would have moved other items"))
-        #expect(landing.placed.isEmpty && !landing.posted)
-        for key in table.keys {
-            #expect(value(key, in: preferences) == table[key], "\(key) is exactly as it was")
-        }
     }
 }
 
@@ -1171,7 +1052,7 @@ extension OrderPassGuardTests {
         script: BarScript = BarScript(),
         token: ArrivalPlacement.PendingToken? = nil
     ) async -> VisibleRun {
-        let reads = script.emptyReads > 0 ? CountDown(script.emptyReads) : nil
+        let reads = script.emptyReads > 0 ? OSAllocatedUnfairLock(initialState: script.emptyReads) : nil
         let (store, preferences, directory) = make(table, bar: Bar(apps: script.drawnAt.filter { names.contains($0.key) }, chevron: chevron, emptyReads: reads))
         let spy = WriteSpy(base: store)
         spy.settles = script.settles
@@ -1847,11 +1728,14 @@ extension OrderPassGuardTests {
     func hiddenArrivalRefusals() async throws {
         var unkeyed = Self.roomy
         unkeyed[Self.key("n")] = nil
+        // No whole number between the marker's neighbours: the respace is refused whole.
+        let tight = Self.roomy.merging([Self.key("w"): 241, Self.key("p"): 240]) { $1 }
         let cases: [(name: String, table: [String: Double], saved: [String], anchor: String, revealed: MenuBarSectionName?, reason: String)] = [
             ("revealed", Self.roomy, Self.hiddenSaved, "com.example.w:W", .hidden, "the section is shown"),
             // X is in the record but not listed, so the order written names N alone.
             ("one item", Self.roomy, ["com.example.n:N", "com.example.x:X"], "com.example.x:X", nil, "its section has nothing else to order it against"),
             ("no key", unkeyed, Self.hiddenSaved, "com.example.w:W", nil, "macOS hasn’t given it a place in the order yet"),
+            ("no room", tight, Self.hiddenSaved, "com.example.w:W", nil, "placing it would have moved other items"),
         ]
         for item in cases {
             let run = try await placeHidden(item.table, saved: item.saved, anchor: item.anchor, revealed: item.revealed)
@@ -1945,42 +1829,5 @@ private final class WriteSpy: MenuBarPositionStoring {
     func removePositions(_ keys: Set<String>, hold: PositionWriteHold) throws -> [String] {
         calls.append("remove \(keys.count)")
         return try base.removePositions(keys, hold: hold)
-    }
-}
-
-/// Counts down from a number, from whichever thread asks.
-private final class CountDown: @unchecked Sendable {
-    private let lock = NSLock()
-    private var left: Int
-
-    init(_ count: Int) {
-        left = count
-    }
-
-    /// True while any of the count is left, taking one.
-    func take() -> Bool {
-        lock.withLock {
-            guard left > 0 else { return false }
-            left -= 1
-            return true
-        }
-    }
-}
-
-/// Set once, from whichever thread asks first.
-private final class OnceFlag: @unchecked Sendable {
-    private let lock = NSLock()
-    private var value = false
-
-    var isSet: Bool {
-        lock.withLock { value }
-    }
-
-    /// True the first time only.
-    func set() -> Bool {
-        lock.withLock {
-            defer { value = true }
-            return !value
-        }
     }
 }

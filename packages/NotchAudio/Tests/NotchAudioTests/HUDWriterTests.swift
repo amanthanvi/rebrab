@@ -477,8 +477,6 @@ struct HUDWriterTests {
         #expect(control.writes.count <= 1, "Only the write already committing")
     }
 
-    // MARK: Round 3
-
     @Test("The last check comes immediately before the Set: a final read held while admission goes, or the clock runs out, sets nothing")
     func finalCheckBeforeTheSet() {
         let control = FakeControl(), log = HostLog()

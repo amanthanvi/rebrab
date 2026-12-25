@@ -65,10 +65,7 @@ struct ProfileLayoutRefusedOrderReadTests {
         let directory = FileManager.default.temporaryDirectory.appending(path: "ProfileLayoutRefusedOrderRead-\(UUID().uuidString)")
         try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         let preferences = InMemoryPreferences([Self.container: [PositionTable.preferenceKey: .dictionary(table.mapValues(PlistValue.real))]])
-        let control = MenuBarController(
-            stateDirectory: directory, preferences: preferences, home: "/nonexistent",
-            lock: MechanismLock.at(directory.appending(path: "mechanism.lock")), reader: Bar(), requiresGrants: false
-        )
+        let control = MenuBarController.scratch(directory, preferences: preferences, reader: Bar())
         return (MechanismPositionStore(mechanism: MenuBarMechanism(testing: control)), directory)
     }
 
@@ -84,11 +81,7 @@ struct ProfileLayoutRefusedOrderReadTests {
             let clock = DrawnItem(
                 kind: .systemItem, frame: CGRect(x: 1401.5, y: 0, width: 198.5, height: 24), ownerPID: 1, identifier: "com.apple.menuextra.clock"
             )
-            return MenuBarSnapshot(agentPID: 1, barFrame: nil, items: (apps + [clock]).enumerated().map { index, item in
-                var item = item
-                item.childIndex = index
-                return item
-            })
+            return MenuBarSnapshot(agentPID: 1, barFrame: nil, items: (apps + [clock]).numbered())
         }
 
         func settledSnapshot(timeout _: TimeInterval, interval _: TimeInterval) throws -> MenuBarSnapshot { try snapshot() }

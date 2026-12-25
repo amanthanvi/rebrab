@@ -54,15 +54,6 @@ final class FolderRestoreWorld {
             else { return false }
             return appState?.menuBarManager.revealGate.allowsMove(keys, to: section) ?? true
         }
-
-        func isMenuOpen(forItem _: String) async -> Bool {
-            false
-        }
-
-        func hidingDidChange() { /* Nothing follows here. */ }
-        func revealWillStart(alreadyRevealed _: Bool) { /* Nothing follows here. */ }
-        func restoreOrder(revealing _: MenuBarSectionName) async { /* Nothing follows here. */ }
-        func orderDidCommit() { /* Nothing follows here. */ }
     }
 
     private let suites = ScratchSuites(prefix: "FolderRestoreWorld")

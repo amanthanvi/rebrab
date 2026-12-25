@@ -213,7 +213,6 @@ struct ApplicationMenuHiderTests {
     @Test("A section a module's hold revealed leaves the menus alone, so Rebrab never takes focus for it")
     func moduleHoldLeavesMenus() {
         #expect(ApplicationMenuHider.reconciliation(isShowingHidden: true, isShowingAlwaysHidden: false, isHiding: false, isManual: false, revealKeepsMenus: true) == .leaveMenus)
-        #expect(ApplicationMenuHider.reconciliation(isShowingHidden: true, isShowingAlwaysHidden: false, isHiding: false, isManual: false, revealKeepsMenus: false) == .hideIfSectionNeedsRoom(.hidden))
     }
 
     @Test("A hold's reveal on a bar too full for the app menus never activates Rebrab; the same reveal by policy does", arguments: [true, false])

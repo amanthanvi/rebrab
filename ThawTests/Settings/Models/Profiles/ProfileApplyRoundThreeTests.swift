@@ -15,9 +15,7 @@ import ThawModuleKit
 @Suite("Profile apply: review round three", .serialized, .scratchDefaults, .barReadable)
 struct ProfileApplyRoundThreeTests {
     typealias Harness = ProfileManagerFocusRestoreTests.Harness
-    typealias Count = ProfileApplyReviewFixTests.Count
     typealias Setup = ProfileApplyRepliesTests.Setup
-    typealias Recorded<Value> = ProfileApplyRepliesTests.Recorded<Value>
 
     // MARK: A newer apply overrides a waiting retry (B1)
 
@@ -26,7 +24,7 @@ struct ProfileApplyRoundThreeTests {
         try await run(seeding: ["P0", "F", "M"]) { h in
             h.manager.activeProfileID = h.id("P0")
             try arrange(h, "F")
-            let captures = Count()
+            let captures = FixtureState(0)
             var input = ProfileApplication.TestInput.unreadableBar(in: h.directory)
             input.beforeBackup = { captures.value += 1 }
             await ProfileApplication.$testInput.withValue(input) {
@@ -48,27 +46,27 @@ struct ProfileApplyRoundThreeTests {
             h.manager.activeProfileID = h.id("P0")
             try arrange(h, "T")
             let profile = try h.manager.loadProfile(id: h.id("T"))
-            let events = Recorded<ModuleHostEvent>()
+            let events = FixtureState<[ModuleHostEvent]>([])
             let deliver = ProfileSwitchAnnouncer.deliverEvent
             defer { ProfileSwitchAnnouncer.deliverEvent = deliver }
-            ProfileSwitchAnnouncer.deliverEvent = { _, event in events.values.append(event) }
-            let replies = Recorded<ProfileApplyResult>()
+            ProfileSwitchAnnouncer.deliverEvent = { _, event in events.value.append(event) }
+            let replies = FixtureState<[ProfileApplyResult]>([])
             let key = ProfileApplyEpisode.Key(profileID: profile.id, source: .trigger, conditionGeneration: UUID())
-            let options = ProfileApplication.Options(origin: .automatic(key), onReadableRetryCompletion: { replies.values.append($0) })
+            let options = ProfileApplication.Options(origin: .automatic(key), onReadableRetryCompletion: { replies.value.append($0) })
             let first = await ProfileApplication.$testInput.withValue(.unreadableBar(in: h.directory)) {
                 await ProfileApplication(manager: h.manager, appState: h.appState).start(profile, options: options).value
             }
             try #require(first.retryPending && h.manager.applyCoordinator.pendingRetry(for: key) != nil)
             try await h.switchTo("M")
-            try #require(replies.values.count == 1, "answered when M was admitted, before any settle")
-            #expect(replies.values[0].layout == .superseded && replies.values[0].attemptID == first.attemptID)
+            try #require(replies.value.count == 1, "answered when M was admitted, before any settle")
+            #expect(replies.value[0].layout == .superseded && replies.value[0].attemptID == first.attemptID)
             #expect(h.manager.applyCoordinator.pendingRetry(for: key) == nil)
             #expect(!h.manager.applyCoordinator.retryAtReadableSettle())
             await h.settle()
-            #expect(h.manager.activeProfileID == h.id("M") && replies.values.count == 1)
+            #expect(h.manager.activeProfileID == h.id("M") && replies.value.count == 1)
             // Triggers keeps that you overrode its trigger: no commit tagged with its request ever confirms it.
-            #expect(Self.triggerTags(in: events.values).isEmpty)
-            #expect(Self.origins(in: events.values) == [.profileApply(requestID: nil)], "M's own commit, untagged")
+            #expect(Self.triggerTags(in: events.value).isEmpty)
+            #expect(Self.origins(in: events.value) == [.profileApply(requestID: nil)], "M's own commit, untagged")
         }
     }
 
@@ -79,7 +77,7 @@ struct ProfileApplyRoundThreeTests {
         try await run(seeding: ["P", "Q"]) { h in
             h.manager.activeProfileID = h.id("P")
             try arrange(h, "P")
-            let captures = Count()
+            let captures = FixtureState(0)
             var input = ProfileApplication.TestInput.unreadableBar(in: h.directory)
             input.beforeBackup = { captures.value += 1 }
             await ProfileApplication.$testInput.withValue(input) {
@@ -107,7 +105,7 @@ struct ProfileApplyRoundThreeTests {
         try await run(seeding: ["P0", "F", "S"]) { h in
             h.manager.activeProfileID = h.id("P0")
             try arrange(h, "F")
-            let captures = Count()
+            let captures = FixtureState(0)
             var input = ProfileApplication.TestInput.unreadableBar(in: h.directory)
             input.beforeBackup = { captures.value += 1 }
             let space = try #require(h.manager.profiles.first { $0.id == h.id("S") })
@@ -167,9 +165,9 @@ struct ProfileApplyRoundThreeTests {
         let (world, manager, folder, profile) = try laneFixture()
         defer { try? FileManager.default.removeItem(at: folder) }
         let key = manager.applyCoordinator.episodes.key(for: profile.id, source: .display, condition: "test-display")
-        let phases = Recorded<ProfileSwitch.Phase>()
-        let applied = Count()
-        let first = await ProfileSwitchAnnouncer.$observePhase.withValue({ phases.values.append($0) }) {
+        let phases = FixtureState<[ProfileSwitch.Phase]>([])
+        let applied = FixtureState(0)
+        let first = await ProfileSwitchAnnouncer.$observePhase.withValue({ phases.value.append($0) }) {
             await ProfileApplication.$testInput.withValue(laneInput(folder)) {
                 await withSpacing {
                     await manager.applyProfile(profile, to: world.appState, origin: .automatic(key)).value
@@ -178,8 +176,8 @@ struct ProfileApplyRoundThreeTests {
         }
         try #require(first.layout == .refused(.barUnreadableInLane) && first.settings.wereApplied && first.retryPending)
         #expect(first.notice?.contains("It will try again when the menu bar is showing.") == true)
-        #expect(phases.values == [.willApply])
-        let retried: ProfileApplyResult? = await ProfileSwitchAnnouncer.$observePhase.withValue({ phases.values.append($0) }) {
+        #expect(phases.value == [.willApply])
+        let retried: ProfileApplyResult? = await ProfileSwitchAnnouncer.$observePhase.withValue({ phases.value.append($0) }) {
             await ProfileApplication.$testInput.withValue(.admitting(backupsIn: folder)) {
                 await withSpacing { () async -> ProfileApplyResult? in
                     guard manager.applyCoordinator.retryAtReadableSettle(), let task = manager.layoutTask else { return nil }
@@ -191,7 +189,7 @@ struct ProfileApplyRoundThreeTests {
         try #require(applied.value == 1, "the retry started")
         let result = try #require(retried)
         #expect(result.settings.wereApplied, "its settings are applied again")
-        #expect(phases.values.filter { $0 == .willApply }.count == 1, "Scripts' will-apply hooks run once for the condition")
+        #expect(phases.value.filter { $0 == .willApply }.count == 1, "Scripts' will-apply hooks run once for the condition")
         if let notice = manager.applyCoordinator.notice { await manager.applyCoordinator.dismissNotice(for: notice.attemptID) }
     }
 
@@ -201,15 +199,15 @@ struct ProfileApplyRoundThreeTests {
     func mixedApplyNamesTheProfileItTried() async throws {
         let setup = try Setup()
         defer { setup.cleanUp() }
-        let events = Recorded<ModuleHostEvent>()
+        let events = FixtureState<[ModuleHostEvent]>([])
         let deliver = ProfileSwitchAnnouncer.deliverEvent
         defer { ProfileSwitchAnnouncer.deliverEvent = deliver }
-        ProfileSwitchAnnouncer.deliverEvent = { _, event in events.values.append(event) }
+        ProfileSwitchAnnouncer.deliverEvent = { _, event in events.value.append(event) }
         let result = await ProfileApplication.$testInput.withValue(.admitting(backupsIn: setup.backups, verdict: .unverified(limits: []))) {
             await setup.apply(origin: .manual(.profilesPage))
         }
         #expect(result.settings.wereApplied && !result.fullyApplied)
-        #expect(Self.origins(in: events.values) == [.clearedMixed(requestID: nil, attemptedProfileID: setup.profile.id)])
+        #expect(Self.origins(in: events.value) == [.clearedMixed(requestID: nil, attemptedProfileID: setup.profile.id)])
         await setup.manager.applyCoordinator.dismissNotice(for: result.attemptID)
     }
 
@@ -225,7 +223,7 @@ struct ProfileApplyRoundThreeTests {
         let restore = Profile(name: "Home", content: setup.profile.content)
         let key = ProfileApplyEpisode.Key(profileID: restore.id, source: .trigger, conditionGeneration: UUID())
         var input = ProfileApplication.TestInput.admitting(backupsIn: setup.backups)
-        let answers = Recorded<ProfileApplyResult>()
+        let answers = FixtureState<[ProfileApplyResult]>([])
         input.beforeBackup = {
             #expect(!coordinator.allowsRestore(owner))
             let options = ProfileApplication.Options(origin: .automatic(key), admission: .init(restoreOwner: owner))
@@ -233,13 +231,13 @@ struct ProfileApplyRoundThreeTests {
             let result = await ProfileApplication.$testInput.withValue(nil) {
                 await attempt.start(restore, options: options).value
             }
-            answers.values.append(result)
+            answers.value.append(result)
         }
         let manual = await ProfileApplication.$testInput.withValue(input) {
             await setup.apply(origin: .manual(.profilesPage))
         }
-        #expect(answers.values.count == 1)
-        #expect(answers.values.first?.layout == .superseded)
+        #expect(answers.value.count == 1)
+        #expect(answers.value.first?.layout == .superseded)
         #expect(manual.fullyApplied && setup.manager.activeProfileID == setup.profile.id)
     }
 
@@ -248,10 +246,10 @@ struct ProfileApplyRoundThreeTests {
     func maintenanceOrigin(_ source: ProfileApplyEpisode.Source, complete: Bool) async throws {
         let setup = try Setup()
         defer { setup.cleanUp() }
-        let events = Recorded<ModuleHostEvent>()
+        let events = FixtureState<[ModuleHostEvent]>([])
         let deliver = ProfileSwitchAnnouncer.deliverEvent
         defer { ProfileSwitchAnnouncer.deliverEvent = deliver }
-        ProfileSwitchAnnouncer.deliverEvent = { _, event in events.values.append(event) }
+        ProfileSwitchAnnouncer.deliverEvent = { _, event in events.value.append(event) }
         let key = ProfileApplyEpisode.Key(profileID: setup.profile.id, source: source, conditionGeneration: UUID())
         setup.manager.activeProfileID = setup.profile.id
         let verdict: ProfileApplyResult.LayoutVerdict = complete ? .applied(limits: []) : .unverified(limits: [])
@@ -260,7 +258,7 @@ struct ProfileApplyRoundThreeTests {
         }
         #expect(result.fullyApplied == complete)
         #expect(result.settings.wereApplied)
-        #expect(Self.origins(in: events.values) == [.maintenance(attemptedProfileID: setup.profile.id)])
+        #expect(Self.origins(in: events.value) == [.maintenance(attemptedProfileID: setup.profile.id)])
         if !complete { await setup.manager.applyCoordinator.dismissNotice(for: result.attemptID) }
     }
 
@@ -269,30 +267,30 @@ struct ProfileApplyRoundThreeTests {
         let setup = try Setup()
         defer { setup.cleanUp() }
         let id = setup.profile.id
-        let events = Recorded<ModuleHostEvent>()
+        let events = FixtureState<[ModuleHostEvent]>([])
         let deliver = ProfileSwitchAnnouncer.deliverEvent
         defer { ProfileSwitchAnnouncer.deliverEvent = deliver }
-        ProfileSwitchAnnouncer.deliverEvent = { _, event in events.values.append(event) }
+        ProfileSwitchAnnouncer.deliverEvent = { _, event in events.value.append(event) }
         setup.manager.selectWithoutApplying(id, origin: .create)
         setup.manager.selectWithoutApplying(nil, origin: .delete(deletedID: id))
         setup.manager.selectWithoutApplying(id, origin: .undoRestore)
-        #expect(Self.origins(in: events.values) == [.create, .delete(deletedID: id), .undoRestore])
+        #expect(Self.origins(in: events.value) == [.create, .delete(deletedID: id), .undoRestore])
     }
 
     @Test("A trigger's apply with no request ID on record is still tagged, with its condition, so Triggers never takes it for yours")
     func triggerCommitIsAlwaysTagged() async throws {
         let setup = try Setup()
         defer { setup.cleanUp() }
-        let events = Recorded<ModuleHostEvent>()
+        let events = FixtureState<[ModuleHostEvent]>([])
         let deliver = ProfileSwitchAnnouncer.deliverEvent
         defer { ProfileSwitchAnnouncer.deliverEvent = deliver }
-        ProfileSwitchAnnouncer.deliverEvent = { _, event in events.values.append(event) }
+        ProfileSwitchAnnouncer.deliverEvent = { _, event in events.value.append(event) }
         let key = ProfileApplyEpisode.Key(profileID: setup.profile.id, source: .trigger, conditionGeneration: UUID())
         let result = await ProfileApplication.$testInput.withValue(.admitting(backupsIn: setup.backups)) {
             await setup.apply(origin: .automatic(key))
         }
         #expect(result.fullyApplied)
-        #expect(Self.origins(in: events.values) == [.profileApply(requestID: key.conditionGeneration.uuidString)])
+        #expect(Self.origins(in: events.value) == [.profileApply(requestID: key.conditionGeneration.uuidString)])
     }
 
     // MARK: The event channel's "Triggers gone" wiring (Q5)
@@ -309,7 +307,7 @@ struct ProfileApplyRoundThreeTests {
             appState.moduleHost = savedHost
         }
         ProfileSwitchAnnouncer.triggersGone = nil
-        let started = Count()
+        let started = FixtureState(0)
         let system = ModuleHostTests.FakeSystem()
         var environment = system.environment()
         environment.startEventServer = { started.value += 1 }
@@ -322,16 +320,16 @@ struct ProfileApplyRoundThreeTests {
 
         // A trigger's retry on the app's own profile manager, whose coordinator the channel's hook drops it from.
         let manager = appState.profileManager
-        let replies = Recorded<ProfileApplyResult>()
+        let replies = FixtureState<[ProfileApplyResult]>([])
         let key = ProfileApplyEpisode.Key(profileID: setup.profile.id, source: .trigger, conditionGeneration: UUID())
-        let options = ProfileApplication.Options(origin: .automatic(key), onReadableRetryCompletion: { replies.values.append($0) })
+        let options = ProfileApplication.Options(origin: .automatic(key), onReadableRetryCompletion: { replies.value.append($0) })
         let first = await ProfileApplication.$testInput.withValue(.unreadableBar(in: setup.backups)) {
             await ProfileApplication(manager: manager, appState: appState).start(setup.profile, options: options).value
         }
         try #require(first.retryPending && manager.applyCoordinator.pendingRetry(for: key) != nil)
         ProfileSwitchAnnouncer.peerDidDisconnect(.triggers)
         #expect(manager.applyCoordinator.pendingRetry(for: key) == nil, "the channel's hook dropped it")
-        #expect(replies.values.isEmpty, "a reply would open the module's URL")
+        #expect(replies.value.isEmpty, "a reply would open the module's URL")
         #expect(!manager.applyCoordinator.retryAtReadableSettle())
         await manager.applyCoordinator.dismissNotice(for: first.attemptID)
     }
@@ -355,57 +353,9 @@ struct ProfileApplyRoundThreeTests {
         }
     }
 
-    /// Gives the profile an arrangement, so its apply takes a backup.
-    private func arrange(_ h: Harness, _ name: String) throws {
-        var profile = try h.manager.loadProfile(id: h.id(name))
-        profile.menuBarLayout.itemOrder = ["visible": ["com.example.work:Work"]]
-        try h.manager.replaceProfile(profile)
-    }
-
-    /// An app with a layout engine of sorts and a profile whose pins need the lane.
-    private func laneFixture() throws -> (LayoutEditorWorld, ProfileManager, URL, Profile) {
-        let world = LayoutEditorWorld()
-        world.appState.itemManager.appState = world.appState
-        world.appState.menuBarManager.sectionController = RecordingSectionController(order: [:])
-        let folder = try ProfileTestDirectory.make(seeding: [])
-        let manager = ProfileManager(profilesDirectory: folder)
-        manager.place = { ("test-space", "test-display") }
-        let id = try manager.saveProfile(name: "Work", from: world.appState)
-        var profile = try manager.loadProfile(id: id)
-        profile.menuBarLayout.pinnedHiddenBundleIDs = ["com.example.pin"]
-        return (world, manager, folder, profile)
-    }
-
-    /// Passes the checks before the backup and after it, and finds the bar unreadable in the lane.
-    private func laneInput(_ folder: URL) -> ProfileApplication.TestInput {
-        var checks = 0
-        return ProfileApplication.TestInput(preflight: {
-            checks += 1
-            return checks == 3 ? .barUnreadableInLane : nil
-        }, backupFolder: folder)
-    }
-
     private func withSpacing<T>(_ body: () async -> T) async -> T {
         await ProfileManager.$spacingApplyForTesting.withValue({ .init(didRelaunch: false, recoveredBundleIDs: [], failedAppNames: []) }) {
             await body()
-        }
-    }
-
-    /// Runs body with the HUD recorded and put back after.
-    private func run(seeding names: [String], _ body: (Harness) async throws -> Void) async throws {
-        let harness = try Harness(seeding: names)
-        defer { try? FileManager.default.removeItem(at: harness.directory) }
-        let present = ProfileSwitchConfirmation.present, inFront = ProfileSwitchConfirmation.isSettingsInFront
-        defer {
-            ProfileSwitchConfirmation.present = present
-            ProfileSwitchConfirmation.isSettingsInFront = inFront
-        }
-        ProfileSwitchConfirmation.present = { harness.shown.append($0) }
-        ProfileSwitchConfirmation.isSettingsInFront = { false }
-        try await body(harness)
-        harness.manager.applyCoordinator.discardReadableRetries()
-        if let notice = harness.manager.applyCoordinator.notice {
-            await harness.manager.applyCoordinator.dismissNotice(for: notice.attemptID)
         }
     }
 }

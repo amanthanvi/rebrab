@@ -24,12 +24,6 @@ struct ZenDeputyReviewFixTests {
         var states: [AppState] = []
     }
 
-    /// Zen as the stand-ins read it, which a dialog's stand-in can turn on.
-    @MainActor
-    final class ZenFlag {
-        var isOn = false
-    }
-
     private let keep = Keep()
     private let script = RevealLockScript()
     private let clock = RevealLockClock()
@@ -88,25 +82,13 @@ struct ZenDeputyReviewFixTests {
 
     // MARK: F1, an Allow that crosses Zen's start
 
-    private static func query(identifier: String? = nil, callback: String? = nil) -> SettingsURILauncherQuery {
-        SettingsURILauncherQuery(identifier: identifier, callback: callback, broadcast: false, requestId: nil, move: nil)
-    }
-
-    private static let activate = SettingsURIRequest(route: .launcher(.activateItem, query(identifier: "com.example.x:Item-0")))
-    private static let list = SettingsURIRequest(route: .launcher(.listItems, query(callback: "launcher://list")))
-
     private static let who = SettingsURIApprovalGateTests.sender("com.example.launcher", team: nil, hash: "aa")
 
-    private static func isZenStop(_ admission: SettingsURIHandler.Admission) -> Bool {
-        if case let .stop(reason, code) = admission { return reason == SettingsURIHandler.zenRefusal && code == .zenActive }
-        return false
-    }
-
-    private func admit(_ request: SettingsURIRequest, _ grants: SettingsURIDeputyGrants, zen: ZenFlag, startsZen: Bool) -> SettingsURIHandler.Admission {
+    private func admit(_ request: SettingsURIRequest, _ grants: SettingsURIDeputyGrants, zen: FixtureState<Bool>, startsZen: Bool) -> SettingsURIHandler.Admission {
         SettingsURIHandler.admit(
-            request, identity: Self.who, builtInTrust: { _ in false }, ownBundleID: "com.amanthanvi.rebrab", isZenModeActive: { zen.isOn },
+            request, identity: Self.who, builtInTrust: { _ in false }, ownBundleID: "com.amanthanvi.rebrab", isZenModeActive: { zen.value },
             prompt: { _ in false }, deputyGrants: grants, askDeputy: { _, _ in
-                if startsZen { zen.isOn = true }
+                if startsZen { zen.value = true }
                 return true
             }
         )
@@ -114,13 +96,13 @@ struct ZenDeputyReviewFixTests {
 
     @Test("An Allow given after Zen started while the Menu Bar Access dialog was up is void and keeps no grant")
     func allowAcrossZenStartIsVoid() {
-        for request in [Self.list, Self.activate] {
+        for request in [PrivacyRequests.listItems, PrivacyRequests.activate] {
             let grants = SettingsURIDeputyGrants()
-            let zen = ZenFlag()
-            #expect(Self.isZenStop(admit(request, grants, zen: zen, startsZen: true)), "\(request.route)")
+            let zen = FixtureState(false)
+            #expect(ZenDeputyStandDownTests.isZenStop(admit(request, grants, zen: zen, startsZen: true)), "\(request.route)")
             #expect(grants.count == 0)
             // Positive control: with Zen still off, the same Allow runs and is kept.
-            #expect(admit(request, grants, zen: ZenFlag(), startsZen: false) == .run)
+            #expect(admit(request, grants, zen: FixtureState(false), startsZen: false) == .run)
             #expect(grants.count == 1)
         }
     }
@@ -128,12 +110,12 @@ struct ZenDeputyReviewFixTests {
     @Test("The intents: an Allow that crosses Zen's start is void and keeps no yes")
     func intentAllowAcrossZenStartIsVoid() {
         let grants = SettingsURIDeputyGrants()
-        let zen = ZenFlag()
-        let crossed = IntentDeputy.admit(.read, grants: grants, session: .open, isZenModeActive: { zen.isOn }) {
-            zen.isOn = true
+        let zen = FixtureState(false)
+        let crossed = IntentDeputy.admit(.read, grants: grants, session: .open, isZenModeActive: { zen.value }) {
+            zen.value = true
             return true
         }
-        #expect(Self.isZenStop(crossed))
+        #expect(ZenDeputyStandDownTests.isZenStop(crossed))
         #expect(grants.intentsCount == 0)
         let calm = IntentDeputy.admit(.read, grants: grants, session: .open, isZenModeActive: { false }) { true }
         #expect(calm == .run, "positive control")
@@ -145,11 +127,11 @@ struct ZenDeputyReviewFixTests {
         let session = try #require(SettingsURIApprovalGate.ownAuditSession)
         for startsZen in [true, false] {
             let gate = SettingsURIApprovalGateTests.gate(SettingsURIApprovalGateTests.Clock(), session: session)
-            let zen = ZenFlag()
+            let zen = FixtureState(false)
             var closedForZen = false
-            let allowed = IntentDeputy.ask(gate: gate, grants: SettingsURIDeputyGrants(), session: .open, isZenModeActive: { zen.isOn }) { _, _, shouldClose in
+            let allowed = IntentDeputy.ask(gate: gate, grants: SettingsURIDeputyGrants(), session: .open, isZenModeActive: { zen.value }) { _, _, shouldClose in
                 SettingsURIApprovalAlert.endedByQuit = false
-                if startsZen { zen.isOn = true }
+                if startsZen { zen.value = true }
                 closedForZen = shouldClose()
                 return .allow
             }

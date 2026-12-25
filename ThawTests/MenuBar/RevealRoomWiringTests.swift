@@ -85,17 +85,9 @@ struct RevealRoomWiringTests {
             lockOn
         }
 
-        func isMenuOpen(forItem _: String) async -> Bool {
-            false
-        }
-
         func hidingDidChange() {
             changes += 1
         }
-
-        func revealWillStart(alreadyRevealed _: Bool) { /* Nothing follows here. */ }
-        func restoreOrder(revealing _: MenuBarSectionName) async { /* Nothing follows here. */ }
-        func orderDidCommit() { /* Nothing follows here. */ }
     }
 
     private let suites = ScratchSuites(prefix: "RevealRoomWiringTests")
@@ -105,6 +97,13 @@ struct RevealRoomWiringTests {
             tag: MenuBarItemTag(namespace: .string(bundle), title: title, instanceIndex: 0),
             windowID: CGWindowID(abs(x) + abs(y)) + 1, ownerPID: 100, sourcePID: 200,
             bounds: CGRect(x: x, y: y, width: width, height: 24), title: title, isOnScreen: true
+        )
+    }
+
+    private static func icon(x: CGFloat = 250) -> MenuBarItem {
+        MenuBarItem(
+            tag: .visibleControlItem, windowID: 900, ownerPID: 1, sourcePID: 1,
+            bounds: CGRect(x: x, y: 0, width: 20, height: 24), title: MenuBarItemTag.visibleControlItem.title, isOnScreen: true
         )
     }
 
@@ -300,30 +299,20 @@ struct RevealRoomWiringTests {
         let retry = RoomReleaseRetry(), wakes = Wakes()
         retry.sleep = { _ in await withCheckedContinuation { wakes.pending.append($0) } }
         let first = retry.scheduleIfLeft { wakes.runs += 1 }
-        for _ in 0 ..< 10 {
-            await Task.yield()
-        }
+        await RevealLockFixture.yield { false }
         #expect(first && wakes.pending.count == 1)
         retry.reset()
         let next = retry.scheduleIfLeft { wakes.runs += 1 }
-        for _ in 0 ..< 10 {
-            await Task.yield()
-        }
+        await RevealLockFixture.yield { false }
         #expect(next && wakes.pending.count == 2, "the next failure's retry")
         wakes.pending[0].resume()
-        for _ in 0 ..< 10 {
-            await Task.yield()
-        }
+        await RevealLockFixture.yield { false }
         #expect(wakes.runs == 0, "the cancelled retry never runs")
         let again = retry.scheduleIfLeft { wakes.runs += 1 }
-        for _ in 0 ..< 10 {
-            await Task.yield()
-        }
+        await RevealLockFixture.yield { false }
         #expect(again && wakes.pending.count == 2, "the next retry's handle was kept: no second chain")
         wakes.pending[1].resume()
-        for _ in 0 ..< 10 {
-            await Task.yield()
-        }
+        await RevealLockFixture.yield { false }
         #expect(wakes.runs == 1)
     }
 
@@ -408,17 +397,13 @@ struct RevealRoomWiringTests {
         let count = hider.plans.count
         context.gates.dragging = true
         controller.replanRoom()
-        for _ in 0 ..< 20 {
-            await Task.yield()
-        }
+        await RevealLockFixture.yield { false }
         #expect(hider.plans.count == count, "no apply")
         let (other, otherHider, _) = try make()
         await reveal(other)
         let otherCount = otherHider.plans.count
         other.replanRoom()
-        for _ in 0 ..< 20 {
-            await Task.yield()
-        }
+        await RevealLockFixture.yield { false }
         #expect(otherHider.plans.count == otherCount + 1, "room in force: one apply")
     }
 
@@ -428,9 +413,7 @@ struct RevealRoomWiringTests {
         await reveal(controller)
         let changes = context.changes
         controller.replanRoom()
-        for _ in 0 ..< 20 {
-            await Task.yield()
-        }
+        await RevealLockFixture.yield { false }
         #expect(context.changes == changes, "no hidingDidChange")
         controller.refresh()
         await controller.applyNow()
@@ -485,9 +468,7 @@ struct RevealRoomWiringTests {
         hider.suspend = { await withCheckedContinuation { resume = $0 } }
         controller.pendingReveal = (.request, 1, false)
         controller.show(.hidden, reconcileBoundary: false, synchronizeOrder: false)
-        for _ in 0 ..< 50 where resume == nil {
-            await Task.yield()
-        }
+        await RevealLockFixture.yield { resume != nil }
         #expect(resume != nil, "the room's activation is suspended")
         context.gates.dragging = true
         controller.dragStarted()
@@ -507,10 +488,7 @@ struct RevealRoomWiringTests {
         let (_, _, context) = try make(.leftOfIcon)
         context.savedSectionOrder = ["visible": ["com.v1:V1", "com.s:S1", "com.p:P", "com.v2:V2"], "hidden": ["com.h:H", "com.s:S2"]]
         context.displays[2] = CGRect(x: 0, y: -1000, width: 2000, height: 1000)
-        let icon = MenuBarItem(
-            tag: .visibleControlItem, windowID: 900, ownerPID: 1, sourcePID: 1,
-            bounds: CGRect(x: 250, y: 0, width: 20, height: 24), title: MenuBarItemTag.visibleControlItem.title, isOnScreen: true
-        )
+        let icon = Self.icon()
         context.liveItems = [
             Self.item("com.v1", "V1", x: 100, width: 30), Self.item("com.s", "S1", x: 140, width: 40),
             Self.item("com.p", "P", x: 190, width: 20), Self.item("com.u", "U", x: 215, width: 25),
@@ -534,19 +512,13 @@ struct RevealRoomWiringTests {
         let row = RevealRoomRow.make(
             items: [
                 Self.item("com.a", "A", x: 100), Self.item("com.s", "S1", x: 130),
-                MenuBarItem(
-                    tag: .visibleControlItem, windowID: 900, ownerPID: 1, sourcePID: 1,
-                    bounds: CGRect(x: 160, y: 0, width: 20, height: 24), title: MenuBarItemTag.visibleControlItem.title, isOnScreen: true
-                ),
+                Self.icon(x: 160),
                 Self.item("com.s", "S3", x: 190), Self.item("com.b", "B", x: 220),
             ],
             display: CGRect(x: 0, y: 0, width: 2000, height: 1000),
             overflowButtonMaxX: nil
         )
-        let iconItem = MenuBarItem(
-            tag: .visibleControlItem, windowID: 900, ownerPID: 1, sourcePID: 1,
-            bounds: .zero, title: MenuBarItemTag.visibleControlItem.title, isOnScreen: true
-        )
+        let iconItem = Self.icon()
         #expect(row.icon == iconItem.canonicalIdentifier, "the real control item's canonical identifier")
         let rule = HidingPlan.RevealRoom.leftOfIcon(visibleOrder: row.identifiers, icon: row.icon ?? "")
         let assignment: [String: MenuBarSectionName] = ["com.a:A": .visible, "com.s:S1": .visible, "com.s:S3": .visible, "com.b:B": .visible]
@@ -594,15 +566,12 @@ struct RevealRoomWiringTests {
         #expect(hider.installed.last?.madeRoom.isEmpty == true)
     }
 
-    // MARK: Round 2's findings
+    // MARK: The stored row, what makes no room, and the repairs
 
     @Test("The row is read once, as the user's reveal starts: left of the icon keeps its room though the hidden items aren't drawn")
     func storedRowKeepsTheRoom() async throws {
         let (controller, hider, context) = try make(.leftOfIcon)
-        let icon = MenuBarItem(
-            tag: .visibleControlItem, windowID: 900, ownerPID: 1, sourcePID: 1,
-            bounds: CGRect(x: 250, y: 0, width: 20, height: 24), title: MenuBarItemTag.visibleControlItem.title, isOnScreen: true
-        )
+        let icon = Self.icon()
         context.liveItems.append(icon)
         await reveal(controller)
         #expect(hider.plans.last?.madeRoom == ["com.v1:V1", "com.v2:V2"])
@@ -663,10 +632,7 @@ struct RevealRoomWiringTests {
         // drawn X1 is right of the icon: the rule doesn't hide it, so taking it as Visible would show X.
         let context = Context()
         context.savedSectionOrder = ["visible": ["com.v1:V1", "com.v2:V2"], "hidden": ["com.h:H"], "alwaysHidden": ["com.x:A2"]]
-        let icon = MenuBarItem(
-            tag: .visibleControlItem, windowID: 900, ownerPID: 1, sourcePID: 1,
-            bounds: CGRect(x: 250, y: 0, width: 20, height: 24), title: MenuBarItemTag.visibleControlItem.title, isOnScreen: true
-        )
+        let icon = Self.icon()
         context.liveItems = [
             Self.item("com.v1", "V1", x: 100, width: 30), Self.item("com.v2", "V2", x: 140), Self.item("com.h", "H", x: 60),
             icon, Self.item("com.x", "X1", x: 300),
@@ -708,10 +674,7 @@ struct RevealRoomWiringTests {
     @Test("The repair's candidates: assigned Visible app items less what room conceals; a parked one stays a candidate")
     func postRestrictionCandidates() {
         let concealed = Self.item("com.a", "A", x: 100), parked = Self.item("com.p", "P", x: -1), hidden = Self.item("com.h", "H", x: 60)
-        let icon = MenuBarItem(
-            tag: .visibleControlItem, windowID: 900, ownerPID: 1, sourcePID: 1,
-            bounds: CGRect(x: 250, y: 0, width: 20, height: 24), title: MenuBarItemTag.visibleControlItem.title, isOnScreen: true
-        )
+        let icon = Self.icon()
         let sections: [String: MenuBarSectionName] = ["com.h:H": .hidden]
         let section: (MenuBarItem) -> MenuBarSectionName = { sections[$0.canonicalIdentifier] ?? .visible }
         let candidates = PostRestrictionCandidates.visible([concealed, parked, hidden, icon], section: section, roomConcealed: ["com.a:A"])
@@ -727,22 +690,11 @@ struct RevealRoomWiringTests {
     }
 }
 
-/// A stand-down changes hiding's availability, which resets the controller's record of macOS's overflow
-/// (overflowAvailabilityChanged). That record is the controller's own (#217), so this needs no other suite's
-/// serialization.
 extension RevealRoomWiringTests {
     @Test("A stand-down ends the reveal's room, and a resume doesn't bring it back", .timeLimit(.minutes(2)))
     func standDownEndsTheRoom() async throws {
-        let context = RevealRoomWiringTests.Context()
-        context.savedSectionOrder = ["visible": ["com.v1:V1"], "hidden": ["com.h:H"]]
-        context.liveItems = [RevealRoomWiringTests.item("com.v1", "V1", x: 100), RevealRoomWiringTests.item("com.h", "H", x: 60)]
-        context.gates.setting = .shown
-        let hider = RevealRoomWiringTests.Hider()
-        let suites = ScratchSuites(prefix: "RevealRoomStandDown")
-        let controller = try RebrabSectionController(context: context, hider: hider, defaults: #require(suites.make()), ownBundleIDs: [])
-        controller.pendingReveal = (.request, 1, false)
-        controller.show(.hidden, reconcileBoundary: false, synchronizeOrder: false)
-        await controller.applyNow()
+        let (controller, hider, _) = try make()
+        await reveal(controller)
         #expect(!controller.appliedPlan.madeRoom.isEmpty, "room first")
         hider.unavailableReason = "standing down"
         controller.refreshHidingAvailability()

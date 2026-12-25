@@ -40,13 +40,7 @@ final class TestingScopeRig {
 
     /// The tracked list with exactly these switches.
     func setList(_ apps: [String: Bool]) throws {
-        let pairs = apps.sorted { $0.key < $1.key }.map { bundleID, allowed in
-            TrackedApplications.Pair(
-                key: .dictionary(["bundle": .dictionary(["_0": .string(bundleID)])]),
-                value: .dictionary(["isAllowed": .bool(allowed)])
-            )
-        }
-        try rig.base.write(TrackedApplications(pairs: pairs).plist(), forKey: TrackedApplications.preferenceKey, in: AccessibilityRegainAndWatchTests.trackedContainer)
+        try rig.setList(apps)
     }
 }
 

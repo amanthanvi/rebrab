@@ -28,19 +28,9 @@ struct SwapRecoveryCallerTests {
         return memory
     }
 
-    /// Defaults that stop saving the section record when told to, as a record that doesn't persist.
-    private final class RecordDroppingDefaults: UserDefaults {
-        var dropsRecord = false
-
-        override func set(_ value: Any?, forKey defaultName: String) {
-            if dropsRecord, defaultName == SectionLayoutRecord.defaultsKey { return }
-            super.set(value, forKey: defaultName)
-        }
-    }
-
-    private static func droppingDefaults() throws -> (RecordDroppingDefaults, String) {
+    private static func droppingDefaults() throws -> (SwapRecoveryLiveTests.RecordDroppingDefaults, String) {
         let name = "SwapRecoveryCallerTests-\(UUID().uuidString)"
-        let defaults = try #require(RecordDroppingDefaults(suiteName: name))
+        let defaults = try #require(SwapRecoveryLiveTests.RecordDroppingDefaults(suiteName: name))
         defaults.removePersistentDomain(forName: name)
         return (defaults, name)
     }
@@ -101,10 +91,7 @@ struct SwapRecoveryCallerTests {
         let directory = FileManager.default.temporaryDirectory.appending(path: "SwapRecoveryCallerTests-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
-        let control = MenuBarController(
-            stateDirectory: directory, preferences: InMemoryPreferences(), home: "/nonexistent",
-            lock: MechanismLock.at(directory.appending(path: "mechanism.lock")), reader: ClockOnlyBar(), requiresGrants: false
-        )
+        let control = MenuBarController.scratch(directory, reader: ClockOnlyBar())
         let suites = ScratchSuites(prefix: "SwapRecoveryCallerTests")
         let session = MenuBarControlSession(mechanism: MenuBarMechanism(testing: control, modeDefaults: suites.store()))
         var quit = false
@@ -219,8 +206,8 @@ struct SwapRecoveryCallerTests {
 
     // MARK: The live check
 
-    @Test("The live check reads the record back from the controller's defaults: a trade back it didn't save keeps the swap")
-    func liveTradeBackKeepsTheSwapWhenTheRecordIsNotSaved() async throws {
+    @Test("The live check reads the record back from the controller's defaults, and fails for an inert or missing controller")
+    func liveCheckReadsTheSavedRecord() throws {
         let (defaults, name) = try Self.droppingDefaults()
         defer { defaults.removePersistentDomain(forName: name) }
         let controller = RebrabSectionController(context: nil, hider: ListingHider(), defaults: defaults, ownBundleIDs: [])
@@ -231,12 +218,5 @@ struct SwapRecoveryCallerTests {
         #expect(SwapEnvironment.verifyCommitted(swappedRecord, controller: controller))
         #expect(!SwapEnvironment.verifyCommitted(swappedRecord, controller: InertSectionController()))
         #expect(!SwapEnvironment.verifyCommitted(swappedRecord, controller: nil))
-
-        let appState = swappedApp(controller)
-        defaults.dropsRecord = true
-        #expect(await appState.menuBarManager.tradeSwapBack(appState: appState) == .refused(SwapController.unsavedReason))
-        #expect(controller.sectionAssignment[Self.a] == .visible, "the commit ran")
-        #expect(appState.menuBarManager.isSwapped && SwapMemory.load()?.phase == .swapped, "the swap is kept")
-        #expect(SectionLayoutRecord.load(from: defaults)?.assignment[Self.a] == .hidden, "the saved record is still swapped")
     }
 }

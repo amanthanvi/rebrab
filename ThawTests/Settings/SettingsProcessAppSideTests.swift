@@ -248,7 +248,7 @@ struct SettingsLinkEndpointTests {
 
     @Test("A silent drain whose timer starts after the deadline closes immediately without sleeping again")
     func silentDrainTimerClosesImmediatelyWhenStalledPastDeadline() async throws {
-        // Case 1: hold timeoutTask at entry via SettingsDrainTestGate, advance clock past the 500 ms deadline, then release.
+        // Case 1: hold timeoutTask at entry via AsyncGate, advance clock past the 500 ms deadline, then release.
         let stalledInput = Pipe()
         let stalledOutput = Pipe()
         defer {
@@ -257,14 +257,14 @@ struct SettingsLinkEndpointTests {
         }
         var stalledClock = ContinuousClock.now
         let stalledStart = stalledClock
-        let stalledGate = SettingsDrainTestGate()
+        let stalledGate = AsyncGate()
         let stalledSleeper = ControlledDrainSleeper()
         let stalledEndpoint = SettingsLinkEndpoint(
             input: stalledInput.fileHandleForReading,
             output: stalledOutput.fileHandleForWriting,
             now: { stalledClock },
             sleepUntil: { try await stalledSleeper.sleep(until: $0) },
-            beforeDrainTimeoutStart: { await stalledGate.enterAndWait() },
+            beforeDrainTimeoutStart: { await stalledGate.wait() },
             onMessage: { _ in }
         )
         let stalledDrain = Task { @MainActor in
@@ -272,17 +272,17 @@ struct SettingsLinkEndpointTests {
         }
         defer {
             stalledEndpoint.close()
-            stalledGate.release()
+            stalledGate.open()
             stalledDrain.cancel()
         }
-        try #require(await settingsLinkWait { stalledGate.hasEntered })
+        try #require(await settingsLinkWait { stalledGate.entered })
         #expect(stalledEndpoint.isDraining)
         #expect(stalledEndpoint.isOpen)
         #expect(stalledSleeper.targets.isEmpty)
 
         // Advance past the 500 ms deadline while timeoutTask is paused at entry, then release it.
         stalledClock = stalledStart + .milliseconds(600)
-        stalledGate.release()
+        stalledGate.open()
         try #require(await settingsLinkWait { !stalledEndpoint.isOpen || !stalledSleeper.targets.isEmpty })
 
         #expect(stalledSleeper.targets.isEmpty, "a timer starting past the absolute deadline must close immediately with zero sleep")
@@ -300,14 +300,14 @@ struct SettingsLinkEndpointTests {
         var partialClock = ContinuousClock.now
         let partialStart = partialClock
         let expectedDeadline = partialStart + .milliseconds(500)
-        let partialGate = SettingsDrainTestGate()
+        let partialGate = AsyncGate()
         let partialSleeper = ControlledDrainSleeper()
         let partialEndpoint = SettingsLinkEndpoint(
             input: partialInput.fileHandleForReading,
             output: partialOutput.fileHandleForWriting,
             now: { partialClock },
             sleepUntil: { try await partialSleeper.sleep(until: $0) },
-            beforeDrainTimeoutStart: { await partialGate.enterAndWait() },
+            beforeDrainTimeoutStart: { await partialGate.wait() },
             onMessage: { _ in }
         )
         let partialDrain = Task { @MainActor in
@@ -315,14 +315,14 @@ struct SettingsLinkEndpointTests {
         }
         defer {
             partialEndpoint.close()
-            partialGate.release()
+            partialGate.open()
             partialDrain.cancel()
         }
-        try #require(await settingsLinkWait { partialGate.hasEntered })
+        try #require(await settingsLinkWait { partialGate.entered })
         #expect(partialSleeper.targets.isEmpty)
 
         partialClock = partialStart + .milliseconds(200)
-        partialGate.release()
+        partialGate.open()
         try #require(await settingsLinkWait { !partialSleeper.targets.isEmpty })
         let target = try #require(partialSleeper.targets.first)
         #expect(target == expectedDeadline, "drain timer must sleep until the stored absolute deadline, never a pre-sampled duration")

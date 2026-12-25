@@ -31,16 +31,6 @@ private final class ImmediateProvider: NSItemProvider, @unchecked Sendable {
     }
 }
 
-/// A clock the tests move by hand.
-@MainActor
-private final class StepClock {
-    private(set) var instant = ContinuousClock.now
-
-    func advance(_ duration: Duration) {
-        instant = instant.advanced(by: duration)
-    }
-}
-
 /// Layout drags carry a one-use token for their exact items, and every drop target takes the items from the token
 /// alone (06#4, Q4=A): a drag from another selection model, another process or an old drop moves nothing.
 @MainActor
@@ -559,27 +549,27 @@ struct LayoutForeignDragValidationTests {
 
     @Test("A list's late read just after the bar's drag ends takes the items once, and nothing after the grace")
     func asyncProviderArrivingRightAfterDragEndConsumesOnceAndRejectsReplay() async throws {
-        let clock = StepClock()
-        let sessions = LayoutDragSessionRegistry(now: { clock.instant })
+        let clock = TestClock()
+        let sessions = LayoutDragSessionRegistry(now: { clock.now })
         let items = ["Alpha", "Beta"].map(World.item)
         let bar = try Bar(items, sessions: sessions)
         bar.select(items)
 
         let payload = try bar.startDrag(from: items[0])
         bar.endDrag()
-        clock.advance(.milliseconds(1900))
+        clock.advance(by: .milliseconds(1900))
         #expect(await Self.listDrop(payload, into: bar.selection, sessions: sessions) == items.map(\.uniqueIdentifier))
         #expect(await Self.listDrop(payload, into: bar.selection, sessions: sessions) == nil, "a replay moves nothing")
 
         let late = try bar.startDrag(from: items[0])
         bar.endDrag()
-        clock.advance(LayoutDragSessionRegistry.endGrace)
+        clock.advance(by: LayoutDragSessionRegistry.endGrace)
         #expect(await Self.listDrop(late, into: bar.selection, sessions: sessions) == nil, "the drag ended longer ago than the grace")
 
         // A new drag from the bar ends the one before it.
         let first = try bar.startDrag(from: items[0])
         let second = try bar.startDrag(from: items[0])
-        clock.advance(LayoutDragSessionRegistry.endGrace)
+        clock.advance(by: LayoutDragSessionRegistry.endGrace)
         #expect(sessions.peek(first, into: bar.selection, source: .unseen) == nil)
         #expect(sessions.peek(second, into: bar.selection, source: .unseen) != nil)
     }
@@ -600,8 +590,8 @@ struct LayoutForeignDragValidationTests {
 
     @Test("Drags no drop took go after their lifetime, past the size bound, and when their selection goes")
     func cancelledProviderSessionsRespectTTLAndSizeBound() throws {
-        let clock = StepClock()
-        let sessions = LayoutDragSessionRegistry(now: { clock.instant })
+        let clock = TestClock()
+        let sessions = LayoutDragSessionRegistry(now: { clock.now })
         let selection = Self.selection(["A", "B"])
         func live(_ payload: Data) -> Bool {
             sessions.peek(payload, into: selection, source: .unseen) == ["A"]
@@ -611,9 +601,9 @@ struct LayoutForeignDragValidationTests {
         #expect(!live(payloads[0]), "the oldest made room")
         #expect(payloads.dropFirst().allSatisfy(live))
 
-        clock.advance(LayoutDragSessionRegistry.lifetime - .milliseconds(1))
+        clock.advance(by: LayoutDragSessionRegistry.lifetime - .milliseconds(1))
         #expect(live(payloads[1]), "still inside its lifetime")
-        clock.advance(.milliseconds(1))
+        clock.advance(by: .milliseconds(1))
         #expect(!payloads.contains(where: live))
 
         // A drag whose selection model went no longer holds a place: a full set takes a new drag without dropping one.

@@ -24,7 +24,7 @@ struct SwapRecoveryLiveTests {
     private static let swappedOrder = ["visible": [v, w], "hidden": [a]]
 
     /// Defaults that stop saving the section record when told to, as a record that doesn't persist.
-    private final class RecordDroppingDefaults: UserDefaults {
+    final class RecordDroppingDefaults: UserDefaults {
         var dropsRecord = false
 
         override func set(_ value: Any?, forKey defaultName: String) {
@@ -74,22 +74,6 @@ struct SwapRecoveryLiveTests {
     @MainActor
     private final class Said {
         var texts: [String] = []
-    }
-
-    private func settle(_ controller: SwapController) async {
-        for _ in 0 ..< 800 where controller.isBusy {
-            try? await Task.sleep(for: .milliseconds(5))
-        }
-        try? await Task.sleep(for: .milliseconds(20))
-    }
-
-    @Test("A trade back through the real controller is saved as verified: done, with the memory and the flag gone")
-    func liveTradeBackReachesDone() async throws {
-        let (appState, _, defaults, name) = try Self.swappedApp()
-        defer { defaults.removePersistentDomain(forName: name) }
-        #expect(await appState.menuBarManager.tradeSwapBack(appState: appState) == .done)
-        #expect(SwapMemory.load() == nil && !appState.menuBarManager.isSwapped)
-        #expect(Self.savedSection(of: Self.a, in: defaults) == .visible && Self.savedSection(of: Self.w, in: defaults) == .hidden)
     }
 
     @Test("A Swap Back's authorized commit through the real controller is saved as verified: the swap ends")

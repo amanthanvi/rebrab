@@ -75,6 +75,12 @@ final class ReplayOrderingRig {
         )
     }
 
+    /// The tracked list with exactly these apps (bundle ID and switch).
+    func setList(_ apps: [String: Bool]) throws {
+        let pairs = apps.sorted { $0.key < $1.key }.map { trackedPair($0.key, allowed: $0.value) }
+        try base.write(TrackedApplications(pairs: pairs).plist(), forKey: TrackedApplications.preferenceKey, in: AccessibilityRegainAndWatchTests.trackedContainer)
+    }
+
     func switchValue(_ bundleID: String) throws -> Bool? {
         let key = TrackedApplications.preferenceKey
         let container = AccessibilityRegainAndWatchTests.trackedContainer

@@ -197,7 +197,6 @@ struct LayoutBackupsRoundTwoTests {
         #expect(edit()?.edit?.moved.contains(parked.canonicalIdentifier) == true)
     }
 
-    /// Round 3, 5: a superseded apply reports it, so a restore says it was replaced.
     @Test("An apply cancelled before it holds the lane marks its report as superseded")
     func aSupersededApplyIsReported() async {
         let appState = AppState()
@@ -246,35 +245,6 @@ struct LayoutBackupsRoundTwoTests {
         )
     }
 
-    /// Round 2, 3: the "before restore" save pruned the oldest backup of a full ring, the one being restored.
-    @Test("Saving before a restore never prunes the backup being restored, even the oldest of a full ring")
-    func theRestoredBackupIsSpared() throws {
-        let folder = folder()
-        defer { try? FileManager.default.removeItem(at: folder) }
-        let saved = try (0 ..< LayoutBackups.keep).map { try #require(try LayoutBackups.save(backup($0), in: folder)) }
-        let oldest = try #require(saved.first)
-        _ = try LayoutBackups.save(backup(100), in: folder, sparing: [oldest])
-        #expect(FileManager.default.fileExists(atPath: oldest.path))
-        _ = try LayoutBackups.save(backup(101), in: folder)
-        #expect(!FileManager.default.fileExists(atPath: oldest.path), "pruned once it isn't spared")
-    }
-
-    /// Round 3: a profile apply, an import, a reset or Rebuild during a restore pruned the backup being restored.
-    @Test("While a restore runs, every save spares the backup it restores")
-    func aRestoreInProgressIsSparedByEverySave() async throws {
-        let folder = folder()
-        defer { try? FileManager.default.removeItem(at: folder) }
-        let saved = try (0 ..< LayoutBackups.keep).map { try #require(try LayoutBackups.save(backup($0), in: folder)) }
-        let oldest = try #require(saved.first)
-        let writer = LayoutBackups.BackupWriter.shared
-        let lease = await writer.acquireLease(for: oldest)
-        _ = await writer.save(backup(100), reason: .beforeRebuild, in: folder)
-        #expect(FileManager.default.fileExists(atPath: oldest.path))
-        await writer.release(lease)
-        _ = await writer.save(backup(101), reason: .beforeProfileApply, in: folder)
-        #expect(!FileManager.default.fileExists(atPath: oldest.path), "pruned once the restore ended")
-    }
-
     @Test("A verified deduplicated backup is spared until all leases end")
     func matchingBackupIsLeasedBeforeReturning() async throws {
         let folder = folder()
@@ -305,7 +275,6 @@ struct LayoutBackupsRoundTwoTests {
         #expect(LayoutBackups.load(url, in: folder) == nil)
     }
 
-    /// Round 3: a superseded apply, or a cancelled one, is reported as such, not as nothing changed.
     /// Round 4, 5: the task isn't cancelled; the lane refuses the apply, so only the report says it was superseded.
     @Test("A restore whose apply a newer one supersedes in the lane reports it was replaced")
     func aCancelledRestoreSaysSo() async throws {

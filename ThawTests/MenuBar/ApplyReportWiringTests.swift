@@ -9,8 +9,7 @@ import Foundation
 import Testing
 @testable import Thaw
 
-/// Council round 3 on #33, 5: a restore's count comes from the writer through a task local (LayoutApplyReport), so
-/// the writer must record into it, and only for the task it runs in.
+/// A restore's count comes from the writer through a task local (LayoutApplyReport), so the writer must record into it.
 extension UnnamedItemOrderTests {
     @Test("The store's write records the keys it changed in the running apply's report, and a write from another task doesn't")
     func theWriterRecordsIntoTheApplysReport() async throws {

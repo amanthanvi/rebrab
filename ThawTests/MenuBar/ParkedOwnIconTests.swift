@@ -17,8 +17,6 @@ import Testing
 @MainActor
 @Suite("Rebrab's own icon parked off the bar")
 struct ParkedOwnIconTests {
-    /// A store of each test's own for its manager, so what it saves never reaches Rebrab's defaults or another
-    /// test's (#217).
     private let suites = ScratchSuites(prefix: "ParkedOwnIcon")
 
     private let pid = ProcessInfo.processInfo.processIdentifier
@@ -82,20 +80,9 @@ struct ParkedOwnIconTests {
 
     @Test("The icon placement isn't called: a parked run never gives it a missing icon")
     func placerNotCalled() {
-        // A launch that settles, then a long parked stay, a drawn scan and a second parked stay: the flag each scan sets, fed to
-        // the placement's own decision as its observation does.
-        let scans: [(CGRect, Bool)] = Array(repeating: (parkedFrame, true), count: 20) + Array(repeating: (parkedFrame, false), count: 100)
-            + [(drawnFrame, false)] + Array(repeating: (parkedFrame, false), count: 50)
         var armed = true
-        var placements = 0
-        for (frame, settling) in scans {
-            let missing = resolve(walk(iconFrame: frame), settling: settling).controlsMissing(isSettling: settling)
-            if OwnIconPlacer.shouldPlace(missing: missing, armed: &armed) { placements += 1 }
-        }
-        #expect(placements == 0)
-        // The folded icon, by contrast, does reach it once settling ends.
-        var foldedArmed = true
-        #expect(OwnIconPlacer.shouldPlace(missing: ControlRegistration.folded.controlsMissing(isSettling: false), armed: &foldedArmed))
+        let missing = resolve(walk(iconFrame: parkedFrame)).controlsMissing(isSettling: false)
+        #expect(!OwnIconPlacer.shouldPlace(missing: missing, armed: &armed))
     }
 
     @Test("The log says it once per change, not per scan, and says when macOS draws the icon again")

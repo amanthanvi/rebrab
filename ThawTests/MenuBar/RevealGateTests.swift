@@ -49,7 +49,6 @@ final class RevealLockScript {
     var canAuthenticate = true
     var outcomes: [RevealGate.Outcome] = []
     private(set) var asked = 0
-    private(set) var reasons: [String] = []
     var holdsDialog = false
     private var held: [CheckedContinuation<RevealGate.Outcome, Never>] = []
     private var totalHeldCount = 0
@@ -60,19 +59,14 @@ final class RevealLockScript {
         RevealGate.Evaluator(
             canAuthenticate: { [weak self] in self?.canAuthenticate ?? false },
             offersTouchID: { false },
-            authenticate: { [weak self] reason in
+            authenticate: { [weak self] _ in
                 // Weak: a gate's prompt can outlive the test that made it.
                 guard let self else { return .dismissed }
                 asked += 1
-                reasons.append(reason)
                 let outcome = outcomes.isEmpty ? .granted : outcomes.removeFirst()
                 guard holdsDialog else { return outcome }
                 guard !aborted else { return .dismissed }
                 return await withCheckedContinuation { continuation in
-                    if aborted {
-                        continuation.resume(returning: .dismissed)
-                        return
-                    }
                     held.append(continuation)
                     totalHeldCount += 1
                     notifyHeldWaiters()
@@ -123,14 +117,6 @@ final class RevealLockScript {
         }
         return await withTaskCancellationHandler {
             await withCheckedContinuation { continuation in
-                if totalHeldCount >= count {
-                    continuation.resume(returning: true)
-                    return
-                }
-                if aborted || earlyExit?.isFired == true || Task.isCancelled {
-                    continuation.resume(returning: false)
-                    return
-                }
                 heldWaiters.append((id: waiterID, target: count, continuation: continuation))
                 earlyExit?.onFire(id: waiterID) { [weak self] in
                     self?.expireHeldWaiter(id: waiterID)
@@ -285,7 +271,6 @@ struct RevealGateTests {
         #expect(gate.admits(revealing: .hidden, origin: origin) { retried += 1 }, "unlocked, any origin goes ahead")
     }
 
-    /// Council round 1, finding 1; round 2, finding 5: a grant covers everything the target shows that a lock is on for.
     @Test("Showing Visible (the Rebrab icon) needs Hidden unlocked; Always Hidden needs both, and one dialog grants both")
     func revealTargets() async {
         let gate = gate(locking: [.hidden, .alwaysHidden])
@@ -338,7 +323,6 @@ struct RevealGateTests {
         #expect(script.asked == 2)
     }
 
-    /// Council round 1, finding 10; round 2, finding 5.
     @Test("Requests for the same purpose share one dialog; turning a lock off waits for it and then asks for itself")
     func oneDialogAtATime() async {
         let gate = gate(locking: [.hidden, .alwaysHidden])
@@ -409,7 +393,6 @@ struct RevealGateTests {
         #expect(gate.isLocked(.hidden), "turning a lock on, in either process, voids an earlier unlock")
     }
 
-    /// Council round 1, finding 9: the four-minute case.
     @Test("Each grant keeps its own deadline; the wake-up is for the earliest, and a later grant doesn't extend it")
     func perGrantDeadlines() async {
         RevealLockFixture.assign(["com.fx:FX": .alwaysHidden], in: defaults)
@@ -544,7 +527,6 @@ struct RevealGateTests {
         #expect(!gate.isScreened("com.elsewhere:E"))
     }
 
-    /// Council round 2, finding 2.
     @Test("proxy-press and move-item act only after a grant; an ambiguous press with a locked candidate is refused")
     func linkRoutes() async {
         RevealLockFixture.assign(["com.fx:FX": .hidden, "com.fx:Two": .visible, "com.solo:S": .hidden, "com.open:O": .visible], in: defaults)

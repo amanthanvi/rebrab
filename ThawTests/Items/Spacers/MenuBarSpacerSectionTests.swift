@@ -206,13 +206,7 @@ struct MenuBarSpacerSectionTests {
         #expect(Defaults.string(forKey: .menuBarSpacers) == "unknown")
     }
 
-    private final class QuietHider: SectionHiding {
-        let unavailableReason: String? = nil
-        let isPerApp = false
-        let perAppHidden: Set<String> = []
-        let perAppUntracked: Set<String> = []
-        let perAppChangedExternally: Set<String> = []
-        func userWantsHidden(_ owners: Set<String>) { #expect(owners.isDisjoint(with: ThawMenuBarIdentity.ownedBundleIdentifiers)) }
-        func apply(_ plan: HidingPlan, presenting _: Set<String>) async -> HidingApplyOutcome { .applied(plan) }
+    private final class QuietHider: ListingHider {
+        override func userWantsHidden(_ owners: Set<String>) { #expect(owners.isDisjoint(with: ThawMenuBarIdentity.ownedBundleIdentifiers)) }
     }
 }

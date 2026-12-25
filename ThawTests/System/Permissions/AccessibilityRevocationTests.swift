@@ -17,6 +17,7 @@ import Testing
 @Suite("Accessibility revocation across mechanism boundaries", .serialized, .scratchDefaults)
 struct AccessibilityRevocationTests {
     private let suites = ScratchSuites(prefix: "AccessibilityRevocationTests")
+    private let fixtures = AccessibilityRegainAndWatchTests()
     private static let tableContainer = PreferenceContainer.menuBar(home: "/nonexistent")
     private static let trackedContainer = PreferenceContainer.controlCenter(home: "/nonexistent")
 
@@ -24,7 +25,7 @@ struct AccessibilityRevocationTests {
     func standardRevocationAndStaleCompletion() async throws {
         let assessment = HeldFakeAssessment()
         defer { assessment.release() }
-        let trusted = AtomicTrustBox(true)
+        let trusted = RegainTrustBox(true)
         let hider = StandardAllowListHider(assessment: assessment, isTrusted: { trusted.get() })
         hider.runningBundleIDs = { ["com.example.shown", "com.example.hidden"] }
         hider.allRunningBundleIDs = { ["com.example.shown", "com.example.hidden"] }
@@ -64,9 +65,9 @@ struct AccessibilityRevocationTests {
 
     @Test("Per-app mid-pass revocation stops before app 2 while preserving app 1's partial write and journal")
     func perAppMidPassRevocationPreservesPartialWrite() async throws {
-        let directory = makeTempDirectory("perapp-mid-revoke")
+        let directory = fixtures.makeTempDirectory("perapp-mid-revoke")
         defer { try? FileManager.default.removeItem(at: directory) }
-        let trusted = AtomicTrustBox(true)
+        let trusted = RegainTrustBox(true)
         let list = TrackedApplications(pairs: [
             trackedPair("com.example.a", allowed: true),
             trackedPair("com.example.b", allowed: true),
@@ -74,11 +75,11 @@ struct AccessibilityRevocationTests {
         let basePreferences = InMemoryPreferences([
             Self.trackedContainer: [TrackedApplications.preferenceKey: try list.plist()],
         ])
-        let preferences = AfterWritePreferences(base: basePreferences) {
+        let preferences = ReplayWritePreferences(base: basePreferences, bundleID: "com.example.a", didWrite: { _ in
             // Revoke trust immediately after app 1 lands.
             trusted.set(false)
-        }
-        let control = makeController(directory: directory, preferences: preferences)
+        })
+        let control = fixtures.makeController(directory: directory, preferences: preferences)
         let modeDefaults = suites.store()
         modeDefaults.set(HidingBackendMode.perApp.rawValue, forKey: MenuBarMechanism.modeDefaultsKey)
         let mechanism = MenuBarMechanism(testing: control, modeDefaults: modeDefaults, isAccessibilityTrusted: { trusted.get() })
@@ -94,9 +95,9 @@ struct AccessibilityRevocationTests {
 
     @Test("Order write refuses under MechanismLock when trust drops after lock read")
     func underLockOrderWriteRefusesOnRevoke() throws {
-        let directory = makeTempDirectory("order-under-lock-revoke")
+        let directory = fixtures.makeTempDirectory("order-under-lock-revoke")
         defer { try? FileManager.default.removeItem(at: directory) }
-        let trusted = AtomicTrustBox(true)
+        let trusted = RegainTrustBox(true)
         let table: [String: PlistValue] = [
             "module:Clock": .real(0),
             "module:BentoBox-0": .real(151),
@@ -106,7 +107,7 @@ struct AccessibilityRevocationTests {
         let preferences = InMemoryPreferences([
             Self.tableContainer: [PositionTable.preferenceKey: .dictionary(table)],
         ])
-        let control = makeController(directory: directory, preferences: preferences, reader: DrawnBarReader())
+        let control = fixtures.makeController(directory: directory, preferences: preferences, reader: DrawnBarReader())
         let mechanism = MenuBarMechanism(testing: control, isAccessibilityTrusted: { trusted.get() })
         let store = MechanismPositionStore(mechanism: mechanism)
 
@@ -125,9 +126,9 @@ struct AccessibilityRevocationTests {
 
     @Test("Full restore refuses the order step while untrusted, keeps order journal, and still restores tracked hides")
     func fullRestoreKeepsTrackedRecoveryAndRefusesOrderWhenUntrusted() async throws {
-        let directory = makeTempDirectory("restore-untrusted")
+        let directory = fixtures.makeTempDirectory("restore-untrusted")
         defer { try? FileManager.default.removeItem(at: directory) }
-        let trusted = AtomicTrustBox(true)
+        let trusted = RegainTrustBox(true)
         let list = TrackedApplications(pairs: [trackedPair("com.example.a", allowed: true)])
         let table: [String: PlistValue] = [
             "module:Clock": .real(0),
@@ -140,7 +141,7 @@ struct AccessibilityRevocationTests {
             Self.tableContainer: [PositionTable.preferenceKey: .dictionary(table)],
             Self.trackedContainer: [TrackedApplications.preferenceKey: try list.plist()],
         ])
-        let control = makeController(directory: directory, preferences: preferences, reader: DrawnBarReader())
+        let control = fixtures.makeController(directory: directory, preferences: preferences, reader: DrawnBarReader())
         _ = try control.allowance.setAllowed(false, bundleID: "com.example.a")
         _ = try control.table.write(plan: {
             try PositionPlanner.move(ItemKey("status:com.example.a::A"), .before, ItemKey("status:com.example.c::C"), in: $0)
@@ -158,9 +159,9 @@ struct AccessibilityRevocationTests {
 
     @Test("unavailableReason and menuBarAgentRestarted stay live-trust gated (RC8)")
     func unavailableReasonAndAgentRestartEnforceLiveTrust() async throws {
-        let directory = makeTempDirectory("restart-untrusted")
+        let directory = fixtures.makeTempDirectory("restart-untrusted")
         defer { try? FileManager.default.removeItem(at: directory) }
-        let trusted = AtomicTrustBox(true)
+        let trusted = RegainTrustBox(true)
         let assessment = HeldFakeAssessment()
         defer { assessment.release() }
         assessment.holds = false
@@ -171,7 +172,7 @@ struct AccessibilityRevocationTests {
         try await hider.apply(hidden: ["com.example.hidden"], hiddenSystemItems: [], alwaysAllowed: [])
         #expect(assessment.activations == 1)
 
-        let control = makeController(directory: directory, preferences: InMemoryPreferences([:]))
+        let control = fixtures.makeController(directory: directory, preferences: InMemoryPreferences([:]))
         let modeDefaults = suites.store()
         modeDefaults.set(HidingBackendMode.standard.rawValue, forKey: MenuBarMechanism.modeDefaultsKey)
         let mechanism = MenuBarMechanism(
@@ -199,64 +200,6 @@ struct AccessibilityRevocationTests {
         }
         #expect(!assessment.isActive, "trust dropping during restart attempt must stop Standard hiding")
         #expect(hider.concealedBundleIDs.isEmpty)
-    }
-
-    // MARK: - Helpers
-
-    private func makeTempDirectory(_ prefix: String) -> URL {
-        let url = FileManager.default.temporaryDirectory.appending(path: "ax-revoke-\(prefix)-\(UUID().uuidString)")
-        try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
-        return url
-    }
-
-    private func trackedPair(_ bundleID: String, allowed: Bool) -> TrackedApplications.Pair {
-        .init(
-            key: .dictionary(["bundle": .dictionary(["_0": .string(bundleID)])]),
-            value: .dictionary(["isAllowed": .bool(allowed)])
-        )
-    }
-
-    private func makeController(
-        directory: URL,
-        preferences: any PreferenceStore,
-        reader: any BarReading = EmptyBarReader()
-    ) -> MenuBarController {
-        MenuBarController(
-            stateDirectory: directory,
-            preferences: preferences,
-            home: "/nonexistent",
-            lock: MechanismLock.at(directory.appending(path: "mechanism.lock")),
-            reader: reader,
-            requiresGrants: false,
-            confirmTimeout: 0.1
-        )
-    }
-}
-
-private final class AtomicTrustBox: @unchecked Sendable {
-    private let lock = NSLock()
-    private var value: Bool
-    init(_ value: Bool) { self.value = value }
-    func get() -> Bool { lock.withLock { value } }
-    func set(_ newValue: Bool) { lock.withLock { value = newValue } }
-}
-
-private final class AfterWritePreferences: PreferenceStore, @unchecked Sendable {
-    let base: InMemoryPreferences
-    let onWrite: @Sendable () -> Void
-
-    init(base: InMemoryPreferences, onWrite: @escaping @Sendable () -> Void) {
-        self.base = base
-        self.onWrite = onWrite
-    }
-
-    func read(_ key: String, in container: PreferenceContainer) throws -> PlistValue? {
-        try base.read(key, in: container)
-    }
-
-    func write(_ value: PlistValue?, forKey key: String, in container: PreferenceContainer) throws {
-        try base.write(value, forKey: key, in: container)
-        onWrite()
     }
 }
 
@@ -289,11 +232,6 @@ private final class HeldFakeAssessment: AssessmentControlling {
         isActive = false
         release()
     }
-}
-
-private struct EmptyBarReader: BarReading {
-    func snapshot() throws -> MenuBarSnapshot { MenuBarSnapshot(agentPID: 1, barFrame: nil, items: []) }
-    func settledSnapshot(timeout _: TimeInterval, interval _: TimeInterval) throws -> MenuBarSnapshot { try snapshot() }
 }
 
 private struct DrawnBarReader: BarReading {

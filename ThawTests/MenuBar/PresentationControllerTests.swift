@@ -354,28 +354,6 @@ struct PresentationControllerTests {
     }
 }
 
-/// Holds an async read until the test opens it.
-@MainActor
-private final class Gate {
-    private var continuation: CheckedContinuation<Void, Never>?
-    private var isOpen = false
-
-    func wait() async {
-        if isOpen { return }
-        await withCheckedContinuation { continuation = $0 }
-    }
-
-    func waitUntilWaiting() async {
-        for _ in 0 ..< 400 where continuation == nil { try? await Task.sleep(for: .milliseconds(5)) }
-    }
-
-    func open() {
-        isOpen = true
-        continuation?.resume()
-        continuation = nil
-    }
-}
-
 @MainActor
 @Suite("The spotlight outlines the item it is asked for, only while that item is drawn")
 struct SpotlightControllerTests {
@@ -387,10 +365,10 @@ struct SpotlightControllerTests {
         }
     }
 
-    private func spotlight(_ items: Items, overlay: FakeOverlay = FakeOverlay()) -> PresentationController {
+    private func spotlight(_ items: Items = Items([]), overlay: FakeOverlay = FakeOverlay(), interval: Duration = .seconds(3600)) -> PresentationController {
         let presentation = PresentationController(
             store: FakeAutohideStore(), pointer: FakePointer(), visibility: FakeVisibility(), overlay: overlay,
-            spotlightInterval: .seconds(3600), pause: { _ in }
+            spotlightInterval: interval, pause: { _ in }
         )
         presentation.drawnItems = { items.drawn }
         presentation.menuBarBands = { [CGRect(x: 0, y: 0, width: 1728, height: 37)] }
@@ -463,15 +441,11 @@ struct SpotlightControllerTests {
         let overlay = FakeOverlay()
         let items = Items([("a", CGRect(x: 900, y: 6, width: 30, height: 24))])
         var reads = 0
-        let presentation = PresentationController(
-            store: FakeAutohideStore(), pointer: FakePointer(), visibility: FakeVisibility(), overlay: overlay,
-            spotlightInterval: .milliseconds(5), pause: { _ in }
-        )
+        let presentation = spotlight(items, overlay: overlay, interval: .milliseconds(5))
         presentation.drawnItems = {
             reads += 1
             return items.drawn
         }
-        presentation.menuBarBands = { [CGRect(x: 0, y: 0, width: 1728, height: 37)] }
         try? await Task.sleep(for: .milliseconds(40))
         #expect(reads == 0, "idle cost is zero while nothing is lit")
         _ = await presentation.setItemSpotlighted(true, forItemIdentifier: "a")
@@ -493,12 +467,8 @@ struct SpotlightControllerTests {
         let overlay = FakeOverlay()
         let items = Items([("a", CGRect(x: 900, y: 6, width: 30, height: 24))])
         let noRead = FixtureState(false)
-        let presentation = PresentationController(
-            store: FakeAutohideStore(), pointer: FakePointer(), visibility: FakeVisibility(), overlay: overlay,
-            spotlightInterval: .seconds(3600), pause: { _ in }
-        )
+        let presentation = spotlight(overlay: overlay)
         presentation.drawnItems = { noRead.value ? nil : items.drawn }
-        presentation.menuBarBands = { [CGRect(x: 0, y: 0, width: 1728, height: 37)] }
         _ = await presentation.setItemSpotlighted(true, forItemIdentifier: "a")
         #expect(overlay.isUp)
         // No bar read: once is let go.
@@ -533,15 +503,11 @@ struct SpotlightControllerTests {
         let overlay = FakeOverlay()
         var reads = 0
         let noRead = FixtureState(false)
-        let presentation = PresentationController(
-            store: FakeAutohideStore(), pointer: FakePointer(), visibility: FakeVisibility(), overlay: overlay,
-            spotlightInterval: .seconds(3600), pause: { _ in }
-        )
+        let presentation = spotlight(overlay: overlay)
         presentation.drawnItems = {
             reads += 1
             return noRead.value ? nil : [("a", CGRect(x: 900, y: 6, width: 30, height: 24))]
         }
-        presentation.menuBarBands = { [CGRect(x: 0, y: 0, width: 1728, height: 37)] }
         #expect(await presentation.setItemSpotlighted(true, forItemIdentifier: "a"))
         let before = reads
         noRead.value = true
@@ -557,11 +523,8 @@ struct SpotlightControllerTests {
     @Test("Lighting the lit item again overtakes another item's light that is in flight, which then shows nothing")
     func relightOvertakesALightInFlight() async {
         let overlay = FakeOverlay()
-        let presentation = PresentationController(
-            store: FakeAutohideStore(), pointer: FakePointer(), visibility: FakeVisibility(), overlay: overlay,
-            spotlightInterval: .seconds(3600), pause: { _ in }
-        )
-        let gate = Gate()
+        let presentation = spotlight(overlay: overlay)
+        let gate = AsyncGate()
         var holdNext = false
         presentation.drawnItems = {
             if holdNext {
@@ -570,11 +533,10 @@ struct SpotlightControllerTests {
             }
             return [("a", CGRect(x: 900, y: 6, width: 30, height: 24)), ("b", CGRect(x: 1200, y: 6, width: 30, height: 24))]
         }
-        presentation.menuBarBands = { [CGRect(x: 0, y: 0, width: 1728, height: 37)] }
         #expect(await presentation.setItemSpotlighted(true, forItemIdentifier: "a"))
         holdNext = true
         async let lightB = presentation.setItemSpotlighted(true, forItemIdentifier: "b")
-        await gate.waitUntilWaiting()
+        await gate.waitUntilEntered()
         // The pointer comes back to the lit item while B's read is in flight.
         #expect(await presentation.setItemSpotlighted(true, forItemIdentifier: "a"))
         gate.open()
@@ -587,12 +549,9 @@ struct SpotlightControllerTests {
     @Test("Two judgements finishing out of order: only the newest is applied")
     func outOfOrder() async {
         let overlay = FakeOverlay()
-        let presentation = PresentationController(
-            store: FakeAutohideStore(), pointer: FakePointer(), visibility: FakeVisibility(), overlay: overlay,
-            spotlightInterval: .seconds(3600), pause: { _ in }
-        )
-        let first = Gate()
-        let second = Gate()
+        let presentation = spotlight(overlay: overlay)
+        let first = AsyncGate()
+        let second = AsyncGate()
         var reads = 0
         presentation.drawnItems = {
             reads += 1
@@ -608,12 +567,11 @@ struct SpotlightControllerTests {
                 return [("a", CGRect(x: 1100, y: 6, width: 30, height: 24))]
             }
         }
-        presentation.menuBarBands = { [CGRect(x: 0, y: 0, width: 1728, height: 37)] }
         _ = await presentation.setItemSpotlighted(true, forItemIdentifier: "a")
         async let older: Void = presentation.refreshSpotlight()
-        await first.waitUntilWaiting()
+        await first.waitUntilEntered()
         async let newer: Void = presentation.refreshSpotlight()
-        await second.waitUntilWaiting()
+        await second.waitUntilEntered()
         // The newer one finishes first, then the older one, which must not move the outline back.
         second.open()
         await newer
@@ -626,18 +584,14 @@ struct SpotlightControllerTests {
     @Test("A light that was overtaken while the bar was read shows nothing")
     func overtaken() async {
         let overlay = FakeOverlay()
-        let presentation = PresentationController(
-            store: FakeAutohideStore(), pointer: FakePointer(), visibility: FakeVisibility(), overlay: overlay,
-            spotlightInterval: .seconds(3600), pause: { _ in }
-        )
-        let gate = Gate()
+        let presentation = spotlight(overlay: overlay)
+        let gate = AsyncGate()
         presentation.drawnItems = {
             await gate.wait()
             return [("a", CGRect(x: 900, y: 6, width: 30, height: 24))]
         }
-        presentation.menuBarBands = { [CGRect(x: 0, y: 0, width: 1728, height: 37)] }
         async let light = presentation.setItemSpotlighted(true, forItemIdentifier: "a")
-        await gate.waitUntilWaiting()
+        await gate.waitUntilEntered()
         // The pointer left the tile while the bar was being read.
         _ = await presentation.setItemSpotlighted(false, forItemIdentifier: "a")
         gate.open()
@@ -685,12 +639,13 @@ final class RecordingSpotlight: MenuBarItemSpotlighting {
 }
 
 @MainActor
+private func wait(_ condition: () -> Bool) async {
+    for _ in 0 ..< 200 where !condition() { try? await Task.sleep(for: .milliseconds(5)) }
+}
+
+@MainActor
 @Suite("A Layout tile pairs every outline with its release, wherever the tile goes")
 struct ItemSpotlightTrackerTests {
-    private func wait(_ condition: () -> Bool) async {
-        for _ in 0 ..< 200 where !condition() { try? await Task.sleep(for: .milliseconds(5)) }
-    }
-
     @Test("Hovering lights the item, and ending puts out the identity that was lit")
     func hoverAndEnd() async {
         let spotlight = RecordingSpotlight()
@@ -807,10 +762,6 @@ struct SearchSpotlightTests {
         #expect(spotlight.calls.isEmpty, "nothing is asked for while the highlight is still moving")
         await wait { follower.lit == "c:Item-0" }
         #expect(spotlight.calls == ["on c:Item-0"], "only the row it settled on")
-    }
-
-    private func wait(_ condition: () -> Bool) async {
-        for _ in 0 ..< 200 where !condition() { try? await Task.sleep(for: .milliseconds(5)) }
     }
 
     @Test("Open, select, close, reopen: the first row is outlined again, and nothing stays after close")

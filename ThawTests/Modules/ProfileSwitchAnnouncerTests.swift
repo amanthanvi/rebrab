@@ -264,14 +264,6 @@ struct ProfileSwitchAnnouncerTests {
         #expect(restartSystem.launchesBegun == 2)
     }
 
-    @MainActor
-    private final class Box<Value> {
-        var value: Value
-        init(_ value: Value) {
-            self.value = value
-        }
-    }
-
     @Test("#422 r9 criterion: while the owned Scripts verifies, enrollment waits and an unowned sender is refused; its one ready drains the original switch")
     func ownedScriptsReadyDrainsOriginalBacklogAfterUnownedSenderIsRefused() async throws {
         var delivered: [(phase: ProfileSwitch.Phase, switchID: UUID)] = []
@@ -299,7 +291,7 @@ struct ProfileSwitchAnnouncerTests {
             await verifyGate.wait()
             return .verified
         }
-        let runningStates = Box<[Bool]>([])
+        let runningStates = FixtureState<[Bool]>([])
         var env = system.environment()
         env.setScriptsEnabled = ProfileSwitchAnnouncer.setScriptsEnabled
         env.setScriptsRunning = { running in

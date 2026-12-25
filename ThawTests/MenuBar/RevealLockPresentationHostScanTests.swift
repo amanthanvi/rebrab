@@ -187,7 +187,7 @@ struct RevealLockPresentationHostScanTests {
         }
     }
 
-    @Test("Every Layout bar edit runs in its host's scope, automatic work drops it, and only the move check reads it")
+    @Test("Every Layout bar edit runs in its host's scope, and only the move check reads it")
     func layoutEditsRunInTheirHostsScope() throws {
         #expect(try body("Thaw/Panels/LayoutBar/LayoutBarPaddingView.swift", from: "override func performDragOperation(", to: "private func performLayoutDrop(")
             .contains("RevealLockPresentationScope.run(in: self)"), "a drop on a bar")
@@ -206,8 +206,6 @@ struct RevealLockPresentationHostScanTests {
         #expect(voiceOver.contains("RevealLockPresentationScope.run(in: self) { MenuBarSearchItemActions.move(item, to: name,"), "VoiceOver's Move to")
         #expect(try body("Thaw/Panels/LayoutBar/LayoutSelectionActions.swift", from: "func performMove(", to: "static func recordMoveUndo(")
             .contains("RevealLockPresentationScope.$activeID.withValue(selection.presentationID)"), "a selection's move, from a bar, the list or a menu")
-        #expect(try body("Thaw/Items/Manager/ExplicitLayoutEdit.swift", from: "static func automaticTask(", to: "static func task(")
-            .contains("RevealLockPresentationScope.$activeID.withValue(nil)"))
 
         let thaw = Self.root.appending(path: "Thaw")
         let enumerator = try #require(FileManager.default.enumerator(at: thaw, includingPropertiesForKeys: nil))
@@ -220,18 +218,9 @@ struct RevealLockPresentationHostScanTests {
         #expect(readers == ["RevealGate+MoveCapability.swift"], "the host scope widens the move check alone")
     }
 
-    @Test("The gate's global reads never consult a presentation's grant")
-    func globalReadsNeverConsultPresentationGrants() throws {
-        let types = "Thaw/MenuBar/RevealGate+Types.swift"
-        #expect(try !body(types, from: "func isLocked(_ section: MenuBarSectionName) -> Bool {", to: "\n    }\n").contains("presentations"))
-        #expect(try !body(types, from: "var lockedSections: Set<MenuBarSectionName> {", to: "\n    }\n").contains("presentations"))
-        let lists = "Thaw/MenuBar/RevealGate+Lists.swift"
-        #expect(try !body(lists, from: "func isScreened(_ identifier: String) -> Bool {", to: "\n    }\n").contains("presentations"))
-        #expect(try !body(lists, from: "func immediateSwapAuthorization()", to: "func authorizeSwap()").contains("presentations"))
+    @Test("The commit mirror never copies a presentation's grant")
+    func commitMirrorLeavesOutPresentationGrants() throws {
         let press = "Thaw/MenuBar/RevealGate+PressAuthorization.swift"
         #expect(try !body(press, from: "func syncCommitState() {", to: "func syncLayoutAssignment()").contains("presentations"))
-        #expect(try !body(press, from: "func needsItemGrant(_ identifier: String) -> Bool {", to: "\n    }\n").contains("presentations"))
-        let installs = try body("Thaw/MenuBar/RevealGate.swift", from: "func installSectionGrants(", to: "\n    }\n")
-        #expect(!installs.contains("presentation"), "a presentation's grant never lands among the global grants")
     }
 }

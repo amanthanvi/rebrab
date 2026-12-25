@@ -37,14 +37,7 @@ struct RestoreUnreadableBarTests {
         let preferences = InMemoryPreferences([
             .menuBar(home: Self.home): [PositionTable.preferenceKey: .dictionary(["module:Clock": .real(0), item.rawValue: .real(100)])],
         ])
-        let control = MenuBarController(
-            stateDirectory: directory,
-            preferences: preferences,
-            home: Self.home,
-            lock: MechanismLock.at(directory.appending(path: "mechanism.lock")),
-            reader: HiddenBar(),
-            requiresGrants: false
-        )
+        let control = MenuBarController.scratch(directory, preferences: preferences, reader: HiddenBar())
         try control.journal.update { journal in
             journal.recordTableWrite(
                 before: PositionTable(raw: ["module:Clock": .real(0), item.rawValue: .real(50)]),

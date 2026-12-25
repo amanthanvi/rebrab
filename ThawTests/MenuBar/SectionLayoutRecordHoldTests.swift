@@ -13,35 +13,12 @@ import Testing
 @testable import Thaw
 
 @MainActor
-private final class HoldHider: SectionHiding {
-    var unavailableReason: String?
-    var isPerApp = false
-    var perAppHidden: Set<String> = []
-    var perAppUntracked: Set<String> = []
-    var perAppChangedExternally: Set<String> = []
+private final class HoldHider: ListingHider {
     /// Each hide request an assignment made.
     var wanted: [Set<String>] = []
-    func userWantsHidden(_ owners: Set<String>) {
+    override func userWantsHidden(_ owners: Set<String>) {
         wanted.append(owners)
     }
-    func apply(_ plan: HidingPlan, presenting _: Set<String>) async -> HidingApplyOutcome {
-        .applied(plan)
-    }
-}
-
-@MainActor
-private final class HoldContext: SectionControlContext {
-    var liveItems: [MenuBarItem] = []
-    var savedSectionOrder: [String: [String]] = [:]
-    var tempShowInterval: TimeInterval = 1
-    func isMenuOpen(forItem _: String) async -> Bool {
-        false
-    }
-
-    func hidingDidChange() { /* Nothing follows. */ }
-    func revealWillStart(alreadyRevealed _: Bool) { /* Nothing follows. */ }
-    func restoreOrder(revealing _: MenuBarSectionName) async { /* Nothing follows. */ }
-    func orderDidCommit() { /* Nothing follows. */ }
 }
 
 /// #474: a saved section layout this build can't read (a newer version's, or bytes it can't decode) is told apart at
@@ -81,9 +58,9 @@ struct SectionLayoutRecordHoldTests {
         _ defaults: UserDefaults,
         savedOrder: [String: [String]] = ["hidden": [a]],
         aside: URL? = nil
-    ) -> (RebrabSectionController, HoldContext) {
+    ) -> (RebrabSectionController, ListingContext) {
         // As in the app, the context has no saved order yet when the controller is made; the defaults have it (#474).
-        let context = HoldContext()
+        let context = ListingContext()
         defaults.set(savedOrder, forKey: SavedSectionOrderDefaults.key)
         let controller = RebrabSectionController(context: context, hider: HoldHider(), defaults: defaults, ownBundleIDs: [], setAsideFolder: aside)
         controller.pruneInputs.now = { Self.now }

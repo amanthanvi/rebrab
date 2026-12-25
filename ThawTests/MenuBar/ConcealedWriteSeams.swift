@@ -29,8 +29,6 @@ final class ConcealedWriteSeams {
     var duringWalk: [Int: @MainActor () -> Void] = [:]
     /// Run and awaited during a walk, by its number, once, after duringWalk's: the writer stays inside its lane meanwhile.
     var duringWalkAwaiting: [Int: @MainActor () async -> Void] = [:]
-    /// The pairing's answer; nil makes the walk fail.
-    var pairs = true
 
     init(hidden: [MenuBarItem], visible: [MenuBarItem] = [], cachedHidden: [MenuBarItem]? = nil) {
         let world = World.make(hidden: hidden, visible: visible)
@@ -67,7 +65,7 @@ final class ConcealedWriteSeams {
             let walk = walks
             duringWalk.removeValue(forKey: walk)?()
             if let awaiting = duringWalkAwaiting.removeValue(forKey: walk) { await awaiting() }
-            return pairs ? SettledEdit.PairingList(items: cached, listed: nil) : nil
+            return SettledEdit.PairingList(items: cached, listed: nil)
         }
         return await MenuBarItemManager.$concealedWriteStoreForTesting.withValue(permitted) {
             await MenuBarItemManager.$concealedWritePairerForTesting.withValue(pairer) {

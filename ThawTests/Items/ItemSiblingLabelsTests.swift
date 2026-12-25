@@ -109,10 +109,7 @@ struct ItemSiblingLabelsTests {
         let items = unnamedPair(), (snapshot, table) = pairedBar()
         let directory = FileManager.default.temporaryDirectory.appending(path: "ItemSiblingLabelsTests-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: directory) }
-        let control = MenuBarController(
-            stateDirectory: directory, preferences: InMemoryPreferences(), home: "/nonexistent",
-            lock: MechanismLock.at(directory.appending(path: "mechanism.lock")), reader: NativeOverflowWiringTests.ChevronBar(), requiresGrants: false
-        )
+        let control = MenuBarController.scratch(directory, reader: NativeOverflowWiringTests.ChevronBar())
         let store = MechanismPositionStore(mechanism: MenuBarMechanism(testing: control))
         func identities() -> [[String]] {
             items.map { [$0.uniqueIdentifier, $0.canonicalIdentifier, "\($0.tag)", "\($0.windowID)"] }

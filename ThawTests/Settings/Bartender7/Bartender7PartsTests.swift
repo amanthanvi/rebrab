@@ -222,8 +222,6 @@ struct Bartender7PartsTests {
         #expect(Bartender7Values.date("2026-09-21T14:13:20Z") == expected)
     }
 
-    // MARK: Review follow-ups
-
     @Test("A cleared Hidden shortcut wins over its older recorder and the pointer shortcut imports separately")
     func shortcutPrecedence() throws {
         let domain: [String: Any] = [

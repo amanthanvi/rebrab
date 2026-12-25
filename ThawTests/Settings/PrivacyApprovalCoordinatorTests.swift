@@ -16,7 +16,7 @@ struct PrivacyApprovalCoordinatorTests {
     private typealias Link = ApprovalsSettingsLink
     private let bundleID = "com.example.privacy"
 
-    private final nonisolated class SwitchWriteStore: UserDefaults {
+    final nonisolated class SwitchWriteStore: UserDefaults {
         let switchWrites = Mutex(0)
 
         override func set(_ value: Any?, forKey key: String) {

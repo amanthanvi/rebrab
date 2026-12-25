@@ -5,7 +5,6 @@
 //  Copyright (C) 2026 Rebrab contributors
 //  Licensed under the GNU GPLv3
 
-import CoreGraphics
 import Foundation
 import MenuBarModel
 import Testing
@@ -18,20 +17,11 @@ import Testing
 @MainActor
 @Suite("The Displays preview in the settings process", .serialized)
 struct DisplaysPreviewMirrorTests {
-    /// Its own defaults store, so the app state's records never reach Rebrab's defaults or another test's (#217).
     private let suites = ScratchSuites(prefix: "DisplaysPreviewMirror")
 
-    private static func tile(_ name: String, x: CGFloat, pid: pid_t) -> MenuBarItem {
-        MenuBarItem(
-            tag: MenuBarItemTag(namespace: .string("com.\(name)"), title: name.uppercased(), instanceIndex: 0),
-            windowID: CGWindowID(x) + 1, ownerPID: pid, sourcePID: pid,
-            bounds: CGRect(x: x, y: 0, width: 24, height: 24), title: name.uppercased(), isOnScreen: true
-        )
-    }
-
-    private static let visible = tile("v", x: 100, pid: 401)
-    private static let hidden = tile("h", x: 140, pid: 402)
-    private static let alwaysHidden = tile("a", x: 180, pid: 403)
+    private static let visible = listingTile("v", x: 100, pid: 401)
+    private static let hidden = listingTile("h", x: 140, pid: 402)
+    private static let alwaysHidden = listingTile("a", x: 180, pid: 403)
 
     /// A settings-process app state: built as `SettingsProcessApp` builds it, never launched, so its section controller is
     /// the inert stub and its item manager was never set up.

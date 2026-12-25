@@ -141,10 +141,7 @@ struct TestingScopeRestoreEntryPointTests {
             .menuBar(home: "/nonexistent"): [PositionTable.preferenceKey: .dictionary(["module:Clock": .real(0), key.rawValue: .real(100)])],
             .controlCenter(home: "/nonexistent"): [TrackedApplications.preferenceKey: try TrackedApplications(pairs: []).plist()],
         ])
-        let control = MenuBarController(
-            stateDirectory: directory, preferences: preferences, home: "/nonexistent",
-            lock: MechanismLock.at(directory.appending(path: "mechanism.lock")), reader: ClockOnlyBar(), requiresGrants: false
-        )
+        let control = MenuBarController.scratch(directory, preferences: preferences, reader: ClockOnlyBar())
         try control.journal.update {
             $0.recordTableWrite(
                 before: PositionTable(raw: ["module:Clock": .real(0), key.rawValue: .real(50)]), changes: [PositionChange(key: key, from: 50, to: 100)]
@@ -203,10 +200,7 @@ struct TestingScopeRestoreEntryPointTests {
         let directory = FileManager.default.temporaryDirectory.appending(path: "TestingScopeEmpty-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
-        let control = MenuBarController(
-            stateDirectory: directory, preferences: InMemoryPreferences(), home: "/nonexistent",
-            lock: MechanismLock.at(directory.appending(path: "mechanism.lock")), reader: ClockOnlyBar(), requiresGrants: false
-        )
+        let control = MenuBarController.scratch(directory, reader: ClockOnlyBar())
         let suites = ScratchSuites(prefix: "TestingScopeRestoreEntryPointTests")
         let mechanism = MenuBarMechanism(testing: control, modeDefaults: suites.store())
         mechanism.perAppHidden = ["com.example.stale"]

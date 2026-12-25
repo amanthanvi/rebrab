@@ -10,6 +10,7 @@ import Foundation
 import MenuBarControl
 import MenuBarControlCore
 import MenuBarModel
+import os
 import Testing
 @testable import Thaw
 
@@ -40,13 +41,6 @@ struct BatchBarReadTests {
         func settledSnapshot(timeout _: TimeInterval, interval _: TimeInterval) throws -> MenuBarSnapshot { try snapshot() }
     }
 
-    private final class Count: @unchecked Sendable {
-        private let lock = NSLock()
-        private var count = 0
-        var value: Int { lock.withLock { count } }
-        func increment() { lock.withLock { count += 1 } }
-    }
-
     private func drawn(_ name: String, x: Double, pid: Int32) -> DrawnItem {
         DrawnItem(
             kind: .statusItem, frame: CGRect(x: x, y: 0, width: 24, height: 24), ownerPID: pid,
@@ -71,21 +65,18 @@ struct BatchBarReadTests {
         let reader = Reader(first: bar, later: bar)
         let container = PreferenceContainer.menuBar(home: "/nonexistent")
         let preferences = InMemoryPreferences([container: [PositionTable.preferenceKey: .dictionary(["module:Clock": .real(1.25)])]])
-        let control = MenuBarController(
-            stateDirectory: directory, preferences: preferences, home: "/nonexistent",
-            lock: MechanismLock.at(directory.appending(path: "mechanism.lock")), reader: reader, requiresGrants: false
-        )
+        let control = MenuBarController.scratch(directory, preferences: preferences, reader: reader)
         let store = MechanismPositionStore(mechanism: MenuBarMechanism(testing: control))
-        let reads = Count()
+        let reads = OSAllocatedUnfairLock(initialState: 0)
         preferences.afterRead = { store, key in
             guard key == PositionTable.preferenceKey else { return }
-            reads.increment()
+            reads.withLock { $0 += 1 }
             store.externalWrite(.dictionary([:]), forKey: key, in: container)
         }
         #expect(MenuBarControlSession.tableValues(store) == ["module:Clock": 1.25])
-        #expect(reads.value == 1)
+        #expect(reads.withLock { $0 } == 1)
         #expect(MenuBarControlSession.tableValues(store) == nil)
-        #expect(reads.value == 2)
+        #expect(reads.withLock { $0 } == 2)
         #expect(reader.calls == 0)
     }
 
@@ -97,11 +88,7 @@ struct BatchBarReadTests {
         let clock = DrawnItem(kind: .systemItem, frame: CGRect(x: 1401.5, y: 0, width: 198.5, height: 24), ownerPID: 1, identifier: "com.apple.menuextra.clock")
         let ours = MenuBarSnapshot(
             agentPID: 1, barFrame: CGRect(x: 0, y: 0, width: 1600, height: 33),
-            items: [drawn("b", x: 1100, pid: 999_031), drawn("b", x: 1130, pid: 999_031), drawn("a", x: 1190, pid: 999_030), clock].enumerated().map { index, item in
-                var item = item
-                item.childIndex = index
-                return item
-            }
+            items: [drawn("b", x: 1100, pid: 999_031), drawn("b", x: 1130, pid: 999_031), drawn("a", x: 1190, pid: 999_030), clock].numbered()
         )
         let other = MenuBarSnapshot(agentPID: 1, barFrame: CGRect(x: 1600, y: 0, width: 1600, height: 33), items: [clock])
         let reader = Reader(first: ours, later: other)
@@ -111,17 +98,14 @@ struct BatchBarReadTests {
                 "status:com.example.b::Item-0": .real(232), "status:com.example.b::Item-1": .real(234),
             ])],
         ])
-        let tableReads = Count()
-        preferences.afterRead = { _, key in if key == PositionTable.preferenceKey { tableReads.increment() } }
-        let control = MenuBarController(
-            stateDirectory: directory, preferences: preferences, home: "/nonexistent",
-            lock: MechanismLock.at(directory.appending(path: "mechanism.lock")), reader: reader, requiresGrants: false
-        )
+        let tableReads = OSAllocatedUnfairLock(initialState: 0)
+        preferences.afterRead = { _, key in if key == PositionTable.preferenceKey { tableReads.withLock { $0 += 1 } } }
+        let control = MenuBarController.scratch(directory, preferences: preferences, reader: reader)
         let store = MechanismPositionStore(mechanism: MenuBarMechanism(testing: control))
         let items = [item("b", "Item-1", x: 1100, pid: 999_031), item("b", "Item-0", x: 1130, pid: 999_031), item("a", "A", x: 1190, pid: 999_030)]
         let read = try #require(store.barRead(of: items))
         #expect(reader.calls == 1, "one Accessibility read of the bar")
-        #expect(tableReads.value == 1, "one read of the table")
+        #expect(tableReads.withLock { $0 } == 1, "one read of the table")
         #expect(items.allSatisfy { read.places[$0.uniqueIdentifier] == .bar }, "placed from the first bar, where all are drawn")
         #expect(read.barFrame == ours.barFrame)
         #expect(store.unnamed.pinned == nil, "and the snapshot isn't left pinned")
@@ -136,11 +120,7 @@ struct BatchBarReadTests {
         let wifi = DrawnItem(kind: .systemItem, frame: CGRect(x: 1373.5, y: 0, width: 28, height: 24), ownerPID: 1, identifier: "com.apple.menuextra.wifi")
         let snapshot = MenuBarSnapshot(
             agentPID: 1, barFrame: CGRect(x: 0, y: 0, width: 1600, height: 33),
-            items: [drawn("b", x: 1325.5, pid: 999_031), drawn("b", x: 1349.5, pid: 999_031), wifi, clock].enumerated().map { index, item in
-                var item = item
-                item.childIndex = index
-                return item
-            }
+            items: [drawn("b", x: 1325.5, pid: 999_031), drawn("b", x: 1349.5, pid: 999_031), wifi, clock].numbered()
         )
         let table = PositionTable(raw: [
             "module:Clock": .real(0),
@@ -149,10 +129,7 @@ struct BatchBarReadTests {
             "status:com.example.b::Item-1": .real(226.5),
         ])
         let reader = Reader(first: snapshot, later: snapshot)
-        let control = MenuBarController(
-            stateDirectory: directory, preferences: InMemoryPreferences(), home: "/nonexistent",
-            lock: MechanismLock.at(directory.appending(path: "mechanism.lock")), reader: reader, requiresGrants: false
-        )
+        let control = MenuBarController.scratch(directory, reader: reader)
         let store = MechanismPositionStore(mechanism: MenuBarMechanism(testing: control))
         store.unnamed.observations["com.example.b"] = UnnamedItems.Observation(ownerPID: 999_131, drawnCount: 2, since: .now)
         let wifiItem = MenuBarItem(

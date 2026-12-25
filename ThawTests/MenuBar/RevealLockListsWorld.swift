@@ -47,7 +47,7 @@ final class RevealLockListsWorld {
         }
         record.save(to: defaults)
         gate.noteSettingsChanged()
-        let controller = RebrabSectionController(context: nil, hider: RevealLockListsNoopHider(), defaults: defaults, ownBundleIDs: [])
+        let controller = RebrabSectionController(context: nil, hider: ListingHider(), defaults: defaults, ownBundleIDs: [])
         appState.menuBarManager.sectionController = controller
         return controller
     }
@@ -73,23 +73,5 @@ final class RevealLockListsWorld {
     /// An item of app (its tag's namespace), which is what the lock's owner rule groups by.
     static func item(app: String, _ title: String) -> MenuBarItem {
         LayoutEditorWorld.item(MenuBarItemTag(namespace: .string("com.example.\(app)"), title: title, instanceIndex: 0))
-    }
-}
-
-/// A hider that hides nothing, for a live section controller with no menu bar under it.
-@MainActor
-final class RevealLockListsNoopHider: SectionHiding {
-    var unavailableReason: String?
-    var isPerApp = false
-    var perAppHidden: Set<String> = []
-    var perAppUntracked: Set<String> = []
-    var perAppChangedExternally: Set<String> = []
-
-    func userWantsHidden(_: Set<String>) {
-        // Hides nothing: no menu bar under it.
-    }
-
-    func apply(_ plan: HidingPlan, presenting _: Set<String>) async -> HidingApplyOutcome {
-        .applied(plan)
     }
 }

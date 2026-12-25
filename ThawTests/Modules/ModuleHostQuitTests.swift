@@ -29,11 +29,6 @@ struct ModuleHostQuitTests {
         var stopEventServerOverride: (() -> Void)?
     }
 
-    @MainActor
-    private final class Flag {
-        var isSet = false
-    }
-
     /// A host over `system` with the channel hooks recorded by `probe`. Every listed module is switched on unless the
     /// test saved a choice. `realAnnounce` routes the quit announcement to the real `ProfileSwitchAnnouncer.announceQuit()`.
     private func makeHost(
@@ -235,16 +230,16 @@ struct ModuleHostQuitTests {
         let enabling = Task { await host.setEnabled(true, identifier: "triggers") }
         #expect(try await eventually { system.launchesBegun == 1 }, "Triggers launch begins")
 
-        let resolved = Flag()
+        let resolved = FixtureState(false)
         let waitersBefore = launchWaiterCount(host, "triggers")
         let enrollmentTask = Task {
             let enrollment = await host.resolvePeerEnrollment(for: .triggers)
-            resolved.isSet = true
+            resolved.value = true
             return enrollment
         }
         // Deterministic: the enrollment joins the launch attempt's waiters, and the launch is held at its gate.
         #expect(try await eventually { launchWaiterCount(host, "triggers") == waitersBefore + 1 }, "enrollment waits on the launch")
-        #expect(!resolved.isSet, "Enrollment must wait for the in-flight launch")
+        #expect(!resolved.value, "Enrollment must wait for the in-flight launch")
         #expect(host.modules[triggers]?.state == .idle)
 
         launchGate.open()
@@ -910,13 +905,13 @@ struct ModuleHostQuitTests {
         //    since LaunchServices may never answer, and still admits no peer.
         await start.value
         #expect(host.modules[triggers]?.notice == .stillStarting)
-        let resolved = Flag()
+        let resolved = FixtureState(false)
         let enrollmentTask = Task {
             let enrollment = await host.resolvePeerEnrollment(for: .triggers)
-            resolved.isSet = true
+            resolved.value = true
             return enrollment
         }
-        #expect(try await eventually { resolved.isSet }, "enrollment returns while the spawn is still reserved")
+        #expect(try await eventually { resolved.value }, "enrollment returns while the spawn is still reserved")
         launchGate.open()
         let reserved = await enrollmentTask.value
         #expect(!reserved.isEnabled, "A reserved launch admits no peer")

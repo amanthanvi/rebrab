@@ -42,7 +42,7 @@ struct ActiveTapTrustTests {
         #expect(rig.taps.tap(.clockActivation) === first)
         #expect(rig.factory.made.count == 1)
         rig.taps.tearDown([.clockActivation])
-        #expect((first as? FakeTap)?.invalidated == true)
+        #expect((first as? RecordingActiveTap)?.invalidated == true)
         #expect(rig.taps.existing(.clockActivation) == nil)
         let second = rig.taps.tap(.clockActivation)
         #expect(second !== first)
@@ -54,7 +54,7 @@ struct ActiveTapTrustTests {
     @Test("Losing Accessibility stands every filtering tap down; the synchronizers and health check then make none")
     func standDown() {
         let rig = Rig(trusted: true)
-        let made = HIDActiveTaps.Kind.allCases.compactMap { rig.taps.tap($0) as? FakeTap }
+        let made = HIDActiveTaps.Kind.allCases.compactMap { rig.taps.tap($0) as? RecordingActiveTap }
         made.forEach { $0.start() }
         #expect(made.count == 3)
         rig.trust.value = false
@@ -81,7 +81,7 @@ struct ActiveTapTrustTests {
     @Test("A Clock tap whose mouse-up never comes goes after its limit, and the press is dropped")
     func owedMouseUpLimit() throws {
         let rig = Rig(trusted: true)
-        let clock = try #require(rig.taps.tap(.clockActivation) as? FakeTap)
+        let clock = try #require(rig.taps.tap(.clockActivation) as? RecordingActiveTap)
         rig.manager.notificationCenterInput.beginClockPress(at: .zero, bounds: CGRect(x: -5, y: -5, width: 10, height: 10))
         rig.trust.value = false
         rig.manager.checkAccessibilityForTaps(cause: "test")
@@ -96,8 +96,8 @@ struct ActiveTapTrustTests {
     @Test("Accessibility back: the taps are made fresh, never the stood-down ones revived, the kept Clock tap included")
     func rebuild() throws {
         let rig = Rig(trusted: true)
-        let old = try #require(rig.taps.tap(.showOnClickGuard) as? FakeTap)
-        let keptClock = try #require(rig.taps.tap(.clockActivation) as? FakeTap)
+        let old = try #require(rig.taps.tap(.showOnClickGuard) as? RecordingActiveTap)
+        let keptClock = try #require(rig.taps.tap(.clockActivation) as? RecordingActiveTap)
         rig.manager.notificationCenterInput.beginClockPress(at: .zero, bounds: CGRect(x: -5, y: -5, width: 10, height: 10))
         rig.trust.value = false
         rig.manager.checkAccessibilityForTaps(cause: "test")
@@ -107,17 +107,17 @@ struct ActiveTapTrustTests {
         rig.manager.checkAccessibilityForTaps(cause: "test")
         #expect(!rig.taps.isStoodDown)
         #expect(keptClock.invalidated, "the kept tap isn't revived")
-        let new = try #require(rig.taps.tap(.showOnClickGuard) as? FakeTap)
+        let new = try #require(rig.taps.tap(.showOnClickGuard) as? RecordingActiveTap)
         #expect(new !== old)
         #expect(old.invalidated && !new.invalidated)
-        let clock = try #require(rig.taps.tap(.clockActivation) as? FakeTap)
+        let clock = try #require(rig.taps.tap(.clockActivation) as? RecordingActiveTap)
         #expect(clock !== keptClock)
     }
 
     @Test("The app's word that Accessibility is gone stands the taps down")
     func trustLostSignal() async throws {
         let rig = Rig(trusted: true)
-        let tap = try #require(rig.taps.tap(.notificationCenterHotkey) as? FakeTap)
+        let tap = try #require(rig.taps.tap(.notificationCenterHotkey) as? RecordingActiveTap)
         rig.manager.observeAccessibilityTrust()
         rig.trust.value = false
         NotificationCenter.default.post(name: AccessibilityTrustSignal.lost, object: nil)
@@ -131,89 +131,26 @@ struct ActiveTapTrustTests {
 
 // MARK: - Fakes
 
-@MainActor
-private final class Flag {
-    var value: Bool
-    init(_ value: Bool) { self.value = value }
-}
-
-@MainActor
-private final class ManualClock {
-    var now = ContinuousClock.now
-}
-
 /// A manager with fake monitors, a fake trust read and fake taps.
 @MainActor
 private struct Rig {
-    let trust: Flag
-    let factory: FakeTapFactory
-    let clock: ManualClock
+    let trust: TrustFlag
+    let factory: RecordingActiveTapFactory
+    let clock: TestClock
     let taps: HIDActiveTaps
     let manager: HIDEventManager
 
     init(trusted: Bool) {
-        let trust = Flag(trusted), factory = FakeTapFactory(), clock = ManualClock()
+        let trust = TrustFlag(trusted), factory = RecordingActiveTapFactory(), clock = TestClock()
         self.trust = trust
         self.factory = factory
         self.clock = clock
         taps = HIDActiveTaps(isTrusted: { trust.value }, factory: factory.make)
         manager = HIDEventManager(
             configuration: AppSettings(),
-            factory: { _, _ in NoMonitor() },
+            factory: { _, _ in NullEventMonitor() },
             activeTaps: taps,
             now: { clock.now }
         )
-    }
-}
-
-@MainActor
-private final class FakeTapFactory {
-    private(set) var made: [FakeTap] = []
-
-    func make(_: HIDActiveTaps.Kind, handler: @escaping HIDActiveTaps.Handler) -> any ActiveTap {
-        let tap = FakeTap(handler: handler)
-        made.append(tap)
-        return tap
-    }
-}
-
-@MainActor
-private final class FakeTap: ActiveTap {
-    let handler: HIDActiveTaps.Handler
-    private(set) var isEnabled = false
-    private(set) var invalidated = false
-
-    init(handler: @escaping HIDActiveTaps.Handler) {
-        self.handler = handler
-    }
-
-    func ensureValid() -> Bool {
-        !invalidated
-    }
-
-    func start() {
-        isEnabled = !invalidated
-    }
-
-    func stop() {
-        isEnabled = false
-    }
-
-    func invalidate() {
-        invalidated = true
-        isEnabled = false
-    }
-}
-
-@MainActor
-private final class NoMonitor: EventMonitorProtocol {
-    var isRunning: Bool {
-        false
-    }
-
-    func start() {}
-    func stop() {}
-    func ensureRunning() -> Bool {
-        false
     }
 }

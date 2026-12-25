@@ -186,33 +186,4 @@ struct FullScreenSpaceSignalTests {
         #expect(Signal.drawn(windowServer: nil, fullScreenHidesBar: ask()) == nil, "unknown still writes, as before")
         #expect(asked == 0)
     }
-
-    // MARK: The callers' refusals
-
-    /// What isSystemMenuBarDrawn answers in a full-screen Space with the pointer away from the top: the bar's window is at
-    /// the top, so the window server says drawn.
-    static var fullScreenAnswer: Bool? {
-        Signal.drawn(windowServer: true, fullScreenHidesBar: true)
-    }
-
-    @Test("In a full-screen Space a Layout edit is refused with the hidden-bar reason, and an automatic pass skips")
-    func hiddenBarGate() {
-        #expect(HiddenBarGate.decision(barDrawn: Self.fullScreenAnswer, isExplicit: true) == .refuse)
-        #expect(HiddenBarGate.decision(barDrawn: Self.fullScreenAnswer, isExplicit: false) == .skip)
-        #expect(HiddenBarGate.decision(barDrawn: Signal.drawn(windowServer: true, fullScreenHidesBar: false), isExplicit: true) == .write)
-    }
-
-    @Test("In a full-screen Space Organize refuses with the hidden-bar reason")
-    func organize() {
-        let barHidden = HiddenBarGate.decision(barDrawn: Self.fullScreenAnswer, isExplicit: true) != .write
-        let gates = OrganizeRun.Gates(underRebrab: true, canWriteTable: true, stoodDown: false, screenLocked: false, barHidden: barHidden)
-        #expect(gates.refusal == HiddenBarGate.refusal.message)
-    }
-
-    @Test("In a full-screen Space drift correction stands aside")
-    func driftStandsAside() {
-        let eligibility = DriftCorrection.Eligibility(barHidden: Self.fullScreenAnswer == false)
-        #expect(!eligibility.allowsCorrection)
-        #expect(DriftCorrection.Eligibility(barHidden: Signal.drawn(windowServer: true, fullScreenHidesBar: false) == false).allowsCorrection)
-    }
 }

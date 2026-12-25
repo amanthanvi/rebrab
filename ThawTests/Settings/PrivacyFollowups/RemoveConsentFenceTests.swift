@@ -62,7 +62,7 @@ struct RemoveConsentFenceTests {
             let other = PrivacyRequests.sender("com.example.unrelated.\(UUID().uuidString)", team: "TEAMC00003", hash: nil)
             let refused = PrivacyRequests.sender("com.example.refused", team: "TEAMD00004", hash: nil)
             stores.recordDeny(for: refused)
-            stores.clock.advance(400)
+            stores.clock.advance(by: .seconds(400))
             var dispatched = 0
             let admission = PrivacyRequests.admitAndDispatch(
                 request, other, stores: stores,

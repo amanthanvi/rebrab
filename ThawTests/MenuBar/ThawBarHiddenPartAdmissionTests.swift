@@ -30,27 +30,6 @@ struct ThawBarHiddenPartAdmissionTests {
         bounds: CGRect(x: 900, y: 2, width: 28, height: 24), title: "Status", isOnScreen: true
     )
 
-    /// What the controller tells when a temporary reveal ends: the gate ends the grant that reveal held, as the app's does.
-    @MainActor
-    private final class RevealContext: SectionControlContext {
-        let gate: RevealGate
-        init(gate: RevealGate) { self.gate = gate }
-        var liveItems: [MenuBarItem] { [] }
-        var savedSectionOrder: [String: [String]] { [:] }
-        var tempShowInterval: TimeInterval { 15 }
-        func isMenuOpen(forItem _: String) async -> Bool { false }
-        func hidingDidChange() {}
-        func revealWillStart(alreadyRevealed _: Bool) {}
-        func restoreOrder(revealing _: MenuBarSectionName) async {}
-        func orderDidCommit() {}
-        var lockedSections: Set<MenuBarSectionName> { gate.lockedSections }
-        func isOpenedItem(_ key: String) -> Bool { gate.isOpenedItem(key) }
-        func presentationEnded(_ key: String, grantID: UInt64?) {
-            guard let grantID else { return }
-            gate.endItemGrant(key, id: grantID)
-        }
-    }
-
     private struct World {
         let state: AppState
         let gate: RevealGate
@@ -66,7 +45,7 @@ struct ThawBarHiddenPartAdmissionTests {
         let gate = RevealLockFixture.gate(script, clock, defaults, locking: [.hidden])
         appState.menuBarManager.revealGate = gate
         let controller = RebrabSectionController(
-            context: RevealContext(gate: gate), hider: NativeOverflowRoundTwoTests.Hider(), defaults: defaults, ownBundleIDs: []
+            context: PressDispatchRevocationTests.LiveRevealContext(gate: gate), hider: ListingHider(), defaults: defaults, ownBundleIDs: []
         )
         controller.setSection(.hidden, item: item)
         appState.menuBarManager.sectionController = controller

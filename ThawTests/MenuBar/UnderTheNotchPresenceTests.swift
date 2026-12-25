@@ -19,30 +19,8 @@ import Testing
 @MainActor
 @Suite(.serialized, .timeLimit(.minutes(1)))
 struct UnderTheNotchPresenceTests {
-    @MainActor
-    final class Counter {
-        var value = 0
-    }
-
-    private let chevron = CGRect(x: 995, y: 1, width: 18, height: 30)
+    private let overflow = NativeOverflowRoundTwoTests()
     private let table = PositionTable(raw: ["module:Clock": .real(0), "status:com.example.b::B": .real(900)])
-
-    /// B folded left of macOS's », and the Clock.
-    private func foldedBar() -> MenuBarSnapshot {
-        MenuBarSnapshot(agentPID: 1, barFrame: CGRect(x: 0, y: 0, width: 1728, height: 33), items: [
-            DrawnItem(kind: .statusItem, frame: CGRect(x: 980, y: 0, width: 32, height: 33), ownerPID: 21, bundleID: "com.example.b", childIndex: 0),
-            DrawnItem(kind: .overflowIndicator, frame: chevron, ownerPID: 1, identifier: ItemResolver.overflowIndicatorIdentifier, childIndex: 1),
-            DrawnItem(kind: .systemItem, frame: CGRect(x: 1557, y: 0, width: 151, height: 33), ownerPID: 1, identifier: "com.apple.menuextra.clock", childIndex: 2),
-        ])
-    }
-
-    /// Nothing folded: no », B drawn.
-    private func roomyBar() -> MenuBarSnapshot {
-        MenuBarSnapshot(agentPID: 1, barFrame: CGRect(x: 0, y: 0, width: 1728, height: 33), items: [
-            DrawnItem(kind: .statusItem, frame: CGRect(x: 1300, y: 0, width: 32, height: 33), ownerPID: 21, bundleID: "com.example.b", childIndex: 0),
-            DrawnItem(kind: .systemItem, frame: CGRect(x: 1557, y: 0, width: 151, height: 33), ownerPID: 1, identifier: "com.apple.menuextra.clock", childIndex: 1),
-        ])
-    }
 
     private func item() -> MenuBarItem {
         MenuBarItem(
@@ -52,17 +30,8 @@ struct UnderTheNotchPresenceTests {
         )
     }
 
-    private func mainDisplay() throws -> CGDirectDisplayID {
-        let main = CGMainDisplayID()
-        try #require(CGDisplayBounds(main).contains(CGPoint(x: 864, y: 1)), "the main display holds the bar's middle")
-        return main
-    }
-
     static func store(in directory: URL) -> MechanismPositionStore {
-        let control = MenuBarController(
-            stateDirectory: directory, preferences: InMemoryPreferences(), home: "/nonexistent",
-            lock: MechanismLock.at(directory.appending(path: "mechanism.lock")), reader: NativeOverflowWiringTests.ChevronBar(), requiresGrants: false
-        )
+        let control = MenuBarController.scratch(directory, reader: NativeOverflowWiringTests.ChevronBar())
         return MechanismPositionStore(mechanism: MenuBarMechanism(testing: control))
     }
 
@@ -78,11 +47,23 @@ struct UnderTheNotchPresenceTests {
         }
     }
 
+    /// Lists as the page's own read does, the bar answering bar (nil: a read that fails), and returns the revision it asked for.
+    private func listNow(
+        _ presence: NativeOverflowPresence, covering display: CGDirectDisplayID, bar: MenuBarSnapshot?, store: MechanismPositionStore
+    ) async -> Int {
+        let table = table
+        return await NativeOverflowSignals.$listingInputs.withValue({ _ in bar.map { ($0, table) } }) {
+            let asked = presence.listNow(covering: display, items: [item()], store: store)
+            await settle(presence)
+            return asked
+        }
+    }
+
     // MARK: The answer
 
     @Test("The answer is kept per display as written, with a revision bumped on every refresh")
     func theAnswerIsObservable() throws {
-        let main = try mainDisplay()
+        let main = try overflow.mainDisplay()
         let presence = NativeOverflowPresence()
         #expect(presence.answer(on: main) == nil, "before the first refresh")
         #expect(presence.answer(on: nil) == nil)
@@ -101,7 +82,7 @@ struct UnderTheNotchPresenceTests {
 
     @Test("The controller's answer: an inert controller is unknown, another controller's yes or no is kept")
     func theControllersAnswer() throws {
-        let main = try mainDisplay()
+        let main = try overflow.mainDisplay()
         #expect(NativeOverflowPresence.answer(of: InertSectionController(), on: main) == .unknown)
         #expect(NativeOverflowPresence.answer(of: RecordingSectionController(), on: main) == .inactive)
     }
@@ -110,12 +91,12 @@ struct UnderTheNotchPresenceTests {
 
     @Test("The page's read lists with no display active, through the real listingInputs, once; and it's current evidence")
     func theReadListsWhateverTheAnswer() async throws {
-        let main = try mainDisplay()
+        let main = try overflow.mainDisplay()
         try await withStore { store in
             let presence = NativeOverflowPresence()
             presence.refresh(displays: [main]) { _ in .inactive }
-            let reads = Counter()
-            let bar = roomyBar()
+            let reads = FixtureState(0)
+            let bar = overflow.roomyBar()
             let table = table
             await NativeOverflowSignals.$listingInputs.withValue({ _ in
                 reads.value += 1
@@ -136,46 +117,38 @@ struct UnderTheNotchPresenceTests {
 
     @Test("A cached inactive answer doesn't hide what the page's read finds folded")
     func aFoldUnderAnInactiveAnswer() async throws {
-        let main = try mainDisplay()
+        let main = try overflow.mainDisplay()
         try await withStore { store in
             let presence = NativeOverflowPresence()
             presence.refresh(displays: [main]) { _ in .inactive }
-            let bar = foldedBar()
-            let table = table
-            await NativeOverflowSignals.$listingInputs.withValue({ _ in (bar, table) }) {
-                let asked = presence.listNow(covering: main, items: [item()], store: store)
-                await settle(presence)
-                #expect(presence.hasCurrentRead(of: main, since: asked))
-                #expect(presence.folded(on: main) == [item().canonicalIdentifier])
-                #expect(presence.keyedMatches(on: main).count == 1)
-            }
+            let asked = await listNow(presence, covering: main, bar: overflow.fullBar(), store: store)
+            #expect(presence.hasCurrentRead(of: main, since: asked))
+            #expect(presence.folded(on: main) == [item().canonicalIdentifier])
+            #expect(presence.keyedMatches(on: main).count == 1)
         }
     }
 
     @Test("A read that couldn't read is a failure since the page asked, and never current evidence")
     func aFailedRead() async throws {
-        let main = try mainDisplay()
+        let main = try overflow.mainDisplay()
         try await withStore { store in
             let presence = NativeOverflowPresence()
             presence.refresh(displays: [main]) { _ in .inactive }
-            await NativeOverflowSignals.$listingInputs.withValue({ _ in nil }) {
-                let asked = presence.listNow(covering: main, items: [item()], store: store)
-                await settle(presence)
-                #expect(presence.hasFailedRead(of: main, since: asked))
-                #expect(!presence.hasCurrentRead(of: main, since: asked))
-            }
+            let asked = await listNow(presence, covering: main, bar: nil, store: store)
+            #expect(presence.hasFailedRead(of: main, since: asked))
+            #expect(!presence.hasCurrentRead(of: main, since: asked))
         }
     }
 
     @Test("A listing that started before the page asked isn't its evidence; the page's, queued after it, is")
     func anEarlierListingIsNotEvidence() async throws {
-        let main = try mainDisplay()
+        let main = try overflow.mainDisplay()
         try await withStore { store in
             let presence = NativeOverflowPresence()
             presence.refresh(displays: [main]) { _ in .active(controls: []) }
-            let gate = Counter()
-            let reads = Counter()
-            let bar = roomyBar()
+            let gate = FixtureState(0)
+            let reads = FixtureState(0)
+            let bar = overflow.roomyBar()
             let table = table
             await NativeOverflowSignals.$listingInputs.withValue({ _ in
                 reads.value += 1
@@ -203,15 +176,10 @@ struct UnderTheNotchPresenceTests {
             let elsewhere: CGDirectDisplayID = 0x7FFF_0001
             let presence = NativeOverflowPresence()
             presence.refresh(displays: [elsewhere]) { _ in .inactive }
-            let bar = roomyBar()
-            let table = table
-            await NativeOverflowSignals.$listingInputs.withValue({ _ in (bar, table) }) {
-                let asked = presence.listNow(covering: elsewhere, items: [item()], store: store)
-                await settle(presence)
-                #expect(!presence.hasCurrentRead(of: elsewhere, since: asked))
-                #expect(!presence.hasFailedRead(of: elsewhere, since: asked))
-                #expect(presence.read(on: elsewhere, since: asked)?.covered == false, "read, but not of that display")
-            }
+            let asked = await listNow(presence, covering: elsewhere, bar: overflow.roomyBar(), store: store)
+            #expect(!presence.hasCurrentRead(of: elsewhere, since: asked))
+            #expect(!presence.hasFailedRead(of: elsewhere, since: asked))
+            #expect(presence.read(on: elsewhere, since: asked)?.covered == false, "read, but not of that display")
         }
     }
 
@@ -222,17 +190,11 @@ struct UnderTheNotchPresenceTests {
 
     @Test("A failed listing made for another display fails that display only: the main display's read stays current")
     func aFailureElsewhereLeavesMain() async throws {
-        let main = try mainDisplay()
+        let main = try overflow.mainDisplay()
         try await withStore { store in
             let presence = NativeOverflowPresence()
             presence.refresh(displays: [main, other]) { $0 == self.other ? .active(controls: []) : .inactive }
-            let bar = roomyBar()
-            let table = table
-            let asked = await NativeOverflowSignals.$listingInputs.withValue({ _ in (bar, table) }) {
-                let asked = presence.listNow(covering: main, items: [item()], store: store)
-                await settle(presence)
-                return asked
-            }
+            let asked = await listNow(presence, covering: main, bar: overflow.roomyBar(), store: store)
             #expect(presence.hasCurrentRead(of: main, since: asked))
             #expect(presence.read(on: other, since: asked)?.covered == false, "made for the other display too, not read there")
             // A listing made for the other display alone fails.
@@ -249,17 +211,11 @@ struct UnderTheNotchPresenceTests {
 
     @Test("A covered display keeps its listing and evidence through a refresh that calls it inactive; once uncovered, not")
     func coveringKeepsTheEvidence() async throws {
-        let main = try mainDisplay()
+        let main = try overflow.mainDisplay()
         try await withStore { store in
             let presence = NativeOverflowPresence()
             presence.refresh(displays: [main]) { _ in .inactive }
-            let bar = foldedBar()
-            let table = table
-            let asked = await NativeOverflowSignals.$listingInputs.withValue({ _ in (bar, table) }) {
-                let asked = presence.listNow(covering: main, items: [item()], store: store)
-                await settle(presence)
-                return asked
-            }
+            let asked = await listNow(presence, covering: main, bar: overflow.fullBar(), store: store)
             #expect(presence.read(on: main, since: asked)?.matches.count == 1)
             presence.refresh(displays: [main]) { _ in .inactive }
             #expect(presence.read(on: main, since: asked)?.matches.count == 1, "still covered: kept")
@@ -273,17 +229,11 @@ struct UnderTheNotchPresenceTests {
 
     @Test("A display change, a stand-down or a MenuBarAgent restart drops every display's evidence with the listings")
     func invalidateDropsTheEvidence() async throws {
-        let main = try mainDisplay()
+        let main = try overflow.mainDisplay()
         try await withStore { store in
             let presence = NativeOverflowPresence()
             presence.refresh(displays: [main]) { _ in .inactive }
-            let bar = roomyBar()
-            let table = table
-            let asked = await NativeOverflowSignals.$listingInputs.withValue({ _ in (bar, table) }) {
-                let asked = presence.listNow(covering: main, items: [item()], store: store)
-                await settle(presence)
-                return asked
-            }
+            let asked = await listNow(presence, covering: main, bar: overflow.roomyBar(), store: store)
             #expect(presence.hasCurrentRead(of: main, since: asked))
             presence.invalidate()
             #expect(presence.readEvidence.isEmpty)
@@ -293,31 +243,28 @@ struct UnderTheNotchPresenceTests {
 
     @Test("A failed listing after a current one with unnamed folds keeps their count, with the kept matches")
     func aFailureKeepsTheUnnamedCount() async throws {
-        let main = try mainDisplay()
+        let main = try overflow.mainDisplay()
         try await withStore { store in
             let presence = NativeOverflowPresence()
             presence.refresh(displays: [main]) { _ in .active(controls: []) }
             presence.setFoldedForTesting(["com.example.b:B"], on: main, unnamed: 2)
-            await NativeOverflowSignals.$listingInputs.withValue({ _ in nil }) {
-                let asked = presence.listNow(covering: main, items: [item()], store: store)
-                await settle(presence)
-                #expect(presence.listings[main] == .unavailable(stale: [
-                    "com.example.b:B": .key(ItemKey("status:com.example.b:B")),
-                ], failures: 1, unnamed: 2))
-                #expect(presence.read(on: main, since: asked)?.unnamed == 2)
-                #expect(presence.read(on: main, since: asked)?.failed == true)
-            }
+            let asked = await listNow(presence, covering: main, bar: nil, store: store)
+            #expect(presence.listings[main] == .unavailable(stale: [
+                "com.example.b:B": .key(ItemKey("status:com.example.b:B")),
+            ], failures: 1, unnamed: 2))
+            #expect(presence.read(on: main, since: asked)?.unnamed == 2)
+            #expect(presence.read(on: main, since: asked)?.failed == true)
         }
     }
 
     @Test("Without a request, a listing with no active display still lists nothing, as before")
     func noRequestNoListing() async throws {
-        let main = try mainDisplay()
+        let main = try overflow.mainDisplay()
         try await withStore { store in
             let presence = NativeOverflowPresence()
             presence.refresh(displays: [main]) { _ in .inactive }
-            let reads = Counter()
-            let bar = roomyBar()
+            let reads = FixtureState(0)
+            let bar = overflow.roomyBar()
             let table = table
             NativeOverflowSignals.$listingInputs.withValue({ _ in
                 reads.value += 1
@@ -331,7 +278,7 @@ struct UnderTheNotchPresenceTests {
 
     @Test("Kept matches show until the third failed listing, then not, and the page's read counts as one")
     func staleUntilTheLimit() async throws {
-        let main = try mainDisplay()
+        let main = try overflow.mainDisplay()
         try await withStore { store in
             let presence = NativeOverflowPresence()
             presence.refresh(displays: [main]) { _ in .active(controls: []) }

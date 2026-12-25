@@ -45,7 +45,7 @@ struct ThawBarVisibleOriginPressTests {
         let gate = RevealLockFixture.gate(RevealLockScript(), RevealLockClock(), defaults, locking: [])
         appState.menuBarManager.revealGate = gate
         let controller = RebrabSectionController(
-            context: nil, hider: NativeOverflowRoundTwoTests.Hider(), defaults: defaults, ownBundleIDs: []
+            context: nil, hider: ListingHider(), defaults: defaults, ownBundleIDs: []
         )
         for item in items { controller.setSection(.visible, item: item) }
         appState.menuBarManager.sectionController = controller

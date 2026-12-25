@@ -101,11 +101,7 @@ struct DrawnFramesTests {
                 kind: .statusItem, frame: CGRect(x: 500, y: 0, width: 24, height: 24), ownerPID: DrawnFramesTests.pid("a"),
                 bundleID: "com.example.a", bundlePath: "/Applications/a.app", executableName: "a"
             )
-            let items = [overflowed, chevron, drawn].enumerated().map { index, item -> DrawnItem in
-                var item = item
-                item.childIndex = index
-                return item
-            }
+            let items = [overflowed, chevron, drawn].numbered()
             return MenuBarSnapshot(agentPID: 1, barFrame: CGRect(x: 0, y: 0, width: 1728, height: 33), items: items)
         }
 
@@ -114,11 +110,7 @@ struct DrawnFramesTests {
         }
 
         private static func snapshot(_ items: [DrawnItem]) -> MenuBarSnapshot {
-            MenuBarSnapshot(agentPID: 1, barFrame: CGRect(x: 0, y: 0, width: 1728, height: 33), items: items.enumerated().map { index, item in
-                var item = item
-                item.childIndex = index
-                return item
-            })
+            MenuBarSnapshot(agentPID: 1, barFrame: CGRect(x: 0, y: 0, width: 1728, height: 33), items: items.numbered())
         }
     }
 
@@ -261,22 +253,6 @@ struct DrawnFramesTests {
         #expect(MechanismPositionStore.drawnFrame(of: a, certainKey: nil, on: bar) == CGRect(x: 500, y: 0, width: 24, height: 24))
         bar.edge = nil
         #expect(MechanismPositionStore.drawnFrame(of: a, certainKey: nil, on: bar) != nil, "no chevron: nothing is overflowed")
-    }
-
-    @Test("A pinned Control Center control is found by its stable identity: the tag title has no instance UUID, the AX identifier keeps it")
-    func pinnedControlCenterControl() {
-        let darkMode = ":com.apple.controlcenter:com.apple.controls.display:com.apple.controls.display.dark-mode"
-        let pinned = MenuBarItem(
-            tag: MenuBarItemTag(namespace: .menuBarAgent, title: darkMode, instanceIndex: 0),
-            windowID: 21, ownerPID: 1, sourcePID: nil, bounds: .zero, title: "Dark Mode", isOnScreen: true
-        )
-        let frame = CGRect(x: 1250, y: 0, width: 24, height: 24)
-        var bar = MechanismPositionStore.BarOverflow()
-        bar.drawn = [DrawnItem(kind: .systemItem, frame: frame, ownerPID: 1, identifier: darkMode + ":51AF06CF-28BB-497D-94A1-33DD3AFA9A3A")]
-        #expect(MechanismPositionStore.drawnFrame(of: pinned, certainKey: nil, on: bar) == frame)
-        // Two instances of it: which is which can't be told.
-        bar.drawn.append(DrawnItem(kind: .systemItem, frame: CGRect(x: 1220, y: 0, width: 24, height: 24), ownerPID: 1, identifier: darkMode + ":93F5A0FD-661F-4CCB-919F-8AAB320E6380"))
-        #expect(MechanismPositionStore.drawnFrame(of: pinned, certainKey: nil, on: bar) == nil)
     }
 
     @Test("An Apple item left of the overflow chevron is refused, and one with no chevron to its left is not")

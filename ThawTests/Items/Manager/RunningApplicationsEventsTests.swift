@@ -18,8 +18,6 @@ import ThawModuleKit
 @MainActor
 @Suite("Item manager: starts and quits from the running list")
 struct RunningApplicationsEventsTests {
-    /// A store of each test's own for its manager, so what it saves never reaches Rebrab's defaults or another
-    /// test's (#217).
     private let suites = ScratchSuites(prefix: "RunningApplicationsEvents")
 
     private typealias Process = RunningApplicationsWatcher.Process

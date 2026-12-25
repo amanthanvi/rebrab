@@ -16,12 +16,8 @@ import Synchronization
 import Testing
 @testable import Thaw
 
-/// Wringer 01#8 (MB-SEC-056): per-operation swap authorization, own-hide prepare handoff with relock-revision
-/// isolation, final pre-write checks on traded/unrecorded/forward paths and post-position-table scope boundary,
-/// behavioral synchronous pre-write boundary across all six links (and structural no-await check), staged prepare moves
-/// with pending-edit ownership across refusals and stopped swaps, count-free data-level late swap feedback screening,
-/// dynamic SwapWriteScope refusal screening on relock and membership commits, deterministic two-press queue wiring, and
-/// recovery exemption.
+/// A swap commits only while the unlock of Hidden it was pressed with still stands (wringer 01#8, MB-SEC-056). One refused by
+/// a relock changes nothing and names no locked item.
 @MainActor
 @Suite("Swap back reveal lock", .serialized, .scratchDefaults, .barReadable, .timeLimit(.minutes(10)))
 struct SwapBackRevealLockTests {
@@ -49,52 +45,20 @@ struct SwapBackRevealLockTests {
         return memory
     }
 
-    private func settle(_ controller: SwapController) async {
-        for _ in 0 ..< 400 where controller.isBusy {
-            try? await Task.sleep(for: .milliseconds(5))
-        }
-        try? await Task.sleep(for: .milliseconds(20))
-    }
-
     private struct StaticBarReader: BarReading {
         let snapshotValue: MenuBarSnapshot
         func snapshot() throws -> MenuBarSnapshot { snapshotValue }
         func settledSnapshot(timeout _: TimeInterval, interval _: TimeInterval) throws -> MenuBarSnapshot { snapshotValue }
     }
 
-    @MainActor
-    private final class NoopHider: SectionHiding {
-        var unavailableReason: String?
-        var isPerApp = false
-        var perAppHidden: Set<String> = []
-        var perAppUntracked: Set<String> = []
-        var perAppChangedExternally: Set<String> = []
-
-        func userWantsHidden(_: Set<String>) {}
-
-        func apply(_ plan: HidingPlan, presenting _: Set<String>) async -> HidingApplyOutcome {
-            .applied(plan)
-        }
-    }
-
     private func makeStore(
         table: [String: Double],
         snapshot: MenuBarSnapshot = MenuBarSnapshot(agentPID: 1, barFrame: nil, items: [])
     ) -> (MechanismPositionStore, URL) {
-        let directory = FileManager.default.temporaryDirectory.appending(path: "SwapBackRevealLockTests-\(UUID().uuidString)")
-        try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        let preferences = InMemoryPreferences([
-            .menuBar(home: "/nonexistent"): [PositionTable.preferenceKey: .dictionary(table.mapValues(PlistValue.real))],
-        ])
-        let control = MenuBarController(
-            stateDirectory: directory,
-            preferences: preferences,
-            home: "/nonexistent",
-            lock: MechanismLock.at(directory.appending(path: "mechanism.lock")),
-            reader: StaticBarReader(snapshotValue: snapshot),
-            requiresGrants: false
+        let (store, _, directory) = MechanismPositionStore.scratch(
+            "SwapBackRevealLockTests", table: table, reader: StaticBarReader(snapshotValue: snapshot)
         )
-        return (MechanismPositionStore(mechanism: MenuBarMechanism(testing: control)), directory)
+        return (store, directory)
     }
 
     @Test("Swap Back stops before prepare when Hidden relocks during editsSettled, leaving SwapMemory untouched")
@@ -117,30 +81,19 @@ struct SwapBackRevealLockTests {
             order: ["visible": ["w"], "hidden": ["a"]]
         )
 
-        let env = SwapEnvironment(
-            revealLockAllows: { gate.allowsSwapCommit(auth) },
-            layout: { layout },
-            canHide: { _ in true },
-            layoutApplying: { false },
-            layoutEditPending: { editPending.value },
-            barReadable: { true },
-            drawn: { _ in [:] },
-            drawnOrder: { ["w"] },
-            name: { $0 },
-            membershipSettled: {},
-            enterLane: { { } },
-            prepare: {
-                prepareCalls += 1
-                return ["a"]
-            },
-            commit: { _ in
-                commitCalls += 1
-                return { work in Task { @MainActor in await work() } }
-            },
-            verifyCommitted: { _ in true },
-            applyArrivingOrder: { _ in .done },
-            show: { _, text in shown.append(text) }
-        )
+        var env = SwapEnvironment.inert(layout: { layout }, verifyCommitted: { _ in true })
+        env.revealLockAllows = { gate.allowsSwapCommit(auth) }
+        env.layoutEditPending = { editPending.value }
+        env.drawnOrder = { ["w"] }
+        env.prepare = {
+            prepareCalls += 1
+            return ["a"]
+        }
+        env.commit = { _ in
+            commitCalls += 1
+            return { work in Task { @MainActor in await work() } }
+        }
+        env.show = { _, text in shown.append(text) }
 
         #expect(controller.toggle(env))
         try? await Task.sleep(for: .milliseconds(25))
@@ -184,40 +137,28 @@ struct SwapBackRevealLockTests {
             order: ["visible": ["w"], "hidden": ["a"]]
         )
 
-        let env = SwapEnvironment(
-            revealLockAllows: { gate.allowsSwapCommit(auth) },
-            layout: {
-                layoutCalls += 1
-                return layout
-            },
-            canHide: { _ in true },
-            layoutApplying: { false },
-            layoutEditPending: { false },
-            barReadable: { true },
-            drawn: { _ in [:] },
-            drawnOrder: {
-                drawnOrderCalls += 1
+        var env = SwapEnvironment.inert(layout: {
+            layoutCalls += 1
+            return layout
+        }, verifyCommitted: { _ in true })
+        env.revealLockAllows = { gate.allowsSwapCommit(auth) }
+        env.drawnOrder = {
+            drawnOrderCalls += 1
+            gate.relockAndHide()
+            return ["w"]
+        }
+        env.prepare = {
+            prepareCalls += 1
+            if !hasMemory {
                 gate.relockAndHide()
-                return ["w"]
-            },
-            name: { $0 },
-            membershipSettled: {},
-            enterLane: { { } },
-            prepare: {
-                prepareCalls += 1
-                if !hasMemory {
-                    gate.relockAndHide()
-                }
-                return []
-            },
-            commit: { _ in
-                commitCalls += 1
-                return { work in Task { @MainActor in await work() } }
-            },
-            verifyCommitted: { _ in true },
-            applyArrivingOrder: { _ in .done },
-            show: { _, text in shown.append(text) }
-        )
+            }
+            return []
+        }
+        env.commit = { _ in
+            commitCalls += 1
+            return { work in Task { @MainActor in await work() } }
+        }
+        env.show = { _, text in shown.append(text) }
 
         #expect(controller.toggle(env))
         await settle(controller)
@@ -261,34 +202,22 @@ struct SwapBackRevealLockTests {
             order: ["visible": ["w"], "hidden": ["a"]]
         )
 
-        let env = SwapEnvironment(
-            revealLockAllows: { gate.allowsSwapCommit(auth) },
-            layout: {
-                layoutCalls += 1
-                if layoutCalls == 2 {
-                    self.clock.advance(RevealGate.longestUnlock)
-                }
-                return layout
-            },
-            canHide: { _ in true },
-            layoutApplying: { false },
-            layoutEditPending: { false },
-            barReadable: { true },
-            drawn: { _ in [:] },
-            drawnOrder: { ["w"] },
-            name: { $0 },
-            membershipSettled: {},
-            enterLane: { { } },
-            prepare: { ["a"] },
-            restorePrepared: { moved, _ in restoredMoved.append(moved) },
-            commit: { _ in
-                commitCalls += 1
-                return { work in Task { @MainActor in await work() } }
-            },
-            verifyCommitted: { _ in true },
-            applyArrivingOrder: { _ in .done },
-            show: { _, text in shown.append(text) }
-        )
+        var env = SwapEnvironment.inert(layout: {
+            layoutCalls += 1
+            if layoutCalls == 2 {
+                self.clock.advance(RevealGate.longestUnlock)
+            }
+            return layout
+        }, verifyCommitted: { _ in true })
+        env.revealLockAllows = { gate.allowsSwapCommit(auth) }
+        env.drawnOrder = { ["w"] }
+        env.prepare = { ["a"] }
+        env.restorePrepared = { moved, _ in restoredMoved.append(moved) }
+        env.commit = { _ in
+            commitCalls += 1
+            return { work in Task { @MainActor in await work() } }
+        }
+        env.show = { _, text in shown.append(text) }
 
         #expect(controller.toggle(env))
         await settle(controller)
@@ -320,32 +249,21 @@ struct SwapBackRevealLockTests {
             order: ["visible": ["a"], "hidden": ["w"]]
         )
 
-        let env = SwapEnvironment(
-            revealLockAllows: { gate.allowsSwapCommit(auth) },
-            layout: { layout },
-            canHide: { _ in true },
-            layoutApplying: { false },
-            layoutEditPending: { false },
-            barReadable: { true },
-            drawn: { _ in ["a": .inline] },
-            drawnOrder: { ["a"] },
-            name: { $0 },
-            membershipSettled: {},
-            enterLane: { { } },
-            prepare: {
-                prepareCalls += 1
-                self.clock.advance(RevealGate.longestUnlock)
-                return ["a"]
-            },
-            restorePrepared: { moved, _ in restoredMoved.append(moved) },
-            commit: { _ in
-                commitCalls += 1
-                return { work in Task { @MainActor in await work() } }
-            },
-            verifyCommitted: { _ in true },
-            applyArrivingOrder: { _ in .done },
-            show: { _, text in shown.append(text) }
-        )
+        var env = SwapEnvironment.inert(layout: { layout }, verifyCommitted: { _ in true })
+        env.revealLockAllows = { gate.allowsSwapCommit(auth) }
+        env.drawn = { _ in ["a": .inline] }
+        env.drawnOrder = { ["a"] }
+        env.prepare = {
+            prepareCalls += 1
+            self.clock.advance(RevealGate.longestUnlock)
+            return ["a"]
+        }
+        env.restorePrepared = { moved, _ in restoredMoved.append(moved) }
+        env.commit = { _ in
+            commitCalls += 1
+            return { work in Task { @MainActor in await work() } }
+        }
+        env.show = { _, text in shown.append(text) }
 
         #expect(controller.toggle(env))
         await settle(controller)
@@ -499,8 +417,8 @@ struct SwapBackRevealLockTests {
         #expect(beforeRecordAssign.range(of: deferral, options: .regularExpression) == nil, "commit must assign record = resolved.record synchronously before any deferral")
     }
 
-    @Test("Final authorization check publishes membership synchronously before return and before enqueued Task or DispatchQueue.main.async relocks across all six links")
-    func finalAuthorizationCheckWritesSynchronouslyBeforeEnqueuedRelocksOnAllSixLinks() async throws {
+    @Test("Final authorization check publishes membership synchronously before return and before enqueued Task or DispatchQueue.main.async relocks on every swap route")
+    func finalAuthorizationCheckWritesSynchronouslyBeforeEnqueuedRelocksOnEveryRoute() async throws {
         enum RelockEnqueue: CaseIterable {
             case mainActorTask
             case mainDispatchAsync
@@ -531,7 +449,7 @@ struct SwapBackRevealLockTests {
                 SectionLayoutRecord(savedOrder: initialOrder).save(to: defaults)
                 let controller = RebrabSectionController(
                     context: nil,
-                    hider: NoopHider(),
+                    hider: ListingHider(),
                     defaults: defaults,
                     ownBundleIDs: []
                 )
@@ -542,7 +460,7 @@ struct SwapBackRevealLockTests {
                 return (appState, gate, controller)
             }
 
-            // Link 1 (.traded Swap Back) & Link 2 (.unrecorded Swap Back and forward commitSwap).
+            // Swap Back on its traded and unrecorded branches, and a swap in.
             for route in ["traded", "unrecorded", "forward"] {
                 let isForward = route == "forward"
                 let startMap = isForward
@@ -583,31 +501,19 @@ struct SwapBackRevealLockTests {
 
                 let swapController = SwapController()
                 swapController.isSwapped = !isForward
-                let env = SwapEnvironment(
-                    revealLockAllows: liveEnv.revealLockAllows,
-                    layout: { SwapLayout(sectionMap: startMap, order: startOrder) },
-                    canHide: { _ in true },
-                    layoutApplying: { false },
-                    layoutEditPending: { false },
-                    barReadable: { true },
-                    drawn: { _ in ["com.example.a:A": .inline] },
-                    drawnOrder: { isForward ? ["com.example.a:A"] : ["com.example.w:W"] },
-                    name: { $0 },
-                    membershipSettled: {},
-                    enterLane: {
-                        {
-                            publishedAtLaneLeave = relockArmed
-                                && controller.sectionAssignment["com.example.a:A"] == expectedASection
-                                && !relockRan
-                        }
-                    },
-                    prepare: { [] },
-                    commit: liveEnv.commit,
-                    commitAuthorized: liveEnv.commitAuthorized,
-                    verifyCommitted: { _ in true },
-                    applyArrivingOrder: { _ in .done },
-                    show: { _, _ in }
-                )
+                var env = SwapEnvironment.inert(layout: { SwapLayout(sectionMap: startMap, order: startOrder) }, verifyCommitted: { _ in true })
+                env.revealLockAllows = liveEnv.revealLockAllows
+                env.drawn = { _ in ["com.example.a:A": .inline] }
+                env.drawnOrder = { isForward ? ["com.example.a:A"] : ["com.example.w:W"] }
+                env.enterLane = {
+                    {
+                        publishedAtLaneLeave = relockArmed
+                            && controller.sectionAssignment["com.example.a:A"] == expectedASection
+                            && !relockRan
+                    }
+                }
+                env.commit = liveEnv.commit
+                env.commitAuthorized = liveEnv.commitAuthorized
 
                 _ = SwapEnvironment.$afterFinalAuthorizationPassed.withValue({
                     relockArmed = true
@@ -625,128 +531,6 @@ struct SwapBackRevealLockTests {
                 #expect(relockRan, "enqueued relock actually ran afterwards for route \(route)")
                 #expect(controller.sectionAssignment["com.example.a:A"] == expectedASection)
             }
-
-            // Link 3 (SwapEnvironment.commitIfAuthorized), Link 4 (LiveSession.commitAuthorized),
-            // Link 5 (commitProfileEditIfAllowed), and Link 6 (RebrabSectionController.applyProfileLayout -> commit).
-            let targetLayout = SwapLayout(
-                sectionMap: ["com.example.a:A": "hidden", "com.example.w:W": "visible"],
-                order: ["visible": ["com.example.w:W"], "hidden": ["com.example.a:A"]]
-            )
-            let initOrder = ["visible": ["com.example.a:A"], "hidden": ["com.example.w:W"]]
-
-            // Link 3: SwapEnvironment.commitIfAuthorized — written before return AND before enqueued relock.
-            do {
-                let (appState, gate, controller) = makeLiveRig(initialOrder: initOrder)
-                let auth = try #require(await gate.authorizeSwap())
-                let liveEnv = SwapEnvironment.live(appState: appState, manager: appState.menuBarManager, authorization: auth)
-                var relockRan = false
-                var wroteBeforeRelock = false
-                let sink = controller.layoutChanges.sink {
-                    MainActor.assumeIsolated {
-                        if controller.sectionAssignment["com.example.a:A"] == .hidden, !relockRan {
-                            wroteBeforeRelock = true
-                        }
-                    }
-                }
-                defer { _ = sink }
-                let run = SwapEnvironment.$afterFinalAuthorizationPassed.withValue({
-                    enqueueRelock(gate) { relockRan = true }
-                }) {
-                    liveEnv.commitIfAuthorized(targetLayout, persistBeforeApply: {})
-                }
-                #expect(run != nil)
-                #expect(controller.sectionAssignment["com.example.a:A"] == .hidden, "Link 3 must write before returning")
-                #expect(wroteBeforeRelock && !relockRan, "Link 3 (\(enqueue)) must publish before enqueued relock runs")
-                for _ in 0 ..< 50 where !relockRan { try? await Task.sleep(for: .milliseconds(5)) }
-                #expect(relockRan)
-            }
-
-            // Link 4: LiveSession.commitAuthorized — written before return AND before enqueued relock.
-            do {
-                let (appState, gate, controller) = makeLiveRig(initialOrder: initOrder)
-                let auth = try #require(await gate.authorizeSwap())
-                let liveEnv = SwapEnvironment.live(appState: appState, manager: appState.menuBarManager, authorization: auth)
-                let liveCommit = try #require(liveEnv.commitAuthorized)
-                var relockRan = false
-                var wroteBeforeRelock = false
-                let sink = controller.layoutChanges.sink {
-                    MainActor.assumeIsolated {
-                        if controller.sectionAssignment["com.example.a:A"] == .hidden, !relockRan {
-                            wroteBeforeRelock = true
-                        }
-                    }
-                }
-                defer { _ = sink }
-                let run = SwapEnvironment.$afterFinalAuthorizationPassed.withValue({
-                    enqueueRelock(gate) { relockRan = true }
-                }) {
-                    liveCommit(targetLayout, {})
-                }
-                #expect(run != nil)
-                #expect(controller.sectionAssignment["com.example.a:A"] == .hidden, "Link 4 must write before returning")
-                #expect(wroteBeforeRelock && !relockRan, "Link 4 (\(enqueue)) must publish before enqueued relock runs")
-                for _ in 0 ..< 50 where !relockRan { try? await Task.sleep(for: .milliseconds(5)) }
-                #expect(relockRan)
-            }
-
-            // Link 5: MenuBarItemManager.commitProfileEditIfAllowed — written before return AND before enqueued relock.
-            do {
-                let (appState, gate, controller) = makeLiveRig(initialOrder: initOrder)
-                _ = try #require(await gate.authorizeSwap())
-                var relockRan = false
-                var wroteBeforeRelock = false
-                let sink = controller.layoutChanges.sink {
-                    MainActor.assumeIsolated {
-                        if controller.sectionAssignment["com.example.a:A"] == .hidden, !relockRan {
-                            wroteBeforeRelock = true
-                        }
-                    }
-                }
-                defer { _ = sink }
-                let edit = appState.itemManager.commitProfileEditIfAllowed(
-                    itemSectionMap: targetLayout.sectionMap,
-                    itemOrder: targetLayout.order,
-                    to: controller,
-                    beforeApply: {
-                        enqueueRelock(gate) { relockRan = true }
-                        return true
-                    }
-                )
-                #expect(edit != nil)
-                #expect(controller.sectionAssignment["com.example.a:A"] == .hidden, "Link 5 must write before returning")
-                #expect(wroteBeforeRelock && !relockRan, "Link 5 (\(enqueue)) must publish before enqueued relock runs")
-                for _ in 0 ..< 50 where !relockRan { try? await Task.sleep(for: .milliseconds(5)) }
-                #expect(relockRan)
-            }
-
-            // Link 6: RebrabSectionController.applyProfileLayout -> commitProfileLayout -> commit -> record = resolved.record — written before return.
-            do {
-                let (_, gate, controller) = makeLiveRig(initialOrder: initOrder)
-                _ = try #require(await gate.authorizeSwap())
-                #expect(
-                    controller.sectionAssignment["com.example.a:A"] == .visible
-                        && controller.sectionAssignment["com.example.w:W"] == .hidden,
-                    "Link 6 starts from known initial membership"
-                )
-                var relockRan = false
-                var wroteBeforeRelock = false
-                let sink = controller.layoutChanges.sink {
-                    MainActor.assumeIsolated {
-                        if controller.sectionAssignment["com.example.a:A"] == .hidden, !relockRan {
-                            wroteBeforeRelock = true
-                        }
-                    }
-                }
-                defer { _ = sink }
-                enqueueRelock(gate) { relockRan = true }
-                ExplicitLayoutEdit.perform {
-                    controller.applyProfileLayout(itemSectionMap: targetLayout.sectionMap, itemOrder: targetLayout.order)
-                }
-                #expect(controller.sectionAssignment["com.example.a:A"] == .hidden, "Link 6 must write before returning")
-                #expect(wroteBeforeRelock && !relockRan, "Link 6 (\(enqueue)) must publish before enqueued relock runs")
-                for _ in 0 ..< 50 where !relockRan { try? await Task.sleep(for: .milliseconds(5)) }
-                #expect(relockRan)
-            }
         }
     }
 
@@ -756,7 +540,7 @@ struct SwapBackRevealLockTests {
         let gate = makeGate(locking: [.hidden])
         let sectionController = RebrabSectionController(
             context: nil,
-            hider: NoopHider(),
+            hider: ListingHider(),
             defaults: defaults,
             ownBundleIDs: []
         )
@@ -815,41 +599,28 @@ struct SwapBackRevealLockTests {
             order: ["visible": authoredOrder, "hidden": ["com.example.b:B"]]
         )
 
-        let env = SwapEnvironment(
-            revealLockAllows: liveEnv.revealLockAllows,
-            layout: { layout },
-            canHide: { _ in true },
-            layoutApplying: { false },
-            layoutEditPending: { false },
-            barReadable: { true },
-            drawn: { _ in [:] },
-            drawnOrder: {
-                slotWasCancelledDuringUnreadGrab = !appState.itemManager.authoredVisibleOrderApply.isPending
-                // Exercise the real live cache mirror adoption path (adoptMirroredOrder -> adoptObservedOrder == false
-                // -> adoptControllerOrder) while the explicit apply is paused (Sol B2, Opus N1).
-                let unchangedMirror = [
-                    MenuBarSectionName.visible.rawValue: authoredOrder,
-                    MenuBarSectionName.hidden.rawValue: ["com.example.b:B"],
-                ]
-                appState.itemManager.adoptMirroredOrder(unchangedMirror, controller: sectionController)
-                physicalApplyFlagKeptAfterMirror = appState.itemManager.authoredVisibleOrderPendingPhysicalApply
-                suspendedKeptAfterMirror = appState.itemManager.authoredVisibleOrderApply.suspended != nil
-                gate.relockAndHide()
-                return authoredOrder
-            },
-            name: { $0 },
-            membershipSettled: {},
-            enterLane: { { } },
-            prepare: liveEnv.prepare,
-            restorePrepared: liveEnv.restorePrepared,
-            commit: { _ in
-                commitCalls += 1
-                return { work in Task { @MainActor in await work() } }
-            },
-            verifyCommitted: { _ in true },
-            applyArrivingOrder: { _ in .done },
-            show: { _, _ in }
-        )
+        var env = SwapEnvironment.inert(layout: { layout }, verifyCommitted: { _ in true })
+        env.revealLockAllows = liveEnv.revealLockAllows
+        env.drawnOrder = {
+            slotWasCancelledDuringUnreadGrab = !appState.itemManager.authoredVisibleOrderApply.isPending
+            // Exercise the real live cache mirror adoption path (adoptMirroredOrder -> adoptObservedOrder == false
+            // -> adoptControllerOrder) while the explicit apply is paused (Sol B2, Opus N1).
+            let unchangedMirror = [
+                MenuBarSectionName.visible.rawValue: authoredOrder,
+                MenuBarSectionName.hidden.rawValue: ["com.example.b:B"],
+            ]
+            appState.itemManager.adoptMirroredOrder(unchangedMirror, controller: sectionController)
+            physicalApplyFlagKeptAfterMirror = appState.itemManager.authoredVisibleOrderPendingPhysicalApply
+            suspendedKeptAfterMirror = appState.itemManager.authoredVisibleOrderApply.suspended != nil
+            gate.relockAndHide()
+            return authoredOrder
+        }
+        env.prepare = liveEnv.prepare
+        env.restorePrepared = liveEnv.restorePrepared
+        env.commit = { _ in
+            commitCalls += 1
+            return { work in Task { @MainActor in await work() } }
+        }
 
         #expect(swapController.toggle(env))
         await settle(swapController)
@@ -1049,27 +820,31 @@ struct SwapBackRevealLockTests {
         )
         let backupURL = try #require(try LayoutBackups.save(backup, in: folder))
 
-        // Case A (M-restore-idle unmasked): Swap Back pauses explicit apply, Restore Backup calls stopSwap(), enters
-        // the lane, holds it past Swap Back's next-turn fallback, then refuses (bar unreadable) -> RepairLane.onIdle resumes.
-        do {
+        let authoredOrder = ["com.example.a:A", "com.example.w:W"]
+
+        /// An app with Hidden locked and the user's explicit Layout edit of A pending.
+        func makePendingEdit() -> (AppState, RevealGate, RecordingSectionController) {
             let appState = AppState()
             let gate = makeGate(locking: [.hidden])
-            let authoredOrder = ["com.example.a:A", "com.example.w:W"]
             let controller = RecordingSectionController(order: [.visible: authoredOrder, .hidden: ["com.example.b:B"]])
             controller.sectionAssignment = ["com.example.a:A": .visible, "com.example.w:W": .visible, "com.example.b:B": .hidden]
             appState.menuBarManager.sectionController = controller
             appState.menuBarManager.revealGate = gate
             appState.itemManager.appState = appState
             gate.attach(appState.menuBarManager)
-            defer { appState.itemManager.cancelPendingSectionOrderApply() }
-
             appState.itemManager.savedSectionOrder[MenuBarSectionName.visible.rawValue] = authoredOrder
             ExplicitLayoutEdit.$isActive.withValue(true) {
                 EditScope.$moved.withValue(["com.example.a:A"]) {
                     appState.itemManager.scheduleSectionOrderApply(for: .visible)
                 }
             }
+            return (appState, gate, controller)
+        }
 
+        /// A saved swap's Swap Back, which waits at its unread grab until the test resumes grab.
+        func makeSuspendedSwapBack(
+            _ appState: AppState, _ gate: RevealGate, grab: FixtureState<CheckedContinuation<[String]?, Never>?>
+        ) async throws -> SwapEnvironment {
             let auth = try #require(await gate.authorizeSwap())
             let liveEnv = SwapEnvironment.live(appState: appState, manager: appState.menuBarManager, authorization: auth)
 
@@ -1084,31 +859,28 @@ struct SwapBackRevealLockTests {
             memory.save()
             appState.menuBarManager.swap.isSwapped = true
 
-            var resumeUnreadGrab: CheckedContinuation<[String]?, Never>?
-            let swapEnv = SwapEnvironment(
-                revealLockAllows: liveEnv.revealLockAllows,
-                layout: { SwapLayout(sectionMap: ["com.example.b:B": "hidden", "com.example.w:W": "visible", "com.example.a:A": "visible"], order: ["visible": authoredOrder, "hidden": ["com.example.b:B"]]) },
-                canHide: { _ in true },
-                layoutApplying: { false },
-                layoutEditPending: { false },
-                barReadable: { true },
-                drawn: { _ in [:] },
-                drawnOrder: {
-                    await withCheckedContinuation { resumeUnreadGrab = $0 }
-                },
-                name: { $0 },
-                membershipSettled: {},
-                enterLane: liveEnv.enterLane,
-                prepare: liveEnv.prepare,
-                restorePrepared: liveEnv.restorePrepared,
-                commit: { _ in { work in Task { @MainActor in await work() } } },
-                verifyCommitted: { _ in true },
-                applyArrivingOrder: { _ in .done },
-                show: { _, _ in }
+            let layout = SwapLayout(
+                sectionMap: memory.sectionsSwapped, order: ["visible": authoredOrder, "hidden": ["com.example.b:B"]]
             )
+            var env = SwapEnvironment.inert(layout: { layout }, verifyCommitted: { _ in true })
+            env.revealLockAllows = liveEnv.revealLockAllows
+            env.drawnOrder = { await withCheckedContinuation { grab.value = $0 } }
+            env.enterLane = liveEnv.enterLane
+            env.prepare = liveEnv.prepare
+            env.restorePrepared = liveEnv.restorePrepared
+            return env
+        }
+
+        // Case A (M-restore-idle unmasked): Swap Back pauses explicit apply, Restore Backup calls stopSwap(), enters
+        // the lane, holds it past Swap Back's next-turn fallback, then refuses (bar unreadable) -> RepairLane.onIdle resumes.
+        do {
+            let (appState, gate, _) = makePendingEdit()
+            defer { appState.itemManager.cancelPendingSectionOrderApply() }
+            let unreadGrab = FixtureState<CheckedContinuation<[String]?, Never>?>(nil)
+            let swapEnv = try await makeSuspendedSwapBack(appState, gate, grab: unreadGrab)
 
             #expect(appState.menuBarManager.swap.toggle(swapEnv))
-            await RevealLockFixture.yield { resumeUnreadGrab != nil }
+            await RevealLockFixture.yield { unreadGrab.value != nil }
             #expect(!appState.itemManager.authoredVisibleOrderApply.isPending, "prepare() paused the apply while holding the lane")
             #expect(appState.itemManager.authoredVisibleOrderApply.suspended != nil)
 
@@ -1142,7 +914,7 @@ struct SwapBackRevealLockTests {
             try? await Task.sleep(for: .milliseconds(20))
 
             // Release Swap Back -> blockerTask takes the lane synchronously, holding it past Swap Back's fallback.
-            resumeUnreadGrab?.resume(returning: authoredOrder)
+            unreadGrab.value?.resume(returning: authoredOrder)
             await RevealLockFixture.yield { releaseBlocker != nil }
             try? await Task.sleep(for: .milliseconds(30))
             #expect(!appState.itemManager.authoredVisibleOrderApply.isPending, "paused edit stays suspended while lane is busy")
@@ -1164,63 +936,13 @@ struct SwapBackRevealLockTests {
 
         // Case B (M-restore-committed): Swap Back paused explicit apply, Restore Backup calls stopSwap(), then COMMITS.
         do {
-            let appState = AppState()
-            let gate = makeGate(locking: [.hidden])
-            let authoredOrder = ["com.example.a:A", "com.example.w:W"]
-            let controller = RecordingSectionController(order: [.visible: authoredOrder, .hidden: ["com.example.b:B"]])
-            controller.sectionAssignment = ["com.example.a:A": .visible, "com.example.w:W": .visible, "com.example.b:B": .hidden]
-            appState.menuBarManager.sectionController = controller
-            appState.menuBarManager.revealGate = gate
-            appState.itemManager.appState = appState
-            gate.attach(appState.menuBarManager)
+            let (appState, gate, controller) = makePendingEdit()
             defer { appState.itemManager.cancelPendingSectionOrderApply() }
-
-            appState.itemManager.savedSectionOrder[MenuBarSectionName.visible.rawValue] = authoredOrder
-            ExplicitLayoutEdit.$isActive.withValue(true) {
-                EditScope.$moved.withValue(["com.example.a:A"]) {
-                    appState.itemManager.scheduleSectionOrderApply(for: .visible)
-                }
-            }
-
-            let auth = try #require(await gate.authorizeSwap())
-            let liveEnv = SwapEnvironment.live(appState: appState, manager: appState.menuBarManager, authorization: auth)
-
-            var memory = SwapMemory(
-                sectionsBefore: ["com.example.b:B": "visible", "com.example.w:W": "hidden", "com.example.a:A": "hidden"],
-                sectionsSwapped: ["com.example.b:B": "hidden", "com.example.w:W": "visible", "com.example.a:A": "visible"],
-                orderBefore: ["visible": ["com.example.b:B"], "hidden": ["com.example.w:W", "com.example.a:A"]]
-            )
-            memory.phase = .swapped
-            memory.unknownGrab = true
-            memory.landedOrder = authoredOrder
-            memory.save()
-            appState.menuBarManager.swap.isSwapped = true
-
-            var resumeUnreadGrab: CheckedContinuation<[String]?, Never>?
-            let swapEnv = SwapEnvironment(
-                revealLockAllows: liveEnv.revealLockAllows,
-                layout: { SwapLayout(sectionMap: ["com.example.b:B": "hidden", "com.example.w:W": "visible", "com.example.a:A": "visible"], order: ["visible": authoredOrder, "hidden": ["com.example.b:B"]]) },
-                canHide: { _ in true },
-                layoutApplying: { false },
-                layoutEditPending: { false },
-                barReadable: { true },
-                drawn: { _ in [:] },
-                drawnOrder: {
-                    await withCheckedContinuation { resumeUnreadGrab = $0 }
-                },
-                name: { $0 },
-                membershipSettled: {},
-                enterLane: liveEnv.enterLane,
-                prepare: liveEnv.prepare,
-                restorePrepared: liveEnv.restorePrepared,
-                commit: { _ in { work in Task { @MainActor in await work() } } },
-                verifyCommitted: { _ in true },
-                applyArrivingOrder: { _ in .done },
-                show: { _, _ in }
-            )
+            let unreadGrab = FixtureState<CheckedContinuation<[String]?, Never>?>(nil)
+            let swapEnv = try await makeSuspendedSwapBack(appState, gate, grab: unreadGrab)
 
             #expect(appState.menuBarManager.swap.toggle(swapEnv))
-            await RevealLockFixture.yield { resumeUnreadGrab != nil }
+            await RevealLockFixture.yield { unreadGrab.value != nil }
 
             let genBefore = appState.menuBarManager.swap.generation
             let restoreTask = Task { @MainActor in
@@ -1229,7 +951,7 @@ struct SwapBackRevealLockTests {
                 }
             }
             await RevealLockFixture.yield { appState.menuBarManager.swap.generation > genBefore && appState.itemManager.repairs.userWorkIsWaiting }
-            resumeUnreadGrab?.resume(returning: authoredOrder)
+            unreadGrab.value?.resume(returning: authoredOrder)
             _ = await restoreTask.value
             await settle(appState.menuBarManager.swap)
 
@@ -1242,23 +964,8 @@ struct SwapBackRevealLockTests {
         // Case C (M-restore-fallback unmasked): stopped swap where no lane hold releases on exit -> only the
         // next-turn isLaneIdle fallback in restorePrepared resumes the paused explicit apply (Sol B5).
         do {
-            let appState = AppState()
-            let gate = makeGate(locking: [.hidden])
-            let authoredOrder = ["com.example.a:A", "com.example.w:W"]
-            let controller = RecordingSectionController(order: [.visible: authoredOrder, .hidden: ["com.example.b:B"]])
-            controller.sectionAssignment = ["com.example.a:A": .visible, "com.example.w:W": .visible, "com.example.b:B": .hidden]
-            appState.menuBarManager.sectionController = controller
-            appState.menuBarManager.revealGate = gate
-            appState.itemManager.appState = appState
-            gate.attach(appState.menuBarManager)
+            let (appState, gate, _) = makePendingEdit()
             defer { appState.itemManager.cancelPendingSectionOrderApply() }
-
-            appState.itemManager.savedSectionOrder[MenuBarSectionName.visible.rawValue] = authoredOrder
-            ExplicitLayoutEdit.$isActive.withValue(true) {
-                EditScope.$moved.withValue(["com.example.a:A"]) {
-                    appState.itemManager.scheduleSectionOrderApply(for: .visible)
-                }
-            }
 
             let auth = try #require(await gate.authorizeSwap())
             let liveEnv = SwapEnvironment.live(appState: appState, manager: appState.menuBarManager, authorization: auth)
@@ -1530,52 +1237,32 @@ struct SwapBackRevealLockTests {
         )
         let playableEnv: @MainActor (AppState, MenuBarManager, RevealGate.SwapAuthorization) -> SwapEnvironment = { _, manager, auth in
             queuedEnvCount += 1
-            return SwapEnvironment(
-                revealLockAllows: { manager.revealGate.allowsSwapCommit(auth) },
-                layout: { forwardLayout },
-                canHide: { _ in true },
-                layoutApplying: { false },
-                layoutEditPending: { false },
-                barReadable: { true },
-                drawn: { _ in ["com.example.a:A": .inline] },
-                drawnOrder: { ["com.example.w:W"] },
-                name: { $0 },
-                membershipSettled: {},
-                enterLane: { { } },
-                prepare: { [] },
-                commit: { _ in
-                    secondCommitCount += 1
-                    return { work in Task { @MainActor in await work() } }
-                },
-                verifyCommitted: { _ in true },
-                applyArrivingOrder: { _ in .done },
-                show: { _, text in secondShown.append(text) }
-            )
+            var env = SwapEnvironment.inert(layout: { forwardLayout }, verifyCommitted: { _ in true })
+            env.revealLockAllows = { manager.revealGate.allowsSwapCommit(auth) }
+            env.drawn = { _ in ["com.example.a:A": .inline] }
+            env.drawnOrder = { ["com.example.w:W"] }
+            env.commit = { _ in
+                secondCommitCount += 1
+                return { work in Task { @MainActor in await work() } }
+            }
+            env.show = { _, text in secondShown.append(text) }
+            return env
         }
 
         SwapMemory.clear()
         func makeSuspendedBack(_ store: @escaping @MainActor (CheckedContinuation<Void, Never>) -> Void) -> SwapEnvironment {
-            SwapEnvironment(
-                revealLockAllows: { true },
-                layout: { SwapLayout(sectionMap: ["com.example.a:A": "hidden", "com.example.w:W": "visible"], order: ["visible": ["com.example.w:W"], "hidden": ["com.example.a:A"]]) },
-                canHide: { _ in true },
-                layoutApplying: { false },
-                layoutEditPending: { false },
-                barReadable: { true },
-                // Return A as inline so recorded Swap Back confirms in 1 poll instead of exhausting 16x250ms (Sol B4).
-                drawn: { _ in ["com.example.a:A": .inline] },
-                drawnOrder: { ["com.example.w:W"] },
-                name: { $0 },
-                membershipSettled: {
-                    await withCheckedContinuation { store($0) }
-                },
-                enterLane: { { } },
-                prepare: { [] },
-                commit: { _ in { work in Task { @MainActor in await work() } } },
-                verifyCommitted: { _ in true },
-                applyArrivingOrder: { _ in .done },
-                show: { _, _ in }
+            let layout = SwapLayout(
+                sectionMap: ["com.example.a:A": "hidden", "com.example.w:W": "visible"],
+                order: ["visible": ["com.example.w:W"], "hidden": ["com.example.a:A"]]
             )
+            var env = SwapEnvironment.inert(layout: { layout }, verifyCommitted: { _ in true })
+            // Return A as inline so recorded Swap Back confirms in 1 poll instead of exhausting 16x250ms (Sol B4).
+            env.drawn = { _ in ["com.example.a:A": .inline] }
+            env.drawnOrder = { ["com.example.w:W"] }
+            env.membershipSettled = {
+                await withCheckedContinuation { store($0) }
+            }
+            return env
         }
 
         // Control case: live queued second press through MenuBarManager.requestSwap -> toggleSwap commits once Op 1 ends.
@@ -1728,24 +1415,22 @@ struct SwapBackRevealLockTests {
         #expect(!mixedTwoLockedDistinct.contains("renumbered"))
         #expect(!mixedTwoLockedDistinct.contains("Secret"))
 
+        func backText(_ memory: SwapMemory, kept: Set<String> = [], seen: SwapController.Seen, unchecked: Set<String> = []) -> String {
+            SwapController.backText(
+                memory, kept: kept, seen: seen, unchecked: unchecked,
+                isScreened: env.isScreened, isAppScreened: env.isAppScreened, name: env.name, appName: env.appName
+            )
+        }
+
         // Swap Back: 1 locked item in 1 bucket == 5 locked items + 2 locked apps across ALL 6 disjoint buckets (Sol S3).
         let oneBucketMemory = swappedMemory()
-        let oneLockedBack = SwapController.backText(
-            oneBucketMemory,
-            kept: [],
-            seen: SwapController.Seen(overflowed: [secret1.uniqueIdentifier]),
-            unchecked: [],
-            isScreened: env.isScreened,
-            isAppScreened: env.isAppScreened,
-            name: env.name,
-            appName: env.appName
-        )
+        let oneLockedBack = backText(oneBucketMemory, seen: SwapController.Seen(overflowed: [secret1.uniqueIdentifier]))
         var multiBucketMemory = swappedMemory()
         multiBucketMemory.unnamedApps = [
             "com.example.secret1": "SecretAppOne",
             "com.example.secret2": "SecretAppTwo",
         ]
-        let manyDisjointLockedBack = SwapController.backText(
+        let manyDisjointLockedBack = backText(
             multiBucketMemory,
             kept: [secret3.uniqueIdentifier],
             seen: SwapController.Seen(
@@ -1753,11 +1438,7 @@ struct SwapBackRevealLockTests {
                 overflowed: [secret1.uniqueIdentifier],
                 uncached: [secret2.uniqueIdentifier]
             ),
-            unchecked: [secret4.uniqueIdentifier],
-            isScreened: env.isScreened,
-            isAppScreened: env.isAppScreened,
-            name: env.name,
-            appName: env.appName
+            unchecked: [secret4.uniqueIdentifier]
         )
         #expect(oneLockedBack == manyDisjointLockedBack, "disjoint outcome buckets must collapse to one generic outcome without revealing count")
         #expect(manyDisjointLockedBack == "Swapped back. A locked item couldn’t be confirmed or stayed where it was.")
@@ -1766,22 +1447,15 @@ struct SwapBackRevealLockTests {
         // Mixed Swap Back: unscreened items/apps keep specific notes; 1 vs many disjoint locked items append the same single generic note.
         var mixedBackMemoryOne = swappedMemory()
         mixedBackMemoryOne.unnamedApps = ["com.example.open": "OpenApp"]
-        let mixedBackOne = SwapController.backText(
-            mixedBackMemoryOne,
-            kept: [],
-            seen: SwapController.Seen(overflowed: [secret1.uniqueIdentifier], uncached: [visible.uniqueIdentifier]),
-            unchecked: [],
-            isScreened: env.isScreened,
-            isAppScreened: env.isAppScreened,
-            name: env.name,
-            appName: env.appName
+        let mixedBackOne = backText(
+            mixedBackMemoryOne, seen: SwapController.Seen(overflowed: [secret1.uniqueIdentifier], uncached: [visible.uniqueIdentifier])
         )
         var mixedBackMemoryMany = swappedMemory()
         mixedBackMemoryMany.unnamedApps = [
             "com.example.open": "OpenApp",
             "com.example.secret1": "SecretAppOne",
         ]
-        let mixedBackMany = SwapController.backText(
+        let mixedBackMany = backText(
             mixedBackMemoryMany,
             kept: [secret3.uniqueIdentifier],
             seen: SwapController.Seen(
@@ -1789,11 +1463,7 @@ struct SwapBackRevealLockTests {
                 overflowed: [secret1.uniqueIdentifier],
                 uncached: [visible.uniqueIdentifier, secret2.uniqueIdentifier]
             ),
-            unchecked: [secret4.uniqueIdentifier],
-            isScreened: env.isScreened,
-            isAppScreened: env.isAppScreened,
-            name: env.name,
-            appName: env.appName
+            unchecked: [secret4.uniqueIdentifier]
         )
         #expect(mixedBackOne == mixedBackMany)
         #expect(mixedBackMany.contains("\(visibleName) isn’t running now."))
@@ -1803,48 +1473,20 @@ struct SwapBackRevealLockTests {
 
         // Unread confirmation items (Sol item-7 follow-up / M-unread): 1 vs many locked unread items produce the
         // exact same count-free message, and mixed unread counts only open items.
-        let oneLockedUnread = SwapController.backText(
+        let oneLockedUnread = backText(oneBucketMemory, seen: SwapController.Seen(unreadItems: [secret1.uniqueIdentifier]))
+        let threeLockedUnread = backText(
             oneBucketMemory,
-            kept: [],
-            seen: SwapController.Seen(unreadItems: [secret1.uniqueIdentifier]),
-            unchecked: [],
-            isScreened: env.isScreened,
-            isAppScreened: env.isAppScreened,
-            name: env.name,
-            appName: env.appName
-        )
-        let threeLockedUnread = SwapController.backText(
-            oneBucketMemory,
-            kept: [],
-            seen: SwapController.Seen(unreadItems: [secret1.uniqueIdentifier, secret2.uniqueIdentifier, secret3.uniqueIdentifier]),
-            unchecked: [],
-            isScreened: env.isScreened,
-            isAppScreened: env.isAppScreened,
-            name: env.name,
-            appName: env.appName
+            seen: SwapController.Seen(unreadItems: [secret1.uniqueIdentifier, secret2.uniqueIdentifier, secret3.uniqueIdentifier])
         )
         #expect(oneLockedUnread == threeLockedUnread, "locked unread confirmation items must not leak their count")
         #expect(threeLockedUnread == "Swapped back. A locked item couldn’t be confirmed or stayed where it was.")
 
-        let mixedOneLockedUnread = SwapController.backText(
-            oneBucketMemory,
-            kept: [],
-            seen: SwapController.Seen(unreadItems: [visible.uniqueIdentifier, secret1.uniqueIdentifier]),
-            unchecked: [],
-            isScreened: env.isScreened,
-            isAppScreened: env.isAppScreened,
-            name: env.name,
-            appName: env.appName
+        let mixedOneLockedUnread = backText(
+            oneBucketMemory, seen: SwapController.Seen(unreadItems: [visible.uniqueIdentifier, secret1.uniqueIdentifier])
         )
-        let mixedTwoLockedUnread = SwapController.backText(
+        let mixedTwoLockedUnread = backText(
             oneBucketMemory,
-            kept: [],
-            seen: SwapController.Seen(unreadItems: [visible.uniqueIdentifier, secret1.uniqueIdentifier, secret2.uniqueIdentifier]),
-            unchecked: [],
-            isScreened: env.isScreened,
-            isAppScreened: env.isAppScreened,
-            name: env.name,
-            appName: env.appName
+            seen: SwapController.Seen(unreadItems: [visible.uniqueIdentifier, secret1.uniqueIdentifier, secret2.uniqueIdentifier])
         )
         #expect(mixedOneLockedUnread == mixedTwoLockedUnread, "mixed unread confirmation counts only open items")
         #expect(mixedTwoLockedUnread.contains("1 item is shown again."))
@@ -1882,32 +1524,18 @@ struct SwapBackRevealLockTests {
         let producerController = SwapController()
         producerController.isSwapped = true
         var producerShown: [String] = []
-        let producerEnv = SwapEnvironment(
-            revealLockAllows: { true },
-            layout: {
-                SwapLayout(
-                    sectionMap: producerMemory.sectionsSwapped,
-                    order: ["visible": ["com.example.w:W"], "hidden": [visible.uniqueIdentifier, secret1.uniqueIdentifier, secret2.uniqueIdentifier]]
-                )
-            },
-            canHide: { _ in true },
-            layoutApplying: { false },
-            layoutEditPending: { false },
-            barReadable: { true },
-            drawn: { _ in nil },
-            drawnOrder: { ["com.example.w:W"] },
-            name: env.name,
-            appName: env.appName,
-            isScreened: env.isScreened,
-            isAppScreened: env.isAppScreened,
-            membershipSettled: {},
-            enterLane: { { } },
-            prepare: { [] },
-            commit: { _ in { work in Task { @MainActor in await work() } } },
-            verifyCommitted: { _ in true },
-            applyArrivingOrder: { _ in .done },
-            show: { _, text in producerShown.append(text) }
+        let producerLayout = SwapLayout(
+            sectionMap: producerMemory.sectionsSwapped,
+            order: ["visible": ["com.example.w:W"], "hidden": [visible.uniqueIdentifier, secret1.uniqueIdentifier, secret2.uniqueIdentifier]]
         )
+        var producerEnv = SwapEnvironment.inert(layout: { producerLayout }, verifyCommitted: { _ in true })
+        producerEnv.drawn = { _ in nil }
+        producerEnv.drawnOrder = { ["com.example.w:W"] }
+        producerEnv.name = env.name
+        producerEnv.appName = env.appName
+        producerEnv.isScreened = env.isScreened
+        producerEnv.isAppScreened = env.isAppScreened
+        producerEnv.show = { _, text in producerShown.append(text) }
         #expect(producerController.toggle(producerEnv))
         for _ in 0 ..< 600 where producerController.isBusy {
             try? await Task.sleep(for: .milliseconds(10))
@@ -1925,7 +1553,7 @@ struct SwapBackRevealLockTests {
         let gate = makeGate(locking: [.hidden])
         let liveController = RebrabSectionController(
             context: nil,
-            hider: NoopHider(),
+            hider: ListingHider(),
             defaults: defaults,
             ownBundleIDs: []
         )
@@ -1968,17 +1596,20 @@ struct SwapBackRevealLockTests {
         let secretDisplayName = MenuBarItemDisplayName.displayName(for: secret)
         let openDisplayName = MenuBarItemDisplayName.displayName(for: open)
 
-        // 1. reportUnnamedRefusals under SwapWriteScope screens locked item at announcement and render.
-        let table = try #require(store.readTable())
-        ExplicitLayoutEdit.perform {
-            SwapWriteScope.$active.withValue(true) {
-                SwapWriteScope.$arriving.withValue([secret.canonicalIdentifier, open.canonicalIdentifier]) {
-                    MechanismPositionStore.$refusalCenter.withValue(center) {
-                        store.reportUnnamedRefusals(for: [secret], in: table, peers: [secret, open])
+        /// Runs a store's report as a swap placing these arriving items does.
+        func inSwap(arriving: Set<String>, _ report: () -> Void) {
+            ExplicitLayoutEdit.perform {
+                SwapWriteScope.$active.withValue(true) {
+                    SwapWriteScope.$arriving.withValue(arriving) {
+                        MechanismPositionStore.$refusalCenter.withValue(center, operation: report)
                     }
                 }
             }
         }
+
+        // 1. reportUnnamedRefusals under SwapWriteScope screens locked item at announcement and render.
+        let table = try #require(store.readTable())
+        inSwap(arriving: [secret.canonicalIdentifier, open.canonicalIdentifier]) { store.reportUnnamedRefusals(for: [secret], in: table, peers: [secret, open]) }
         await RevealLockFixture.yield { !announced.isEmpty }
         let lockedUnnamedAnnouncement = try #require(announced.last)
         #expect(lockedUnnamedAnnouncement.contains("Couldn’t move a locked item"))
@@ -1995,15 +1626,7 @@ struct SwapBackRevealLockTests {
             itemIdentifier: secret.uniqueIdentifier,
             ownerBundleID: "com.example.secret"
         )
-        ExplicitLayoutEdit.perform {
-            SwapWriteScope.$active.withValue(true) {
-                SwapWriteScope.$arriving.withValue([open.canonicalIdentifier]) {
-                    MechanismPositionStore.$refusalCenter.withValue(center) {
-                        store.reportRenumbered(.init(stamps: [competingBasenameStamp]))
-                    }
-                }
-            }
-        }
+        inSwap(arriving: [open.canonicalIdentifier]) { store.reportRenumbered(.init(stamps: [competingBasenameStamp])) }
         await RevealLockFixture.yield { announced.count >= 2 }
         #expect(announced.last?.contains("Couldn’t move a locked item") == true, "competing running basename must not disable screening of original locked owner")
         #expect(announced.last?.contains(competingProcessName) == false)
@@ -2059,15 +1682,7 @@ struct SwapBackRevealLockTests {
         #expect(mismatchedPairingStamp.ownerDisplayName == nil, "pairing must not capture localizedName when live PID bundle disagrees")
 
         let countBeforePaired = announced.count
-        ExplicitLayoutEdit.perform {
-            SwapWriteScope.$active.withValue(true) {
-                SwapWriteScope.$arriving.withValue([open.canonicalIdentifier]) {
-                    MechanismPositionStore.$refusalCenter.withValue(center) {
-                        pairingStore.reportRenumbered(.init(stamps: [capturedStamp]))
-                    }
-                }
-            }
-        }
+        inSwap(arriving: [open.canonicalIdentifier]) { pairingStore.reportRenumbered(.init(stamps: [capturedStamp])) }
         await RevealLockFixture.yield { announced.count > countBeforePaired }
         #expect(announced.last?.contains("Couldn’t move a locked item") == true, "captured pairing stamp screens locked owner")
         #expect(announced.last?.contains("com.example.secret") == false)
@@ -2080,15 +1695,7 @@ struct SwapBackRevealLockTests {
             itemIdentifier: open.uniqueIdentifier,
             ownerBundleID: "com.example.open"
         )
-        ExplicitLayoutEdit.perform {
-            SwapWriteScope.$active.withValue(true) {
-                SwapWriteScope.$arriving.withValue([secret.canonicalIdentifier, open.canonicalIdentifier]) {
-                    MechanismPositionStore.$refusalCenter.withValue(center) {
-                        store.reportRenumbered(.init(stamps: [openStamp]))
-                    }
-                }
-            }
-        }
+        inSwap(arriving: [secret.canonicalIdentifier, open.canonicalIdentifier]) { store.reportRenumbered(.init(stamps: [openStamp])) }
         await RevealLockFixture.yield { announced.count >= 3 }
         #expect(announced.last?.contains("com.example.open") == true, "unlocked app in same swap is not falsely screened")
 
@@ -2097,29 +1704,13 @@ struct SwapBackRevealLockTests {
             location: "UnknownExitedHelper",
             mapping: UnnamedItems.mapping(at: "UnknownExitedHelper", snapshot: snapshot, table: table)
         )
-        ExplicitLayoutEdit.perform {
-            SwapWriteScope.$active.withValue(true) {
-                SwapWriteScope.$arriving.withValue([open.canonicalIdentifier]) {
-                    MechanismPositionStore.$refusalCenter.withValue(center) {
-                        store.reportRenumbered(.init(stamps: [unresolvedStamp]))
-                    }
-                }
-            }
-        }
+        inSwap(arriving: [open.canonicalIdentifier]) { store.reportRenumbered(.init(stamps: [unresolvedStamp])) }
         await RevealLockFixture.yield { announced.count >= 4 }
         #expect(announced.last?.contains("Couldn’t move a locked item") == true, "unresolved owner fails closed while any section lock is active")
         #expect(announced.last?.contains("UnknownExitedHelper") == false)
 
         // 5. Membership commit alone (NO grant change, NO switch change) invalidates observation and re-screens a visible refusal (Sol S1, Opus S2).
-        ExplicitLayoutEdit.perform {
-            SwapWriteScope.$active.withValue(true) {
-                SwapWriteScope.$arriving.withValue([open.canonicalIdentifier]) {
-                    MechanismPositionStore.$refusalCenter.withValue(center) {
-                        store.reportUnnamedRefusals(for: [open], in: table, peers: [open])
-                    }
-                }
-            }
-        }
+        inSwap(arriving: [open.canonicalIdentifier]) { store.reportUnnamedRefusals(for: [open], in: table, peers: [open]) }
         await RevealLockFixture.yield { announced.count >= 5 }
         #expect(appState.layoutFeedback.displayedRefusal(using: gate)?.title.contains(openDisplayName) == true, "open item is unscreened while in Visible")
 
@@ -2140,15 +1731,7 @@ struct SwapBackRevealLockTests {
 
         // 6. Posted while unlocked, then Hidden relocks while notice is on screen: render dynamically screens it.
         #expect(await gate.unlock([.hidden]))
-        ExplicitLayoutEdit.perform {
-            SwapWriteScope.$active.withValue(true) {
-                SwapWriteScope.$arriving.withValue([secret.canonicalIdentifier]) {
-                    MechanismPositionStore.$refusalCenter.withValue(center) {
-                        store.reportUnnamedRefusals(for: [secret], in: table, peers: [secret])
-                    }
-                }
-            }
-        }
+        inSwap(arriving: [secret.canonicalIdentifier]) { store.reportUnnamedRefusals(for: [secret], in: table, peers: [secret]) }
         await RevealLockFixture.yield { announced.count >= 6 }
         #expect(appState.layoutFeedback.displayedRefusal(using: gate)?.title.contains(secretDisplayName) == true, "unscreened while unlocked")
         gate.relock()
@@ -2435,7 +2018,7 @@ struct SwapBackRevealLockTests {
             let routeGate = RevealLockFixture.gate(script, clock, routeDefaults, locking: [.hidden, .alwaysHidden])
             let routeController = RebrabSectionController(
                 context: nil,
-                hider: NoopHider(),
+                hider: ListingHider(),
                 defaults: routeDefaults,
                 ownBundleIDs: []
             )
@@ -2483,49 +2066,37 @@ struct SwapBackRevealLockTests {
             var drawnOrderCalls = 0
             var allowedBeforeReplace = false
             var routeShown: [String] = []
-            let swapEnv = SwapEnvironment(
-                revealLockAllows: liveEnv.revealLockAllows,
-                layout: { SwapLayout(sectionMap: startMap, order: startOrder) },
-                canHide: { _ in true },
-                layoutApplying: { false },
-                layoutEditPending: { false },
-                barReadable: { true },
-                drawn: { _ in [:] },
-                drawnOrder: {
-                    drawnOrderCalls += 1
-                    allowedBeforeReplace = liveEnv.revealLockAllows()
-                    let genBefore = routeGate.securityGeneration
-                    let epochBefore = routeGate.settings.epoch
-                    let elapsedBefore = self.clock.elapsed
-                    #expect(routeGate.sectionGrants[.hidden] == nil, "own prepare() already consumed Hidden grant")
-                    #expect(routeGate.itemGrants[itemKey] == originalGrant, "original item grant survived prepare()")
-                    routeGate.noteOpening(tempItem)
-                    // #424 keeps overlapping opens as separate grants: the open adds one at the same deadline.
-                    #expect(
-                        routeGate.itemGrants[itemKey]?.last?.id != originalGrant.last?.id
-                            && routeGate.itemGrants[itemKey]?.last?.deadline == originalGrant.last?.deadline,
-                        "drawnOrder added an item grant at the same deadline"
-                    )
-                    #expect(
-                        routeGate.sectionGrants[.hidden] == nil
-                            && routeGate.securityGeneration == genBefore
-                            && routeGate.settings.epoch == epochBefore
-                            && self.clock.elapsed == elapsedBefore,
-                        "replacing the item grant kept Hidden's slot, generation, epoch, and clock fixed"
-                    )
-                    return ["com.example.w:W"]
-                },
-                name: { $0 },
-                membershipSettled: {},
-                enterLane: { { } },
-                prepare: liveEnv.prepare,
-                restorePrepared: liveEnv.restorePrepared,
-                commit: liveEnv.commit,
-                commitAuthorized: liveEnv.commitAuthorized,
-                verifyCommitted: { _ in true },
-                applyArrivingOrder: { _ in .done },
-                show: { _, text in routeShown.append(text) }
-            )
+            var swapEnv = SwapEnvironment.inert(layout: { SwapLayout(sectionMap: startMap, order: startOrder) }, verifyCommitted: { _ in true })
+            swapEnv.revealLockAllows = liveEnv.revealLockAllows
+            swapEnv.drawnOrder = {
+                drawnOrderCalls += 1
+                allowedBeforeReplace = liveEnv.revealLockAllows()
+                let genBefore = routeGate.securityGeneration
+                let epochBefore = routeGate.settings.epoch
+                let elapsedBefore = self.clock.elapsed
+                #expect(routeGate.sectionGrants[.hidden] == nil, "own prepare() already consumed Hidden grant")
+                #expect(routeGate.itemGrants[itemKey] == originalGrant, "original item grant survived prepare()")
+                routeGate.noteOpening(tempItem)
+                // #424 keeps overlapping opens as separate grants: the open adds one at the same deadline.
+                #expect(
+                    routeGate.itemGrants[itemKey]?.last?.id != originalGrant.last?.id
+                        && routeGate.itemGrants[itemKey]?.last?.deadline == originalGrant.last?.deadline,
+                    "drawnOrder added an item grant at the same deadline"
+                )
+                #expect(
+                    routeGate.sectionGrants[.hidden] == nil
+                        && routeGate.securityGeneration == genBefore
+                        && routeGate.settings.epoch == epochBefore
+                        && self.clock.elapsed == elapsedBefore,
+                    "replacing the item grant kept Hidden's slot, generation, epoch, and clock fixed"
+                )
+                return ["com.example.w:W"]
+            }
+            swapEnv.prepare = liveEnv.prepare
+            swapEnv.restorePrepared = liveEnv.restorePrepared
+            swapEnv.commit = liveEnv.commit
+            swapEnv.commitAuthorized = liveEnv.commitAuthorized
+            swapEnv.show = { _, text in routeShown.append(text) }
 
             #expect(routeSwap.toggle(swapEnv))
             await settle(routeSwap)

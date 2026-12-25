@@ -232,8 +232,6 @@ struct BarSettlingHoldTests {
 @Suite("Bar settling restriction and native bar holds")
 struct BarSettlingRestrictionHoldTests {
     private let clock = TestClock()
-    /// A store of each test's own, so a manager's failure ledger never writes the global one, and the suite needn't
-    /// hold the scratch gate (#217).
     private let suites = ScratchSuites(prefix: "BarSettlingRestrictionHold")
 
     private func makeSettling() -> BarSettling {

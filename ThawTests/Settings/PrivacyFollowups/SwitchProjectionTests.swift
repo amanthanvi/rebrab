@@ -17,18 +17,9 @@ import Testing
 struct SwitchProjectionTests {
     typealias Link = ApprovalsSettingsLink
 
-    private final nonisolated class SwitchWriteStore: UserDefaults {
-        let switchWrites = Mutex(0)
-
-        override func set(_ value: Any?, forKey key: String) {
-            if key == Defaults.Key.settingsURIEnabled.rawValue { switchWrites.withLock { $0 += 1 } }
-            super.set(value, forKey: key)
-        }
-    }
-
-    private func withCountingStore(_ body: (SwitchWriteStore) throws -> Void) throws {
+    private func withCountingStore(_ body: (PrivacyApprovalCoordinatorTests.SwitchWriteStore) throws -> Void) throws {
         let name = ScratchDefaults.name("SwitchProjection")
-        let store = try #require(SwitchWriteStore(suiteName: name))
+        let store = try #require(PrivacyApprovalCoordinatorTests.SwitchWriteStore(suiteName: name))
         let previous = Defaults.store
         Defaults.store = store
         defer {

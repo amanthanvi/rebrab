@@ -79,8 +79,6 @@ import Testing
         #expect(!after.raw.contains { $0.key != key("K").rawValue && $0.value.number == after[key("K")] })
     }
 
-    // MARK: Round 5
-
     /// B1 (Opus): a key not in the snapshot attaches to an untouched snapshot neighbour, not to one Rebrab moved.
     @Test func newKeyDoesNotFollowAMovedNeighbour() throws {
         let (preferences, store, directory) = makeStore(table(["A": 400, "B": 300, "C": 250, "D": 200]))
