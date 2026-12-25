@@ -157,8 +157,11 @@ struct TestingScopeRestoreEntryPointTests {
         preferences.externalRead(PositionTable.preferenceKey, in: .menuBar(home: "/nonexistent"))?.dictionaryValue?[key.rawValue]?.number
     }
 
-    @Test("Under no scope, Restore and Quit puts the order table back and quits, as it always did")
-    func unscopedRestoreAndQuitRestoresTheTable() async throws {
+    @Test(
+        "Restore and Quit puts the order table back and quits; under a scope it leaves the table and stays running, with no alert to block a scripted session",
+        arguments: [nil, ["com.example.fixture"]] as [Set<String>?]
+    )
+    func restoreAndQuitWithATable(scope: Set<String>?) async throws {
         let (control, preferences, directory, key) = try tableFixture()
         defer { try? FileManager.default.removeItem(at: directory) }
         let suites = ScratchSuites(prefix: "TestingScopeRestoreEntryPointTests")
@@ -169,32 +172,12 @@ struct TestingScopeRestoreEntryPointTests {
         session.presentRestoreFailure = { shown.append($0) }
         session.runningApplicationsForCoexistence = { [] }
 
-        await session.restoreAndQuit()
+        await TestingWriteScope.$locations.withValue(scope) { await session.restoreAndQuit() }
 
-        #expect(shown.isEmpty, "\(shown)")
-        #expect(quit)
-        #expect(tableValue(key, in: preferences) == 50, "the order is back")
-        #expect(try control.journal.load().table.isEmpty)
-    }
-
-    @Test("Under a scope the same Restore and Quit leaves the table and stays running, with no alert to block a scripted session")
-    func scopedRestoreAndQuitStays() async throws {
-        let (control, preferences, directory, key) = try tableFixture()
-        defer { try? FileManager.default.removeItem(at: directory) }
-        let suites = ScratchSuites(prefix: "TestingScopeRestoreEntryPointTests")
-        let session = MenuBarControlSession(mechanism: MenuBarMechanism(testing: control, modeDefaults: suites.store()))
-        var quit = false
-        var shown: [[String]] = []
-        session.terminate = { quit = true }
-        session.presentRestoreFailure = { shown.append($0) }
-        session.runningApplicationsForCoexistence = { [] }
-
-        await TestingWriteScope.$locations.withValue(["com.example.fixture"]) { await session.restoreAndQuit() }
-
-        #expect(!quit)
         #expect(shown.isEmpty, "a scoped copy logs why it stays and shows no modal: \(shown)")
-        #expect(tableValue(key, in: preferences) == 100, "no order was written")
-        #expect(try !control.journal.load().table.isEmpty, "and the journal is kept")
+        #expect(quit == (scope == nil))
+        #expect(tableValue(key, in: preferences) == (scope == nil ? 50 : 100), "the order is back, or under a scope never written")
+        #expect(try control.journal.load().table.isEmpty == (scope == nil), "under a scope the journal is kept")
     }
 
     @Test("Under a scope, Restore and Quit with nothing but the scoped app's hide to undo does quit")

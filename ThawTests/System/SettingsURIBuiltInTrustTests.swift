@@ -58,28 +58,24 @@ struct SettingsURIBuiltInTrustTests {
 
     @Test("A built-in sender passes the gate without being in the approved list", .scratchDefaults)
     func builtInSenderSkipsTheWhitelist() {
-        withPrivateSettingsChangeCenter {
-            let floeSender = sender(floe, team: "TEAM")
-            #expect(SettingsURIHandler.getWhitelist().isEmpty)
-            #expect(SettingsURIHandler.isWhitelisted(sender: floeSender) { $0.bundleIdentifier == floe })
-            #expect(!SettingsURIHandler.isWhitelisted(sender: floeSender) { _ in false })
-            #expect(SettingsURIHandler.getWhitelist().isEmpty, "Built-in trust is not remembered as an approval")
-        }
+        let floeSender = sender(floe, team: "TEAM")
+        #expect(SettingsURIHandler.getWhitelist().isEmpty)
+        #expect(SettingsURIHandler.isWhitelisted(sender: floeSender) { $0.bundleIdentifier == floe })
+        #expect(!SettingsURIHandler.isWhitelisted(sender: floeSender) { _ in false })
+        #expect(SettingsURIHandler.getWhitelist().isEmpty, "Built-in trust is not remembered as an approval")
     }
 
     @Test("A sender with no identity is refused before built-in trust is consulted", .scratchDefaults)
     func unidentifiedSenderNeverReachesBuiltInTrust() {
-        withPrivateSettingsChangeCenter {
-            var consulted = false
-            for candidate in [nil, sender("", team: "TEAM")] {
-                let allowed = SettingsURIHandler.isWhitelisted(sender: candidate) { _ in
-                    consulted = true
-                    return true
-                }
-                #expect(!allowed)
+        var consulted = false
+        for candidate in [nil, sender("", team: "TEAM")] {
+            let allowed = SettingsURIHandler.isWhitelisted(sender: candidate) { _ in
+                consulted = true
+                return true
             }
-            #expect(!consulted)
+            #expect(!allowed)
         }
+        #expect(!consulted)
     }
 
     @Test("Something that is not a signed app has no team")

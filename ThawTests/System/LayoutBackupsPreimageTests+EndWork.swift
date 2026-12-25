@@ -27,15 +27,6 @@ extension LayoutBackupsPreimageTests {
         }
     }
 
-    /// Waits at most 5 s for condition.
-    func eventually(_ condition: () -> Bool) async -> Bool {
-        let deadline = ContinuousClock.now.advanced(by: .seconds(5))
-        while !condition(), ContinuousClock.now < deadline {
-            try? await Task.sleep(for: .milliseconds(5))
-        }
-        return condition()
-    }
-
     /// A profile apply that runs until released: the coordinator's own request path.
     @MainActor
     final class HeldApply {
@@ -74,14 +65,14 @@ extension LayoutBackupsPreimageTests {
         let lane = LayoutApplyReport.LaneRefusal()
         let finished = Finished()
         Task { finished.finish(await run(repair, world, requests: requests, lane: lane)) }
-        #expect(await eventually { settling.endWorkWaiterCountForTesting == 1 }, "it waits for the end work")
+        #expect(try await eventually { settling.endWorkWaiterCountForTesting == 1 }, "it waits for the end work")
         #expect(requests.reasons.isEmpty && !finished.done, "no backup before the end work ends")
         // Other end work begins and ends: the wait wakes, checks again and waits on for the end work it awaits.
         settling.endEndWork(settling.beginEndWork())
-        #expect(await eventually { settling.endWorkWaiterCountForTesting == 1 }, "woken by other end work, it waits on")
+        #expect(try await eventually { settling.endWorkWaiterCountForTesting == 1 }, "woken by other end work, it waits on")
         #expect(requests.reasons.isEmpty && !finished.done, "still no backup while the end work it awaits runs")
         settling.endEndWork(endWork)
-        #expect(await eventually { finished.done })
+        #expect(try await eventually { finished.done })
         let wentOn: LayoutBackups.RestoreError = repair == .restore ? .cancelled : .tradedBack(then: .cancelled)
         #expect(finished.error == wentOn, "it went on to the apply, which the test refuses")
         #expect(requests.reasons == [repair.reason])
@@ -101,12 +92,12 @@ extension LayoutBackupsPreimageTests {
         let lane = LayoutApplyReport.LaneRefusal()
         let finished = Finished()
         Task { finished.finish(await run(repair, world, requests: LayoutBackups.BackupRequests(), lane: lane)) }
-        #expect(await eventually { settling.endWorkWaiterCountForTesting == 1 })
+        #expect(try await eventually { settling.endWorkWaiterCountForTesting == 1 })
         // One turn: the end work it waits for ends, and another begins.
         settling.endEndWork(first)
         let second = settling.beginEndWork()
         defer { settling.endEndWork(second) }
-        #expect(await eventually { finished.done })
+        #expect(try await eventually { finished.done })
         #expect(finished.error == .layoutChangedBeforeApply, "refused before the stops: nothing stopped to name")
         #expect(lane.sources.isEmpty, "no apply reached the lane")
         #expect(world.appState.profileManager.applyCoordinator.cancel(), "the profile apply still ran")
@@ -123,11 +114,11 @@ extension LayoutBackupsPreimageTests {
         let busy = try #require(await manager.repairs.enter(.standInMerge, priority: .user))
         let finished = Finished()
         Task { finished.finish(await run(repair, world, requests: LayoutBackups.BackupRequests(), lane: LayoutApplyReport.LaneRefusal())) }
-        #expect(await eventually { manager.repairs.lane.queued.contains(.profileLayoutApply) }, "it waits for the lane")
+        #expect(try await eventually { manager.repairs.lane.queued.contains(.profileLayoutApply) }, "it waits for the lane")
         let endWork = manager.barSettling.beginEndWork()
         defer { manager.barSettling.endEndWork(endWork) }
         manager.repairs.leave(busy)
-        #expect(await eventually { finished.done })
+        #expect(try await eventually { finished.done })
         #expect(finished.error == .layoutChangedBeforeApply, "refused in the lane, before any trade back or apply")
         expectNothingChanged(world, record: record)
     }
@@ -144,7 +135,7 @@ extension LayoutBackupsPreimageTests {
         let lane = LayoutApplyReport.LaneRefusal()
         let finished = Finished()
         Task { finished.finish(await run(.rebuild, world, preflight: { try preflight.check() }, requests: LayoutBackups.BackupRequests(), lane: lane)) }
-        #expect(await eventually { finished.done })
+        #expect(try await eventually { finished.done })
         #expect(finished.error == .tradedBack(then: .layoutChangedBeforeApply))
         #expect(lane.sources.isEmpty, "no apply reached the lane")
         expectTradedBack(world)

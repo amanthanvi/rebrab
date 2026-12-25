@@ -17,6 +17,8 @@ import ThawCapture
 @MainActor
 @Suite("Permission mirror", .serialized, .scratchDefaults)
 struct PermissionMirrorTests {
+    private let suites = ScratchSuites(prefix: "PermissionMirrorTests")
+
     @Test("The status topic carries both grants and the notices, and the settings process takes them")
     func roundTrip() throws {
         let link = Link(appTrusted: true)
@@ -95,9 +97,7 @@ struct PermissionMirrorTests {
         try FileManager.default.createDirectory(at: stateDir, withIntermediateDirectories: true)
         try FileManager.default.createDirectory(at: homeDir, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: root) }
-        let defaultsSuite = ScratchDefaults.name("PermMirrorMechanism")
-        let scratchDefaults = try #require(UserDefaults(suiteName: defaultsSuite))
-        defer { ScratchDefaults.remove(defaultsSuite) }
+        let scratchDefaults = suites.store()
 
         let mechanism = MenuBarMechanism(
             testing: MenuBarController(
@@ -194,9 +194,7 @@ struct PermissionMirrorTests {
         try FileManager.default.createDirectory(at: scratchSupport, withIntermediateDirectories: true)
         try FileManager.default.createDirectory(at: homeDir, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: root) }
-        let defaultsSuite = ScratchDefaults.name("ChildPermBoundary")
-        let scratchDefaults = try #require(UserDefaults(suiteName: defaultsSuite))
-        defer { ScratchDefaults.remove(defaultsSuite) }
+        let scratchDefaults = suites.store()
 
         // 1. Mechanism boundary: rooted strictly in scratchSupport (never ~/Library/Application Support) with fake picker and fixed FDA.
         let childMechanism = MenuBarMechanism(

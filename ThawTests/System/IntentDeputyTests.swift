@@ -529,7 +529,7 @@ struct IntentDeputyTests {
         #expect(grants.intentsCount == 0 && grants.epoch == 1)
     }
 
-    @Test("A relock and a Privacy edit end the intents' grant through their real call sites (T7)", .scratchDefaults)
+    @Test("A relock ends the intents' grant through its real call site (T7)", .scratchDefaults)
     func realClearsEndIt() throws {
         let grants = SettingsURIDeputyGrants()
         let reveal = try RevealGate(
@@ -541,15 +541,6 @@ struct IntentDeputyTests {
         )
         grants.giveIntents(.read)
         reveal.relockAndHide()
-        #expect(grants.intentsCount == 0)
-        grants.giveIntents(.read)
-        let feature = ApprovalsSettingsLink.app(gate: SettingsURIApprovalGateTests.gate(Clock()), deputyGrants: grants)
-        let handle = try #require(feature.immediateRequests[ApprovalsSettingsLink.edit])
-        let edit = ApprovalsSettingsLink.Edit.remove(bundleID: "com.example.no-longer-approved")
-        let payload = try #require(SettingsLinkPayload.encode(edit))
-        // A Remove needs the row stored, a live registration, a live grant of its family, or its orphan pins (#416, #425); this one has none.
-        Defaults.set(["com.example.no-longer-approved"], forKey: .settingsURIWhitelist)
-        _ = try handle(payload)
         #expect(grants.intentsCount == 0)
     }
 

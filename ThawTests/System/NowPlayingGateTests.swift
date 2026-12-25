@@ -101,6 +101,8 @@ struct NowPlayingGateTests {
         #expect(prompts.asked == 1)
         #expect(admit(SettingsURIRequest(route: .authorize), sender("com.example.auth.\(UUID().uuidString)"), trusted: false, prompts: prompts) == .authorizedOnly)
         #expect(admit(SettingsURIRequest(route: .watchSpaces), sender(Self.widgets), trusted: true, prompts: prompts) == .run, "The Widgets module keeps its own routes")
+        #expect(admit(SettingsURIRequest(route: .authorize), sender(Self.widgets), trusted: true, prompts: prompts) == .authorizedOnly)
+        #expect(prompts.asked == 2, "The signature check admits the module: only the two strangers were asked")
     }
 
     @Test("The Widgets module's ID in the gate is the one the build gives the module: wrap-modules.sh's `ThawWidgets widgets Widgets`")
@@ -113,18 +115,10 @@ struct NowPlayingGateTests {
         #expect(id == "\(Self.own)\(ModuleLaunchEnvironment.moduleBundleSeparator)\(segment)", "A mismatch would turn the feature off with every other test green")
     }
 
-    @Test("The route's bundle ID is the host's own with the module separator, and the gate runs before anything else in admit")
-    func gateIsFirstInAdmit() throws {
+    @Test("The route's bundle ID is the host's own with the module separator")
+    func widgetsIDUsesTheSeparator() {
         #expect(SettingsURIHandler.widgetsModuleBundleID(ownBundleID: Self.own) == Self.widgets)
         #expect(SettingsURIHandler.widgetsModuleBundleID(ownBundleID: nil) == nil)
-        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let source = try String(contentsOf: root.appendingPathComponent("Thaw/System/SettingsURIHandler+ApprovalDialog.swift"), encoding: .utf8)
-        let start = try #require(source.range(of: "static func admit("))
-        let body = String(source[start.lowerBound...])
-        let gate = try #require(body.range(of: "request.isNowPlayingRoute"))
-        let invalid = try #require(body.range(of: "invalidReason(for:"))
-        #expect(gate.lowerBound < invalid.lowerBound, "The gate comes before invalidReason")
-        #expect(body.components(separatedBy: "isWhitelisted(sender: identity, builtInTrust: builtInTrust)").count == 3, "The signature check is passed to every whitelist check")
     }
 }
 

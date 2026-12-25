@@ -95,7 +95,6 @@ nonisolated enum PublicLogPrivacyScanner {
         "operation",
         "outcome",
         "route.access",
-        "access",
         "section",
         "mergedSection",
         "command?.section",
@@ -105,10 +104,6 @@ nonisolated enum PublicLogPrivacyScanner {
 
     private static let allowedSectionLogStringBases: Set<String> = [
         "section",
-        "sourceSection",
-        "destinationSection",
-        "targetSection",
-        "menuBarSection",
     ]
 
     private static let allowedNumericIdentifiers: Set<String> = [
@@ -121,8 +116,6 @@ nonisolated enum PublicLogPrivacyScanner {
     ]
 
     private static let allowedBoolIdentifiers: Set<String> = [
-        "true",
-        "false",
         "boolValue",
         "previousBool",
         "updatedBool",
@@ -366,7 +359,7 @@ nonisolated enum PublicLogPrivacyScanner {
         receiver: String,
         isOSLogger: Bool
     ) -> [PublicLogPrivacyViolation] {
-        let firstArgRange = firstTopLevelArgumentRange(in: innerBytes)
+        let firstArgRange = 0 ..< splitTopLevelCommas(String(decoding: innerBytes, as: UTF8.self))[0].utf8.count
         let trimmed = trimWhitespaceRange(innerBytes, range: firstArgRange)
         let argLine = lineNumber(forByteOffset: baseOffset + trimmed.lowerBound, lineStarts: lineStarts)
         let argString = String(decoding: innerBytes[trimmed], as: UTF8.self)
@@ -710,6 +703,37 @@ private extension PublicLogPrivacyScanner {
         return min(bytes.count, afterHashes + 1)
     }
 
+    /// Steps past what belongs to a string literal at i: its quotes, its text or a byte of an interpolation in it. Nil where
+    /// i is code outside every string.
+    static func advancePastString(_ bytes: [UInt8], at i: Int, stack: inout [StringContext]) -> Int? {
+        if var top = stack.last, !top.inInterpolation {
+            if let next = advanceInsideString(bytes, at: i, context: &top) {
+                stack[stack.count - 1] = top
+                return next
+            }
+            if let closeEnd = matchStringClose(bytes, at: i, hashes: top.hashes, isMultiline: top.isMultiline) {
+                stack.removeLast()
+                return closeEnd
+            }
+            return i + 1
+        }
+        if let (ctx, endOffset) = matchStringOpen(bytes, at: i) {
+            stack.append(ctx)
+            return endOffset
+        }
+        guard var top = stack.last else { return nil }
+        if bytes[i] == 0x28 {
+            top.interpolationParenDepth += 1
+        } else if bytes[i] == 0x29 {
+            top.interpolationParenDepth -= 1
+            if top.interpolationParenDepth == 0 {
+                top.inInterpolation = false
+            }
+        }
+        stack[stack.count - 1] = top
+        return i + 1
+    }
+
     static func matchBalancedParenthesis(in bytes: [UInt8], openAt start: Int) -> Int? {
         guard start < bytes.count, bytes[start] == 0x28 else { return nil }
         var depth = 1
@@ -717,38 +741,8 @@ private extension PublicLogPrivacyScanner {
         var stack: [StringContext] = []
 
         while i < bytes.count {
-            if var top = stack.last, !top.inInterpolation {
-                if let next = advanceInsideString(bytes, at: i, context: &top) {
-                    stack[stack.count - 1] = top
-                    i = next
-                    continue
-                }
-                if let closeEnd = matchStringClose(bytes, at: i, hashes: top.hashes, isMultiline: top.isMultiline) {
-                    stack.removeLast()
-                    i = closeEnd
-                    continue
-                }
-                i += 1
-                continue
-            }
-
-            if let (ctx, endOffset) = matchStringOpen(bytes, at: i) {
-                stack.append(ctx)
-                i = endOffset
-                continue
-            }
-            if var top = stack.last, top.inInterpolation {
-                if bytes[i] == 0x28 {
-                    top.interpolationParenDepth += 1
-                    stack[stack.count - 1] = top
-                } else if bytes[i] == 0x29 {
-                    top.interpolationParenDepth -= 1
-                    if top.interpolationParenDepth == 0 {
-                        top.inInterpolation = false
-                    }
-                    stack[stack.count - 1] = top
-                }
-                i += 1
+            if let next = advancePastString(bytes, at: i, stack: &stack) {
+                i = next
                 continue
             }
             if bytes[i] == 0x28 {
@@ -801,61 +795,6 @@ private extension PublicLogPrivacyScanner {
         return .unbalanced
     }
 
-    static func firstTopLevelArgumentRange(in bytes: [UInt8]) -> Range<Int> {
-        var i = 0
-        var paren = 0
-        var bracket = 0
-        var brace = 0
-        var stack: [StringContext] = []
-
-        while i < bytes.count {
-            if var top = stack.last, !top.inInterpolation {
-                if let next = advanceInsideString(bytes, at: i, context: &top) {
-                    stack[stack.count - 1] = top
-                    i = next
-                    continue
-                }
-                if let closeEnd = matchStringClose(bytes, at: i, hashes: top.hashes, isMultiline: top.isMultiline) {
-                    stack.removeLast()
-                    i = closeEnd
-                    continue
-                }
-                i += 1
-                continue
-            }
-            if let (ctx, endOffset) = matchStringOpen(bytes, at: i) {
-                stack.append(ctx)
-                i = endOffset
-                continue
-            }
-            if var top = stack.last, top.inInterpolation {
-                if bytes[i] == 0x28 {
-                    top.interpolationParenDepth += 1
-                    stack[stack.count - 1] = top
-                } else if bytes[i] == 0x29 {
-                    top.interpolationParenDepth -= 1
-                    if top.interpolationParenDepth == 0 { top.inInterpolation = false }
-                    stack[stack.count - 1] = top
-                }
-                i += 1
-                continue
-            }
-            switch bytes[i] {
-            case 0x28: paren += 1
-            case 0x29: paren -= 1
-            case 0x5B: bracket += 1
-            case 0x5D: bracket -= 1
-            case 0x7B: brace += 1
-            case 0x7D: brace -= 1
-            case 0x2C where paren == 0 && bracket == 0 && brace == 0:
-                return 0 ..< i
-            default: break
-            }
-            i += 1
-        }
-        return 0 ..< bytes.count
-    }
-
     static func trimWhitespaceRange(_ bytes: [UInt8], range: Range<Int>) -> Range<Int> {
         var lo = range.lowerBound
         var hi = range.upperBound
@@ -879,33 +818,8 @@ private extension PublicLogPrivacyScanner {
         var stack: [StringContext] = []
 
         while i < bytes.count {
-            if var top = stack.last, !top.inInterpolation {
-                if let next = advanceInsideString(bytes, at: i, context: &top) {
-                    stack[stack.count - 1] = top
-                    i = next
-                    continue
-                }
-                if let closeEnd = matchStringClose(bytes, at: i, hashes: top.hashes, isMultiline: top.isMultiline) {
-                    stack.removeLast()
-                    i = closeEnd
-                    continue
-                }
-                i += 1
-                continue
-            }
-            if let (ctx, endOffset) = matchStringOpen(bytes, at: i) {
-                stack.append(ctx)
-                i = endOffset
-                continue
-            }
-            if var top = stack.last, top.inInterpolation {
-                if bytes[i] == 0x28 { top.interpolationParenDepth += 1; stack[stack.count - 1] = top }
-                else if bytes[i] == 0x29 {
-                    top.interpolationParenDepth -= 1
-                    if top.interpolationParenDepth == 0 { top.inInterpolation = false }
-                    stack[stack.count - 1] = top
-                }
-                i += 1
+            if let next = advancePastString(bytes, at: i, stack: &stack) {
+                i = next
                 continue
             }
             switch bytes[i] {
@@ -975,33 +889,8 @@ private extension PublicLogPrivacyScanner {
         var ternaryDepth = 0
 
         while i < bytes.count {
-            if var top = stack.last, !top.inInterpolation {
-                if let next = advanceInsideString(bytes, at: i, context: &top) {
-                    stack[stack.count - 1] = top
-                    i = next
-                    continue
-                }
-                if let closeEnd = matchStringClose(bytes, at: i, hashes: top.hashes, isMultiline: top.isMultiline) {
-                    stack.removeLast()
-                    i = closeEnd
-                    continue
-                }
-                i += 1
-                continue
-            }
-            if let (ctx, endOffset) = matchStringOpen(bytes, at: i) {
-                stack.append(ctx)
-                i = endOffset
-                continue
-            }
-            if var top = stack.last, top.inInterpolation {
-                if bytes[i] == 0x28 { top.interpolationParenDepth += 1; stack[stack.count - 1] = top }
-                else if bytes[i] == 0x29 {
-                    top.interpolationParenDepth -= 1
-                    if top.interpolationParenDepth == 0 { top.inInterpolation = false }
-                    stack[stack.count - 1] = top
-                }
-                i += 1
+            if let next = advancePastString(bytes, at: i, stack: &stack) {
+                i = next
                 continue
             }
             if bytes[i] == 0x28 { paren += 1; i += 1; continue }
@@ -1039,12 +928,7 @@ private extension PublicLogPrivacyScanner {
         var paren = 0
         var stack: [StringContext] = []
         while i + 1 < bytes.count {
-            if var top = stack.last, !top.inInterpolation {
-                if let next = advanceInsideString(bytes, at: i, context: &top) { stack[stack.count - 1] = top; i = next; continue }
-                if let closeEnd = matchStringClose(bytes, at: i, hashes: top.hashes, isMultiline: top.isMultiline) { stack.removeLast(); i = closeEnd; continue }
-                i += 1; continue
-            }
-            if let (ctx, endOffset) = matchStringOpen(bytes, at: i) { stack.append(ctx); i = endOffset; continue }
+            if let next = advancePastString(bytes, at: i, stack: &stack) { i = next; continue }
             if bytes[i] == 0x28 { paren += 1 }
             else if bytes[i] == 0x29 { paren -= 1 }
             else if paren == 0, bytes[i] == 0x3F, bytes[i + 1] == 0x3F {
@@ -1064,12 +948,7 @@ private extension PublicLogPrivacyScanner {
         var stack: [StringContext] = []
         var found: (String, String)?
         while i + 1 < bytes.count {
-            if var top = stack.last, !top.inInterpolation {
-                if let next = advanceInsideString(bytes, at: i, context: &top) { stack[stack.count - 1] = top; i = next; continue }
-                if let closeEnd = matchStringClose(bytes, at: i, hashes: top.hashes, isMultiline: top.isMultiline) { stack.removeLast(); i = closeEnd; continue }
-                i += 1; continue
-            }
-            if let (ctx, endOffset) = matchStringOpen(bytes, at: i) { stack.append(ctx); i = endOffset; continue }
+            if let next = advancePastString(bytes, at: i, stack: &stack) { i = next; continue }
             if bytes[i] == 0x28 { paren += 1 }
             else if bytes[i] == 0x29 { paren -= 1 }
             else if paren == 0,
@@ -1094,12 +973,7 @@ private extension PublicLogPrivacyScanner {
         var paren = 0
         var stack: [StringContext] = []
         while i < bytes.count {
-            if var top = stack.last, !top.inInterpolation {
-                if let next = advanceInsideString(bytes, at: i, context: &top) { stack[stack.count - 1] = top; i = next; continue }
-                if let closeEnd = matchStringClose(bytes, at: i, hashes: top.hashes, isMultiline: top.isMultiline) { stack.removeLast(); i = closeEnd; continue }
-                i += 1; continue
-            }
-            if let (ctx, endOffset) = matchStringOpen(bytes, at: i) { stack.append(ctx); i = endOffset; continue }
+            if let next = advancePastString(bytes, at: i, stack: &stack) { i = next; continue }
             if bytes[i] == 0x28 { paren += 1 }
             else if bytes[i] == 0x29 { paren -= 1 }
             else if paren == 0,
