@@ -55,8 +55,6 @@ private final class HUDExchange<Answer: Sendable>: @unchecked Sendable {
         case answered(Answer)
         /// The writer gave up before the body started.
         case abandoned
-        /// The writer gave up while the body ran.
-        case abandonedWhileRunning
     }
 
     private let lock = NSLock()
@@ -87,8 +85,7 @@ private final class HUDExchange<Answer: Sendable>: @unchecked Sendable {
             case .waiting, .abandoned:
                 state = .abandoned
                 return .noAnswer
-            case .running, .abandonedWhileRunning:
-                state = .abandonedWhileRunning
+            case .running:
                 return .late
             }
         }

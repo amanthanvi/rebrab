@@ -57,8 +57,6 @@ public struct AdapterCodeCheck: Sendable {
             guard let framework = command.framework else {
                 throw AdapterCodeCheckError(subject: "the command", reason: "names no framework")
             }
-            // Perl must run the fixed prologue, then the checked framework's own script
-            // against that framework.
             let leading = AdapterCommand.leadingArguments(framework: framework)
             guard Array(command.arguments.prefix(leading.count)) == leading else {
                 throw AdapterCodeCheckError(subject: "the command", reason: "doesn't run the checked framework's script")

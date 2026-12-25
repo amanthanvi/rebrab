@@ -33,6 +33,7 @@ final class IslandHostingView: NSHostingView<IslandView> {
 
     required init(rootView: IslandView) {
         super.init(rootView: rootView)
+        sizingOptions = []
     }
 
     @available(*, unavailable)
@@ -181,15 +182,5 @@ final class IslandHostingView: NSHostingView<IslandView> {
     /// pointer is.
     @objc func islandRecheckPointer(_: Any?) {
         onPointer?(hoverContains(window.map { $0.convertPoint(fromScreen: NSEvent.mouseLocation) } ?? .zero))
-    }
-}
-
-extension NSHostingView {
-    /// For a hosting view that fills a window whose owner sets its frame: the view stops sizing
-    /// the window too. The app has the same helper (RebrabHUD); this copy stays internal to
-    /// NotchIsland so the two never clash.
-    func leavingSizeToItsWindow() -> Self {
-        sizingOptions = []
-        return self
     }
 }

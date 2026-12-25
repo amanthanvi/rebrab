@@ -92,12 +92,6 @@ public struct PlayerAnnouncement: Equatable, Sendable {
     public var track: NowPlayingTrack?
     public var isPlaying: Bool
 
-    public init(player: ScriptedPlayer, track: NowPlayingTrack?, isPlaying: Bool) {
-        self.player = player
-        self.track = track
-        self.isPlaying = isPlaying
-    }
-
     /// The only fields kept from a notification: `Name`, `Artist`, `Album`, `Player State`,
     /// the length as Music's `Total Time` or Spotify's `Duration` (milliseconds), and
     /// Spotify's `Playback Position` (seconds).

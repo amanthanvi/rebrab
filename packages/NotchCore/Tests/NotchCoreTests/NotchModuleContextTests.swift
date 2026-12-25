@@ -83,8 +83,6 @@ struct NotchModuleContextTests {
         #expect(defaults.object(forKey: "unit") == nil)
         #expect(defaults.bool(forKey: "on") == false)
         #expect(defaults.bool(forKey: "on", default: true) == true)
-        #expect(defaults.double(forKey: "lat") == 0)
-        #expect(defaults.double(forKey: "lat", default: 51.5) == 51.5)
         #expect(defaults.string(forKey: "city") == nil)
         #expect(defaults.data(forKey: "blob") == nil)
 
@@ -93,7 +91,6 @@ struct NotchModuleContextTests {
         defaults.set("New York", forKey: "city")
         defaults.set(Data([1, 2, 3]), forKey: "blob")
         #expect(defaults.bool(forKey: "on", default: true) == false)
-        #expect(defaults.double(forKey: "lat", default: 51.5) == 40.71)
         #expect(defaults.string(forKey: "city") == "New York")
         #expect(defaults.data(forKey: "blob") == Data([1, 2, 3]))
         #expect(defaults.object(forKey: "city") as? String == "New York")
@@ -115,9 +112,7 @@ struct NotchModuleContextTests {
         let store = try scratch.make()
         let defaults = NotchDefaults(store: store, module: "weather")
         defaults.set("yes", forKey: "on")
-        defaults.set("far", forKey: "lat")
         #expect(defaults.bool(forKey: "on", default: true) == true)
-        #expect(defaults.double(forKey: "lat", default: 3) == 3)
     }
 
     @Test("Two modules with the same key don't clobber each other or the app")

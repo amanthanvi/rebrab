@@ -90,9 +90,9 @@ public final class ClipboardModule: NotchModule {
         ]
     }
 
-    public var menuCommands: [NotchMenuCommand] {
+    public var menuCommands: [NotchHotkeyAction] {
         guard history?.available == true else { return [] }
-        return hotkeyActions.map { NotchMenuCommand(id: $0.id, title: $0.title, perform: $0.perform) }
+        return hotkeyActions
     }
 
     private func open() {

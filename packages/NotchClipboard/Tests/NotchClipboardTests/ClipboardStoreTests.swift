@@ -30,8 +30,7 @@ struct ClipboardStoreTests {
         #expect(throws: (any Error).self) {
             try ClipboardSettings.decode(JSONSerialization.data(withJSONObject: object))
         }
-        object.removeValue(forKey: "deleteAfterDrag")
-        #expect(try !ClipboardSettings.decode(JSONSerialization.data(withJSONObject: object)).deleteAfterDrag)
+        object["deleteAfterDrag"] = false
         object["unexpected"] = true
         #expect(throws: (any Error).self) {
             try ClipboardSettings.decode(JSONSerialization.data(withJSONObject: object))

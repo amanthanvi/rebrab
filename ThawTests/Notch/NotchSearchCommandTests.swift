@@ -13,7 +13,7 @@ import Testing
 struct NotchSearchCommandTests {
     @Test("A notch module's command is an action row keyed by its module-scoped ID")
     func notchCommandRows() {
-        let rows = SearchCommand.notchCommands([NotchMenuCommand(id: "shelf.clear", title: "Clear Shelf") {}])
+        let rows = SearchCommand.notchCommands([NotchHotkeyAction(id: "shelf.clear", title: "Clear Shelf") {}])
         #expect(rows.count == 1)
         #expect(rows[0].id == "notch:shelf.clear")
         #expect(rows[0].group == .actions)

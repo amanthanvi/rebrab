@@ -72,7 +72,7 @@ public protocol NotchModule: AnyObject {
     /// Actions the user can bind to a shortcut.
     var hotkeyActions: [NotchHotkeyAction] { get }
     /// Commands in Rebrab's menu.
-    var menuCommands: [NotchMenuCommand] { get }
+    var menuCommands: [NotchHotkeyAction] { get }
     /// Quick Search scopes, searched only when the user picks them.
     var searchProviders: [any NotchSearchProvider] { get }
 }
@@ -94,7 +94,7 @@ public extension NotchModule {
     var trayWidgets: [NotchTrayWidget] { [] }
     func settingsView() -> AnyView? { nil }
     var hotkeyActions: [NotchHotkeyAction] { [] }
-    var menuCommands: [NotchMenuCommand] { [] }
+    var menuCommands: [NotchHotkeyAction] { [] }
     var searchProviders: [any NotchSearchProvider] { [] }
 }
 

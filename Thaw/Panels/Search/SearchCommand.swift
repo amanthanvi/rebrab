@@ -182,7 +182,7 @@ extension SearchCommand {
         return [row]
     }
 
-    static func notchCommands(_ commands: [NotchMenuCommand]) -> [SearchCommand] {
+    static func notchCommands(_ commands: [NotchHotkeyAction]) -> [SearchCommand] {
         commands.map { command in
             SearchCommand(
                 kind: .notchCommand(command.id),
