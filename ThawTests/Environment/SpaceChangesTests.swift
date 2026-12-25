@@ -116,7 +116,7 @@ struct SpaceChangesTests {
     @Test("The live feed turns the NSWorkspace notification into a signal")
     func liveFeedNotification() async {
         let center = NotificationCenter()
-        let feed = SpaceChanges.liveFeed(center: center, screenCenter: NotificationCenter(), register: { _ in true })
+        let feed = SpaceChanges().liveFeed(center: center, screenCenter: NotificationCenter(), register: { _ in true })
         center.post(name: NSWorkspace.activeSpaceDidChangeNotification, object: nil)
         var iterator = feed.makeAsyncIterator()
         #expect(await iterator.next() == .activeSpace)
@@ -125,7 +125,7 @@ struct SpaceChangesTests {
     @Test("Without window server events, each switch also asks for the Space list again")
     func liveFeedFallbackRereadsTheList() async {
         let center = NotificationCenter()
-        let feed = SpaceChanges.liveFeed(center: center, screenCenter: NotificationCenter(), register: { _ in false })
+        let feed = SpaceChanges().liveFeed(center: center, screenCenter: NotificationCenter(), register: { _ in false })
         center.post(name: NSWorkspace.activeSpaceDidChangeNotification, object: nil)
         var iterator = feed.makeAsyncIterator()
         #expect(await iterator.next() == .activeSpace)
@@ -136,7 +136,7 @@ struct SpaceChangesTests {
     func liveFeedRegisteredSwitch() async {
         let center = NotificationCenter()
         let screenCenter = NotificationCenter()
-        let feed = SpaceChanges.liveFeed(center: center, screenCenter: screenCenter, register: { _ in true })
+        let feed = SpaceChanges().liveFeed(center: center, screenCenter: screenCenter, register: { _ in true })
         center.post(name: NSWorkspace.activeSpaceDidChangeNotification, object: nil)
         center.post(name: NSWorkspace.activeSpaceDidChangeNotification, object: nil)
         var iterator = feed.makeAsyncIterator()
@@ -147,7 +147,7 @@ struct SpaceChangesTests {
     @Test("A display arriving or leaving asks for the Space list again")
     func liveFeedDisplayChange() async {
         let screenCenter = NotificationCenter()
-        let feed = SpaceChanges.liveFeed(center: NotificationCenter(), screenCenter: screenCenter, register: { _ in true })
+        let feed = SpaceChanges().liveFeed(center: NotificationCenter(), screenCenter: screenCenter, register: { _ in true })
         screenCenter.post(name: NSApplication.didChangeScreenParametersNotification, object: nil)
         var iterator = feed.makeAsyncIterator()
         #expect(await iterator.next() == .spaceList)

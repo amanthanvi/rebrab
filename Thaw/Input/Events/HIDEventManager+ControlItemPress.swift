@@ -34,7 +34,7 @@ extension HIDEventManager {
     /// Forgets a control-item menu a press armed and the Option press recorded: the monitors are going down.
     func dropControlItemPresses() {
         pendingControlItemContextMenu = nil
-        ControlItemPressRecord.clear()
+        ControlItemPressRecord.last = nil
         unwindMenuBarItemDragForSuspension()
     }
 

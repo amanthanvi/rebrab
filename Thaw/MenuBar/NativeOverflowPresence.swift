@@ -20,14 +20,7 @@ import Observation
 /// can be reached while macOS's » holds them.
 ///
 /// The folded set is resolved item by item (NativeOverflowSignals.foldedListing) in a task, from one bar read and one
-/// table read made off the main actor; the main actor never reads the bar or the table for it. Each display's listing is
-/// one of (Listing):
-/// - current: the last read covered the display; its matches, and how many folded entries it couldn't name;
-/// - unavailable: the last listing couldn't read, or the read didn't cover the display. The last known matches are kept
-///   for display only, marked stale, and age out after `staleLimit` failed listings.
-///
-/// No listing yet, while one is in flight, is pending (the Rebrab Bar shows its loading row). A stand-down, a display
-/// change and a MenuBarAgent restart drop every listing and any listing in flight; a re-list queued meanwhile still runs.
+/// table read made off the main actor; the main actor never reads the bar or the table for it.
 @MainActor
 @Observable
 final class NativeOverflowPresence {
@@ -157,16 +150,17 @@ final class NativeOverflowPresence {
         return task
     }
 
-    /// Asks every listing from now on to cover displayID too, whatever the answer is (listNow), until stopCovering.
-    func coverAlso(_ displayID: CGDirectDisplayID) {
-        alsoCovering.insert(displayID)
-    }
-
-    /// A reader's own request starts here: the revision is bumped, so evidence from before the request never counts,
-    /// and returned.
-    func revisionForRequest() -> Int {
+    /// Lists now, and in every listing until stopCovering, covering displayID whatever the answer is, so a reader can
+    /// tell "nothing folded" from "not read". One listing at a time still: a listing in flight runs this one after it.
+    /// Returns the revision the reader's evidence must start at or after, bumped first so that evidence from before the
+    /// request never counts.
+    @discardableResult
+    func listNow(covering displayID: CGDirectDisplayID, items: [MenuBarItem], store: MechanismPositionStore) -> Int {
         revision += 1
-        return revision
+        let asked = revision
+        alsoCovering.insert(displayID)
+        list(items, store: store)
+        return asked
     }
 
     /// Stops covering displayID beyond its answer: a listing is made for it again only while macOS's overflow shows there.

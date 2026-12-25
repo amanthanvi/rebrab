@@ -41,9 +41,7 @@ extension MechanismPositionStore {
     /// that lists nothing is no read (barSnapshot).
     func barRead(of items: [MenuBarItem]) -> BarRead? {
         guard let table = readTable(), !table.raw.isEmpty, let snapshot = barSnapshot() else { return nil }
-        return withPinnedSnapshot(snapshot) {
-            BarRead(places: barPlaces(among: items, in: table, peers: items), barFrame: snapshot.barFrame)
-        }
+        return barRead(of: items, snapshot: snapshot, table: table)
     }
 
     /// Starts one write's plan: one fresh bar read for all of it (a read cached by a trace or an earlier plan
@@ -293,7 +291,7 @@ extension MechanismPositionStore {
     /// read, it may.
     static func namesakeMayRemain(_ namesake: MenuBarItem, of item: MenuBarItem, snapshot: MenuBarSnapshot?) -> Bool {
         guard let snapshot, let listed = WalkedScope.listed, !WalkedScope.isUnlisted(item) else { return true }
-        if isSamePlace(namesake.bounds, item.bounds) { return true }
+        if UnnamedItems.isSamePlace(namesake.bounds, item.bounds) { return true }
         let pids: Set<Int32> = [namesake.sourcePID ?? namesake.ownerPID, item.sourcePID ?? item.ownerPID]
         return snapshot.items.count { $0.kind == .statusItem && pids.contains($0.ownerPID) } != listed.count(of: namesake.tag.namespace)
     }
@@ -308,14 +306,9 @@ extension MechanismPositionStore {
         return OverflowedItems.listed(snapshot: snapshot, table: table).contains { $0.key == key && $0.ownerPID == pid }
     }
 
-    /// Whether entry is item's drawn child: of its process, and the same place (isSamePlace).
+    /// Whether entry is item's drawn child: of its process, and the same place.
     nonisolated static func isDrawnEntry(_ entry: DrawnItem, of item: MenuBarItem) -> Bool {
-        entry.ownerPID == (item.sourcePID ?? item.ownerPID) && isSamePlace(entry.frame, item.bounds)
-    }
-
-    /// Whether two frames are one item's (UnnamedItems.isSamePlace).
-    nonisolated static func isSamePlace(_ first: CGRect, _ second: CGRect) -> Bool {
-        UnnamedItems.isSamePlace(first, second)
+        entry.ownerPID == (item.sourcePID ?? item.ownerPID) && UnnamedItems.isSamePlace(entry.frame, item.bounds)
     }
 
     /// How many items are drawn at location.

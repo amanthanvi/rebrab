@@ -12,10 +12,9 @@ import MenuBarModel
 /// A no-op section controller, so callers never need to check whether a
 /// controller exists.
 ///
-/// Rebrab installs it for the whole session until its own section controller
-/// lands (ADR 0014, M1): nothing is hidden, every item reads as Visible, and
-/// every assignment, reveal and order change does nothing. The other stubs
-/// sit beside it, one file each (docs/MENUBAR_CONTROL_BOUNDARY.md).
+/// It serves before setup and in the settings process (docs/MENUBAR_CONTROL_BOUNDARY.md):
+/// nothing is hidden, every item reads as Visible, and every assignment, reveal and order
+/// change does nothing.
 @MainActor
 final class InertSectionController: MenuBarSectionControlling {
     var sectionAssignment: [String: MenuBarSectionName] {

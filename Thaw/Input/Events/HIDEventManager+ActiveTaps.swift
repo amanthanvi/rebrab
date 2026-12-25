@@ -129,12 +129,7 @@ extension HIDEventManager {
             }
             return event
         }
-        let forwarded = handleClockActivation(event)
-        if activeTaps.isStoodDown, !notificationCenterInput.hasClockPress {
-            // Not from inside its own callback.
-            Task { @MainActor [weak self] in self?.releaseOwedClockTap() }
-        }
-        return forwarded
+        return handleClockActivation(event)
     }
 
     /// Reads Accessibility and stands the filtering taps down when it's gone, or makes them fresh when it's back.

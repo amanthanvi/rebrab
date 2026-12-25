@@ -28,13 +28,13 @@ enum MenuBarMaterialSurface {
         return view
     }
 
-    /// Frosts at thickness: its material, drawn at its opacity, or opaque under Reduce Transparency.
+    /// Frosts at thickness: one material, drawn at its opacity, or opaque under Reduce Transparency.
     static func apply(
         _ thickness: MenuBarMaterialThickness,
         to view: NSVisualEffectView,
         reducingTransparency: Bool = NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency
     ) {
-        view.material = thickness.visualEffectMaterial
+        view.material = .menu
         view.alphaValue = thickness.effectOpacity(reducingTransparency: reducingTransparency)
     }
 }

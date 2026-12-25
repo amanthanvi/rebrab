@@ -38,7 +38,7 @@ extension MenuBarMechanism {
                 hidden: plan.hiddenApps.subtracting(presenting).filter { !AppleMenuItems.isSharedHost($0) },
                 hiddenSystemItems: Self.systemItems(for: plan.hiddenSystemTitles),
                 alwaysAllowed: ThawMenuBarIdentity.ownedBundleIdentifiers.union(plan.shownApps).union(presenting)
-                    .union(TestingWriteScope.runningAppsOutsideScope()),
+                    .union(TestingWriteScope.runningApps(inScope: false)),
                 keepingAssertion: !presenting.isEmpty,
                 needingAssertion: plan.hiddenSystemTitles.contains { Self.systemItem(forTitle: $0) == nil }
             )

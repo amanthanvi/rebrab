@@ -33,21 +33,15 @@ nonisolated extension SwapSections {
         matches(expected: expected, saved: normalizedRecord(sectionMap: actual.sectionMap, order: actual.order))
     }
 
-    /// The items the swap moved, each with the section it put the item in.
-    static func changedBySwap(_ memory: SwapMemory) -> [String: String] {
-        memory.sectionsSwapped.filter { memory.sectionsBefore[$0.key] != $0.value }
-    }
-
     /// Whether an item the swap moved, and the user didn't, is still where the swap put it: a trade back has work to do.
     static func unprotectedStillSwapped(_ memory: SwapMemory, sectionMap: [String: String]) -> Bool {
-        changedBySwap(memory).contains { item, section in
-            !isProtected(item, in: memory) && sectionMap[item] == section
-        }
+        judged(memory).contains { sectionMap[$0.key] == $0.value }
     }
 
-    /// The items the swap moved that are still the swap's to judge: not the user's since, nor an unnamed app's.
+    /// The items the swap moved, each with the section it put the item in, that are still the swap's to judge: not the
+    /// user's since, nor an unnamed app's.
     static func judged(_ memory: SwapMemory) -> [String: String] {
-        changedBySwap(memory).filter { !isProtected($0.key, in: memory) }
+        memory.sectionsSwapped.filter { memory.sectionsBefore[$0.key] != $0.value && !isProtected($0.key, in: memory) }
     }
 
     /// Whether every item the swap moved, and the user didn't, is where it put it: the swap's commit landed. False when

@@ -93,16 +93,6 @@ extension RebrabSectionController {
         appliedPlan.madeRoom
     }
 
-    var roomHeldOffForDrag: Bool {
-        get { roomState.heldOffForDrag }
-        set { roomState.heldOffForDrag = newValue }
-    }
-
-    var noRoomInForceSinceDrag: Bool {
-        get { roomState.noRoomInForceSinceDrag }
-        set { roomState.noRoomInForceSinceDrag = newValue }
-    }
-
     var roomReleaseRetry: RoomReleaseRetry {
         roomState.releaseRetry
     }

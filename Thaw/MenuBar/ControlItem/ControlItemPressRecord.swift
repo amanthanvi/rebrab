@@ -44,12 +44,6 @@ enum ControlItemPressRecord {
         return flags
     }
 
-    /// Forgets the record (the HID manager stopped, or an action was dropped).
-    @MainActor
-    static func clear() {
-        last = nil
-    }
-
     /// Whether a mouse-down is MenuBarAgent handing the recorded press to a hosted item: posted by this process, with
     /// no modifiers, within 100 ms and 4 pt of the record (seen live: about 20 ms after the real press).
     nonisolated static func isForwarded(

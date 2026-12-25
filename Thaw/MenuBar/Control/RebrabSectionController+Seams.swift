@@ -97,7 +97,7 @@ extension RebrabSectionController {
     }
 
     var overflowHiddenIdentifiers: Set<String> {
-        overflowHidden
+        automaticOverflow.selected
     }
 
     // MARK: Per-app hiding

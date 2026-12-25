@@ -24,7 +24,7 @@ extension MenuBarControlSession {
         stopResilience()
         observeMenuBarAgentRestarts()
         // Offers to force quit an app that stopped responding, and refreshes a stuck menu bar (MB-SEC-028, 063).
-        ownerHealth.start()
+        OwnerHealthMonitor.shared.start()
         let corrector = DriftCorrector(environment: driftEnvironment(controller: controller, appState: appState))
         driftCorrector = corrector
         // An edit, a profile apply or an adopted ⌘-drag changes the record: a pending correction would write the old order.
@@ -87,7 +87,7 @@ extension MenuBarControlSession {
     }
 
     /// Stops the resilience work: on quit, Restore and Quit and the restore flag, and before a second start. A
-    /// stand-down stops only the ticks (updateDriftCorrection).
+    /// stand-down stops only the ticks (DriftCorrector.updateRunning).
     func stopResilience() {
         driftCorrector?.stop()
         driftCorrector = nil
@@ -99,7 +99,7 @@ extension MenuBarControlSession {
         agentRestarts?.stop()
         agentRestarts = nil
         // Nothing restarts MenuBarAgent or asks to force quit during Restore and Quit or after quit.
-        ownerHealth.stop()
+        OwnerHealthMonitor.shared.stop()
     }
 
     /// The bar the prune may judge: settled, read steadily (no identity change waiting to be confirmed), with the
@@ -112,7 +112,6 @@ extension MenuBarControlSession {
     // MARK: MenuBarAgent restarts
 
     private func observeMenuBarAgentRestarts() {
-        guard agentRestarts == nil else { return }
         let watcher = MenuBarAgentRestartWatcher { [weak self] in self?.noteMenuBarAgentRestarted() }
         watcher.start()
         agentRestarts = watcher
@@ -147,11 +146,6 @@ extension MenuBarControlSession {
         await controller?.applyNow()
         guard !Task.isCancelled else { return }
         await appState?.itemManager.cacheItemsRegardless(skipRecentMoveCheck: true)
-    }
-
-    /// Stand-downs, grants and the arrangement mode decide whether drift correction runs at all.
-    func updateDriftCorrection() {
-        driftCorrector?.updateRunning()
     }
 
     // MARK: Drift correction
@@ -342,11 +336,4 @@ extension MenuBarControlSession {
 @MainActor
 private final class WalkedItems {
     var items: [MenuBarItem] = []
-}
-
-extension MenuBarControlSession {
-    /// The owner-health monitor this session starts and stops with its resilience work (the app's own).
-    var ownerHealth: OwnerHealthMonitor {
-        OwnerHealthMonitor.shared
-    }
 }

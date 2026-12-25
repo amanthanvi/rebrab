@@ -228,9 +228,7 @@ final class StandardAllowListHider {
         }
         let reinstalls = reinstallsAsked
         if assessment.isActive, next.apps == lastAllow, next.systemItems == lastSystemItems, reinstallsAnswered == reinstalls { return }
-        let record = AllowanceRecord(
-            apps: Set(next.apps), hidden: hidden, running: runningBundleIDs(), allRunning: allRunningBundleIDs(), alwaysAllowed: alwaysAllowed
-        )
+        let record = AllowanceRecord(apps: Set(next.apps), hidden: hidden)
         Self.lastAllowance = record
         Self.logAllowance(record, systemItems: next.systemItems.count)
         let runGeneration = generation

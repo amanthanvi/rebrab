@@ -23,10 +23,6 @@ protocol SpotlightOutlining: AnyObject {
 final class MenuBarItemSpotlightOverlay: SpotlightOutlining {
     private var panel: NSPanel?
 
-    var isShowing: Bool {
-        panel?.isVisible == true
-    }
-
     /// Outlines the window frame (bottom-left coordinates), moving the outline when one is already up.
     func show(frame: CGRect) {
         let panel = panel ?? makePanel()
