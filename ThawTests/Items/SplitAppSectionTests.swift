@@ -112,6 +112,31 @@ struct SplitAppSectionTests {
         #expect(result == nil)
     }
 
+    /// Layout hands each tile its own app's items instead of the whole inventory.
+    @Test("an item's own app's items give the answer the whole inventory gives", arguments: [AppWideHidingRule.hiddenWins, .visibleWins])
+    func ownAppDecides(rule: AppWideHidingRule) {
+        let hosts: [MenuBarItemTag.Namespace] = [.menuBarAgent, .controlCenter, .systemUIServer, .thaw]
+        let spaces = hosts + (0 ..< 6).map { .string("com.example.app\($0)") }
+        var overridden = 0
+        for step in 0 ..< 60 {
+            // Repeatable, and uneven: apps with one to several items, an item listed twice, and items the inventory lacks.
+            let items = (0 ..< 24).map { index in
+                item(MenuBarItemTag(namespace: spaces[(index * (step + 3) + step) % spaces.count], title: "Item-\(index % 5)", instanceIndex: 0), x: CGFloat(index * 30 + 10))
+            }
+            let assigned = Dictionary(items.enumerated().map { ($1.uniqueIdentifier, Self.sectionsUnderTest[($0 * 7 + step) % 3]) }, uniquingKeysWith: { first, _ in first })
+            let section = { (item: MenuBarItem) in assigned[item.uniqueIdentifier] ?? .visible }
+            let listed = Array(items.dropLast(3))
+            let byApp = Dictionary(grouping: listed, by: \.tag.namespace)
+            for subject in items {
+                let whole = AppSiblingSections.appWideOverride(of: subject, among: listed, rule: rule, section: section)
+                let own = AppSiblingSections.appWideOverride(of: subject, among: byApp[subject.tag.namespace] ?? [], rule: rule, section: section)
+                #expect(own == whole)
+                if whole != nil { overridden += 1 }
+            }
+        }
+        #expect(overridden > 50, "the fixtures split some apps")
+    }
+
     @Test("under the Standard assertion Always Hidden wins over Hidden")
     func standardPrefersAlwaysHidden() {
         let shown = item("com.example.app", "A", x: 10)
