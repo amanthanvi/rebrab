@@ -55,8 +55,10 @@ private final class FakeExternal: ExternalValuesProviding {
     var onScheduleChange: (@MainActor () -> Void)?
     var earliestDue: Date?
     var asked = 0
+    var whenAsked: (() -> Void)?
     func values(for _: WidgetDefinition, now _: Date) -> [String: FlowValue] {
         asked += 1
+        whenAsked?()
         return [:]
     }
 
@@ -502,6 +504,22 @@ struct WidgetEngineTests {
         #expect(rig.engine.isTimerRunning)
         rig.external.earliestDue = nil
         rig.external.onScheduleChange?()
+        #expect(!rig.engine.isTimerRunning)
+        rig.engine.stop()
+    }
+
+    @Test("A new value that starts the read the timer is armed for leaves no wake for it")
+    func armsAgainAfterANewValue() {
+        let rig = rig()
+        rig.engine.start(now: now)
+        let label = WidgetDefinition(title: "Label", nodes: [WidgetNode(id: "t", name: "T", kind: .text(TextSettings(template: "hi")))])
+        rig.engine.save(label, now: now)
+        rig.external.earliestDue = now.addingTimeInterval(30)
+        rig.external.onScheduleChange?()
+        #expect(rig.engine.isTimerRunning)
+        // Evaluating starts it, so nothing is due until it ends.
+        rig.external.whenAsked = { rig.external.earliestDue = nil }
+        rig.external.onNewValue?()
         #expect(!rig.engine.isTimerRunning)
         rig.engine.stop()
     }
