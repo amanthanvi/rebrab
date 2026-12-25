@@ -7,7 +7,6 @@
 
 import Darwin
 import Foundation
-import Synchronization
 import Testing
 @_spi(Testing) import ThawModuleKit
 @testable import WidgetsCore
@@ -477,8 +476,8 @@ struct WidgetNetworkTests {
         WidgetNetwork.replaceSharedSessionForTesting(session())
         reset(body: #"{"current":{"temperature_2m":20}}"#)
         let start = Date()
-        let disabled = Mutex(0)
-        let sources = ExternalSources(networkSwitch: { disabled.withLock { $0 } == 0 })
+        let disabled = Counter()
+        let sources = ExternalSources(networkSwitch: { disabled.count == 0 })
         defer { sources.stopAll() }
         var settings = WeatherSettings(place: WeatherPlace(latitude: "15.123", longitude: "13.156"), symbol: false)
         var widget = WidgetDefinition(title: "Forecast").addingNode(.weather(settings)).widget.addingNode(.text(TextSettings())).widget
@@ -494,7 +493,7 @@ struct WidgetNetworkTests {
         let context = FlowContext(now: next, startedAt: start, readings: SourceReadings(), external: values)
         #expect(WidgetEvaluator.evaluate(widget, context: context).presentation.parts == [.text("68°F")])
         #expect(sources.startedReads == 1 && CountingProtocol.requests == 1)
-        disabled.withLock { $0 += 1 }
+        _ = disabled.next()
         #expect(sources.values(for: widget, now: next).isEmpty)
         #expect(sources.earliestDue == nil)
     }
@@ -504,8 +503,8 @@ struct WidgetNetworkTests {
         let settings = WeatherSettings(place: WeatherPlace(latitude: "0", longitude: "0"))
         let address = try #require(settings.address)
         reset(body: #"{"current":{"temperature_2m":20}}"#)
-        let checks = Mutex(0)
-        #expect(await WidgetNetwork.fetch(address, switchOn: { checks.withLock { $0 += 1; return $0 } == 1 }, session: session(), format: .weather) == nil)
+        let checks = Counter()
+        #expect(await WidgetNetwork.fetch(address, switchOn: { checks.next() == 1 }, session: session(), format: .weather) == nil)
         #expect(CountingProtocol.requests == 1)
         reset(body: #"{"current":{"temperature_2m":20}}"# + String(repeating: " ", count: WidgetNetwork.sizeLimit))
         #expect(await WidgetNetwork.fetch(address, switchOn: { true }, session: session(), format: .weather) == nil)
@@ -522,12 +521,12 @@ struct WidgetNetworkTests {
     @Test("The switch is read again at the last moment: allowed once, then off, and the next fetch sends nothing")
     func switchReadLate() async {
         reset()
-        let reads = Mutex(0)
-        let value = await WidgetNetwork.fetch("https://example.com/x", switchOn: { reads.withLock { $0 += 1; return $0 } == 1 }, session: session())
+        let reads = Counter()
+        let value = await WidgetNetwork.fetch("https://example.com/x", switchOn: { reads.next() == 1 }, session: session())
         #expect(value == .text("first line"))
         #expect(CountingProtocol.requests == 1)
         // The switch now reads off: the same fetch again makes no request.
-        #expect(await WidgetNetwork.fetch("https://example.com/x", switchOn: { reads.withLock { $0 += 1; return $0 } == 1 }, session: session()) == nil)
+        #expect(await WidgetNetwork.fetch("https://example.com/x", switchOn: { reads.next() == 1 }, session: session()) == nil)
         #expect(CountingProtocol.requests == 1)
     }
 
@@ -675,6 +674,13 @@ struct WidgetNetworkTests {
         #expect(WidgetNetwork.accessKey == "WidgetsNetworkAccess")
         #expect(#keyPath(UserDefaults.widgetsNetworkAccess) == WidgetNetwork.accessKey)
     }
+}
+
+private final class Counter: @unchecked Sendable {
+    private let lock = NSLock()
+    private var value = 0
+    var count: Int { lock.withLock { value } }
+    func next() -> Int { lock.withLock { value += 1; return value } }
 }
 
 @Suite("The Now Playing source in a saved widget")
