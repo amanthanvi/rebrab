@@ -83,7 +83,11 @@ python3 scripts/string-catalog.py check-build "$build_root/xcode-derived"   # af
   `PATH` or in `~/.local/bin`; set `THAW_SKIP_XCODE_LINT=1` when lint runs separately.
 - A grandfathered file or function that shrinks needs
   `sh scripts/update-swiftlint-baseline.sh`; the baseline may only shrink.
-- Run one build at a time against the shared derived-data path.
+- Run one build at a time against the shared derived-data path: put `BUILD_LOCK_TASK="<task>" sh scripts/build-lock.sh`
+  before the `xcodebuild` command, or `BUILD_LOCK_LANE=packages` as well before `sh scripts/test-packages.sh`. It waits
+  its turn and returns the command's status. Start it once in the background and wait for it to end; don't poll the lock.
+- Run a batch of mutation checks from one checkout in one hold, up to about 15 minutes, not one hold each. Between holds
+  another checkout's build replaces the shared products, so each mutant would wait again and rebuild everything.
 
 ## The live menu bar
 
@@ -208,7 +212,8 @@ such launches in a row keep that module off. More Debug-only arguments test the 
 - Logs go to `$TMPDIR` (or `.build/logs/`), never loose in `.build/`; delete them
   before finishing.
 - Run `du -sh "$build_root"` before and after heavy builds. Over
-  20 GB, clear rebuildable outputs under the build lock. Retain active locks, scripts,
+  20 GB, clear rebuildable outputs under the build lock. Retain active locks (`*.lock*`;
+  deleting a live one lets two jobs run at once), scripts,
   source checkouts and recovery data. End with at most ~5 GB of output you created.
 - Clean up task-owned build and package output in a worktree after verification.
   Preserve other contributors’ work and release artifacts.

@@ -115,6 +115,7 @@ jobs:
           bash scripts/tests/test-devrun-help.sh
           bash scripts/tests/test-devrun-output.sh
           bash scripts/tests/test-dev-safety.sh
+          bash scripts/tests/test-build-lock.sh
           bash scripts/tests/test-native-visibility-recovery-model.sh
           bash scripts/tests/test-windowserver-paired.sh
           bash scripts/tests/test-string-catalog.sh
