@@ -192,10 +192,10 @@ struct SwiftScopeScanner {
             let characters = Array(line)
             var position = 0
             while position < characters.count {
-                let character = characters[position]
-                let before = String(characters[..<position])
-                switch character {
+                // Only an opening bracket needs the text before it; building it for every character is quadratic.
+                switch characters[position] {
                 case "(":
+                    let before = String(characters[..<position])
                     let callee = Self.trailingIdentifier(before)
                     if callee == name, Self.isCallStart(before, name: name) {
                         found.append((index, stack))
@@ -206,6 +206,7 @@ struct SwiftScopeScanner {
                         lastClosedParen = frame.name
                     }
                 case "{":
+                    let before = String(characters[..<position])
                     let frameName = Self.braceName(before, lastClosedParen: lastClosedParen)
                     // Button("x") { was counted at its parenthesis; only Button { starts here.
                     let opensCall = !before.trimmingCharacters(in: .whitespaces).hasSuffix(")")
@@ -317,16 +318,18 @@ struct SwiftScopeScanner {
             let characters = Array(line)
             var index = 0
             var inString = false
+            func at(_ token: String) -> Bool {
+                characters[index...].starts(with: token)
+            }
             while index < characters.count {
-                let rest = String(characters[index...])
                 if inBlockComment {
-                    if rest.hasPrefix("*/") {
+                    if at("*/") {
                         inBlockComment = false; output += "  "; index += 2; continue
                     }
                     output.append(" "); index += 1; continue
                 }
                 if inTripleString {
-                    if rest.hasPrefix("\"\"\"") {
+                    if at("\"\"\"") {
                         inTripleString = false; output += "   "; index += 3; continue
                     }
                     output.append(" "); index += 1; continue
@@ -340,13 +343,13 @@ struct SwiftScopeScanner {
                     }
                     output.append(" "); index += 1; continue
                 }
-                if rest.hasPrefix("//") {
+                if at("//") {
                     break
                 }
-                if rest.hasPrefix("/*") {
+                if at("/*") {
                     inBlockComment = true; output += "  "; index += 2; continue
                 }
-                if rest.hasPrefix("\"\"\"") {
+                if at("\"\"\"") {
                     inTripleString = true; output += "   "; index += 3; continue
                 }
                 if characters[index] == "\"" {
