@@ -101,13 +101,9 @@ struct ItemClickModifiersTests {
                     }
                 }
             }
-            #expect(!ClickAttemptPolicy.pressesFirst(true, button: button, modifiers: .option))
         }
-        // Without modifiers, as before.
-        #expect(ClickAttemptPolicy.pressesFirst(true, button: .left, modifiers: []))
-        #expect(!ClickAttemptPolicy.pressesFirst(true, button: .right, modifiers: []))
-        #expect(!ClickAttemptPolicy.pressesFirst(false, button: .left, modifiers: []))
-        #expect(ConcealedItemOpenMethod.openAttempts(for: .left, learned: nil) == [[.pressInPlace], [.revealAndPress, .revealAndClick]])
+        // Without modifiers, a press can stand in.
+        #expect(ConcealedItemOpenMethod.openAttempts(for: .left, learned: nil) == [[.revealAndClick], [.pressInPlace]])
     }
 
     @Test("A delivered click with modifiers is not a refusal, seen or not; a plain one still needs a reaction")

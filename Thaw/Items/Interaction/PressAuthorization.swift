@@ -31,6 +31,17 @@ nonisolated enum PressDispatchOutcome: Equatable, Sendable {
         if case let .delivered(reacted) = self { return reacted }
         return false
     }
+
+    /// This outcome once the owner had time to show something. A press that got no answer counts as delivered when
+    /// the owner reacts, and stays uncertain otherwise.
+    func watching(_ snapshot: ClickReactionVerifier.Snapshot) async -> Self {
+        switch self {
+        case .refused, .notDispatched: return self
+        case .delivered, .uncertain: break
+        }
+        let reacted = await ClickReactionVerifier.verifyAllowingLateOpen(against: snapshot).didReact
+        return self == .uncertain && !reacted ? .uncertain : .delivered(reactionObserved: reacted)
+    }
 }
 
 /// Distinguishes interactive UI activations (Rebrab Bar, Search, Hotkey, Item Hints)

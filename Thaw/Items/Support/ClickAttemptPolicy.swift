@@ -8,8 +8,8 @@
 import CoreGraphics
 import Foundation
 
-/// The decisions behind one menu bar item click: how many synthetic attempts the owner gets,
-/// what a quiet press that did not open anything means, and what follows a failed attempt.
+/// The decisions behind one menu bar item click: which way it is delivered, how many synthetic
+/// attempts the owner gets, and what follows a failed attempt.
 ///
 /// The click itself posts events and reads the bar, so it can only run against a live menu
 /// bar. These functions take plain inputs and return the decision, so the caller only acts
@@ -25,28 +25,33 @@ enum ClickAttemptPolicy {
         ownerUnresponsive ? 1 : max(1, maxAttempts)
     }
 
-    /// What to do with a quiet press that did not fail outright.
-    enum PressOutcome: Equatable {
-        /// The owner reacted: the click is done.
-        case opened
-        /// The owner took the press and showed nothing, and the caller does not need a
-        /// reaction: return as it is rather than toggle the item a second time.
-        case acceptWithoutReaction
-        /// The owner took the press and showed nothing, and the caller needs a reaction: post
-        /// a real click.
-        case postRealClick
+    /// How a click on a drawn item is delivered. The owner is reached once: the second way runs only when the first
+    /// sent nothing. An owner that acts without opening a window, such as a toggle, looks the same as one that ignored
+    /// the press, so following a delivered press with a click would switch it back.
+    enum Order: Equatable {
+        case clickOnly
+        case clickThenPress
+        case pressThenClick
     }
 
-    /// Whether a click tries the quiet press before synthesizing events: only a plain left click asked to. A click with
-    /// modifiers never does, since a press can't carry them and would do the plain action (ItemClickModifiers).
-    static func pressesFirst(_ pressFirst: Bool, button: CGMouseButton, modifiers: ItemClickModifiers) -> Bool {
-        pressFirst && button == .left && mayPress(modifiers: modifiers)
+    /// The order for a drawn item. A real click is what the item gets from the user's own pointer, so it goes first
+    /// unless a press is known to open the item. Only a plain left click on the active display's bar may be a press.
+    static func order(
+        button: CGMouseButton,
+        modifiers: ItemClickModifiers,
+        onAnotherDisplay: Bool,
+        method: ConcealedItemOpenMethod?
+    ) -> Order {
+        guard button == .left, mayPress(modifiers: modifiers), !onAnotherDisplay else { return .clickOnly }
+        return switch method {
+        case .pressInPlace, .revealAndPress: .pressThenClick
+        case .revealAndClick, .showMenuInPlace, nil: .clickThenPress
+        }
     }
 
-    /// Whether a reveal-and-click the owner took counts as opening the item. A plain click needs a reaction seen, so an
-    /// unseen one moves on to the next method. A click with modifiers has no next method (ConcealedItemOpenMethod
-    /// .openAttempts) and is never retried plain, so once delivered it is done: no reaction seen is not a refusal
-    /// (ClickReactionVerifier), and calling it one would invite a second click.
+    /// Whether a reveal-and-click the owner took counts as opening the item. A plain click needs a reaction seen. A
+    /// click with modifiers has no other method (ConcealedItemOpenMethod.openAttempts), so once delivered it is done:
+    /// no reaction seen is not a refusal (ClickReactionVerifier).
     static func revealedClickOpened(didReact: Bool, modifiers: ItemClickModifiers) -> Bool {
         didReact || !modifiers.isEmpty
     }
@@ -56,14 +61,6 @@ enum ClickAttemptPolicy {
     /// it would do the plain action instead of the modified one.
     static func mayPress(modifiers: ItemClickModifiers) -> Bool {
         modifiers.isEmpty
-    }
-
-    /// Judges the result of a press made without synthesizing events.
-    static func pressOutcome(didReact: Bool, requireObservedReaction: Bool) -> PressOutcome {
-        if didReact {
-            return .opened
-        }
-        return requireObservedReaction ? .postRealClick : .acceptWithoutReaction
     }
 
     /// Why a click attempt failed, as far as the retry decision cares.
@@ -126,6 +123,15 @@ enum ClickAttemptPolicy {
 }
 
 extension MenuBarItemManager.EventError {
+    /// Whether a click that failed this way certainly sent nothing, so a press, which makes its own identity check, may
+    /// stand in for it. Authorization can end after the click was sent.
+    var sentNothing: Bool {
+        switch self {
+        case .authorizationRevoked, .clickSubmittedAcknowledgmentLost: false
+        default: true
+        }
+    }
+
     /// This error as the retry decision sees it.
     var attemptFailure: ClickAttemptPolicy.AttemptFailure {
         switch self {

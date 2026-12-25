@@ -30,14 +30,19 @@ public struct MenuBarItemPressOutcome: Sendable {
     /// Whether the item's menu opened.
     public let didOpen: Bool
 
+    /// Whether the app took the press, or may have. A delivered press is never followed by another press or a
+    /// click: an item that opens nothing, such as a toggle, would act twice.
+    public let wasDelivered: Bool
+
     /// Whether the press was refused before OS submission (for example, authorization ended).
     public let wasRefused: Bool
 
     /// The platform's own account of the attempt, for the log line.
     public let diagnosticDescription: String
 
-    public init(didOpen: Bool, wasRefused: Bool = false, diagnosticDescription: String) {
+    public init(didOpen: Bool, wasDelivered: Bool = false, wasRefused: Bool = false, diagnosticDescription: String) {
         self.didOpen = didOpen
+        self.wasDelivered = didOpen || wasDelivered
         self.wasRefused = wasRefused
         self.diagnosticDescription = diagnosticDescription
     }

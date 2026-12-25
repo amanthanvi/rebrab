@@ -97,13 +97,18 @@ struct ThawBarVisibleOriginPressTests {
     }
 
     /// The press of `listed`, with `freshItems` the cache once the Bar has closed (what `waitForClose` lets refresh) and the
-    /// bar drawn as `drawn`. Every sink is a counter: nothing real is pressed or posted.
+    /// bar drawn as `drawn`. `opensFromAPress` stands for an item a press opened before, which is pressed before any click.
+    /// Every sink is a counter: nothing real is pressed or posted.
     private func press(
         _ listed: MenuBarItem, button: CGMouseButton, cached: [MenuBarItem]? = nil, freshItems: [MenuBarItem], drawn: [MenuBarAgentWindow.Entry],
-        on barDisplay: CGDirectDisplayID? = nil,
+        on barDisplay: CGDirectDisplayID? = nil, opensFromAPress: Bool = false,
         whileTheBarCloses: (@MainActor (RevealGate) -> Void)? = nil
     ) async throws -> Press {
         let (state, controller) = try world(items: cached ?? [a2, a1])
+        if opensFromAPress {
+            let manager = state.itemManager
+            manager.learnedOpenMethods.record(.pressInPlace, for: manager.openMethodIdentity(for: listed), clickedWith: .left)
+        }
         let reader = ClickBoundsRead.TestReader(ownApp: { _ in freshItems }, everyApp: { freshItems }, drawnBar: { drawn }, displays: { [display] })
         let presses = OSAllocatedUnfairLock(initialState: 0)
         let posted = OSAllocatedUnfairLock(initialState: 0)
@@ -183,12 +188,15 @@ struct ThawBarVisibleOriginPressTests {
             ("A2 moved, A1 took the stale seat", [a1AtStaleSeat, a2Moved]),
         ]
         for (label, fresh) in scenarios {
-            for button in [CGMouseButton.left, .right] {
-                let result = try await press(a2, button: button, freshItems: fresh, drawn: fresh.map(seat))
-                #expect(result.outcome == .identityUnverified, "\(label), \(button): refused")
-                #expect(result.presses == 0, "\(label), \(button): no AX press reaches a sibling")
-                #expect(result.posted == 0, "\(label), \(button): no click is posted to a sibling")
-                #expect(result.notices == 1, "\(label), \(button): the refusal is visible")
+            for (button, opensFromAPress) in [(CGMouseButton.left, false), (.left, true), (.right, false)] {
+                let result = try await press(
+                    a2, button: button, freshItems: fresh, drawn: fresh.map(seat), opensFromAPress: opensFromAPress
+                )
+                let way = "\(label), \(button), press first: \(opensFromAPress)"
+                #expect(result.outcome == .identityUnverified, "\(way): refused")
+                #expect(result.presses == 0, "\(way): no AX press reaches a sibling")
+                #expect(result.posted == 0, "\(way): no click is posted to a sibling")
+                #expect(result.notices == 1, "\(way): the refusal is visible")
             }
         }
     }
@@ -243,7 +251,7 @@ struct ThawBarVisibleOriginPressTests {
         let seat = { (item: MenuBarItem) in MenuBarAgentWindow.Entry(ownerPID: Self.pid, frame: item.bounds) }
         // A same-app sibling with the same label is never positively identified (#424), so the press that can succeed is
         // A2's with A1 gone from the cache, the bar read and the drawn bar alike.
-        let result = try await press(a2, button: .left, cached: [a2], freshItems: [a2], drawn: [seat(a2)])
+        let result = try await press(a2, button: .left, cached: [a2], freshItems: [a2], drawn: [seat(a2)], opensFromAPress: true)
         #expect(result.presses == 1, "the press is sent to A2")
         #expect(result.axReads > 0, "through the identity read the refusals above stop at")
         #expect(result.notices == 0, "nothing is refused")

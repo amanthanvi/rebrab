@@ -57,7 +57,7 @@ nonisolated struct AXItemPresser: MenuBarItemPressing {
                 }
                 try? await Task.sleep(for: .milliseconds(30))
             }
-            return MenuBarItemPressOutcome(didOpen: false, diagnosticDescription: "AXPress (\(result.rawValue)); no menu window")
+            return MenuBarItemPressOutcome(didOpen: false, wasDelivered: true, diagnosticDescription: "AXPress (\(result.rawValue)); no menu window")
         default:
             return MenuBarItemPressOutcome(didOpen: false, diagnosticDescription: "AXPress failed (\(result.rawValue))")
         }

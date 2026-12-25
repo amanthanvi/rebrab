@@ -9,7 +9,7 @@ import Testing
 @testable import Thaw
 
 @MainActor
-@Suite("A click gives each owner a fair number of attempts and reads a quiet press correctly")
+@Suite("A click gives each owner a fair number of attempts and reaches it one way")
 struct ClickAttemptPolicyTests {
     private typealias AfterFailure = ClickAttemptPolicy.AfterFailure
 
@@ -41,28 +41,36 @@ struct ClickAttemptPolicyTests {
         #expect(ClickAttemptPolicy.attemptBudget(ownerUnresponsive: false, maxAttempts: -4) == 1)
     }
 
-    // MARK: Press outcome
+    // MARK: Order
 
-    @Test("A press the owner reacted to is done, whether or not the caller needs a reaction")
-    func reactedPressIsOpened() {
-        #expect(ClickAttemptPolicy.pressOutcome(didReact: true, requireObservedReaction: false) == .opened)
-        #expect(ClickAttemptPolicy.pressOutcome(didReact: true, requireObservedReaction: true) == .opened)
+    @Test("A plain left click goes first unless a press is known to open the item")
+    func theOrderFollowsWhatOpenedTheItem() {
+        func order(_ method: ConcealedItemOpenMethod?) -> ClickAttemptPolicy.Order {
+            ClickAttemptPolicy.order(button: .left, modifiers: [], onAnotherDisplay: false, method: method)
+        }
+        #expect([nil, .revealAndClick, .showMenuInPlace].allSatisfy { order($0) == .clickThenPress })
+        #expect([.pressInPlace, .revealAndPress].allSatisfy { order($0) == .pressThenClick })
     }
 
-    @Test("A press with no reaction is returned as it is when the caller does not need one")
-    func quietPressIsAcceptedWhenNoReactionIsRequired() {
-        #expect(
-            ClickAttemptPolicy.pressOutcome(didReact: false, requireObservedReaction: false)
-                == .acceptWithoutReaction
-        )
+    @Test("A right click, a click with modifiers and a click on another display's bar are never a press",
+          arguments: [nil] + ConcealedItemOpenMethod.allCases.map(Optional.some))
+    func onlyAPlainLeftClickMayBeAPress(method: ConcealedItemOpenMethod?) {
+        #expect(ClickAttemptPolicy.order(button: .right, modifiers: [], onAnotherDisplay: false, method: method) == .clickOnly)
+        #expect(ClickAttemptPolicy.order(button: .left, modifiers: .option, onAnotherDisplay: false, method: method) == .clickOnly)
+        #expect(ClickAttemptPolicy.order(button: .left, modifiers: [], onAnotherDisplay: true, method: method) == .clickOnly)
     }
 
-    @Test("A press with no reaction falls back to a real click when the caller needs one")
-    func quietPressPostsARealClickWhenAReactionIsRequired() {
-        #expect(
-            ClickAttemptPolicy.pressOutcome(didReact: false, requireObservedReaction: true)
-                == .postRealClick
-        )
+    @Test("A press stands in only for a click that sent nothing")
+    func aPressStandsInOnlyForAnUnsentClick() {
+        typealias EventError = MenuBarItemManager.EventError
+        let item = ClickActsOnceTests.item()
+        #expect(EventError.cannotComplete.sentNothing)
+        #expect(EventError.missingItemBounds(item).sentNothing)
+        #expect(EventError.eventOperationTimeout(item).sentNothing)
+        #expect(EventError.identityUnverified(item).sentNothing)
+        // Authorization can end after the click was sent.
+        #expect(!EventError.authorizationRevoked.sentNothing)
+        #expect(!EventError.clickSubmittedAcknowledgmentLost(item).sentNothing)
     }
 
     // MARK: After a failed attempt
