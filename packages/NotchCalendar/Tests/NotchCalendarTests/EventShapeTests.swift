@@ -114,6 +114,7 @@ struct AgendaWordingTests {
 
     @Test("The slider's positions are the stops, and anything else is Now")
     func slider() {
+        #expect(AgendaScrub.stops == [-15, 0, 15, 30, 45, 60])
         #expect(AgendaScrub.stops.indices.map { AgendaScrub.minutes(forSliderIndex: $0) } == AgendaScrub.stops)
         #expect(AgendaScrub.stops.map { AgendaScrub.sliderIndex(forMinutes: $0) } == Array(AgendaScrub.stops.indices))
         #expect(AgendaScrub.minutes(forSliderIndex: -3) == -15)

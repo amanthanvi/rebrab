@@ -132,6 +132,11 @@ struct CalendarModuleTests {
         #expect(module.compactView(for: ActivityID(module: "calendar", key: "unknown"), lane: .trailing) == nil)
         #expect(module.bannerView(for: ActivityID(module: "calendar", key: CalendarActivity.warning)) == nil, "no controller before start")
     }
+
+    @Test("The settings link is Calendar's page in System Settings")
+    func settingsPage() {
+        #expect(CalendarModule.calendarSettingsURL?.absoluteString == "x-apple.systempreferences:com.apple.preference.security?Privacy_Calendars")
+    }
 }
 
 /// A reference box, so a test can see what a closure recorded.
