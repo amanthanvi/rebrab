@@ -48,7 +48,7 @@ struct BoundaryRepairMemoryTests {
     }
 
     private func fail(_ memory: BoundaryRepairMemory, _ item: MenuBarItem) -> BoundaryRepairBreaker<PostRestrictionRepairItemID>.Outcome {
-        memory.record(repaired: false, for: PostRestrictionRepairItemID(item))
+        memory.record(.unapplied, for: PostRestrictionRepairItemID(item))
     }
 
     @Test("Items that left the bar are forgotten")
@@ -58,7 +58,7 @@ struct BoundaryRepairMemoryTests {
         let kept = item("Kept")
         memory.unrepairableItemIDs = [PostRestrictionRepairItemID(gone), PostRestrictionRepairItemID(kept)]
         memory.breaker.suppress(PostRestrictionRepairItemID(gone))
-        memory.breaker.addTrip(for: PostRestrictionRepairItemID(kept))
+        _ = fail(memory, kept)
 
         _ = begin(memory, [kept])
 
@@ -170,7 +170,7 @@ struct BoundaryRepairMemoryTests {
         let memory = makeMemory()
         let strand = item("Strand")
         _ = fail(memory, strand)
-        memory.record(repaired: true, for: PostRestrictionRepairItemID(strand))
+        memory.record(.applied, for: PostRestrictionRepairItemID(strand))
         #expect(!fail(memory, strand).suppressed)
     }
 
@@ -185,15 +185,5 @@ struct BoundaryRepairMemoryTests {
         #expect(memory.suppressionHolds(for: id))
         try await clock.sleep(for: BoundaryRepairMemory.suppressionCooldown)
         #expect(!memory.suppressionHolds(for: id))
-    }
-
-    @Test("The wrapped application menu decline is reported once when it starts and once when it ends")
-    func wrappedMenuDecline() {
-        let memory = makeMemory()
-        #expect(!memory.endWrappedMenuDecline())
-        #expect(memory.declineForWrappedMenu())
-        #expect(!memory.declineForWrappedMenu())
-        #expect(memory.endWrappedMenuDecline())
-        #expect(!memory.endWrappedMenuDecline())
     }
 }

@@ -596,16 +596,16 @@ Implementation: `RebrabSectionController`. 59 requirements (`roomConcealedIdenti
 | Requirement | Called from (files under `Thaw/`) |
 | --- | --- |
 | `isOperational` | AppDelegate, HiddenItemsSnippetIntents, HIDEventManager, MenuBarItemImageCache+FailedCaptures, MenuBarItemManager+LayoutReset, MenuBarManager, MenuBarSearchItemActions |
-| `revealedSection` | MenuBarItemImageCache+Reading, MenuBarItemImageCache+Recapture, MenuBarItemImageCache, MenuBarItemManager+AlphabeticalOrder, MenuBarItemManager+Cache, MenuBarItemManager+LayoutReset, MenuBarItemManager+ManualMembership, MenuBarItemManager+Moving, MenuBarItemManager+PositionWriteTrace, MenuBarItemManager+PreferredPositionTrust, MenuBarItemManager+RevealRepair, MenuBarItemManager+VisibleControlDiagnostics, MenuBarItemManager+WriteHoldSituation, MenuBarItemManager, StrandRepairPass, LeftOutMemberWatch, ControlItem, MenuBarManager, MenuBarSection, MenuBarOverlayPanel, LayoutBarKeyboard, LayoutBarPaddingView |
+| `revealedSection` | MenuBarItemImageCache+Reading, MenuBarItemImageCache+Recapture, MenuBarItemImageCache, MenuBarItemManager+AlphabeticalOrder, MenuBarItemManager+Cache, MenuBarItemManager+LayoutReset, MenuBarItemManager+ManualMembership, MenuBarItemManager+Moving, MenuBarItemManager+PositionWriteTrace, MenuBarItemManager+PreferredPositionTrust, MenuBarItemManager+RevealRepair, MenuBarItemManager+VisibleControlDiagnostics, MenuBarItemManager+WriteHoldSituation, MenuBarItemManager, LeftOutMemberWatch, ControlItem, MenuBarManager, MenuBarSection, MenuBarOverlayPanel, LayoutBarKeyboard, LayoutBarPaddingView |
 | `isHidingAvailable` | LayoutBarPaddingView, GroupFolders+PriorSections (a folder's restore skips a concealed target while hiding is unavailable, #291) |
 | `isRestrictionApplied` | *no app caller* |
-| `section(for:)` | HIDEventManager+BoundsLookup, HIDEventManager+NotificationCenter, HIDEventManager+PointerGeometry, MenuBarItemManager+ConcealedClick, MenuBarItemManager+ManualMembership, MenuBarItemManager+Moving, MenuBarItemManager+PreferredPositionTrust, MenuBarItemManager+RestrictionRepair, MenuBarItemManager+RevealRepair, StrandRepairPass, GroupFolders, GroupFolders+PriorSections, AbsentAppSiblings, VisibleOrderCompletion, MenuBarLeadingEdgeWatcher, MenuBarOverlayPanel, LayoutBarItemMenu, LayoutBarItemView, MenuBarSearchFooter, MenuBarSearchItemActions, SettingsURIHandler+Launcher, MenuBarItemRowImage |
+| `section(for:)` | HIDEventManager+BoundsLookup, HIDEventManager+NotificationCenter, HIDEventManager+PointerGeometry, MenuBarItemManager+ConcealedClick, MenuBarItemManager+ManualMembership, MenuBarItemManager+Moving, MenuBarItemManager+PreferredPositionTrust, MenuBarItemManager+RestrictionRepair, MenuBarItemManager+RevealRepair, GroupFolders, GroupFolders+PriorSections, AbsentAppSiblings, VisibleOrderCompletion, MenuBarLeadingEdgeWatcher, MenuBarOverlayPanel, LayoutBarItemMenu, LayoutBarItemView, MenuBarSearchFooter, MenuBarSearchItemActions, SettingsURIHandler+Launcher, MenuBarItemRowImage |
 | `isSectionHidden(_:)` | ItemHints, MenuBarSection, HeldSectionReveals |
 | `isNativeOverflowActive(on:)` | MenuBarItemImageCache+Recapture, MenuBarItemManager+LayoutReset, MenuBarManager, NativeOverflowPresence. Implemented in `RebrabSectionController+Overflow` (M2 S3): it reads only caches on the main actor, the store's bar read where it speaks for the display (`MechanismPositionStore.cachedOverflowRead`; a failed or empty read is kept 400 ms and counts as known, so the probe answers) and else the chevron probe's memo, which counts as no answer after 2 s. Without a cached read that answers for the display, the memo is also no answer when the store's last good read (`NativeOverflowSignals.lastStampedRead`, a seam; each writer of `snapshotCache` stamps when the read ended, `BarObservation.Reading.finishedAt` for a shared read) ended at or after the memo's walk started, covers the display (`NativeOverflow.state(of:on:)`) and disagrees with it (`NativeOverflowSignals.probeAnswer`, #306): the look keeps what it reported and warms. A memo newer than that read is used as it is, even one that repeats older evidence (the masked sighting, the absence cooldown: #313), so the flash #306 describes can still follow it for a warm and a hold. A missing one is read again off the main actor (`warmBarRead`, the probe's concurrent sweep), at most once a second per display; the look that follows a warm never warms. Observations are per display, dropped on a display change, a MenuBarAgent restart and a stand-down (`SectionControlContext.nativeOverflowWasReset`). A change is reported after it has held 1.5 s; a pending one is rechecked at the later of `since + hold` and 250 ms on, and a recheck schedules no other. Each change of what is reported tells `SectionControlContext.nativeOverflowDidChange`, which refreshes `NativeOverflowPresence` |
 | `nativeOverflowControlBounds(on:)` | MenuBarItemManager+LayoutReset, MenuBarSection. From the same answer: the overflow indicator's frames on the bar read, else the probe's |
 | `beginClockActivationBridge(scope:)` | HIDEventManager+NotificationCenter |
 | `endClockActivationBridge()` | HIDEventManager+NotificationCenter |
-| `authoredSection(for:)` | SpaceIndicator, MenuBarItemManager+ControlItemOrder, MenuBarItemManager+LayoutReset, MenuBarItemManager+PositionWriteTrace, MenuBarItemManager+SplitApps, StrandRepairPass, SystemExtraStandIns, SystemExtraTakeoverCoordinator, NewIconSectionFollower+Live, GroupFolders+PriorSections |
+| `authoredSection(for:)` | SpaceIndicator, MenuBarItemManager+ControlItemOrder, MenuBarItemManager+LayoutReset, MenuBarItemManager+PositionWriteTrace, MenuBarItemManager+SplitApps, SystemExtraStandIns, SystemExtraTakeoverCoordinator, NewIconSectionFollower+Live, GroupFolders+PriorSections |
 | `setOverflowHiddenIdentifiers(_:)` | MenuBarItemManager+LayoutReset |
 | `setOverflowHiddenItems(_:)` | MenuBarItemManager+LayoutReset |
 | `overflowHiddenIdentifiers` | MenuBarItemManager+LayoutReset, MenuBarManager. Always empty while MB-OVF-002 is held: `enableMenuBarItemOverflow` reads as off (#76), so Rebrab conceals no Visible item for room |
@@ -621,11 +621,11 @@ Implementation: `RebrabSectionController`. 59 requirements (`roomConcealedIdenti
 | `scheduleTemporaryItemConceal(_:token:)` | AppDelegate+ModuleHolds, HiddenItemsSnippetIntents, MenuBarItemAlertRevealWatcher, MenuBarItemManager+AuthorizedClick, MenuBarItemManager+ConcealedDispatch, MenuBarItemManager+RevealClickDispatch, MenuBarSearchItemActions, each with the token its `beginTemporaryItemReveal(_:grantID:)` returned; attaches the auto-conceal task to `token`'s own reveal entry. |
 | `setSectionOrder(_:for:)` | An order assigns an item never assigned elsewhere to its section, so a never-assigned item the reveal lock keeps there is held out, unassigned, and the rest of the order still lands (`RebrabSectionController+Assigning`, Carbon RC5). MenuBarItemManager+AlphabeticalOrder, SystemExtraStandIns, SystemExtraTakeoverCoordinator, NewIconSectionFollower+Live, LayoutBarKeyboard, LayoutBarPaddingView, LayoutDropCommit+Live, LayoutDropCommit |
 | `setSectionOrder(from:for:)` | MenuBarItemManager+AlphabeticalOrder, SystemExtraStandIns, SystemExtraTakeoverCoordinator, NewIconSectionFollower+Live, LayoutBarKeyboard, LayoutBarPaddingView, LayoutDropCommit+Live, LayoutDropCommit |
-| `sectionItemOrder` | MenuBarItemManager+ControlItemOrder, MenuBarItemManager+LayoutReset, MenuBarItemManager+ManualMembership, MenuBarItemManager+Moving, MenuBarItemManager+Persistence, MenuBarItemManager+RevealRepair, MenuBarItemManager, StrandRepairPass, SystemExtraStandIns, SystemExtraTakeoverCoordinator, AbsentAppSiblings, NewIconSectionFollower+Live, LayoutBarPaddingView |
+| `sectionItemOrder` | MenuBarItemManager+ControlItemOrder, MenuBarItemManager+LayoutReset, MenuBarItemManager+ManualMembership, MenuBarItemManager+Moving, MenuBarItemManager+Persistence, MenuBarItemManager+RevealRepair, MenuBarItemManager, SystemExtraStandIns, SystemExtraTakeoverCoordinator, AbsentAppSiblings, NewIconSectionFollower+Live, LayoutBarPaddingView |
 | `sectionEditRevision(for:)` | MenuBarItemManager+ConcealedOrderWrite (per-section monotonic revision incremented whenever a section's membership or order changes in `commit(...)`, combined with per-section `ConcealedWriteTokenState` and the controller's installation (`rulesControllerInstallation`: `sectionControllerGeneration`, never its address, #488) to reject stale concealed writes before and after `itemsToPair` while preserving unrelated-section edits and remaining concealed order on cross-section drops; defaulted to `0`) |
 | `assignedSnapshotTags` | MenuBarItemImageCache+Recapture |
 | `effectivelyConcealedIdentifiers` | HIDEventManager+BoundsLookup, HIDEventManager+PointerGeometry, MenuBarItemManager+LayoutReset |
-| `roomConcealedIdentifiers` | MenuBarItemManager+RestrictionRepair (through `visibleRepairCandidates`, `PostRestrictionCandidates`), StrandRepairPass, MenuBarItemManager+OrganizeNow. What a reveal's room conceals now (`appliedPlan.madeRoom`, #132): the repairs leave these alone, and Organize refuses while it isn't empty. Other controllers answer the protocol's default, none |
+| `roomConcealedIdentifiers` | MenuBarItemManager+RestrictionRepair (through `visibleRepairCandidates`, `PostRestrictionCandidates`), MenuBarItemManager+OrganizeNow. What a reveal's room conceals now (`appliedPlan.madeRoom`, #132): the repairs leave these alone, and Organize refuses while it isn't empty. Other controllers answer the protocol's default, none |
 | `shouldBridgeClockActivation` | HIDEventManager+NotificationCenter |
 | `setSection(_:identifier:)` | Returns whether the record holds the item in the section after the call: false first, before the lock, hide request or commit, while the saved layout is held (#474); false when the reveal lock refused it (`SectionControlContext.allowsMove`, asked about the item and every key it strands before anything else, wringer 01#7) or the spacer rules kept it. `StandInSectionControlling` returns the same, and `InertSectionController` false. SystemExtraStandIns (a placement refused doesn't take the original's slot), SystemExtraTakeoverCoordinator, AbsentAppSiblings, MenuBarManager, LayoutSectionMoveUndo, MenuBarSearchItemActions, GroupFolders+PriorSections (Folder off's restore of members that aren't running, inside the move's grant, #291; the same restore when an edit dissolves a folder's group, and its undo's reinstate, GroupFolders+Dissolve, #300) |
 | `setSection(_:item:)` | Returns as `setSection(_:identifier:)` does; a refused move keeps no snapshot, and while the saved layout is held it's refused before the lock is asked (#474). A caller schedules no order apply or concealed write, and reports no move, for one that didn't land (LayoutDropCommit+Live, LayoutBarPaddingView+CrossSectionDrop, MenuBarSearchItemActions+Moving; #461's tokens). SystemExtraStandIns, SystemExtraTakeoverCoordinator, AbsentAppSiblings, MenuBarManager, LayoutSectionMoveUndo, MenuBarSearchItemActions, GroupFolders+PriorSections (Folder off's restore of running members, #291; also a dissolving edit's restore and its undo's reinstate, #300) |
@@ -798,18 +798,18 @@ Implementation: `MechanismPositionStore`. 25 requirements (`writePositions` repl
 
 | Requirement | Called from (files under `Thaw/`) |
 | --- | --- |
-| `currentPositions()` | MenuBarItemManager+Moving, StoredWeights, StrandRepairEnvironment, ReducedModeInventory+Live |
+| `currentPositions()` | MenuBarItemManager+Moving, StoredWeights, ReducedModeInventory+Live |
 | `resolveKey(for:existingKeys:positions:liveItems:)` | MenuBarItemManager+ManualMembership, MenuBarItemManager+Moving, MenuBarItemManager+PositionWriteTrace, StoredWeights, StrandedAlwaysHiddenDivider |
 | `parseStatusKey(_:)` | PositionStoreHygiene |
 | `isParkedWeight(_:)` | StoredWeights, StrandedAlwaysHiddenDivider |
-| `move(item:to:liveItems:experimentalSystemItemHiding:)` | MenuBarItemManager+Moving, StrandRepairEnvironment |
-| `move(item:to:liveItems:experimentalSystemItemHiding:mayRewriteAroundUnplaceableItems:)` | MenuBarItemManager+Moving, StrandRepairEnvironment |
+| `move(item:to:liveItems:experimentalSystemItemHiding:)` | MenuBarItemManager+Moving |
+| `move(item:to:liveItems:experimentalSystemItemHiding:mayRewriteAroundUnplaceableItems:)` | MenuBarItemManager+Moving |
 | `applyOrder(desiredOrder:liveItems:experimentalSystemItemHiding:)` | MenuBarItemManager+Moving |
-| `respaceOrder(desiredOrder:liveItems:experimentalSystemItemHiding:)` | MenuBarItemManager+ManualMembership, MenuBarItemManager+Moving, StrandRepairEnvironment |
+| `respaceOrder(desiredOrder:liveItems:experimentalSystemItemHiding:)` | MenuBarItemManager+ManualMembership, MenuBarItemManager+Moving |
 | `applyOrder(desiredOrder:liveItems:experimentalSystemItemHiding:mayRewriteAroundUnplaceableItems:)` | MenuBarItemManager+Moving |
-| `respaceOrder(desiredOrder:liveItems:experimentalSystemItemHiding:mayRewriteAroundUnplaceableItems:)` | MenuBarItemManager+ManualMembership, MenuBarItemManager+Moving, StrandRepairEnvironment |
+| `respaceOrder(desiredOrder:liveItems:experimentalSystemItemHiding:mayRewriteAroundUnplaceableItems:)` | MenuBarItemManager+ManualMembership, MenuBarItemManager+Moving |
 | `breakTiedSiblingWeights(liveItems:)` | MenuBarItemManager+Moving |
-| `moveClusterAcrossDivider(_:to:liveItems:)` | MenuBarItemManager+Moving, StrandRepairEnvironment |
+| `moveClusterAcrossDivider(_:to:liveItems:)` | MenuBarItemManager+SettleRetry |
 | `applyControlItemOrder(desiredOrder:opaqueVisibleKeys:liveItems:)` | MenuBarItemManager+ControlItemOrder |
 | `positionsDomainIsAccessible()` | MenuBarItemManager+PreferredPositionTrust, StoredWeights, ReducedModeInventory+Live |
 | `readPositions()` | MenuBarItemManager+ManualMembership, MenuBarItemManager+PositionWriteTrace, PositionStoreHygiene, StrandedAlwaysHiddenDivider |
@@ -873,8 +873,8 @@ Implementation: `RebrabLayoutPlanner`. 10 requirements.
 | `nextAchievableOrderMove(items:desiredOrder:experimentalSystemItemHiding:)` | MenuBarItemManager+Moving |
 | `achievableDestination(items:item:desiredOrder:experimentalSystemItemHiding:)` | LayoutBarPaddingView |
 | `visibleControlRestoreMove(items:desiredOrder:experimentalSystemItemHiding:)` | MenuBarItemManager+LayoutReset |
-| `liveOrderSatisfiesSectionBoundary(items:item:section:controlItems:experimentalSystemItemHiding:)` | MenuBarItemManager+Moving, MoveTargeting, StrandSelection |
-| `sectionBoundaryDestination(for:controlItems:missingAlwaysHidden:)` | MenuBarItemManager+Moving, StrandRepairPass, SectionMovePlanning |
+| `liveOrderSatisfiesSectionBoundary(items:item:section:controlItems:experimentalSystemItemHiding:)` | MenuBarItemManager+Moving, MoveTargeting |
+| `sectionBoundaryDestination(for:controlItems:missingAlwaysHidden:)` | MenuBarItemManager+Moving, SectionMovePlanning |
 | `dividerMoveDestination(items:sectionAssignment:controlItems:experimentalSystemItemHiding:)` | MenuBarItemManager+ControlItemOrder, MenuBarItemManager+Moving |
 | `orderDescription(_:)` | LayoutBarPaddingView |
 
@@ -1151,7 +1151,8 @@ Implementation: `RebrabSectionController`. 1 requirements.
   (`adoptObservedOrder`). Across a divider, the grabbed item takes the section on the side
   of the Hidden divider it was dropped on (`ObservedMembership.dropMoves`), read against
   Rebrab's own divider keys. Thaw's other readings of sections from positions (Manual's
-  adoption without a drag, strand repair, the move-landing weight check) are off under
+  adoption without a drag, a reveal's check for items left across a divider,
+  the move-landing weight check) are off under
   Rebrab's controller (`MenuBarItemManager+RebrabRules`). On a full notched bar the
   divider can sit under macOS's overflow button during the drag; Layout and Move to
   change the section there (ADR 0014, M1 notes).
@@ -2260,24 +2261,6 @@ judged from the snapshot's geometry, and `canAssign` is policy, not availability
 | `Items/SectionMovePlanTests.swift` | Live planning keeps fixed system anchors between independent segments |
 | `Items/SectionMovePlanTests.swift` | Section restores compare live geometry with authored order |
 | `Items/SmallReadsTests.swift` | a stored weight is found by the item's own row, and a missing row gives none |
-| `Items/StrandRepairPassTests.swift` | A busy bar, a missing divider or a wrapped application menu ends the pass before any write |
-| `Items/StrandRepairPassTests.swift` | A cancelled drag aborts the pass and leaves the strands for a retry |
-| `Items/StrandRepairPassTests.swift` | A failed drag that left the item where it was earns a trip, which suppresses it at the limit |
-| `Items/StrandRepairPassTests.swift` | A pass for a reveal stops before writing once that reveal has ended |
-| `Items/StrandRepairPassTests.swift` | A strand that is concealed right now waits for its section instead of being dragged |
-| `Items/StrandRepairPassTests.swift` | A verified drag repairs the strand |
-| `Items/StrandRepairPassTests.swift` | A write the bar confirms ends that strand's rungs |
-| `Items/StrandRepairPassTests.swift` | An item owed a physical seat skips the store rungs and the seat is used up |
-| `Items/StrandRepairPassTests.swift` | Cancellation after a write aborts the pass without asking for another |
-| `Items/StrandRepairPassTests.swift` | Each rung writes, commits and reads the bar before the next, and the drag comes last |
-| `Items/StrandRepairPassTests.swift` | Switching to Manual arrangement after a write aborts the pass |
-| `Items/StrandRepairPassTests.swift` | The pass stops picking strands once it has spent its budget |
-| `Items/StrandRepairPassTests.swift` | The visible ladder is respaced only for a strand that already failed a pass |
-| `Items/StrandRepairPassTests.swift` | Without preferred positions only the structural write and the drag run |
-| `Items/StrandSelectionTests.swift` | A Hidden divider whose frame stopped following the bar is judged from its weight |
-| `Items/StrandSelectionTests.swift` | A strand still failing after the trip limit is suppressed and seeded; a repaired one is cleared |
-| `Items/StrandSelectionTests.swift` | A visible item left of the Hidden divider is a strand, one right of it is not |
-| `Items/StrandSelectionTests.swift` | An item owed a physical seat is a strand wherever it stands |
 | `Panels/LayoutBar/LayoutBarPaddingViewTests.swift` | Dragging an item across its own bar previews the move and puts the bar back when the drag ends |
 | `Panels/LayoutBar/LayoutBarWrapTests.swift` | Dragging an item onto a lower row moves it there |
 | `Panels/LayoutBarSelectionTests.swift` | A right click on one of several selected items offers moving them all |
