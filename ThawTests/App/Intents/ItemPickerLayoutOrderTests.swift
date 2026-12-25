@@ -14,9 +14,8 @@ import Testing
 /// #390's follow-up: Open Menu Bar Item's picker (`MenuBarItemEntityQuery`) suggests items in Layout's order
 /// (`DisplayedItemInventory.listedItems`), as `list-items` and List Menu Bar Items list them. Its rules stay as they were:
 /// suggestions are screened and resolution isn't, only items a press can act on, no section, and a screened item keeps only
-/// its ID. The ids are the ones before, as sets: every test pins that against the old reads, the suggestions'
-/// `unlockedItems(managedItems)` and the resolution's `managedItems`, both user-actionable. If either set ever changes, the
-/// change is no longer only an order, and it goes back to the held tier.
+/// its ID. Every test names the ids it expects. If either set ever changes, the change is no longer only an order, and it
+/// goes back to the held tier.
 ///
 /// Every app has its own PID, and none is a running process (they're ≥ 100000).
 @MainActor
@@ -78,26 +77,14 @@ struct ItemPickerLayoutOrderTests {
         _ controller: RebrabSectionController,
         resolving identifiers: [String] = []
     ) async throws -> (suggested: [MenuBarItemEntity], resolved: [MenuBarItemEntity]) {
-        let previous = IntentAppState.provider
-        IntentAppState.provider = { [appState] in appState }
-        defer { IntentAppState.provider = previous }
         let query = MenuBarItemEntityQuery()
-        return try await ThawIntentError.$trustOverride.withValue(true) {
-            try await RulesController.$override.withValue(.init(controller: controller)) {
-                try await (query.suggestedEntities(), query.entities(for: identifiers))
+        return try await withIntentAppState(appState) {
+            try await ThawIntentError.$trustOverride.withValue(true) {
+                try await RulesController.$override.withValue(.init(controller: controller)) {
+                    try await (query.suggestedEntities(), query.entities(for: identifiers))
+                }
             }
         }
-    }
-
-    /// The suggestions' ids before #390's follow-up, as a set: the published cache's items, screened, user-actionable.
-    private var suggestedBefore: Set<String> {
-        let gate = appState.menuBarManager.revealGate
-        return Set(gate.unlockedItems(appState.itemManager.managedItems).filter(\.isUserActionable).map(\.uniqueIdentifier))
-    }
-
-    /// The ids `entities(for:)` resolved before, as a set: the published cache's user-actionable items among identifiers.
-    private func resolvedBefore(_ identifiers: [String]) -> Set<String> {
-        Set(appState.itemManager.managedItems.filter(\.isUserActionable).map(\.uniqueIdentifier)).intersection(identifiers)
     }
 
     @Test("P1: the suggestions are in the bar's order, not managedItems', and the same ids, as is the resolution")
@@ -110,8 +97,7 @@ struct ItemPickerLayoutOrderTests {
 
         #expect(appState.itemManager.managedItems.map(\.uniqueIdentifier) == [Self.c, Self.a, Self.b].map(\.uniqueIdentifier))
         #expect(suggested.map(\.id) == all)
-        #expect(Set(suggested.map(\.id)) == suggestedBefore)
-        #expect(Set(resolved.map(\.id)) == resolvedBefore(all))
+        #expect(Set(resolved.map(\.id)) == Set(all))
     }
 
     @Test("P2: Hidden locked, with a retained snapshot: suggestions leave Hidden out, resolution screens it, both sets as before")
@@ -126,8 +112,10 @@ struct ItemPickerLayoutOrderTests {
         let (suggested, resolved) = try await picker(controller, resolving: asked)
 
         #expect(suggested.map(\.id) == [Self.a, Self.b, Self.c].map(\.uniqueIdentifier))
-        #expect(Set(suggested.map(\.id)) == suggestedBefore)
-        #expect(Set(resolved.map(\.id)) == resolvedBefore(asked), "H resolves, X (never published) doesn't")
+        #expect(
+            Set(resolved.map(\.id)) == Set([Self.a, Self.b, Self.c, Self.h].map(\.uniqueIdentifier)),
+            "H resolves, X (never published) doesn't"
+        )
         let screened = try #require(resolved.first { $0.id == Self.h.uniqueIdentifier })
         #expect(screened.name == String(localized: "A menu bar item in a locked section"))
         #expect(screened.section == nil)
@@ -144,7 +132,7 @@ struct ItemPickerLayoutOrderTests {
         let (suggested, resolved) = try await picker(controller, resolving: asked)
 
         #expect(suggested.map(\.id) == [Self.a.uniqueIdentifier], "no hidden item's name is listed")
-        #expect(Set(resolved.map(\.id)) == resolvedBefore(asked), "a saved shortcut still resolves its item, and its open is refused")
+        #expect(Set(resolved.map(\.id)) == Set(asked), "a saved shortcut still resolves its item, and its open is refused")
     }
 
     @Test("P3: a picker entity names no section, even for an unscreened item in a section")
@@ -166,6 +154,5 @@ struct ItemPickerLayoutOrderTests {
 
         #expect(suggested.map(\.id) == [Self.a.uniqueIdentifier])
         #expect(resolved.map(\.id) == [Self.a.uniqueIdentifier])
-        #expect(Set(suggested.map(\.id)) == suggestedBefore)
     }
 }

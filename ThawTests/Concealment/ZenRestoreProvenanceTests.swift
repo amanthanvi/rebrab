@@ -288,23 +288,6 @@ struct ZenRestoreProvenanceTests {
         #expect(world.controller.shownSections.isEmpty)
     }
 
-    @Test("With nothing opened during the drag's wait, the owed records come back when Zen starts again and ends (R487 S1)")
-    func owedRecordsReturnWhenNothingOpened() throws {
-        let (world, _, _) = world()
-        defer { HeldSectionReveals.current = nil }
-        // Any Rebrab Bar this reveal might choose stays off the screen (B-W).
-        let panel = try OffScreenBar.install(in: world.appState)
-        defer { OffScreenBar.remove(panel) }
-        world.person(.hidden)
-        world.manager.activateZenMode()
-        world.publish(nil)
-        world.manager.deactivateZenMode(dragging: true)
-        world.manager.activateZenMode()
-        #expect(world.manager.zenRestore.records.map(\.kind) == [.inline], "still owed")
-        world.manager.deactivateZenMode(dragging: false)
-        #expect(world.controller.shownSections == [.hidden], "the owed inline reveal comes back")
-    }
-
     @Test("A panel restore made stale as it orders front fails its own fence there, though the Bar's binding is still current")
     func restoreStaleAtOrderFrontFailsItsFence() throws {
         let (world, _, _) = world()

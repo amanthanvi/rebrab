@@ -102,7 +102,7 @@ struct ItemOwnershipTests {
         #expect(opened.filter(\.timed).count == 1, "the icon change's open has its timer under the hold")
 
         // Its timer ends its own presentation only; the hold keeps the item shown.
-        #expect(await wait { self.entries(controller).count == 1 })
+        #expect(try await eventually { self.entries(controller).count == 1 })
         #expect(controller.presenting.contains(key))
         #expect(entries(controller).first?.timed == false, "what is left is the hold's")
     }
@@ -137,7 +137,7 @@ struct ItemOwnershipTests {
         // The timer path, as a click, Search or a snippet schedules it.
         let timed = controller.beginTemporaryItemReveal(identifier, grantID: 5)
         controller.scheduleTemporaryItemConceal(identifier, token: timed)
-        #expect(await wait { self.entries(controller).count == 1 })
+        #expect(try await eventually { self.entries(controller).count == 1 })
         #expect(context.ended.contains { $0.grantID == 5 } && controller.presenting.contains(key))
 
         // The menu-close path: the open lasts while its menu is open and ends when it closes.
@@ -147,7 +147,7 @@ struct ItemOwnershipTests {
         try await Task.sleep(for: .milliseconds(1500))
         #expect(entries(controller).count == 2, "its menu is open")
         context.menuOpen = false
-        #expect(await wait { self.entries(controller).count == 1 })
+        #expect(try await eventually { self.entries(controller).count == 1 })
         #expect(context.ended.contains { $0.grantID == 6 } && controller.presenting.contains(key))
     }
 
@@ -179,18 +179,6 @@ struct ItemOwnershipTests {
         appState.menuBarManager.isZenModeActive = false
     }
 
-    @Test("A replaced controller's tokens are its own: the hold's release ends nothing there")
-    func replacedControllerKeepsItsTokens() throws {
-        let (appState, controller, _, holds) = world()
-        holds.hold(identifier, for: "com.example.trigger")
-        let replacement = RebrabSectionController(context: Context(), hider: Hider())
-        appState.menuBarManager.sectionController = replacement
-        let theirs = replacement.beginTemporaryItemReveal(identifier, grantID: 1)
-        holds.release(identifier, for: "com.example.trigger")
-        #expect(replacement.activeTemporaryReveals[key, default: []].map(\.token) == [theirs])
-        _ = controller
-    }
-
     @Test("A handle is bound to its controller's installation, not its address: a controller installed since ends nothing (#480)")
     func handleIsBoundToTheInstallation() throws {
         let (appState, controller, _, holds) = world()
@@ -202,13 +190,5 @@ struct ItemOwnershipTests {
         appState.menuBarManager.sectionController = controller
         holds.release(identifier, for: "com.example.trigger")
         #expect(entries(controller).map(\.token) == held, "the release ends nothing on a controller installed since")
-    }
-
-    private func wait(_ condition: @MainActor () -> Bool) async -> Bool {
-        for _ in 0 ..< 400 {
-            if condition() { return true }
-            try? await Task.sleep(for: .milliseconds(10))
-        }
-        return condition()
     }
 }

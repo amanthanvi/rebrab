@@ -59,26 +59,6 @@ struct MenuBarItemDragOriginTests {
         return (appState, appState.hidEventManager, item, displayBounds)
     }
 
-    @Test("Press on narrow item admits drag even after cursor moves away before drag threshold")
-    func pressOnNarrowItemAdmitsDragAfterCursorMovesAway() throws {
-        let (appState, manager, item, displayBounds) = makeRig()
-        defer { appState.itemManager.manualMembershipTask?.cancel() }
-
-        let pressPoint = CGPoint(x: item.bounds.midX, y: item.bounds.midY)
-        let movedAwayPoint = CGPoint(x: displayBounds.midX, y: displayBounds.minY + 400)
-
-        let down = try makeMouseEvent(type: .leftMouseDown, at: pressPoint, command: true)
-        let drag = try makeMouseEvent(type: .leftMouseDragged, at: movedAwayPoint, command: true)
-
-        manager.notePressForItemDrag(down, appState: appState)
-        manager.handleMenuBarItemDragStart(with: drag, appState: appState)
-
-        #expect(manager.isDraggingMenuBarItem, "drag must be admitted from press-time location even when live drag point moved away")
-        #expect(manager.dragOriginBridge.pressOrigin == DragPressOrigin(tag: item.tag, location: pressPoint))
-        manager.handleMenuBarItemDragStop()
-        #expect(!manager.isDraggingMenuBarItem)
-    }
-
     @Test("Press outside the menu bar rejects drag even after dragging onto a menu bar item")
     func pressOutsideMenuBarRejectsDragOntoItem() throws {
         let (appState, manager, item, displayBounds) = makeRig()
@@ -113,7 +93,10 @@ struct MenuBarItemDragOriginTests {
         // Deliver down, drag, and stop synchronously before any async observation turn can resume.
         manager.notePressForItemDrag(down, appState: appState)
         manager.handleMenuBarItemDragStart(with: drag, appState: appState)
+        #expect(manager.isDraggingMenuBarItem, "drag must be admitted from press-time location even when live drag point moved away")
+        #expect(manager.dragOriginBridge.pressOrigin == DragPressOrigin(tag: item.tag, location: pressPoint))
         manager.handleMenuBarItemDragStop()
+        #expect(!manager.isDraggingMenuBarItem)
 
         #expect(
             appState.itemManager.dragMembership.grabbedTags == [item.tag],
