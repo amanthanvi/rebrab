@@ -228,4 +228,13 @@ struct DeviceBatteryLevels: Sendable, Equatable {
 @MainActor
 protocol DeviceBatteryReader {
     func levels(of device: DeviceIdentity) -> DeviceBatteryLevels?
+
+    /// One synchronous refresh. Read only when asked for levels, after the caller checks each device.
+    func withSnapshot(_ body: (any DeviceBatteryReader) -> Void)
+}
+
+extension DeviceBatteryReader {
+    func withSnapshot(_ body: (any DeviceBatteryReader) -> Void) {
+        body(self)
+    }
 }

@@ -117,9 +117,7 @@ final class DevicesController {
             devices[id].map { settings.warnsWhenLow(accessory: $0.kind.isAudioAccessory) } ?? false
         }
         if wasWatching, watchingBluetooth, bluetoothAllowed {
-            for device in devices.values where settings.warnsWhenLow(accessory: device.kind.isAudioAccessory) {
-                readBattery(of: device)
-            }
+            readBatteries(of: devices.values.lazy.filter { [settings] in settings.warnsWhenLow(accessory: $0.kind.isAudioAccessory) })
         }
         updateRereadTimer()
         if settings.needsPower {
@@ -159,7 +157,7 @@ final class DevicesController {
         let seeded = second.filter { !arrived.contains($0.identity) }
         devices = Dictionary(seeded.map { ($0.identity, $0) }) { first, _ in first }
         // Devices seeded silently still have their battery read, so a first reading below warns.
-        for device in seeded { readBattery(of: device) }
+        readBatteries(of: seeded)
         for device in second where arrived.contains(device.identity) {
             bluetoothChanged(device, connected: true, generation: generation)
         }
@@ -196,7 +194,7 @@ final class DevicesController {
         devices = Dictionary(connected.map { ($0.identity, $0) }) { first, _ in first }
         connections.retake(connectedNow: Set(devices.keys))
         withLevels.formIntersection(devices.keys)
-        for device in connected { readBattery(of: device) }
+        readBatteries(of: connected)
         updateRereadTimer()
     }
 
@@ -212,7 +210,7 @@ final class DevicesController {
         switch change {
         case .connected:
             devices[device.identity] = device
-            let levels = readBattery(of: device)
+            let levels = readBattery(of: device, using: batteries)
             if levels == nil, settings.readsBattery(for: device.kind) { retryBattery(of: device) }
             if settings.showsConnection(for: device.kind) {
                 show(key(Self.deviceKey, for: device.identity), .connected(name: device.name, kind: device.kind, levels: levels), seconds: seconds(for: device.kind))
@@ -282,20 +280,26 @@ extension DevicesController {
             guard !Task.isCancelled, let self else { return }
             batteryRetries[id] = nil
             guard bluetoothAllowed else { stopBluetooth(); return }
-            guard devices[id] == device, let levels = readBattery(of: device) else { return }
+            guard devices[id] == device, let levels = readBattery(of: device, using: batteries) else { return }
             let key = key(Self.deviceKey, for: id)
             guard case .connected = model.banners[key]?.content else { return }
             model.banners[key]?.content = .connected(name: device.name, kind: device.kind, levels: levels)
         }
     }
 
+    private func readBatteries(of devices: some Sequence<ConnectedDevice>) {
+        batteries.withSnapshot { reader in
+            for device in devices { readBattery(of: device, using: reader) }
+        }
+    }
+
     /// Reads levels for an enabled device, checking each component's alarm. Every
     /// component low in this reading goes in one banner for the device.
     @discardableResult
-    private func readBattery(of device: ConnectedDevice) -> DeviceBatteryLevels? {
+    private func readBattery(of device: ConnectedDevice, using reader: any DeviceBatteryReader) -> DeviceBatteryLevels? {
         let accessory = device.kind.isAudioAccessory
         guard settings.readsBattery(for: device.kind), bluetoothAllowed,
-              let levels = batteries.levels(of: device.identity), !levels.isEmpty else { return nil }
+              let levels = reader.levels(of: device.identity), !levels.isEmpty else { return nil }
         guard settings.warnsWhenLow(accessory: accessory) else { return levels }
         let threshold = accessory ? settings.airPodsThreshold : settings.deviceThreshold
         withLevels.insert(device.identity)
@@ -342,9 +346,7 @@ extension DevicesController {
             stopBluetooth()
             return
         }
-        for id in withLevels {
-            if let device = devices[id] { readBattery(of: device) }
-        }
+        readBatteries(of: withLevels.lazy.compactMap { self.devices[$0] })
     }
 
     // MARK: The Mac's battery
