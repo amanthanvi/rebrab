@@ -65,7 +65,9 @@ public extension ScreenCapture {
 }
 
 extension ScreenCapture {
-    private static let captureUIState = OSAllocatedUnfairLock(initialState: CaptureUIState())
+    /// Tests bind their own, so closing the UI there doesn't reach another test's captures. A detached task doesn't
+    /// inherit that: it sees the app's own state.
+    @TaskLocal static var captureUIState = OSAllocatedUnfairLock(initialState: CaptureUIState())
 
     /// Set by tests to report the Screen Recording grant missing or present.
     @TaskLocal static var screenRecordingGrantOverride: Bool?
@@ -96,8 +98,10 @@ extension ScreenCapture {
     /// The ticket every capture takes first (#201). None without Screen Recording: a capture of other apps' windows, the
     /// display strip, the wallpaper or the menu bar can raise macOS's Screen Recording prompt, and a panel the person
     /// opened only to find or click an item must never do that. The features fall back to how they look with no capture.
+    /// With no UI open there is none either, whatever the grant, so the grant isn't read: once it's given, macOS checks the
+    /// app's signature again at every read, which takes about 12 ms.
     static func captureUITicket() -> UInt64? {
-        guard !CaptureRefusal.refuses("capture ticket"), grantAdmitsCapture else { return nil }
+        guard !CaptureRefusal.refuses("capture ticket"), captureUIState.withLock({ $0.isCapturing }), grantAdmitsCapture else { return nil }
         return captureUIState.withLock { $0.ticket }
     }
 

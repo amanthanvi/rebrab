@@ -72,8 +72,9 @@ public extension ScreenCapture {
 }
 
 extension ScreenCapture {
-    /// Whether this process has read the preflight true.
-    static let preflightSeenTrue = OSAllocatedUnfairLock(initialState: false)
+    /// Whether this process has read the preflight true. Tests bind their own, which a detached task doesn't inherit: it
+    /// sees the app's own state.
+    @TaskLocal static var preflightSeenTrue = OSAllocatedUnfairLock(initialState: false)
 
     /// Tests: stands in for CGPreflightScreenCaptureAccess.
     @TaskLocal static var preflightOverride: (@Sendable () -> Bool)?
@@ -81,10 +82,5 @@ extension ScreenCapture {
     /// Whether the preflight read true in this process and reads false now: a revocation, which a ticket refuses.
     static var isRevokedSincePreflightSeen: Bool {
         preflightSeenTrue.withLock { $0 } && !preflightScreenRecording()
-    }
-
-    /// Tests: forgets that the preflight was ever seen true.
-    static func forgetPreflightSeenForTesting() {
-        preflightSeenTrue.withLock { $0 = false }
     }
 }
