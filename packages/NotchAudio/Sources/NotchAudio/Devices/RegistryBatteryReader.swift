@@ -16,7 +16,7 @@ struct RegistryBatteryReader: DeviceBatteryReader {
     var records: @MainActor () -> [[String: Any]] = RegistryBatteryReader.readServices
 
     /// A scan covers every device. Share it only within this refresh, even when it found no entries.
-    func withSnapshot(_ body: (any DeviceBatteryReader) -> Void) {
+    func withSnapshot(_ body: (DeviceBatteryLookup) -> Void) {
         var snapshot: [[String: Any]]?
         let reader = RegistryBatteryReader {
             if let snapshot { return snapshot }
@@ -24,7 +24,7 @@ struct RegistryBatteryReader: DeviceBatteryReader {
             snapshot = current
             return current
         }
-        body(reader)
+        body(reader.levels(of:))
     }
 
     func levels(of device: DeviceIdentity) -> DeviceBatteryLevels? {

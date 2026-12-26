@@ -51,7 +51,7 @@ final class RegistryBatteryRefreshTests {
         records = bluetooth.connected.map { ["DeviceAddress": $0.identity.address, "BatteryPercent": 80] }
         let controller = makeController()
         defer { controller.stop() }
-        controller.sync()
+        controller.start()
         #expect(scans == 1)
         controller.sync()
         #expect(scans == 2)
@@ -77,13 +77,36 @@ final class RegistryBatteryRefreshTests {
     func emptyRegistry() {
         let controller = makeController()
         defer { controller.stop() }
-        controller.sync()
+        controller.didWake()
         #expect(scans == 1)
         #expect(!controller.isRereading)
         records = [["DeviceAddress": keyboard.identity.address, "BatteryPercent": 80]]
         controller.didWake()
         #expect(scans == 2)
         #expect(controller.isRereading)
+    }
+
+    @Test("Only enabled alarms refresh on sync. A later connection reads current levels.")
+    func mixedDevices() {
+        let pods = ConnectedDevice(identity: DeviceIdentity(address: "00-00-00-00-00-01"), name: "Pods", kind: .airPods(product: 0x2014))
+        settings.airPods = true
+        settings.airPodsLow = false
+        settings.deviceBattery = false
+        bluetooth.connected = [mouse, pods]
+        records = [["DeviceAddress": keyboard.identity.address, "BatteryPercent": 80]]
+        let controller = makeController()
+        defer { controller.stop() }
+        controller.didWake()
+        #expect(scans == 1)
+        controller.sync()
+        #expect(scans == 1)
+        settings.deviceBattery = true
+        records = [["DeviceAddress": keyboard.identity.address, "BatteryPercent": 3]]
+        bluetooth.send(keyboard, true)
+        #expect(scans == 2)
+        #expect(controller.model.banners.values.contains {
+            $0.content == .connected(name: "Keyboard", kind: .generic, levels: DeviceBatteryLevels(single: 3))
+        })
     }
 
     @Test("Disabled readings, invalid addresses and denied access never scan the registry")

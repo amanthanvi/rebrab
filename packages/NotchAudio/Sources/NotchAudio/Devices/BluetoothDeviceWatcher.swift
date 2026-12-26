@@ -225,16 +225,18 @@ struct DeviceBatteryLevels: Sendable, Equatable {
     }
 }
 
+typealias DeviceBatteryLookup = @MainActor (DeviceIdentity) -> DeviceBatteryLevels?
+
 @MainActor
 protocol DeviceBatteryReader {
     func levels(of device: DeviceIdentity) -> DeviceBatteryLevels?
 
-    /// One synchronous refresh. Read only when asked for levels, after the caller checks each device.
-    func withSnapshot(_ body: (any DeviceBatteryReader) -> Void)
+    /// The lookup cannot escape this refresh. Invoke it only after checking each device.
+    func withSnapshot(_ body: (DeviceBatteryLookup) -> Void)
 }
 
 extension DeviceBatteryReader {
-    func withSnapshot(_ body: (any DeviceBatteryReader) -> Void) {
-        body(self)
+    func withSnapshot(_ body: (DeviceBatteryLookup) -> Void) {
+        body(levels(of:))
     }
 }

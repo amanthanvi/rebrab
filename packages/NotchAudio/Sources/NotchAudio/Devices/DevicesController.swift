@@ -210,7 +210,7 @@ final class DevicesController {
         switch change {
         case .connected:
             devices[device.identity] = device
-            let levels = readBattery(of: device, using: batteries)
+            let levels = readBattery(of: device, using: batteries.levels(of:))
             if levels == nil, settings.readsBattery(for: device.kind) { retryBattery(of: device) }
             if settings.showsConnection(for: device.kind) {
                 show(key(Self.deviceKey, for: device.identity), .connected(name: device.name, kind: device.kind, levels: levels), seconds: seconds(for: device.kind))
@@ -280,7 +280,7 @@ extension DevicesController {
             guard !Task.isCancelled, let self else { return }
             batteryRetries[id] = nil
             guard bluetoothAllowed else { stopBluetooth(); return }
-            guard devices[id] == device, let levels = readBattery(of: device, using: batteries) else { return }
+            guard devices[id] == device, let levels = readBattery(of: device, using: batteries.levels(of:)) else { return }
             let key = key(Self.deviceKey, for: id)
             guard case .connected = model.banners[key]?.content else { return }
             model.banners[key]?.content = .connected(name: device.name, kind: device.kind, levels: levels)
@@ -288,18 +288,18 @@ extension DevicesController {
     }
 
     private func readBatteries(of devices: some Sequence<ConnectedDevice>) {
-        batteries.withSnapshot { reader in
-            for device in devices { readBattery(of: device, using: reader) }
+        batteries.withSnapshot { lookup in
+            for device in devices { readBattery(of: device, using: lookup) }
         }
     }
 
     /// Reads levels for an enabled device, checking each component's alarm. Every
     /// component low in this reading goes in one banner for the device.
     @discardableResult
-    private func readBattery(of device: ConnectedDevice, using reader: any DeviceBatteryReader) -> DeviceBatteryLevels? {
+    private func readBattery(of device: ConnectedDevice, using lookup: DeviceBatteryLookup) -> DeviceBatteryLevels? {
         let accessory = device.kind.isAudioAccessory
         guard settings.readsBattery(for: device.kind), bluetoothAllowed,
-              let levels = reader.levels(of: device.identity), !levels.isEmpty else { return nil }
+              let levels = lookup(device.identity), !levels.isEmpty else { return nil }
         guard settings.warnsWhenLow(accessory: accessory) else { return levels }
         let threshold = accessory ? settings.airPodsThreshold : settings.deviceThreshold
         withLevels.insert(device.identity)
