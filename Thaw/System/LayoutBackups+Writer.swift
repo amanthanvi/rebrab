@@ -67,7 +67,7 @@ extension LayoutBackups {
             return .invalid(empty ? .emptyLayout : .invalidStructure)
         }
         let ring: Ring = backup.automatic == true ? .automatic : .user
-        let newest = list(in: folder).first { Ring.of(fileName: $0.url.lastPathComponent) == ring }
+        let newest = list(in: folder, ring: ring).first
         if let newest, newest.backup.sameLayout(as: backup), load(newest.url, in: folder) != nil {
             return .unchanged(newest.url)
         }
