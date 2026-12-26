@@ -26,6 +26,8 @@ enum TripwireWitness {
         window.hasShadow = false
         window.isReleasedWhenClosed = false
         window.ignoresMouseEvents = true
+        // For the test that does order one in: it is gone once ordered out, with no fade left for the check after the test.
+        window.animationBehavior = .none
         window.alphaValue = alpha
         return window
     }

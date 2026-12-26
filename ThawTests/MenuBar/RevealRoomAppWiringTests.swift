@@ -74,6 +74,9 @@ struct RevealRoomAppWiringTests {
         ThawBarEntrance.visibilityDidChange = { replans += 1 }
         defer { ThawBarEntrance.visibilityDidChange = previous }
         let panel = NSPanel(contentRect: CGRect(x: -3000, y: -3000, width: 40, height: 20), styleMask: [.nonactivatingPanel], backing: .buffered, defer: true)
+        // As the Rebrab Bar's own panel. By default AppKit fades a nonactivating panel out for about 0.25 s after it is ordered
+        // out, and one ordered in and out in the same turn fades at the corner of the main display, wherever its frame is.
+        panel.animationBehavior = .none
         ThawBarEntrance.present(panel, reduceMotion: true)
         #expect(replans == 1)
         ThawBarEntrance.present(panel, reduceMotion: true)
