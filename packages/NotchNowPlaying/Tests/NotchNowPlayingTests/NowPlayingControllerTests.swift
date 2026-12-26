@@ -78,12 +78,15 @@ final class ControllerHarness {
         return services
     }
 
+    /// Its clock stands still, so a slow run never passes the startup deadline by itself.
     func supervisor() -> AdapterSupervisor {
-        AdapterSupervisor(
+        let now = monotonicNow
+        return AdapterSupervisor(
             command: AdapterCommand(executable: "/usr/bin/perl", arguments: [], environment: [:]),
             codeCheck: .skipped,
             launcher: launcher,
-            schedule: schedule.schedule
+            schedule: schedule.schedule,
+            monotonicNow: { now }
         )
     }
 

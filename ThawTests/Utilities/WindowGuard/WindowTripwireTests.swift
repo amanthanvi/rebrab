@@ -37,6 +37,8 @@ struct WindowTripwireTests {
         window.hasShadow = false
         window.isReleasedWhenClosed = false
         window.ignoresMouseEvents = true
+        // Without it AppKit fades the panel out on a display after it is ordered out, and the check after the test sees it.
+        window.animationBehavior = .none
         #expect(window.alphaValue == 1)
         return window
     }

@@ -13,6 +13,8 @@ import Testing
 @Suite("AdapterSupervisor")
 struct AdapterSupervisorTests {
     private let command = AdapterCommand(executable: "/usr/bin/true", arguments: [], environment: [:])
+    /// A clock that stands still, for tests whose child answers: a slow run can't pass the startup deadline.
+    private let stopped: @Sendable () -> ContinuousClock.Instant = { [now = ContinuousClock.now] in now }
 
     @Test func startLaunchesOneChild() {
         let launcher = FakeLauncher()
@@ -202,7 +204,10 @@ struct AdapterSupervisorTests {
 
     @Test func linesArriveInOrderFromTheCurrentChildOnly() async {
         let launcher = FakeLauncher()
-        let supervisor = AdapterSupervisor(command: command, codeCheck: .skipped, launcher: launcher, schedule: ManualSchedule().schedule)
+        let supervisor = AdapterSupervisor(
+            command: command, codeCheck: .skipped, launcher: launcher,
+            schedule: ManualSchedule().schedule, monotonicNow: stopped
+        )
         var lines: [String] = []
         supervisor.onLine = { lines.append(String(decoding: $0, as: UTF8.self)) }
 
@@ -299,7 +304,10 @@ struct AdapterSupervisorTests {
     @Test func tenHealthyMinutesClearTheFailureCount() async {
         let launcher = FakeLauncher()
         let schedule = ManualSchedule()
-        let supervisor = AdapterSupervisor(command: command, codeCheck: .skipped, launcher: launcher, schedule: schedule.schedule)
+        let supervisor = AdapterSupervisor(
+            command: command, codeCheck: .skipped, launcher: launcher,
+            schedule: schedule.schedule, monotonicNow: stopped
+        )
 
         supervisor.start()
         for index in 0 ..< 4 {
@@ -376,7 +384,10 @@ struct AdapterSupervisorTests {
 
     @Test func linesAfterTheExitNeverReachOnLine() async {
         let launcher = FakeLauncher()
-        let supervisor = AdapterSupervisor(command: command, codeCheck: .skipped, launcher: launcher, schedule: ManualSchedule().schedule)
+        let supervisor = AdapterSupervisor(
+            command: command, codeCheck: .skipped, launcher: launcher,
+            schedule: ManualSchedule().schedule, monotonicNow: stopped
+        )
         var lines: [String] = []
         supervisor.onLine = { lines.append(String(decoding: $0, as: UTF8.self)) }
 
@@ -432,7 +443,10 @@ struct AdapterSupervisorTests {
 
     @Test func aDroppedLineIsCountedAndReported() async {
         let launcher = FakeLauncher()
-        let supervisor = AdapterSupervisor(command: command, codeCheck: .skipped, launcher: launcher, schedule: ManualSchedule().schedule)
+        let supervisor = AdapterSupervisor(
+            command: command, codeCheck: .skipped, launcher: launcher,
+            schedule: ManualSchedule().schedule, monotonicNow: stopped
+        )
         var reported = 0
         supervisor.onDroppedLine = { reported += 1 }
 
