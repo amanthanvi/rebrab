@@ -99,19 +99,20 @@ jobs:
           sh scripts/install-swiftlint.sh "$RUNNER_TEMP/bin"
           echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
 
-      - name: Lint
-        if: matrix.configuration == 'Debug'
-        run: sh scripts/lint.sh --strict
-
-      - name: Check build identity
+      - name: Check build identity, lint, development scripts and string catalog
         if: matrix.configuration == 'Debug'
         run: |
-          sh scripts/check-build-identity.sh
-          bash scripts/tests/test-control-command-names.sh
+          # Reading build settings can spend a minute resolving packages. The
+          # other checks read source or use scratch fixtures, so start both now.
+          (
+            sh scripts/check-build-identity.sh &&
+              bash scripts/tests/test-control-command-names.sh
+          ) &
+          identity=$!
+          # Join even if a foreground check fails. Either failure blocks the build.
+          trap 'wait "$identity" || exit 1' EXIT
 
-      - name: Test development scripts
-        if: matrix.configuration == 'Debug'
-        run: |
+          sh scripts/lint.sh --strict
           bash scripts/tests/test-devrun-help.sh
           bash scripts/tests/test-devrun-output.sh
           bash scripts/tests/test-dev-safety.sh
@@ -119,10 +120,7 @@ jobs:
           bash scripts/tests/test-windowserver-paired.sh
           bash scripts/tests/test-string-catalog.sh
           bash scripts/tests/test-swiftlint-baseline.sh
-
-      - name: Check the string catalog
-        if: matrix.configuration == 'Debug'
-        run: sh scripts/check-string-catalog.sh
+          sh scripts/check-string-catalog.sh
 
       # -scmProvider system uses the git command line instead of Xcode's built-in
       # source control, and netrc keeps SwiftPM from asking the keychain for
