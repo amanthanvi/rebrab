@@ -332,14 +332,28 @@ extension ClipboardHistory {
         }
     }
 
+    /// Vision holds its caller's thread and needs a free one in Swift's shared
+    /// pool to finish. A reset can't stop a request that is already inside, so
+    /// requests started from the pool could overlap until none was free. This
+    /// queue runs one at a time, outside the pool. Use utility priority as
+    /// for recording a copy. At background priority even a single request
+    /// can stall when other background workers are busy.
+    private static let recognizer = DispatchQueue(label: "Clipboard.recognizer", qos: .utility, autoreleaseFrequency: .workItem)
+
     private func recognize(_ id: UUID, permit: ClipboardGate.Permit) {
         let now = context.now
-        backfill = Task { [weak self, store, settings] in
+        backfill = Task { [weak self, store, settings, read = io.recognize] in
             do {
-                let text = try await Task.detached(priority: .background) {
-                    guard case let .image(bytes) = try store.item(id, now: now, permit: permit) else { throw ClipboardFailure.stale }
-                    return try ClipboardImage.recognize(bytes, permit: permit)
-                }.value
+                let text = try await withCheckedThrowingContinuation { continuation in
+                    Self.recognizer.async {
+                        continuation.resume(with: Result {
+                            // A request that a reset outlived ends here, before it reads anything.
+                            try permit.check()
+                            guard case let .image(bytes) = try store.item(id, now: now, permit: permit) else { throw ClipboardFailure.stale }
+                            return try read(bytes, permit)
+                        })
+                    }
+                }
                 guard let self, permit.current, !Task.isCancelled else { return }
                 try store.edit(id, .recognize(text), now: context.now, settings: settings, permit: permit)
                 backfill = nil
