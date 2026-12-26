@@ -93,6 +93,27 @@ struct LayoutSafetyTests {
         #expect(first != second)
     }
 
+    @Test("The duplicate check uses the file's ring, including legacy user backups, in the full list's order", .scratchDefaults)
+    func ringListings() throws {
+        let folder = folder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        let user = "layout-user-a.json", legacy = "layout-20260101.json", automatic = "layout-auto-b.json"
+        try encoder.encode(distinct(1)).write(to: folder.appending(path: legacy))
+        try encoder.encode(sample(at: 1)).write(to: folder.appending(path: user))
+        // The file name decides the ring even when the contents omit the automatic flag.
+        try encoder.encode(distinct(2)).write(to: folder.appending(path: automatic))
+        try Data("invalid".utf8).write(to: folder.appending(path: "layout-user-z.json"))
+
+        #expect(LayoutBackups.list(in: folder, ring: .user).map(\.url.lastPathComponent) == [user, legacy])
+        #expect(LayoutBackups.list(in: folder, ring: .automatic).map(\.url.lastPathComponent) == [automatic])
+        #expect(LayoutBackups.list(in: folder).map(\.url.lastPathComponent) == [automatic, user, legacy])
+        #expect(try LayoutBackups.save(sample(at: 3), in: folder) == nil)
+        #expect(try LayoutBackups.save(distinct(2, automatic: true), in: folder) == nil)
+    }
+
     @Test("Pruning touches only its ring's backup files: foreign files survive, and the file just written is kept")
     func pruningIsScoped() throws {
         let folder = folder()
