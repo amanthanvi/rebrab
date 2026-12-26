@@ -27,9 +27,11 @@ struct Fixture {
 final class ScratchKeys: ClipboardKeyProviding, Sendable {
     let keys = Mutex([ClipboardKey: SymmetricKey]())
     let refuses = Mutex(false)
+    let historyRequests = Mutex(0)
 
     func key(_ account: ClipboardKey, create: Bool) throws -> SymmetricKey {
-        try keys.withLock { stored in
+        if account == .history { historyRequests.withLock { $0 += 1 } }
+        return try keys.withLock { stored in
             if let existing = stored[account] { return existing }
             guard create else { throw ClipboardFailure.unavailable }
             let key = SymmetricKey(size: .bits256)
