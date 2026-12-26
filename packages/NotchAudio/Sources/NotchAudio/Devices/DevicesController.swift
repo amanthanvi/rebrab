@@ -289,18 +289,20 @@ extension DevicesController {
 
     private func readBatteries(of devices: some Sequence<ConnectedDevice>) {
         batteries.withSnapshot { lookup in
-            for device in devices { readBattery(of: device, using: lookup) }
+            for device in devices { readBattery(of: device, using: lookup, alertsOnly: true) }
         }
     }
 
     /// Reads levels for an enabled device, checking each component's alarm. Every
     /// component low in this reading goes in one banner for the device.
     @discardableResult
-    private func readBattery(of device: ConnectedDevice, using lookup: DeviceBatteryLookup) -> DeviceBatteryLevels? {
+    private func readBattery(of device: ConnectedDevice, using lookup: DeviceBatteryLookup, alertsOnly: Bool = false) -> DeviceBatteryLevels? {
         let accessory = device.kind.isAudioAccessory
-        guard settings.readsBattery(for: device.kind), bluetoothAllowed,
-              let levels = lookup(device.identity), !levels.isEmpty else { return nil }
-        guard settings.warnsWhenLow(accessory: accessory) else { return levels }
+        guard settings.readsBattery(for: device.kind), bluetoothAllowed else { return nil }
+        // Only a connection banner uses the level when low battery alerts are off.
+        let warns = settings.warnsWhenLow(accessory: accessory)
+        guard !alertsOnly || warns, let levels = lookup(device.identity), !levels.isEmpty else { return nil }
+        guard warns else { return levels }
         let threshold = accessory ? settings.airPodsThreshold : settings.deviceThreshold
         withLevels.insert(device.identity)
         updateRereadTimer()

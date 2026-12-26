@@ -86,7 +86,7 @@ final class RegistryBatteryRefreshTests {
         #expect(controller.isRereading)
     }
 
-    @Test("Only enabled alarms refresh on sync. A later connection reads current levels.")
+    @Test("Only enabled alarms refresh at startup and wake. A later connection reads current levels.")
     func mixedDevices() {
         let pods = ConnectedDevice(identity: DeviceIdentity(address: "00-00-00-00-00-01"), name: "Pods", kind: .airPods(product: 0x2014))
         settings.airPods = true
@@ -96,14 +96,17 @@ final class RegistryBatteryRefreshTests {
         records = [["DeviceAddress": keyboard.identity.address, "BatteryPercent": 80]]
         let controller = makeController()
         defer { controller.stop() }
+        controller.start()
+        #expect(scans == 0)
         controller.didWake()
-        #expect(scans == 1)
+        #expect(scans == 0)
         controller.sync()
-        #expect(scans == 1)
+        #expect(scans == 0)
+        #expect(!controller.isRereading)
         settings.deviceBattery = true
         records = [["DeviceAddress": keyboard.identity.address, "BatteryPercent": 3]]
         bluetooth.send(keyboard, true)
-        #expect(scans == 2)
+        #expect(scans == 1)
         #expect(controller.model.banners.values.contains {
             $0.content == .connected(name: "Keyboard", kind: .generic, levels: DeviceBatteryLevels(single: 3))
         })
