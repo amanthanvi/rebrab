@@ -242,6 +242,51 @@ extension ClipboardHistoryTests {
         #expect(!history.available)
     }
 
+    @Test func closedHistoryRecordsOnceAndStillExpiresOnTheNextPoll() async throws {
+        let harness = try HistoryHarness()
+        defer { harness.clean() }
+        let history = harness.open()
+        defer { history.stop() }
+        history.enable()
+        await history.poll()
+        let keys = harness.fixture.keys
+        let before = keys.historyRequests.withLock { $0 }
+        harness.board.copy("First")
+        await history.poll()
+        harness.recorder.now.addTimeInterval(60)
+        harness.board.copy("Second")
+        await history.poll()
+        #expect(keys.historyRequests.withLock { $0 } == before + 2)
+        #expect(history.browser.rows.isEmpty)
+
+        harness.recorder.now.addTimeInterval(86400 - 60)
+        await history.poll()
+        #expect(keys.historyRequests.withLock { $0 } == before + 3)
+        history.search(owner: UUID(), query: "")
+        #expect(history.browser.rows.map(\.preview) == ["Second"])
+        harness.board.copy("Third")
+        await history.poll()
+        #expect(history.browser.rows.map(\.preview) == ["Third", "Second"])
+    }
+
+    @Test func recordingReconcilesCopiesWithAnEarlierRetentionPolicy() async throws {
+        let harness = try HistoryHarness()
+        defer { harness.clean() }
+        let history = harness.open()
+        defer { history.stop() }
+        history.enable()
+        await history.poll()
+        let now = harness.recorder.now
+        let permit = history.gate.issue()
+        var earlier = history.settings
+        earlier.retentionHours = 1
+        try history.store.record(.text("Earlier"), app: nil, now: now, settings: earlier, permit: permit)
+        let row = try #require(try history.store.rows(now: now, settings: earlier, permit: permit).first)
+        harness.board.copy("New")
+        await history.poll()
+        #expect(try history.store.item(row.id, now: now.addingTimeInterval(3600), permit: permit) == .text("Earlier"))
+    }
+
     @Test func pinAndDeleteControlsRequireThePublishedOwnerAndRevision() async throws {
         let harness = try HistoryHarness()
         defer { harness.clean() }
