@@ -7,6 +7,7 @@
 
 import AppKit
 import MenuBarModel
+import Testing
 @testable import Thaw
 
 /// An app state whose gate locks Hidden and reads the saved layout record of its own scratch defaults, as the settings
@@ -55,6 +56,18 @@ final class RevealLockListsWorld {
     func name(_ items: [MenuBarItem]) {
         let names = Dictionary(items.map { ($0.uniqueIdentifier, $0.title ?? "") }, uniquingKeysWith: { first, _ in first })
         Defaults.set(names, forKey: .menuBarItemCustomNames)
+    }
+
+    /// A Layout bar for section over this app state, never put in a window. Keep the scroll view alive while using the container.
+    func bar(
+        _ section: MenuBarSectionName, selection: LayoutSelectionModel = LayoutSelectionModel { _ in }
+    ) throws -> (LayoutBarScrollView, LayoutBarContainer) {
+        let scrollView = LayoutBarScrollView(appState: appState, section: section, selection: selection)
+        scrollView.translatesAutoresizingMaskIntoConstraints = true
+        scrollView.frame = CGRect(x: 0, y: 0, width: 600, height: 48)
+        let container = try #require(scrollView.documentView?.subviews.lazy.compactMap { $0 as? LayoutBarContainer }.first)
+        container.rebuildViews()
+        return (scrollView, container)
     }
 
     /// An item of app (its tag's namespace), which is what the lock's owner rule groups by.

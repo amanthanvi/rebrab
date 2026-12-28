@@ -76,18 +76,6 @@ struct ModuleHostQuitTests {
         return host
     }
 
-    private func waitUntil(
-        _ label: String,
-        timeout: Duration = .seconds(5),
-        _ condition: @MainActor () -> Bool
-    ) async {
-        let deadline = ContinuousClock.now + timeout
-        while !condition(), ContinuousClock.now < deadline {
-            try? await Task.sleep(for: .milliseconds(5))
-        }
-        #expect(condition(), "Timed out waiting: \(label)")
-    }
-
     private func isIdle(_ host: ModuleHost, _ identifier: String) -> Bool {
         if case .idle = host.slots[identifier]?.slot { return true }
         return false
@@ -104,7 +92,7 @@ struct ModuleHostQuitTests {
     }
 
     @Test("M6 & Carbon R3: prepareForHostQuit prevents crash accounting on hostQuitting exit while keeping stragglers stoppable by stopAll")
-    func hostQuitDrainingPreventsModuleExitFromSpendingCrashBudget() async {
+    func hostQuitDrainingPreventsModuleExitFromSpendingCrashBudget() async throws {
         let system = ModuleHostTests.FakeSystem()
         system.nextPID = 200
         let triggers = system.addModule("triggers")
@@ -126,7 +114,7 @@ struct ModuleHostQuitTests {
         let waitGate = ModuleHostTests.TestGate()
         system.waitTestGate = waitGate
         system.exit(203)
-        await waitUntil("Scripts restart armed") { host.modules[scripts]?.state == .restarting && !system.waits.isEmpty }
+        #expect(try await eventually { host.modules[scripts]?.state == .restarting && !system.waits.isEmpty }, "Scripts restart armed")
         guard case let .idle(.restarting(restartToken, _), _, _) = host.slots["automation"]?.slot else {
             Issue.record("Scripts must be in a crash-policy restart")
             return
@@ -154,7 +142,7 @@ struct ModuleHostQuitTests {
         // Triggers exits cleanly on hearing hostQuitting BEFORE stopAll(): 0 crashes and 0 restarts.
         let waitsBeforeExit = system.waits.count
         system.exit(201)
-        await waitUntil("Triggers exit settles") { host.modules[triggers]?.state == .stopped }
+        #expect(try await eventually { host.modules[triggers]?.state == .stopped }, "Triggers exit settles")
         #expect(quits == ["com.thaw.module.triggers"])
         #expect(host.slots["triggers"]?.crashes.isEmpty == true, "No crash is recorded during host quit draining")
         #expect(system.waits.count == waitsBeforeExit, "No crash restart wait during host quit draining")
@@ -224,7 +212,7 @@ struct ModuleHostQuitTests {
     }
 
     @Test("Carbon R1: peer enrollment refuses disabled modules for all three roles and awaits in-flight launches")
-    func disabledModuleEnrollmentRefusedForAllRolesAndAwaitsInFlightLaunch() async {
+    func disabledModuleEnrollmentRefusedForAllRolesAndAwaitsInFlightLaunch() async throws {
         let system = ModuleHostTests.FakeSystem()
         system.nextPID = 200
         let triggers = system.addModule("triggers")
@@ -245,7 +233,7 @@ struct ModuleHostQuitTests {
         let launchGate = ModuleHostTests.TestGate()
         system.launchTestGate = launchGate
         let enabling = Task { await host.setEnabled(true, identifier: "triggers") }
-        await waitUntil("Triggers launch begins") { system.launchesBegun == 1 }
+        #expect(try await eventually { system.launchesBegun == 1 }, "Triggers launch begins")
 
         let resolved = Flag()
         let waitersBefore = launchWaiterCount(host, "triggers")
@@ -255,7 +243,7 @@ struct ModuleHostQuitTests {
             return enrollment
         }
         // Deterministic: the enrollment joins the launch attempt's waiters, and the launch is held at its gate.
-        await waitUntil("enrollment waits on the launch") { launchWaiterCount(host, "triggers") == waitersBefore + 1 }
+        #expect(try await eventually { launchWaiterCount(host, "triggers") == waitersBefore + 1 }, "enrollment waits on the launch")
         #expect(!resolved.isSet, "Enrollment must wait for the in-flight launch")
         #expect(host.modules[triggers]?.state == .idle)
 
@@ -293,9 +281,6 @@ struct ModuleHostQuitTests {
         let startChannel = try #require(source.range(of: "startModuleEventChannel()"))
         let profileSetup = try #require(source.range(of: "profileManager.performSetup(with: self)"))
         #expect(startChannel.lowerBound < profileSetup.lowerBound)
-
-        let helper = try String(contentsOf: root.appendingPathComponent("Thaw/App/AppState+Modules.swift"), encoding: .utf8)
-        #expect(helper.contains("moduleHost.startEventServer()"))
     }
 
     @Test("Sol 2: launcher apply-profile is refused while host is quitting, and succeeds on explicit Triggers disable")
@@ -346,7 +331,7 @@ struct ModuleHostQuitTests {
         #expect(host.currentEnrollmentStatus(for: .triggers) == .unavailable)
         #expect(host.currentActiveGeneration(for: .triggers) == nil)
         system.exit(201)
-        await waitUntil("Triggers stop settles") { isIdle(host, "triggers") }
+        #expect(try await eventually { isIdle(host, "triggers") }, "Triggers stop settles")
         #expect(host.currentEnrollmentStatus(for: .triggers) == .unavailable)
 
         // Re-enabling exposes a strictly higher monotonic roleGeneration; prepareForHostQuit moves it
@@ -366,9 +351,10 @@ struct ModuleHostQuitTests {
         #expect(host.currentEnrollmentStatus(for: .triggers) == .unavailable)
     }
 
-    @Test("Sol 2 & Opus S-A: launch and reopen abort when module is disabled or host quits during socket-integrity await")
-    func launchAndReopenAbortWhenDisabledOrQuittingDuringSocketIntegrityAwait() async {
-        // 1. Idle launch aborted when disabled while ensureEventSocketIntact is suspended.
+    @Test("Sol 2 & Opus S-A: launch and reopen abort when module is disabled or host quits during socket-integrity await", arguments: [false, true])
+    func launchAndReopenAbortWhenDisabledOrQuittingDuringSocketIntegrityAwait(quitting: Bool) async throws {
+        let cause = quitting ? "Host quit" : "Disable"
+        // 1. Idle launch aborted while ensureEventSocketIntact is suspended.
         do {
             let system = ModuleHostTests.FakeSystem()
             system.nextPID = 200
@@ -379,37 +365,21 @@ struct ModuleHostQuitTests {
             probe.socketIntactGate = gate
 
             let start = Task { await host.start(triggers) }
-            await waitUntil("spawn reaches the socket check") { probe.socketIntactChecks == 1 }
-            await host.setEnabled(false, identifier: "triggers")
+            #expect(try await eventually { probe.socketIntactChecks == 1 }, "spawn reaches the socket check")
+            if quitting {
+                host.prepareForHostQuit()
+            } else {
+                await host.setEnabled(false, identifier: "triggers")
+            }
             gate.open()
             await start.value
-            await waitUntil("the socket check returns") { probe.socketChecksFinished == 1 }
-            #expect(system.launchesBegun == 0, "Disable during ensureEventSocketIntact must prevent launch")
+            #expect(try await eventually { probe.socketChecksFinished == 1 }, "the socket check returns")
+            #expect(system.launchesBegun == 0, "\(cause) during ensureEventSocketIntact must prevent launch")
             #expect(system.launchConfigurationsPrepared == 0)
             #expect(system.launched.isEmpty)
         }
 
-        // 2. Idle launch aborted when host starts quitting while ensureEventSocketIntact is suspended.
-        do {
-            let system = ModuleHostTests.FakeSystem()
-            system.nextPID = 200
-            let triggers = system.addModule("triggers")
-            let probe = ChannelProbe()
-            let host = makeHost(system, probe: probe)
-            let gate = ModuleHostTests.TestGate()
-            probe.socketIntactGate = gate
-
-            let start = Task { await host.start(triggers) }
-            await waitUntil("spawn reaches the socket check") { probe.socketIntactChecks == 1 }
-            host.prepareForHostQuit()
-            gate.open()
-            await start.value
-            await waitUntil("the socket check returns") { probe.socketChecksFinished == 1 }
-            #expect(system.launchesBegun == 0, "Host quit during ensureEventSocketIntact must prevent launch")
-            #expect(system.launchConfigurationsPrepared == 0)
-        }
-
-        // 3. Reopen of a running module aborted when host quits during ensureEventSocketIntact.
+        // 2. Reopen of a running module aborted while ensureEventSocketIntact is suspended.
         do {
             let system = ModuleHostTests.FakeSystem()
             system.nextPID = 200
@@ -423,35 +393,17 @@ struct ModuleHostQuitTests {
             let gate = ModuleHostTests.TestGate()
             probe.socketIntactGate = gate
             let reopen = Task { await host.openWindow(of: .triggers) }
-            await waitUntil("reopen reaches the socket check") { probe.socketIntactChecks == 2 }
-            host.prepareForHostQuit()
+            #expect(try await eventually { probe.socketIntactChecks == 2 }, "reopen reaches the socket check")
+            if quitting {
+                host.prepareForHostQuit()
+            } else {
+                await host.setEnabled(false, identifier: "triggers")
+            }
             gate.open()
             await reopen.value
-            await waitUntil("the socket check returns") { probe.socketChecksFinished == 2 }
-            #expect(system.launchesBegun == 1, "Host quit during ensureEventSocketIntact must not spawn")
-            #expect(system.reopenEventsSent.isEmpty, "Host quit during ensureEventSocketIntact must block the reopen")
-        }
-
-        // 4. Reopen of a running module aborted when disabled during ensureEventSocketIntact.
-        do {
-            let system = ModuleHostTests.FakeSystem()
-            system.nextPID = 200
-            let triggers = system.addModule("triggers")
-            let probe = ChannelProbe()
-            let host = makeHost(system, probe: probe)
-            await host.start(triggers)
-            #expect(system.launchesBegun == 1)
-
-            let gate = ModuleHostTests.TestGate()
-            probe.socketIntactGate = gate
-            let reopen = Task { await host.openWindow(of: .triggers) }
-            await waitUntil("reopen reaches the socket check") { probe.socketIntactChecks == 2 }
-            await host.setEnabled(false, identifier: "triggers")
-            gate.open()
-            await reopen.value
-            await waitUntil("the socket check returns") { probe.socketChecksFinished == 2 }
-            #expect(system.launchesBegun == 1, "Disable during ensureEventSocketIntact must not spawn")
-            #expect(system.reopenEventsSent.isEmpty, "Disable during ensureEventSocketIntact must block the reopen")
+            #expect(try await eventually { probe.socketChecksFinished == 2 }, "the socket check returns")
+            #expect(system.launchesBegun == 1, "\(cause) during ensureEventSocketIntact must not spawn")
+            #expect(system.reopenEventsSent.isEmpty, "\(cause) during ensureEventSocketIntact must block the reopen")
         }
     }
 
@@ -613,7 +565,7 @@ struct ModuleHostQuitTests {
 
         // 1. User clicks Open… on running Scripts: the PID-targeted reopen reaches the same tracked PID/startTime.
         await host.openWindow(of: .scripts)
-        #expect(system.reopenedPIDs == [201])
+        #expect(system.reopenEventsSent == [201])
         #expect(system.launchesBegun == 1, "Reopen of a running module never spawns")
         #expect(host.currentActiveGeneration(for: .scripts) == genBefore, "Reopen of running module must keep generation")
         #expect(probe.disconnectedModules.isEmpty, "Reopen of running module must keep the channel")
@@ -931,7 +883,7 @@ struct ModuleHostQuitTests {
         #expect(!whileStopping.isEnabled, "A stopping instance must never enroll")
         #expect(whileStopping.trackedProcess == nil)
         system.exit(201)
-        await waitUntil("Scripts stop settles") { isIdle(host, "automation") }
+        #expect(try await eventually { isIdle(host, "automation") }, "Scripts stop settles")
         let afterStop = await host.resolvePeerEnrollment(for: .scripts)
         #expect(!afterStop.isEnabled, "After tracked instance stops, downgraded verdict must refuse enrollment")
         #expect(afterStop.trackedProcess == nil)
@@ -951,7 +903,7 @@ struct ModuleHostQuitTests {
         let launchGate = ModuleHostTests.TestGate()
         system.launchTestGate = launchGate
         let start = Task { await host.start(triggers) }
-        await waitUntil("the spawn is issued") { system.launchesBegun == 1 }
+        #expect(try await eventually { system.launchesBegun == 1 }, "the spawn is issued")
         #expect(host.currentEnrollmentStatus(for: .triggers) == .unavailable, "A launching slot admits no peer")
 
         // 2. Past its caller deadline the spawn stays reserved ("Still starting"). Enrollment doesn't wait on it,
@@ -964,7 +916,7 @@ struct ModuleHostQuitTests {
             resolved.isSet = true
             return enrollment
         }
-        await waitUntil("enrollment returns while the spawn is still reserved") { resolved.isSet }
+        #expect(try await eventually { resolved.isSet }, "enrollment returns while the spawn is still reserved")
         launchGate.open()
         let reserved = await enrollmentTask.value
         #expect(!reserved.isEnabled, "A reserved launch admits no peer")
@@ -1007,7 +959,7 @@ struct ModuleHostQuitTests {
         // Liveness reads unknown, so the stop ends unresolved.
         system.livenessOverrideByPID[201] = .unknown
         await host.setEnabled(false, identifier: "triggers")
-        await waitUntil("the stop is unresolved") { host.modules[triggers]?.state == .stopUnresolved(identity) }
+        #expect(try await eventually { host.modules[triggers]?.state == .stopUnresolved(identity) }, "the stop is unresolved")
         #expect(probe.disconnectedModules == [.triggers])
         #expect(host.currentEnrollmentStatus(for: .triggers) == .unavailable)
 

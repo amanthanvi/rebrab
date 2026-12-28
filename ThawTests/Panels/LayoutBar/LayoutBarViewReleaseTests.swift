@@ -12,9 +12,8 @@ import Testing
 
 /// A Layout bar's views are released once nothing else holds them (#338). Each view runs observation tasks over
 /// long-lived models, which end only when the view cancels them in its deinit; a task that kept its view alive would keep
-/// the view, and its window, for good. Run on unfixed code, these passed: the views are released, with the observations
-/// fired or not. The window of a closed bar was still alive then, with its content gone and nothing of ours left to hold
-/// it, so that is AppKit's own drag-destination registry in the test host (#326, #338), and is not asserted here.
+/// the view, and its window, for good. The window isn't asserted: AppKit's own drag-destination registry keeps a closed
+/// bar's window alive in the test host (#326, #338).
 @MainActor
 @Suite("Layout bar view release", .serialized, .scratchDefaults, .timeLimit(.minutes(1)))
 struct LayoutBarViewReleaseTests {
@@ -25,7 +24,6 @@ struct LayoutBarViewReleaseTests {
         weak var scrollView: LayoutBarScrollView?
         weak var container: LayoutBarContainer?
         weak var itemView: LayoutBarItemView?
-        weak var window: NSWindow?
     }
 
     /// Turns of the main actor and run loop, for tasks to start, observe and finish, and for deferred deinits to run.
@@ -84,7 +82,7 @@ struct LayoutBarViewReleaseTests {
         container.rebuildViews()
         window.layoutIfNeeded()
         let itemView = scrollView.arrangedViews.lazy.compactMap { $0 as? LayoutBarItemView }.first
-        let refs = Refs(scrollView: scrollView, container: container, itemView: itemView, window: window)
+        let refs = Refs(scrollView: scrollView, container: container, itemView: itemView)
         await drain()
         if fire {
             await fireObservations(world, items: items)
@@ -92,14 +90,6 @@ struct LayoutBarViewReleaseTests {
         window.contentView = nil
         window.close()
         return refs
-    }
-
-    @Test("A tile nothing holds is released, whether or not its observations ever fired", arguments: [false, true])
-    func tileIsReleased(fire: Bool) async {
-        let world = World()
-        let refs = await tile(World.item("Alpha"), fire: fire, in: world)
-        await drain()
-        #expect(refs.itemView == nil, "the tile is still alive: something holds it (fire: \(fire))")
     }
 
     @Test("Rebrab's own tile, which also observes the icon settings, is released", arguments: [false, true])

@@ -184,7 +184,7 @@ struct MenuBarSearchContentViewTests {
 
     @Test("Moving the highlight outlines each row's real item while Search is presented, and nothing before or after")
     func selectionDrivesTheSpotlight() async {
-        let log = SpotlightLog()
+        let log = RecordingSpotlight()
         let model = MenuBarSearchModel()
         model.spotlight = SearchSpotlight(settleDelay: .zero) { log }
         let items = ["Alpha", "Beta"].map { World.item($0) }
@@ -278,17 +278,4 @@ struct MenuBarSearchContentViewTests {
         #expect(compactPixels.hasInk)
         #expect(extendedPixels.inkedByteCount > compactPixels.inkedByteCount)
     }
-}
-
-@MainActor
-private final class SpotlightLog: MenuBarItemSpotlighting {
-    var isSupported = true
-    private(set) var calls: [String] = []
-
-    func setItemSpotlighted(_ spotlighted: Bool, forItemIdentifier identifier: String) async -> Bool {
-        calls.append("\(spotlighted ? "on" : "off") \(identifier)")
-        return true
-    }
-
-    func clearSpotlight() { calls.append("clear") }
 }

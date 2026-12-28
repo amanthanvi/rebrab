@@ -368,14 +368,7 @@ struct ThawBarPresentationTests {
         // global, so a click anywhere, any app on the machine running the
         // suite, would close the panel between the show and the assertions.
         panel.dismissesOnOutsideClick = false
-        // The real placement and ordering, with the entrance's fade-in and the keys taken out: the panel is treated as it is
-        // ordered, and nothing asks for the keys.
-        panel.showing.environment.present = { panel, remainsCurrent in
-            guard remainsCurrent() else { return }
-            OffDesktop.treat(panel)
-            panel.orderFrontRegardless()
-        }
-        panel.showing.environment.makeKey = { _ in }
+        OffDesktop.installPresenter(on: panel)
         panel.showing.environment.beginKeyboardFocus = { _ in }
         panel.show(section: .hidden, on: screen)
         #expect(OffDesktop.isInvisible(panel), "the Bar is up where nothing can be seen")

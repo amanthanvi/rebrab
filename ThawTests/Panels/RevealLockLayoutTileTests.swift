@@ -33,11 +33,7 @@ struct RevealLockLayoutTileTests {
         lists.world.seat([Self.palLoose, Self.other], in: .visible)
         lists.world.seat([Self.palHidden], in: .hidden)
         lists.assign([:])
-        let scrollView = LayoutBarScrollView(appState: lists.appState, section: .visible, selection: LayoutSelectionModel { _ in })
-        scrollView.translatesAutoresizingMaskIntoConstraints = true
-        scrollView.frame = CGRect(x: 0, y: 0, width: 600, height: 48)
-        let container = try #require(scrollView.documentView?.subviews.lazy.compactMap { $0 as? LayoutBarContainer }.first)
-        container.rebuildViews()
+        let (scrollView, container) = try lists.bar(.visible)
         /// Takes a tile off the bar as a drag does, remembering where it was.
         func lift(_ id: String) throws -> LayoutBarArrangedView {
             let index = try #require(container.arrangedViews.firstIndex { ($0 as? LayoutBarItemView)?.item.uniqueIdentifier == id })

@@ -132,13 +132,7 @@ struct DisplayChangeReadersTests {
             windowNotifications: NotificationCenter()
         )
         panel.dismissesOnOutsideClick = false
-        // The real placement, with the entrance's fade-in and the keys taken out: the panel is treated as it is ordered.
-        panel.showing.environment.present = { panel, remainsCurrent in
-            guard remainsCurrent() else { return }
-            OffDesktop.treat(panel)
-            panel.orderFrontRegardless()
-        }
-        panel.showing.environment.makeKey = { _ in }
+        OffDesktop.installPresenter(on: panel)
         panel.show(section: .hidden, on: screen)
         try await Task.sleep(for: .milliseconds(1100))
         #expect(panel.isVisible)

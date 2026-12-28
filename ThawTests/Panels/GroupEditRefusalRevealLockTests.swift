@@ -75,10 +75,7 @@ struct GroupEditRefusalRevealLockTests {
 
     @Test("A tile menu disables the group entries a lock can only refuse; one chosen after a relock is still refused")
     func lockedEntriesAreDisabled() throws {
-        let lists = try RevealLockListsWorld()
-        lists.name([Self.palLoose, Self.sol, Self.loose])
-        lists.world.seat([Self.sol, Self.palLoose, Self.loose], in: .visible)
-        lists.assign([Self.palHidden.uniqueIdentifier: .hidden, Self.sol.uniqueIdentifier: .visible, Self.loose.uniqueIdentifier: .visible])
+        let lists = try selectionWorld()
         let manager = lists.appState.itemGroupManager
         try #require(manager.createGroup(name: nil, items: [Self.sol, Self.palLoose]) != nil)
 

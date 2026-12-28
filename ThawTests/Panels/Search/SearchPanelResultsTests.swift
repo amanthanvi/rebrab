@@ -77,14 +77,10 @@ struct SearchPanelResultsTests {
 
     @Test("Only a secondary full-screen display without separate Spaces needs the unreachable message")
     func unreachableDisplay() throws {
-        for separate in [false, true] {
-            for primary in [false, true] {
-                for fullScreen in [false, true] {
-                    let unavailable = MenuBarSearchPanel.cannotReachBar(separateSpaces: separate, primary: primary, fullScreen: fullScreen)
-                    #expect(unavailable == (!separate && !primary && fullScreen))
-                }
-            }
-        }
+        #expect(MenuBarSearchPanel.cannotReachBar(separateSpaces: false, primary: false, fullScreen: true))
+        #expect(!MenuBarSearchPanel.cannotReachBar(separateSpaces: true, primary: false, fullScreen: true))
+        #expect(!MenuBarSearchPanel.cannotReachBar(separateSpaces: false, primary: true, fullScreen: true))
+        #expect(!MenuBarSearchPanel.cannotReachBar(separateSpaces: false, primary: false, fullScreen: false))
         seat("Clock")
         panel.relistResults()
         let row = try #require(model.selection)

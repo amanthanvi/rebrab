@@ -33,14 +33,7 @@ struct RevealLockTransitionTests {
         panel = ThawBarPanel()
         appState.menuBarManager.thawBarPanelIfCreated = panel
         panel.showing.environment.readSpace = { _ in 1 }
-        // The real placement, with the entrance's fade-in and the keys taken out: the panel is treated as it is ordered, and
-        // nothing asks for the keys (WindowTripwire).
-        panel.showing.environment.present = { panel, remainsCurrent in
-            guard remainsCurrent() else { return }
-            OffDesktop.treat(panel)
-            panel.orderFrontRegardless()
-        }
-        panel.showing.environment.makeKey = { _ in }
+        OffDesktop.installPresenter(on: panel)
         panel.performSetup(
             with: appState,
             displayInvalidations: Empty<Void, Never>(completeImmediately: false),

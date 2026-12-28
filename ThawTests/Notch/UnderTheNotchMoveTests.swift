@@ -464,11 +464,6 @@ final class UnderTheNotchMoveTests {
         return fired.notices > 0
     }
 
-    private func shownRows() -> [String] {
-        guard case let .rows(rows, _) = suite.underTheNotchContent(displayID: main, read: .asked(0)) else { return [] }
-        return rows.map(\.id)
-    }
-
     @Test("With the page open, each lock turned on, and each one's grant running out, redraws it and screens the row")
     func screeningIsLive() async {
         defer { restore() }
@@ -579,7 +574,6 @@ final class UnderTheNotchMoveTests {
         #expect(state(read) == 4)
         appState.nativeOverflowPresence.invalidate()
         #expect([5, 8].contains(state(read)))
-        #expect(state(read) != 4)
     }
 
     @Test("Without a position store the page shows state 8, not loading")
@@ -627,7 +621,7 @@ final class UnderTheNotchMoveTests {
         NotchSuiteController.underTheNotchInputs(appState: appState, displayID: main, mainDisplayID: main, read: read)
     }
 
-    private func shownRows(_ read: UnderTheNotchRules.PageRead) -> [String] {
+    private func shownRows(_ read: UnderTheNotchRules.PageRead = .asked(0)) -> [String] {
         guard case let .rows(rows, _) = suite.underTheNotchContent(displayID: main, read: read) else { return [] }
         return rows.map(\.id)
     }

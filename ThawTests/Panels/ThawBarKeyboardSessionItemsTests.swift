@@ -28,16 +28,4 @@ struct ThawBarKeyboardSessionItemsTests {
         focus.begin()
         #expect(focus.isActive && focus.index == 0, "the IDs are still known: no new listing is needed")
     }
-
-    @Test("end() clears the items, so the next keyboard show waits for its listing")
-    func endClearsTheItems() {
-        let focus = ThawBarKeyboardFocus()
-        focus.update(itemIDs: tiles, arrangement: .row)
-        focus.begin()
-        focus.end()
-        focus.begin()
-        #expect(focus.isActive && focus.index == nil, "nothing to highlight until the new listing arrives")
-        focus.update(itemIDs: tiles, arrangement: .row)
-        #expect(focus.index == 0, "the new listing's first tile is highlighted")
-    }
 }

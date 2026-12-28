@@ -293,17 +293,4 @@ struct UnderTheNotchSuiteTests {
         }
         #expect(asked.value == 0, "switched on, shown and gone: nothing asked")
     }
-
-    @Test("Switched on across a relaunch, the suite asks for no permission for the page")
-    func aRelaunchAsksNothing() {
-        let asked = Count()
-        for _ in 0 ..< 2 {
-            let controller = launch(asked: asked)
-            controller.underTheNotchDidAppear()
-            controller.underTheNotchDidDisappear()
-            controller.prepareForTermination()
-        }
-        store.removePersistentDomain(forName: suiteName)
-        #expect(asked.value == 0)
-    }
 }

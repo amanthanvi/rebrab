@@ -11,7 +11,7 @@ import Testing
 @testable import Thaw
 
 /// Layout's undo registrations that land after an await or a grant (#320): none may need an event's group to be open,
-/// and in the app, whose history groups by event, each leaves the same step the raw registration left.
+/// and in the app, whose history groups by event, each leaves one step in the event's group.
 @MainActor
 @Suite("Deferred layout undo", .serialized, .scratchDefaults, .timeLimit(.minutes(1)))
 struct LayoutDeferredUndoTests {
@@ -19,7 +19,7 @@ struct LayoutDeferredUndoTests {
 
     private static let earlierEdit = "Earlier Edit"
 
-    /// A registration site: its name for the step, what the site registers, and what its raw helper registers.
+    /// A registration site: its name for the step, and what the site registers.
     enum Site: CaseIterable, CustomTestStringConvertible {
         case menuMove, menuGroupMove, moveAll, selectionMove, reorder, groupReorder, groupMove
 
@@ -99,31 +99,6 @@ struct LayoutDeferredUndoTests {
         }
     }
 
-    /// What the app registered before #320: the raw helper, outside any group of its own.
-    private func raw(_ site: Site, _ f: Fixture) {
-        let state = f.appState, control = f.control, tag = f.control.tag
-        switch site {
-        case .menuMove:
-            LayoutSectionMoveUndo.registerUndo(of: control, from: .alwaysHidden, to: .hidden, appState: state, undoManager: state.layoutUndo)
-        case .menuGroupMove, .groupMove:
-            LayoutSectionMoveUndo.registerGroupUndo(of: [control], from: .alwaysHidden, to: .hidden, appState: state)
-        case .moveAll:
-            LayoutSectionMoveUndo.registerMoves(back: [.alwaysHidden: [tag]], forward: [.hidden: [tag]], appState: state)
-        case .selectionMove:
-            LayoutBatchMoveUndo.register(
-                forward: LayoutBatchMove(itemIDs: ["a"], section: .hidden, placement: .end),
-                restoring: [LayoutBatchMove(itemIDs: ["a"], section: .visible, placement: .start)],
-                appState: state
-            )
-        case .reorder:
-            LayoutReorderUndo.register([f.items[2], f.items[0], f.items[1]], previous: f.items, of: control, section: .visible, appState: state)
-        case .groupReorder:
-            LayoutReorderUndo.registerGroupReorder(
-                [f.items[2], f.items[0], f.items[1]], dragStart: f.items, members: [f.items[2]], section: .visible, appState: state
-            )
-        }
-    }
-
     /// What the history holds on top of the earlier edit: the step's name, and whether undoing it leaves exactly that edit
     /// (a group move whose members are gone registers no redo, so none is required).
     private func topStep(of undoManager: UndoManager) -> (name: String, leavesEarlierEdit: Bool, groupsOpen: Int) {
@@ -158,25 +133,21 @@ struct LayoutDeferredUndoTests {
         return (level, name, steps)
     }
 
-    @Test("With the app's history, which groups by event, the site leaves the step the raw registration left", arguments: Site.allCases)
-    func leavesTheSameStepInTheApp(_ site: Site) {
-        let wrapped = Fixture(), unwrapped = Fixture()
-        let withWrap = wrapped.appState.layoutUndo, without = unwrapped.appState.layoutUndo
-        #expect(withWrap.groupsByEvent && without.groupsByEvent, "the app's history groups by event")
+    @Test("With the app's history, which groups by event, the site leaves one step in the event's group", arguments: Site.allCases)
+    func leavesOneStepInTheApp(_ site: Site) {
+        let fixture = Fixture()
+        let undoManager = fixture.appState.layoutUndo
+        #expect(undoManager.groupsByEvent, "the app's history groups by event")
 
         // The registration is the first of its turn. A group begun outside one opens the event's group first, so the
-        // wrap's group nests in the very group the raw registration opens, and a second registration in the same turn
-        // joins the same step in both, as it did before. (A hosted test never ends the turn, so the step is read
-        // while the event's group is open.)
-        deferred(site, wrapped)
-        raw(site, unwrapped)
-        for undoManager in [withWrap, without] {
-            undoManager.registerUndo(withTarget: wrapped.appState) { _ in }
-        }
+        // site's group nests in it, and a second registration in the same turn joins the same step. (A hosted test never
+        // ends the turn, so the step is read while the event's group is open.)
+        deferred(site, fixture)
+        undoManager.registerUndo(withTarget: fixture.appState) { _ in }
 
-        let after = shape(of: withWrap), before = shape(of: without)
-        #expect(after.name == site.stepName(of: wrapped.control))
-        #expect(after == before, "the same group level, action name and number of steps")
+        let after = shape(of: undoManager)
+        #expect(after.level == 1, "only the event's group is open")
+        #expect(after.name == site.stepName(of: fixture.control))
         #expect(after.steps == 1, "one step, the second registration in its turn included")
     }
 

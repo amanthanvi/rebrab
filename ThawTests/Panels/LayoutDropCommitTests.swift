@@ -82,9 +82,7 @@ struct LayoutDropCommitTests {
     @Test(arguments: [MenuBarSection.Name.hidden, .alwaysHidden])
     func aSpacerCanMoveByItselfOrWithOtherItems(target: MenuBarSection.Name) throws {
         let world = World()
-        let descriptor = MenuBarSpacer()
-        Defaults.set(try JSONEncoder().encode([descriptor]), forKey: .menuBarSpacers)
-        let spacer = World.item(MenuBarItemTag(namespace: .thaw, title: MenuBarSpacerIdentity.autosavePrefix + descriptor.id.uuidString))
+        let spacer = try World.spacer()
         let other = World.item("Other")
 
         #expect(!LayoutDropCommit.refuses(drop([spacer], from: .visible, to: target), appState: world.appState))

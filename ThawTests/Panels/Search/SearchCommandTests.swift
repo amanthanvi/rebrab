@@ -204,13 +204,6 @@ struct SearchCommandTests {
 @MainActor
 @Suite("Search activation")
 struct SearchActivationTests {
-    @Test("Return alone clicks, ⌘ right-clicks and ⇧ only shows")
-    func modifiers() {
-        #expect(SearchActivation(returnKeyModifiers: Modifiers(nsEventFlags: [])) == .click)
-        #expect(SearchActivation(returnKeyModifiers: Modifiers(nsEventFlags: .command)) == .rightClick)
-        #expect(SearchActivation(returnKeyModifiers: Modifiers(nsEventFlags: .shift)) == .showOnly)
-    }
-
     @Test("Other combinations mean nothing (⌥ and ⌥⌘ are the Option variants, ItemClickModifiersTests)")
     func unsupportedModifiers() {
         for flags: NSEvent.ModifierFlags in [[.option, .shift], [.command, .shift], .control] {

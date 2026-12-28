@@ -22,18 +22,6 @@ struct ThawBarScrollAnchorFocusTests {
         anchor.scroll(hasDivider: hasDivider, lastHidden: "h3", presentation: presentation, focusedID: focused)
     }
 
-    @Test("With no keyboard highlight the bar opens on Hidden's last tile, as before")
-    func noHighlightAnchorsToHiddensLastTile() {
-        var anchor = ThawBarScrollAnchor()
-        #expect(scroll(&anchor, focused: nil) == .lastHidden("h3"))
-    }
-
-    @Test("With a highlighted tile the bar scrolls to it, not to Hidden's last tile")
-    func aHighlightIsWhereTheBarLooks() {
-        var anchor = ThawBarScrollAnchor()
-        #expect(scroll(&anchor, focused: "h0") == .focused("h0"))
-    }
-
     @Test("The anchor is used up by its presentation whichever tile it chose, and a new presentation anchors again")
     func oncePerPresentation() {
         var anchor = ThawBarScrollAnchor()

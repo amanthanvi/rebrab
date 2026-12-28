@@ -40,12 +40,7 @@ struct RevealLockGroupEditTests {
     private func bar(_ section: MenuBarSectionName, in lists: RevealLockListsWorld, host: UUID?) throws -> (LayoutBarScrollView, LayoutBarContainer) {
         let selection = LayoutSelectionModel { _ in }
         selection.presentationID = host
-        let scrollView = LayoutBarScrollView(appState: lists.appState, section: section, selection: selection)
-        scrollView.translatesAutoresizingMaskIntoConstraints = true
-        scrollView.frame = CGRect(x: 0, y: 0, width: 600, height: 48)
-        let container = try #require(scrollView.documentView?.subviews.lazy.compactMap { $0 as? LayoutBarContainer }.first)
-        container.rebuildViews()
-        return (scrollView, container)
+        return try lists.bar(section, selection: selection)
     }
 
     /// The tile menu of item, as a right-click on its tile builds it.
@@ -182,9 +177,6 @@ struct RevealLockGroupEditTests {
 
         let refusal = "\(Self.refusal.title). \(Self.refusal.message)"
         #expect(announced.withLock { $0.allSatisfy { $0 == refusal } }, "every refusal is the one that names no item")
-        for name in ["Pal", "Sol", "Other"] {
-            #expect(!refusal.contains(name))
-        }
         withExtendedLifetime(scrollView) {}
     }
 

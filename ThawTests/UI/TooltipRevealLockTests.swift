@@ -50,15 +50,6 @@ struct TooltipRevealLockTests {
         return window
     }
 
-    private func container(_ section: MenuBarSectionName, _ lists: RevealLockListsWorld) throws -> (LayoutBarScrollView, LayoutBarContainer) {
-        let scrollView = LayoutBarScrollView(appState: lists.appState, section: section, selection: LayoutSelectionModel { _ in })
-        scrollView.translatesAutoresizingMaskIntoConstraints = true
-        scrollView.frame = CGRect(x: 0, y: 0, width: 600, height: 48)
-        let container = try #require(scrollView.documentView?.subviews.lazy.compactMap { $0 as? LayoutBarContainer }.first)
-        container.rebuildViews()
-        return (scrollView, container)
-    }
-
     @Test("A controller shows only on a window on screen while its owner allows, and its deinit ends its own tooltip alone")
     func controllerAsksAndEndsItsOwn() async {
         let recorder = Recorder()
@@ -94,7 +85,7 @@ struct TooltipRevealLockTests {
             lists.name([Self.pal])
             lists.world.seat([Self.pal], in: .visible)
             lists.assign([:])
-            let (scrollView, container) = try container(.visible, lists)
+            let (scrollView, container) = try lists.bar(.visible)
             let window = window(scrollView)
             let tile = try #require(container.arrangedViews.lazy.compactMap { $0 as? LayoutBarItemView }.first)
             tile.tooltipController.scheduleShow(delay: 0)
@@ -122,7 +113,7 @@ struct TooltipRevealLockTests {
             let group = try #require(lists.appState.itemGroupManager.createGroup(name: nil, items: [Self.pal, Self.sol]))
             let icon = LayoutEditorWorld.item(MenuBarItemTag(namespace: .thaw, title: GroupFolders.autosaveName(for: group.id), instanceIndex: 0))
             lists.gate.installSectionGrants(lists.gate.grant(), for: [.hidden])
-            let (scrollView, container) = try container(.visible, lists)
+            let (scrollView, container) = try lists.bar(.visible)
             let window = window(scrollView)
             let tile = LayoutBarItemView(appState: lists.appState, item: icon)
             container.addSubview(tile)
@@ -153,7 +144,7 @@ struct TooltipRevealLockTests {
         try await recorder.run {
             let lists = try RevealLockListsWorld()
             for (section, shows) in [(MenuBarSectionName.hidden, false), (.visible, true)] {
-                let (scrollView, container) = try container(section, lists)
+                let (scrollView, container) = try lists.bar(section)
                 let window = window(scrollView)
                 let slot = LayoutOpaqueSlotView(descriptor: .governableExtra(menuExtraTitle: "Extra", displayName: "Extra", itemIdentifier: nil), runningApplications: [])
                 container.addSubview(slot)
@@ -235,7 +226,7 @@ struct TooltipRevealLockTests {
             let lists = try RevealLockListsWorld(locking: [.alwaysHidden])
             let extra = "com.apple.controlcenter:Extra"
             lists.assign([extra: .hidden])
-            let (scrollView, container) = try container(.hidden, lists)
+            let (scrollView, container) = try lists.bar(.hidden)
             let window = window(scrollView)
             let descriptor = LayoutOpaqueSlotDescriptor.governableExtra(menuExtraTitle: "Extra", displayName: "Extra", itemIdentifier: extra)
             let slot = LayoutOpaqueSlotView(descriptor: descriptor, runningApplications: [])
@@ -255,7 +246,7 @@ struct TooltipRevealLockTests {
         let lists = try RevealLockListsWorld(locking: [.alwaysHidden])
         let extra = "com.apple.controlcenter:Extra"
         lists.assign([extra: .hidden])
-        let (scrollView, container) = try container(.hidden, lists)
+        let (scrollView, container) = try lists.bar(.hidden)
         let slot = LayoutOpaqueSlotView(descriptor: .governableExtra(menuExtraTitle: "Extra", displayName: "Extra", itemIdentifier: extra), runningApplications: [])
         container.arrangedViews = [slot]
         container.acceptsViewUpdates = false

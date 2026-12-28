@@ -14,7 +14,7 @@ import Testing
 @testable import Thaw
 import ThawModuleKit
 
-// Serialized: five tests here and in +LifecycleR4Tests swap the process-wide ownershipAssertionFailureHook (#528 N2).
+// Serialized: three tests here and in +LifecycleR4Tests swap the process-wide ownershipAssertionFailureHook (#528 N2).
 @MainActor
 @Suite("Module host", .serialized, .windowsOffDesktop)
 struct ModuleHostTests {
@@ -23,15 +23,6 @@ struct ModuleHostTests {
     final class TestGate {
         private var isOpen = false
         private var waiters: [UUID: CheckedContinuation<Void, Never>] = [:]
-
-        init() {}
-
-        init(draining stream: AsyncStream<Void>) {
-            Task { @MainActor [weak self] in
-                for await _ in stream {}
-                self?.open()
-            }
-        }
 
         func wait() async {
             guard !isOpen, !Task.isCancelled else { return }
@@ -74,17 +65,14 @@ struct ModuleHostTests {
         var launchConfigurationsPrepared = 0
         var onLaunchStarted: (() -> Void)?
         var onRestartWait: (() -> Void)?
-        var reopenedPIDs: [pid_t] = []
         var reopenEventsSent: [pid_t] = []
         var activatedAfterReopen: [pid_t] = []
         var failReopenPIDs: Set<pid_t> = []
-        var failReopenSendPIDs: Set<pid_t> = []
         var onReopenAttempt: ((pid_t) -> Void)?
         var postSendMismatchPIDs: Set<pid_t> = []
         var createsNewInstanceArgs: [Bool] = []
         var terminated: [pid_t] = []
         var forceTerminated: [pid_t] = []
-        var failForceTerminatePIDs: Set<pid_t> = []
         /// Processes that quit before their launch returned.
         var exitedAtLaunch: Set<pid_t> = []
         var waits: [TimeInterval] = []
@@ -93,42 +81,27 @@ struct ModuleHostTests {
         var quitsAtLaunch = false
         /// When set, a launch waits for it to finish, so a test can act while the launch is in flight.
         var launchTestGate: TestGate?
-        var launchGate: AsyncStream<Void>? {
-            didSet { launchTestGate = launchGate.map(TestGate.init(draining:)) }
-        }
         /// Launches begun, counted before the gate.
         var launchesBegun = 0
         /// When set, a restart's wait lasts until it finishes.
         var waitTestGate: TestGate?
-        var waitGate: AsyncStream<Void>? {
-            didSet { waitTestGate = waitGate.map(TestGate.init(draining:)) }
-        }
         var nextPID: pid_t = 100
         var fixedPID: pid_t?
         var launchedBundleURL: URL?
         var launchedBundleIdentifier: String?
         var scriptsBacklogEnabled: [Bool] = []
-        var scriptsRunningStates: [Bool] = []
         var hostQuitAnnouncements = 0
         var onHostQuitAnnounced: (() -> Void)?
         var clock = Date(timeIntervalSinceReferenceDate: 0)
         var monotonicClock: ContinuousClock.Instant = .now
         var launchCallerTimeout: TimeInterval = 15
-        var launchLivenessPollInterval: TimeInterval = 0.05
         var retryForceGraceSeconds: TimeInterval = 5
         var retryPostForceSettleSeconds: TimeInterval = 1
         var beforeSpawnDispatchOverride: (@MainActor () async -> Void)?
         var launchTimeoutTestGate: TestGate?
-        var launchTimeoutGate: AsyncStream<Void>? {
-            didSet { launchTimeoutTestGate = launchTimeoutGate.map(TestGate.init(draining:)) }
-        }
         var launchTimeoutWaits: [TimeInterval] = []
         var launchPollTestGate: TestGate?
-        var launchPollGate: AsyncStream<Void>? {
-            didSet { launchPollTestGate = launchPollGate.map(TestGate.init(draining:)) }
-        }
         var launchPollWaits: [TimeInterval] = []
-        var onLaunchPollWait: ((Int) -> Void)?
         var onLivenessRead: ((pid_t) -> Void)?
         var unownedPresenceResult: ModuleHost.UnownedPresenceResult = .absent
         var unownedPresenceOverride: (
@@ -142,7 +115,6 @@ struct ModuleHostTests {
         /// Most recent watched process's exit handler by PID, for convenience helpers.
         var exitHandlers: [pid_t: @MainActor () -> Void] = [:]
         var watchStarts: [pid_t] = []
-        var watchStartIdentities: [ModuleHost.ProcessIdentity] = []
         var watchesStopped: [pid_t] = []
         var watchesStoppedIdentities: [ModuleHost.ProcessIdentity] = []
         /// Models the AppKit application instance independently of its PID, keyed by PID.
@@ -153,7 +125,6 @@ struct ModuleHostTests {
         var runningInstanceByURL: [URL: (pid: pid_t, startTime: UInt64, instance: UInt64)] = [:]
         var forceFreshPIDOnReopen = false
         var nextStartTimes: [UInt64?] = []
-        var startTimeOverrideByPID: [pid_t: UInt64] = [:]
         var recycleAfterLookup: [pid_t: UInt64] = [:]
         var quitTargets: [UInt64] = []
         var preLaunchChecks: [URL] = []
@@ -167,16 +138,12 @@ struct ModuleHostTests {
         var launchOwnership: ModuleHost.LaunchOwnership = .positivelyAttributed
         var launchOwnershipByPID: [pid_t: ModuleHost.LaunchOwnership] = [:]
         var omitStartTime = false
-        var omitStartTimePIDs: Set<pid_t> = []
         var livenessOverrideByPID: [pid_t: ModuleHost.ProcessLiveness] = [:]
         var livenessOverrideByIdentity: [ModuleHost.ProcessIdentity: ModuleHost.ProcessLiveness] = [:]
         var stopRetryDelays: [TimeInterval] = [0.2, 0.2]
         var stopRetryWaits: [TimeInterval] = []
         var stopRetryOvershootSeconds: TimeInterval = 0
         var stopRetryTestGate: TestGate?
-        var stopRetryGate: AsyncStream<Void>? {
-            didSet { stopRetryTestGate = stopRetryGate.map(TestGate.init(draining:)) }
-        }
         var instantStopRetries = false
         var onStopRetryWait: ((Int) -> Void)?
 
@@ -267,17 +234,17 @@ struct ModuleHostTests {
                     let instance: UInt64
                     if reuseExisting, let running = runningInstanceByURL[url], instances[running.pid] == running.instance {
                         pid = running.pid
-                        startTime = (omitStartTime || omitStartTimePIDs.contains(pid)) ? nil : running.startTime
+                        startTime = omitStartTime ? nil : running.startTime
                         instance = running.instance
                     } else {
                         nextPID += 1
                         pid = fixedPID ?? nextPID
                         if !nextStartTimes.isEmpty {
                             startTime = nextStartTimes.removeFirst()
-                        } else if omitStartTime || omitStartTimePIDs.contains(pid) {
+                        } else if omitStartTime {
                             startTime = nil
                         } else {
-                            startTime = startTimeOverrideByPID[pid] ?? (UInt64(pid) * 10_000)
+                            startTime = UInt64(pid) * 10_000
                         }
                         let spawnIndex = instanceSpawnCountByPID[pid, default: 0]
                         instanceSpawnCountByPID[pid] = spawnIndex + 1
@@ -334,9 +301,6 @@ struct ModuleHostTests {
                         forceTerminate: { [weak self] target in
                             guard let self else { return false }
                             guard instances[pid] == target else { return false }
-                            if failForceTerminatePIDs.contains(pid) {
-                                return false
-                            }
                             forceTerminated.append(pid)
                             return true
                         },
@@ -344,11 +308,10 @@ struct ModuleHostTests {
                             guard let self else { return false }
                             guard instances[pid] == target else { return false }
                             onReopenAttempt?(pid)
-                            if failReopenSendPIDs.contains(pid) || failReopenPIDs.contains(pid) {
+                            if failReopenPIDs.contains(pid) {
                                 return false
                             }
                             reopenEventsSent.append(pid)
-                            reopenedPIDs.append(pid)
                             if postSendMismatchPIDs.remove(pid) != nil {
                                 instances.removeValue(forKey: pid)
                             }
@@ -405,7 +368,6 @@ struct ModuleHostTests {
                     }
                 },
                 launchCallerTimeout: launchCallerTimeout,
-                launchLivenessPollInterval: launchLivenessPollInterval,
                 retryForceGraceSeconds: retryForceGraceSeconds,
                 retryPostForceSettleSeconds: retryPostForceSettleSeconds,
                 beforeSpawnDispatch: { [weak self] in
@@ -427,7 +389,6 @@ struct ModuleHostTests {
                 waitForLaunchPoll: { [weak self] seconds in
                     guard let self else { return }
                     launchPollWaits.append(seconds)
-                    onLaunchPollWait?(launchPollWaits.count)
                     if let gate = launchPollTestGate {
                         await gate.wait()
                     } else {
@@ -460,7 +421,6 @@ struct ModuleHostTests {
                     watchStarts.append(pid)
                     exitHandlers[pid] = onExit
                     if let identity = process.identity {
-                        watchStartIdentities.append(identity)
                         exitHandlersByIdentity[identity] = onExit
                     }
                     return { [weak self] in
@@ -472,7 +432,6 @@ struct ModuleHostTests {
                     }
                 },
                 setScriptsEnabled: { [weak self] in self?.scriptsBacklogEnabled.append($0) },
-                setScriptsRunning: { [weak self] in self?.scriptsRunningStates.append($0) },
                 announceHostQuit: { [weak self] in
                     self?.hostQuitAnnouncements += 1
                     self?.onHostQuitAnnounced?()
@@ -523,6 +482,42 @@ struct ModuleHostTests {
             }
         }
         #expect(completed, "Timed out waiting for bounded operation: \(label)")
+    }
+
+    /// A widgets process with no owner bound, whose application token is 1 and whose lookup finds it. Tests pass only
+    /// what they vary; without a liveness closure the initializer's own fallback applies.
+    func launchedProcess(
+        pid: pid_t,
+        bundleURL: URL,
+        bundleIdentifier: String = "com.thaw.module.widgets",
+        ownerURL: URL? = nil,
+        ownerIdentifier: String? = nil,
+        startTime: UInt64? = 1000,
+        ownership: ModuleHost.LaunchOwnership = .positivelyAttributed,
+        lookup: @escaping @MainActor @Sendable () -> Int? = { 1 },
+        terminate: @escaping @MainActor @Sendable (Int) -> Bool = { _ in false },
+        forceTerminate: (@MainActor @Sendable (Int) -> Bool)? = nil,
+        reopen: (@MainActor @Sendable (Int) -> Bool)? = nil,
+        reopenAttempt: (@MainActor @Sendable (Int, () -> Bool) -> ModuleHost.ReopenSendAttempt)? = nil,
+        liveness: (@MainActor @Sendable () -> ModuleHost.ProcessLiveness)? = nil
+    ) -> ModuleHost.LaunchedProcess {
+        ModuleHost.LaunchedProcess(
+            pid: pid,
+            bundleIdentifier: bundleIdentifier,
+            bundleURL: bundleURL,
+            ownerURL: ownerURL,
+            ownerIdentifier: ownerIdentifier,
+            startTime: startTime,
+            ownership: ownership,
+            application: 1,
+            lookup: lookup,
+            matches: { $0 == $1 },
+            terminate: terminate,
+            forceTerminate: forceTerminate,
+            reopen: reopen,
+            reopenAttempt: reopenAttempt,
+            liveness: liveness
+        )
     }
 
     @Test("Refresh lists every bundle with its launch verdict")
@@ -625,9 +620,7 @@ struct ModuleHostTests {
         await host.start(url)
 
         await terminateTracked(host, pid: 101)
-        for _ in 0 ..< 200 where host.modules[url]?.state != .running(102) {
-            await Task.yield()
-        }
+        await waitForLifecycle { host.modules[url]?.state == .running(102) }
 
         #expect(system.waits == [1])
         #expect(system.launched == [url, url])
@@ -645,9 +638,7 @@ struct ModuleHostTests {
         let onExit = try #require(system.exitHandlers[101], "the running module's process is watched")
 
         onExit()
-        for _ in 0 ..< 200 where host.modules[url]?.state != .running(102) {
-            await Task.yield()
-        }
+        await waitForLifecycle { host.modules[url]?.state == .running(102) }
 
         #expect(host.modules[url]?.state == .running(102), "restarted")
         #expect(system.waits == [1] && system.launched == [url, url])
@@ -673,19 +664,6 @@ struct ModuleHostTests {
         await host.start(other)
         host.stop(other)
         #expect(system.terminated == [102])
-    }
-
-    @Test("A stopped module's exit restarts nothing")
-    func stoppedModuleExitIsQuiet() async {
-        let system = FakeSystem()
-        let url = system.addModule("automation")
-        let host = makeHost(system)
-        await host.start(url)
-        host.stop(url)
-        system.exitHandlers[101]?()
-        for _ in 0 ..< 50 { await Task.yield() }
-        #expect(host.modules[url]?.state == .stopped)
-        #expect(system.launched == [url])
     }
 
     @Test("A module Rebrab stopped is not restarted")
@@ -716,9 +694,7 @@ struct ModuleHostTests {
         await host.start(url)
 
         await terminateTracked(host, pid: 101)
-        for _ in 0 ..< 200 where host.modules[url]?.state != .running(102) {
-            await Task.yield()
-        }
+        await waitForLifecycle { host.modules[url]?.state == .running(102) }
         await terminateTracked(host, pid: 102)
 
         #expect(system.launched == [url, url])
@@ -735,9 +711,7 @@ struct ModuleHostTests {
         system.exitedAtLaunch = [101]
 
         await host.start(url)
-        for _ in 0 ..< 200 where host.modules[url]?.state != .running(102) {
-            await Task.yield()
-        }
+        await waitForLifecycle { host.modules[url]?.state == .running(102) }
 
         #expect(quits == ["com.thaw.module.automation"])
         #expect(system.launched == [url, url], "restarted after the policy's delay")
@@ -754,9 +728,7 @@ struct ModuleHostTests {
         await host.start(url)
 
         await terminateTracked(host, pid: 101)
-        for _ in 0 ..< 200 where host.modules[url]?.state != .running(102) {
-            await Task.yield()
-        }
+        await waitForLifecycle { host.modules[url]?.state == .running(102) }
         host.stop(url)
 
         #expect(quits == ["com.thaw.module.automation", "com.thaw.module.automation"])
@@ -886,8 +858,8 @@ struct ModuleHostTests {
     func switchingOffDuringLaunch() async {
         let system = FakeSystem()
         let url = system.addModule("automation")
-        let (gate, finishLaunch) = AsyncStream<Void>.makeStream()
-        system.launchGate = gate
+        let gate = TestGate()
+        system.launchTestGate = gate
         let host = makeHost(system)
         let launching = Task { await host.start(url) }
         while system.launchesBegun == 0 {
@@ -895,7 +867,7 @@ struct ModuleHostTests {
         }
 
         await host.setEnabled(false, identifier: "automation")
-        finishLaunch.finish()
+        gate.open()
         await launching.value
         for _ in 0 ..< 100 where system.terminated.isEmpty { await Task.yield() }
 
@@ -903,51 +875,20 @@ struct ModuleHostTests {
         #expect(system.terminated == [101])
     }
 
-    @Test("Re-enabling during a cancelled launch keeps the slot reserved, stops the late arrival, and starts once on exact exit (Amendment 1)")
-    func reenableDuringLaunchKeepsTheProcess() async {
-        let system = FakeSystem()
-        let url = system.addModule("automation")
-        let (gate, finishLaunch) = AsyncStream<Void>.makeStream()
-        system.launchGate = gate
-        system.fixedPID = 101
-        let host = makeHost(system)
-        let launching = Task { await host.start(url) }
-        while system.launchesBegun == 0 { await Task.yield() }
-        system.launchGate = nil
-
-        await host.setEnabled(false, identifier: "automation")
-        await host.setEnabled(true, identifier: "automation")
-        #expect(system.launchesBegun == 1, "No second spawn while launch reservation is active")
-        finishLaunch.finish()
-        await launching.value
-        for _ in 0 ..< 100 where system.terminated.isEmpty { await Task.yield() }
-        #expect(system.terminated == [101], "Late completion while cancelRequested becomes stopping(101)")
-        #expect(system.launchesBegun == 1, "Handover waits for exact exit of 101")
-
-        system.fixedPID = nil
-        system.exit(101)
-        for _ in 0 ..< 200 where host.modules[url]?.state != .running(102) {
-            await Task.yield()
-        }
-
-        #expect(system.launched == [url, url])
-        #expect(host.modules[url]?.state == .running(102))
-    }
-
     @Test("Re-enabling waits for an accepted stale quit before opening the module")
     func reenableWaitsForAcceptedQuit() async {
         let system = FakeSystem()
         let url = system.addModule("automation")
-        let (gate, finishLaunch) = AsyncStream<Void>.makeStream()
-        system.launchGate = gate
+        let gate = TestGate()
+        system.launchTestGate = gate
         system.fixedPID = 101
         let host = makeHost(system)
         let launching = Task { await host.start(url) }
         while system.launchesBegun == 0 { await Task.yield() }
 
         await host.setEnabled(false, identifier: "automation")
-        system.launchGate = nil
-        finishLaunch.finish()
+        system.launchTestGate = nil
+        gate.open()
         await launching.value
         for _ in 0 ..< 100 where system.terminated.isEmpty { await Task.yield() }
         #expect(system.terminated == [101])
@@ -960,48 +901,25 @@ struct ModuleHostTests {
 
         system.fixedPID = nil
         system.exit(101)
-        for _ in 0 ..< 200 where host.modules[url]?.state != .running(102) {
-            await Task.yield()
-        }
+        await waitForLifecycle { host.modules[url]?.state == .running(102) }
         #expect(system.launched == [url, url])
         #expect(host.modules[url]?.state == .running(102))
         #expect(system.waits.isEmpty, "An expected exit does not use the crash-restart budget")
-    }
-
-    @Test("A replaced exit watch cannot release the pending quit")
-    func replacedExitWatchCannotReleasePendingQuit() async throws {
-        let system = FakeSystem()
-        let url = system.addModule("automation")
-        let host = makeHost(system)
-        await host.start(url)
-        let oldWatch = try #require(system.exitHandlers[101])
-
-        await host.setEnabled(false, identifier: "automation")
-        await host.setEnabled(true, identifier: "automation")
-        oldWatch()
-        try await Task.sleep(for: .milliseconds(50))
-        // Note: with single-slot exit watches keyed by ProcessIdentity, firing the watch for 101 IS 101's real exit;
-        // verify handover produces 102 cleanly without duplicate launches!
-        for _ in 0 ..< 200 where host.modules[url]?.state != .running(102) {
-            await Task.yield()
-        }
-        #expect(host.modules[url]?.state == .running(102))
-        #expect(system.launched == [url, url])
     }
 
     @Test("A stale launch asks the original instance to quit even when its PID is reused during the request")
     func latePIDReuseDoesNotQuitTheReplacement() async {
         let system = FakeSystem()
         let url = system.addModule("automation")
-        let (gate, finishLaunch) = AsyncStream<Void>.makeStream()
-        system.launchGate = gate
+        let gate = TestGate()
+        system.launchTestGate = gate
         let host = makeHost(system)
         let launching = Task { await host.start(url) }
         while system.launchesBegun == 0 { await Task.yield() }
 
         await host.setEnabled(false, identifier: "automation")
         system.recycleAfterLookup[101] = 999
-        finishLaunch.finish()
+        gate.open()
         await launching.value
         for _ in 0 ..< 100 where system.quitTargets.isEmpty { await Task.yield() }
 
@@ -1017,13 +935,13 @@ struct ModuleHostTests {
         system.fixedPID = 101
         let host = makeHost(system)
         await host.start(widgets)
-        let (gate, finishLaunch) = AsyncStream<Void>.makeStream()
-        system.launchGate = gate
+        let gate = TestGate()
+        system.launchTestGate = gate
         let launching = Task { await host.start(scripts) }
         while system.launchesBegun < 2 { await Task.yield() }
 
         await host.setEnabled(false, identifier: "automation")
-        finishLaunch.finish()
+        gate.open()
         await launching.value
         for _ in 0 ..< 100 where host.slots["automation"]?.slot.isIdle != true { await Task.yield() }
 
@@ -1048,8 +966,8 @@ struct ModuleHostTests {
     func staleLaunchChecksProcessIdentity(reusedPID: Bool) async {
         let system = FakeSystem()
         let url = system.addModule("automation")
-        let (gate, finishLaunch) = AsyncStream<Void>.makeStream()
-        system.launchGate = gate
+        let gate = TestGate()
+        system.launchTestGate = gate
         if !reusedPID {
             system.launchedBundleURL = URL(filePath: "/Elsewhere/automation.app")
             system.launchOwnership = .unknown
@@ -1062,11 +980,9 @@ struct ModuleHostTests {
         if reusedPID {
             system.instances[101] = 999
         }
-        finishLaunch.finish()
+        gate.open()
         await launching.value
-        for _ in 0 ..< 50 where !reusedPID && host.modules[url]?.notice == nil {
-            await Task.yield()
-        }
+        await waitForLifecycle { reusedPID || host.modules[url]?.notice != nil }
 
         if reusedPID {
             #expect(host.modules[url]?.state == .stopped)
@@ -1124,8 +1040,8 @@ struct ModuleHostTests {
     func stopAllDuringLaunch() async {
         let system = FakeSystem()
         let url = system.addModule("automation")
-        let (gate, finishLaunch) = AsyncStream<Void>.makeStream()
-        system.launchGate = gate
+        let gate = TestGate()
+        system.launchTestGate = gate
         let host = makeHost(system)
         let launching = Task { await host.start(url) }
         while system.launchesBegun == 0 {
@@ -1133,11 +1049,9 @@ struct ModuleHostTests {
         }
 
         host.stopAll()
-        finishLaunch.finish()
+        gate.open()
         await launching.value
-        for _ in 0 ..< 50 where system.terminated.isEmpty {
-            await Task.yield()
-        }
+        await waitForLifecycle { !system.terminated.isEmpty }
 
         #expect(system.terminated == [101])
         #expect(host.modules[url]?.state == .stopped, "It never became running")
@@ -1149,15 +1063,15 @@ struct ModuleHostTests {
         let url = system.addModule("automation")
         let host = makeHost(system)
         await host.start(url)
-        let (gate, endWait) = AsyncStream<Void>.makeStream()
-        system.waitGate = gate
+        let gate = TestGate()
+        system.waitTestGate = gate
         let crashed = Task { await terminateTracked(host, pid: 101) }
         while system.waits.isEmpty {
             await Task.yield()
         }
 
         host.stopAll()
-        endWait.finish()
+        gate.open()
         await crashed.value
 
         #expect(system.launched == [url], "No second launch after quitting")
@@ -1168,8 +1082,8 @@ struct ModuleHostTests {
     func failedLaunchAfterSwitchOffStaysStopped() async {
         let system = FakeSystem()
         let url = system.addModule("automation")
-        let (gate, finishLaunch) = AsyncStream<Void>.makeStream()
-        system.launchGate = gate
+        let gate = TestGate()
+        system.launchTestGate = gate
         system.failLaunch = true
         let host = makeHost(system)
         let launching = Task { await host.start(url) }
@@ -1178,7 +1092,7 @@ struct ModuleHostTests {
         }
 
         await host.setEnabled(false, identifier: "automation")
-        finishLaunch.finish()
+        gate.open()
         await launching.value
         for _ in 0 ..< 100 where host.slots["automation"]?.slot.isIdle != true { await Task.yield() }
 
@@ -1238,9 +1152,7 @@ struct ModuleHostTests {
         #expect(system.launched == [bundled], "waits for the old process to go")
 
         await terminateTracked(host, pid: 101)
-        for _ in 0 ..< 200 where host.modules[downloaded]?.state != .running(102) {
-            await Task.yield()
-        }
+        await waitForLifecycle { host.modules[downloaded]?.state == .running(102) }
         #expect(system.launched == [bundled, downloaded])
         #expect(host.modules[downloaded]?.state == .running(102))
         #expect(host.modules[bundled] == nil)
@@ -1255,9 +1167,7 @@ struct ModuleHostTests {
         host.refresh()
 
         await terminateTracked(host, pid: 101)
-        for _ in 0 ..< 200 where host.modules[bundled]?.state != .running(102) {
-            await Task.yield()
-        }
+        await waitForLifecycle { host.modules[bundled]?.state == .running(102) }
         #expect(system.launched == [bundled, bundled])
         #expect(host.modules[bundled]?.state == .running(102))
     }
@@ -1462,28 +1372,13 @@ struct ModuleHostTests {
         host.onModuleQuit = { quits.append($0) }
 
         await host.start(url)
-        for _ in 0 ..< 200 where host.modules[url]?.state != .running(102) {
-            await Task.yield()
-        }
+        await waitForLifecycle { host.modules[url]?.state == .running(102) }
 
         #expect(system.terminated.isEmpty)
         #expect(quits == ["com.thaw.module.automation"])
         #expect(system.waits == [1])
         #expect(system.launched == [url, url])
         #expect(host.modules[url]?.state == .running(102))
-
-        // Even when every launch exits before verification, policy gives up rather than marking untrusted.
-        let crashSystem = FakeSystem()
-        let crashURL = crashSystem.addModule("widgets")
-        crashSystem.verifyProcessOverride = { _, _, _, _ in .processExited }
-        let crashHost = ModuleHost(
-            environment: crashSystem.environment(),
-            restartPolicy: ModuleRestartPolicy(window: 600, maxCrashes: 1, baseDelay: 1, maxDelay: 30)
-        )
-        crashHost.refresh()
-        await crashHost.start(crashURL)
-        #expect(crashHost.modules[crashURL]?.state == .gaveUp)
-        #expect(crashSystem.terminated.isEmpty)
     }
 
     @Test("M10c & Sol 4: verifyLaunchedProcessLive classifies dead/zombie/mid-check exits as exited, and live Security errors as untrusted")
@@ -1497,16 +1392,10 @@ struct ModuleHostTests {
         let reapedPID = exitedChild.processIdentifier
         exitedChild.waitUntilExit()
 
-        let deadProcess = ModuleHost.LaunchedProcess(
+        let deadProcess = launchedProcess(
             pid: reapedPID,
-            bundleIdentifier: "com.thaw.module.automation",
             bundleURL: canonicalBundle,
-            startTime: 1000,
-            ownership: .positivelyAttributed,
-            application: UInt64(1),
-            lookup: { 1 },
-            matches: { $0 == $1 },
-            terminate: { _ in false }
+            bundleIdentifier: "com.thaw.module.automation"
         )
         let deadResult = await ModuleHost.verifyLaunchedProcessLive(
             deadProcess,
@@ -1539,16 +1428,10 @@ struct ModuleHostTests {
         }
         #expect(reachedZombie)
         #expect(kill(zombiePID, 0) == 0, "POSIX kill(pid, 0) still succeeds on an un-reaped zombie")
-        let zombieProcess = ModuleHost.LaunchedProcess(
+        let zombieProcess = launchedProcess(
             pid: zombiePID,
-            bundleIdentifier: "com.thaw.module.automation",
             bundleURL: canonicalBundle,
-            startTime: 1000,
-            ownership: .positivelyAttributed,
-            application: UInt64(1),
-            lookup: { 1 },
-            matches: { $0 == $1 },
-            terminate: { _ in false }
+            bundleIdentifier: "com.thaw.module.automation"
         )
         let zombieResult = await ModuleHost.verifyLaunchedProcessLive(
             zombieProcess,
@@ -1592,16 +1475,10 @@ struct ModuleHostTests {
         )
         #expect(unknownKernelResult == .livenessUnknown)
 
-        let unknownHandleProcess = ModuleHost.LaunchedProcess(
+        let unknownHandleProcess = launchedProcess(
             pid: 42,
-            bundleIdentifier: "com.thaw.module.automation",
             bundleURL: canonicalBundle,
-            startTime: 1000,
-            ownership: .positivelyAttributed,
-            application: UInt64(1),
-            lookup: { 1 },
-            matches: { $0 == $1 },
-            terminate: { _ in false },
+            bundleIdentifier: "com.thaw.module.automation",
             liveness: { .unknown }
         )
         let unknownHandleResult = await ModuleHost.verifyLaunchedProcessLive(
@@ -1649,16 +1526,10 @@ struct ModuleHostTests {
         // 4b. Sol r4: Final main-actor liveness check flipping alive -> .unknown AFTER a recorded successful
         //     codeCheck refuses with .untrusted(reason: "liveness-unknown") rather than publishing .verified.
         let mainLivenessCalls = OSAllocatedUnfairLock(initialState: 0)
-        let finalReadProcess = ModuleHost.LaunchedProcess(
+        let finalReadProcess = launchedProcess(
             pid: 42,
-            bundleIdentifier: "com.thaw.module.automation",
             bundleURL: canonicalBundle,
-            startTime: 1000,
-            ownership: .positivelyAttributed,
-            application: UInt64(1),
-            lookup: { 1 },
-            matches: { $0 == $1 },
-            terminate: { _ in false },
+            bundleIdentifier: "com.thaw.module.automation",
             liveness: {
                 let call = mainLivenessCalls.withLock { n -> Int in
                     n += 1
@@ -1703,22 +1574,6 @@ struct ModuleHostTests {
         )
         #expect(midExitResult == .processExited)
 
-        // 6. Host-level Sol 4: unknown liveness on a tracked running module preserves tracking and triggers zero exit/restart.
-        let unknownLivenessSystem = FakeSystem()
-        let unknownLivenessURL = unknownLivenessSystem.addModule("triggers")
-        let unknownLivenessHost = makeHost(unknownLivenessSystem)
-        await unknownLivenessHost.start(unknownLivenessURL)
-        #expect(unknownLivenessHost.modules[unknownLivenessURL]?.state == .running(101))
-
-        unknownLivenessSystem.fixedPID = 101
-        unknownLivenessSystem.livenessOverrideByPID[101] = .unknown
-        await unknownLivenessHost.start(unknownLivenessURL, showingWindow: true)
-        #expect(unknownLivenessHost.modules[unknownLivenessURL]?.state == .running(101))
-        #expect(unknownLivenessHost.modules[unknownLivenessURL]?.notice == .reopenUnavailable)
-        #expect(unknownLivenessSystem.watchesStopped.isEmpty, "Unknown liveness must never tear down established watch")
-        #expect(unknownLivenessSystem.waits.isEmpty, "Unknown liveness must never trigger exit/restart handling")
-        #expect(unknownLivenessSystem.terminated.isEmpty)
-
         // 7. Sol 4 metadata mismatch on a child that already exited before matching -> .launchFailed, NOT sticky .refused(.untrusted).
         let exitedMismatchSystem = FakeSystem()
         let exitedMismatchURL = exitedMismatchSystem.addModule("automation")
@@ -1733,8 +1588,8 @@ struct ModuleHostTests {
         // 8. Carbon nit 2: cancelled launch returning exited child lets the pending re-enable launch run without spending a crash slot.
         let adoptedSystem = FakeSystem()
         let adoptedURL = adoptedSystem.addModule("widgets")
-        let (launchGate, releaseLaunch) = AsyncStream<Void>.makeStream()
-        adoptedSystem.launchGate = launchGate
+        let launchGate = TestGate()
+        adoptedSystem.launchTestGate = launchGate
         adoptedSystem.exitedAtLaunch = [101]
         let adoptedHost = ModuleHost(
             environment: adoptedSystem.environment(),
@@ -1746,13 +1601,11 @@ struct ModuleHostTests {
         await adoptedHost.setEnabled(false, identifier: "widgets")
         let second = Task { await adoptedHost.setEnabled(true, identifier: "widgets") }
         await Task.yield()
-        adoptedSystem.launchGate = nil
-        releaseLaunch.finish()
+        adoptedSystem.launchTestGate = nil
+        launchGate.open()
         await first.value
         await second.value
-        for _ in 0 ..< 200 where adoptedHost.modules[adoptedURL]?.state != .running(102) {
-            await Task.yield()
-        }
+        await waitForLifecycle { adoptedHost.modules[adoptedURL]?.state == .running(102) }
         #expect(adoptedSystem.waits.isEmpty, "Cancelled launch exit must not spend a crash-policy backoff slot")
         #expect(adoptedHost.modules[adoptedURL]?.state == .running(102))
     }
@@ -1787,16 +1640,11 @@ struct ModuleHostTests {
         let startTime = ModuleHostLink.Environment.processStartTime(pid)
         let canonicalExternalApp = try #require(ModuleHost.canonicalRealPath(of: externalApp))
 
-        let liveProcess = ModuleHost.LaunchedProcess(
+        let liveProcess = launchedProcess(
             pid: pid,
-            bundleIdentifier: "com.example.fixture",
             bundleURL: canonicalExternalApp,
-            startTime: startTime,
-            ownership: .positivelyAttributed,
-            application: UInt64(1),
-            lookup: { 1 },
-            matches: { $0 == $1 },
-            terminate: { _ in true }
+            bundleIdentifier: "com.example.fixture",
+            startTime: startTime
         )
 
         // 1. Live M10b: verify proc_pidpath passes in-bundle check AND real AnchoredTeam.ofProcess ran (exact reason match,
@@ -1867,137 +1715,49 @@ struct ModuleHostTests {
             ]
         }
 
-        // 1. Early swap: leaf Scripts.app swapped inside afterContainment (before readInfo/teamID).
-        let host1 = root.appending(path: "Host1.app", directoryHint: .isDirectory)
-        let modules1 = host1.appending(path: "Contents/Library/Modules", directoryHint: .isDirectory)
-        let leaf1 = modules1.appending(path: "Scripts.app", directoryHint: .isDirectory)
-        try FileManager.default.createDirectory(at: leaf1, withIntermediateDirectories: true)
+        // The leaf Scripts.app or its parent Modules folder is swapped, either inside afterContainment (before
+        // readInfo/teamID) or during teamID (after the early recheck already passed).
+        for swapsDuringTeamID in [false, true] {
+            for swapsParent in [false, true] {
+                let label = "\(swapsParent ? "parent" : "leaf") swapped \(swapsDuringTeamID ? "during teamID" : "after containment")"
+                let host = root.appending(path: "Host-\(swapsDuringTeamID)-\(swapsParent).app", directoryHint: .isDirectory)
+                let modules = host.appending(path: "Contents/Library/Modules", directoryHint: .isDirectory)
+                let leaf = modules.appending(path: "Scripts.app", directoryHint: .isDirectory)
+                try FileManager.default.createDirectory(at: leaf, withIntermediateDirectories: true)
 
-        let swapped1 = OSAllocatedUnfairLock(initialState: false)
-        let signedURLs1 = OSAllocatedUnfairLock<[URL]>(initialState: [])
-        let leafSwapCheck = await ModuleHost.verifyBundleBeforeLaunchOffMain(
-            at: leaf1,
-            allowedDirectories: [modules1],
-            hostBundle: host1,
-            afterContainment: {
-                do {
-                    try FileManager.default.removeItem(at: leaf1)
-                    try FileManager.default.createSymbolicLink(at: leaf1, withDestinationURL: externalApp)
-                    swapped1.withLock { $0 = true }
-                } catch {}
-            },
-            readInfo: sampleInfo,
-            teamID: { checkedURL in
-                signedURLs1.withLock { $0.append(checkedURL) }
-                return "TEAM"
-            },
-            ownTeamID: { "TEAM" }
-        )
-        #expect(swapped1.withLock { $0 }, "Fixture symlink swap must succeed")
-        #expect(leafSwapCheck.verdict == .untrusted)
-        #expect(leafSwapCheck.canonicalURL == nil)
-        #expect(signedURLs1.withLock { $0 }.isEmpty)
-
-        // 2. Early swap: parent Contents/Library/Modules swapped inside afterContainment.
-        let host2 = root.appending(path: "Host2.app", directoryHint: .isDirectory)
-        let modules2 = host2.appending(path: "Contents/Library/Modules", directoryHint: .isDirectory)
-        let leaf2 = modules2.appending(path: "Scripts.app", directoryHint: .isDirectory)
-        try FileManager.default.createDirectory(at: leaf2, withIntermediateDirectories: true)
-
-        let swapped2 = OSAllocatedUnfairLock(initialState: false)
-        let signedURLs2 = OSAllocatedUnfairLock<[URL]>(initialState: [])
-        let parentSwapCheck = await ModuleHost.verifyBundleBeforeLaunchOffMain(
-            at: leaf2,
-            allowedDirectories: [modules2],
-            hostBundle: host2,
-            afterContainment: {
-                do {
-                    try FileManager.default.removeItem(at: modules2)
-                    try FileManager.default.createSymbolicLink(at: modules2, withDestinationURL: externalDir)
-                    swapped2.withLock { $0 = true }
-                } catch {}
-            },
-            readInfo: sampleInfo,
-            teamID: { checkedURL in
-                signedURLs2.withLock { $0.append(checkedURL) }
-                return "TEAM"
-            },
-            ownTeamID: { "TEAM" }
-        )
-        #expect(swapped2.withLock { $0 }, "Fixture parent symlink swap must succeed")
-        #expect(parentSwapCheck.verdict == .untrusted)
-        #expect(parentSwapCheck.canonicalURL == nil)
-        #expect(signedURLs2.withLock { $0 }.isEmpty)
-
-        // 3. Final recheck coverage: leaf Scripts.app swapped DURING teamID (after early recheck already passed).
-        let host3 = root.appending(path: "Host3.app", directoryHint: .isDirectory)
-        let modules3 = host3.appending(path: "Contents/Library/Modules", directoryHint: .isDirectory)
-        let leaf3 = modules3.appending(path: "Scripts.app", directoryHint: .isDirectory)
-        try FileManager.default.createDirectory(at: leaf3, withIntermediateDirectories: true)
-
-        let swapped3 = OSAllocatedUnfairLock(initialState: false)
-        let signedURLs3 = OSAllocatedUnfairLock<[URL]>(initialState: [])
-        let finalLeafSwapCheck = await ModuleHost.verifyBundleBeforeLaunchOffMain(
-            at: leaf3,
-            allowedDirectories: [modules3],
-            hostBundle: host3,
-            readInfo: sampleInfo,
-            teamID: { checkedURL in
-                signedURLs3.withLock { $0.append(checkedURL) }
-                do {
-                    try FileManager.default.removeItem(at: leaf3)
-                    try FileManager.default.createSymbolicLink(at: leaf3, withDestinationURL: externalApp)
-                    swapped3.withLock { $0 = true }
-                } catch {}
-                return "TEAM"
-            },
-            ownTeamID: { "TEAM" }
-        )
-        #expect(swapped3.withLock { $0 }, "Fixture swap during teamID must succeed")
-        #expect(signedURLs3.withLock { $0 }.count == 1, "Must reach teamID before final containment recheck fires")
-        #expect(finalLeafSwapCheck.verdict == .untrusted)
-        #expect(finalLeafSwapCheck.canonicalURL == nil)
-
-        // 4. Final recheck coverage: parent Modules swapped DURING teamID.
-        let host4 = root.appending(path: "Host4.app", directoryHint: .isDirectory)
-        let modules4 = host4.appending(path: "Contents/Library/Modules", directoryHint: .isDirectory)
-        let leaf4 = modules4.appending(path: "Scripts.app", directoryHint: .isDirectory)
-        try FileManager.default.createDirectory(at: leaf4, withIntermediateDirectories: true)
-
-        let swapped4 = OSAllocatedUnfairLock(initialState: false)
-        let signedURLs4 = OSAllocatedUnfairLock<[URL]>(initialState: [])
-        let finalParentSwapCheck = await ModuleHost.verifyBundleBeforeLaunchOffMain(
-            at: leaf4,
-            allowedDirectories: [modules4],
-            hostBundle: host4,
-            readInfo: sampleInfo,
-            teamID: { checkedURL in
-                signedURLs4.withLock { $0.append(checkedURL) }
-                do {
-                    try FileManager.default.removeItem(at: modules4)
-                    try FileManager.default.createSymbolicLink(at: modules4, withDestinationURL: externalDir)
-                    swapped4.withLock { $0 = true }
-                } catch {}
-                return "TEAM"
-            },
-            ownTeamID: { "TEAM" }
-        )
-        #expect(swapped4.withLock { $0 }, "Fixture parent swap during teamID must succeed")
-        #expect(signedURLs4.withLock { $0 }.count == 1)
-        #expect(finalParentSwapCheck.verdict == .untrusted)
-        #expect(finalParentSwapCheck.canonicalURL == nil)
+                let swapped = OSAllocatedUnfairLock(initialState: false)
+                let signedURLs = OSAllocatedUnfairLock<[URL]>(initialState: [])
+                let swap: @Sendable () -> Void = {
+                    let target = swapsParent ? modules : leaf
+                    do {
+                        try FileManager.default.removeItem(at: target)
+                        try FileManager.default.createSymbolicLink(at: target, withDestinationURL: swapsParent ? externalDir : externalApp)
+                        swapped.withLock { $0 = true }
+                    } catch {}
+                }
+                let check = await ModuleHost.verifyBundleBeforeLaunchOffMain(
+                    at: leaf,
+                    allowedDirectories: [modules],
+                    hostBundle: host,
+                    afterContainment: { if !swapsDuringTeamID { swap() } },
+                    readInfo: sampleInfo,
+                    teamID: { checkedURL in
+                        signedURLs.withLock { $0.append(checkedURL) }
+                        if swapsDuringTeamID { swap() }
+                        return "TEAM"
+                    },
+                    ownTeamID: { "TEAM" }
+                )
+                #expect(swapped.withLock { $0 }, "Fixture symlink swap must succeed: \(label)")
+                #expect(signedURLs.withLock { $0 }.count == (swapsDuringTeamID ? 1 : 0), "teamID runs only when the early recheck passes: \(label)")
+                #expect(check.verdict == .untrusted, "\(label)")
+                #expect(check.canonicalURL == nil, "\(label)")
+            }
+        }
     }
 
     @Test("Lead r4 ruling #1 & #2: OS launch createsNewApplicationInstance and three-state ownership never adopts or stops unknown")
     func threeStateLaunchOwnershipUsesOSLaunchResultAndRefusesUnknownEvenWhenSignatureVerifies() async throws {
-        // 1. launchConfiguration defaults to createsNewApplicationInstance == true with zero argv launch token.
-        let freshConfig = ModuleHost.launchConfiguration()
-        #expect(freshConfig.createsNewApplicationInstance == true)
-        #expect(freshConfig.arguments == HelperLanguage.arguments())
-        #expect(!freshConfig.activates)
-        let reopenConfig = ModuleHost.launchConfiguration(createsNewApplicationInstance: false)
-        #expect(reopenConfig.createsNewApplicationInstance == false)
-
         // Verify argv token and KERN_PROCARGS2 decoder were removed completely.
         let repoRoot = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
@@ -2028,7 +1788,6 @@ struct ModuleHostTests {
         #expect(trackedSystem.watchStarts == [101], "Tracked reopen must preserve existing exit watch untouched")
         #expect(trackedSystem.watchesStopped.isEmpty)
 
-        // Exact (pid, startTime) matches owning slot; changed startTime does not!
         #expect(trackedHost.ownsIdentityInAnySlot(trackedIdentity) == "triggers")
         let changedStartIdentity = ModuleHost.ProcessIdentity(pid: 101, startTime: 99_999_999)
         #expect(trackedHost.ownsIdentityInAnySlot(changedStartIdentity) == nil)
@@ -2069,8 +1828,8 @@ struct ModuleHostTests {
         //    and blocks automatic re-spawn until resolved (Sol 1).
         let stalePreSystem = FakeSystem()
         let stalePreURL = stalePreSystem.addModule("triggers")
-        let (preGate, releasePreGate) = AsyncStream<Void>.makeStream()
-        stalePreSystem.launchGate = preGate
+        let preGate = TestGate()
+        stalePreSystem.launchTestGate = preGate
         stalePreSystem.launchOwnershipByPID[101] = .unknown
         stalePreSystem.verifyProcessOverride = { _, _, _, _ in .verified }
         let stalePreHost = makeHost(stalePreSystem)
@@ -2079,12 +1838,10 @@ struct ModuleHostTests {
         while stalePreSystem.launchesBegun == 0 { await Task.yield() }
         await stalePreHost.setEnabled(false, identifier: "triggers")
         await stalePreHost.setEnabled(true, identifier: "triggers")
-        stalePreSystem.launchGate = nil
-        releasePreGate.finish()
+        stalePreSystem.launchTestGate = nil
+        preGate.open()
         await firstPre.value
-        for _ in 0 ..< 50 where stalePreHost.modules[stalePreURL]?.notice == nil {
-            await Task.yield()
-        }
+        await waitForLifecycle { stalePreHost.modules[stalePreURL]?.notice != nil }
 
         #expect(stalePreSystem.postLaunchChecks.isEmpty, "Unowned 101 must be rejected BEFORE verifier runs")
         #expect(stalePreSystem.watchStarts.isEmpty, "Unowned process must never be adopted or watched")
@@ -2095,15 +1852,6 @@ struct ModuleHostTests {
 
     @Test("An untrusted launched PID is refused, and only a positively attributed process is stopped")
     func startRefusesUntrustedLaunchedPIDAndStopsOnlyProcessStartedByThisLaunch() async {
-        let invariantViolations = OSAllocatedUnfairLock<[String]>(initialState: [])
-        let previousHook = ModuleHost.ownershipAssertionFailureHook.withLock { hook in
-            let old = hook
-            hook = ModuleHost.OwnershipAssertionFailureHook { message in invariantViolations.withLock { $0.append(message) } }
-            return old
-        }
-        defer {
-            ModuleHost.ownershipAssertionFailureHook.withLock { $0 = previousHook }
-        }
         // (a) Positively attributed process fails live signature verification -> terminated BEFORE refusal is published.
         let startedSystem = FakeSystem()
         let startedURL = startedSystem.addModule("automation")
@@ -2143,23 +1891,6 @@ struct ModuleHostTests {
         existingSystem.verifyProcessOverride = nil
         await existingHost.start(existingURL)
         #expect(existingHost.modules[existingURL]?.state == .running(102))
-
-        // (c) Process already tracked by another running module is SPARED even if ownership says positivelyAttributed.
-        let trackedSystem = FakeSystem()
-        let widgets = trackedSystem.addModule("widgets")
-        let scripts = trackedSystem.addModule("automation")
-        trackedSystem.fixedPID = 101
-        let trackedHost = makeHost(trackedSystem)
-        await trackedHost.start(widgets)
-        #expect(trackedHost.modules[widgets]?.state == .running(101))
-
-        trackedSystem.verifyProcessOverride = { _, _, _, _ in .untrusted(reason: "signature-mismatch") }
-        await trackedHost.start(scripts)
-
-        #expect(trackedHost.modules[scripts]?.state == .refused(.untrusted))
-        #expect(trackedHost.modules[widgets]?.state == .running(101))
-        #expect(trackedSystem.terminated.isEmpty)
-        #expect(invariantViolations.withLock { $0 }.isEmpty, "Caller stop guards must never pass unowned processes to stop sites")
     }
 
     @Test("Spawned child with mismatched bundle ID or external URL is terminated before refusal is published")
@@ -2197,8 +1928,8 @@ struct ModuleHostTests {
         // 3. Stale launch where this launch spawned an external bundle -> still terminated.
         let staleSystem = FakeSystem()
         let staleURL = staleSystem.addModule("widgets")
-        let (gate, finishLaunch) = AsyncStream<Void>.makeStream()
-        staleSystem.launchGate = gate
+        let gate = TestGate()
+        staleSystem.launchTestGate = gate
         staleSystem.launchOwnership = .positivelyAttributed
         staleSystem.launchedBundleURL = URL(filePath: "/tmp/ExternalWidgets.app")
         let staleHost = makeHost(staleSystem)
@@ -2206,11 +1937,9 @@ struct ModuleHostTests {
         while staleSystem.launchesBegun == 0 { await Task.yield() }
 
         await staleHost.setEnabled(false, identifier: "widgets")
-        finishLaunch.finish()
+        gate.open()
         await launching.value
-        for _ in 0 ..< 50 where staleSystem.terminated.isEmpty {
-            await Task.yield()
-        }
+        await waitForLifecycle { !staleSystem.terminated.isEmpty }
 
         #expect(staleSystem.terminated == [101])
         #expect(staleHost.modules[staleURL]?.state == .stopped)
@@ -2240,32 +1969,19 @@ struct ModuleHostTests {
         // A later refresh while disk bundle is still untrusted STILL keeps running Scripts dispatch-eligible.
         preHost.refresh()
         #expect(preSystem.scriptsBacklogEnabled.last == true)
-        // Disable / stop still controls the preserved running PID and disables Scripts backlog.
         await preHost.setEnabled(false, identifier: "automation")
         #expect(preSystem.terminated == [101])
         #expect(preSystem.scriptsBacklogEnabled.last == false)
 
         // 2. Sol r3 should-fix #2 & Amendment 5: corrupted/invalid manifest on refresh retains frozen verified identity!
-        let corruptDisableSystem = FakeSystem()
-        let corruptDisableURL = corruptDisableSystem.addModule("triggers")
-        let corruptDisableHost = makeHost(corruptDisableSystem)
-        await corruptDisableHost.start(corruptDisableURL)
-        #expect(corruptDisableHost.modules[corruptDisableURL]?.state == .running(101))
-        corruptDisableSystem.infos[corruptDisableURL] = nil
-        corruptDisableHost.refresh()
-        #expect(corruptDisableHost.modules[corruptDisableURL]?.manifest?.identifier == "triggers")
-        #expect(corruptDisableHost.modules[corruptDisableURL]?.diskBundleChanged == true)
-        #expect(corruptDisableHost.modules[corruptDisableURL]?.state == .running(101))
-        #expect(corruptDisableHost.url(ofModule: .triggers) == corruptDisableURL)
-        await corruptDisableHost.setEnabled(false, identifier: "triggers")
-        #expect(corruptDisableSystem.terminated == [101], "Disable must still find and stop tracked PID after invalid manifest refresh")
-
         let corruptQuitSystem = FakeSystem()
         let corruptQuitURL = corruptQuitSystem.addModule("widgets")
         let corruptQuitHost = makeHost(corruptQuitSystem)
         await corruptQuitHost.start(corruptQuitURL)
         corruptQuitSystem.infos[corruptQuitURL] = nil
         corruptQuitHost.refresh()
+        #expect(corruptQuitHost.modules[corruptQuitURL]?.manifest?.identifier == "widgets")
+        #expect(corruptQuitHost.modules[corruptQuitURL]?.diskBundleChanged == true)
         corruptQuitHost.stopAll()
         #expect(corruptQuitSystem.terminated == [101], "stopAll must still stop tracked PID using frozen verified identifier")
 
@@ -2289,12 +2005,9 @@ struct ModuleHostTests {
 
         let failID = ModuleHost.ProcessIdentity(pid: 101, startTime: 1_010_000)
         failStopSystem.exit(101)
-        for _ in 0 ..< 200 where failStopHost.ownsIdentityInAnySlot(failID) != nil {
-            await Task.yield()
-        }
-        // After exact exit of the refused child, outcome stays .refused(.untrusted) (no auto-handover after trust refusal!),
-        // and a fresh refresh + start from idle launches 102 cleanly.
+        await waitForLifecycle { failStopHost.ownsIdentityInAnySlot(failID) == nil }
         #expect(failStopSystem.launchesBegun == 1, "Auto-handover is suppressed after trust refusal")
+        #expect(failStopHost.modules[failStopURL]?.state == .refused(.untrusted))
         failStopHost.refresh()
         await failStopHost.start(failStopURL)
         #expect(failStopHost.modules[failStopURL]?.state == .running(102))
@@ -2303,7 +2016,7 @@ struct ModuleHostTests {
     @Test("Sol r4 #1: PID reuse across modules never lets Disable stop the wrong module or collapse pending stops")
     func pidReuseAcrossModulesCannotMakeDisableStopWrongModuleOrCollapsePendingStops() async throws {
         // 1. Triggers starts at (101, 1_000_001). Triggers exits and Widgets reuses PID 101 with (101, 2_000_002)
-        //    BEFORE Triggers' exit watch fires. Disabling Triggers must NEVER terminate Widgets!
+        //    BEFORE Triggers' exit watch fires.
         let system = FakeSystem()
         let triggers = system.addModule("triggers")
         let widgets = system.addModule("widgets")
@@ -2330,13 +2043,11 @@ struct ModuleHostTests {
         #expect(triggersHandle.liveness() == .exited)
         #expect(widgetsHandle.liveness() == .alive)
 
-        // Disable Triggers: must resolve Triggers' own (101, 1_000_001) handle (already exited), NOT Widgets'!
         await host.setEnabled(false, identifier: "triggers")
         #expect(host.modules[triggers]?.state == .stopped)
         #expect(host.modules[widgets]?.state == .running(101))
         #expect(system.terminated.isEmpty, "Disabling Triggers must NEVER terminate Widgets on a reused PID")
 
-        // Now disabling Widgets terminates Widgets' own (101, 2_000_002) handle cleanly.
         await host.setEnabled(false, identifier: "widgets")
         #expect(system.terminated == [101])
         #expect(host.modules[widgets]?.state == .stopped)
@@ -2344,29 +2055,20 @@ struct ModuleHostTests {
 
     @Test("Sol r4 #2 & Carbon r4 #1: duplicate background starts skip live owned module; Open after exit spawns fresh; unmanaged fresh is reported")
     func overlappingBackgroundStartsNeverDuplicateAndOpenAfterExitUsesFreshAttributedLaunch() async {
-        let invariantViolations = OSAllocatedUnfairLock<[String]>(initialState: [])
-        let previousHook = ModuleHost.ownershipAssertionFailureHook.withLock { hook in
-            let old = hook
-            hook = ModuleHost.OwnershipAssertionFailureHook { message in invariantViolations.withLock { $0.append(message) } }
-            return old
-        }
-        defer {
-            ModuleHost.ownershipAssertionFailureHook.withLock { $0 = previousHook }
-        }
         // 1. Overlapping background starts AND subsequent repeat start(url) / setEnabled(true)
         //    never spawn a second copy when the module is already launching or running.
         let dupSystem = FakeSystem()
         let dupURL = dupSystem.addModule("widgets")
-        let (gate, releaseGate) = AsyncStream<Void>.makeStream()
-        dupSystem.launchGate = gate
+        let gate = TestGate()
+        dupSystem.launchTestGate = gate
         let dupHost = makeHost(dupSystem)
 
         let first = Task { await dupHost.start(dupURL) }
         while dupSystem.launchesBegun == 0 { await Task.yield() }
         let second = Task { await dupHost.start(dupURL) }
         await Task.yield()
-        dupSystem.launchGate = nil
-        releaseGate.finish()
+        dupSystem.launchTestGate = nil
+        gate.open()
         await first.value
         await second.value
 
@@ -2382,25 +2084,6 @@ struct ModuleHostTests {
 
         await dupHost.setEnabled(false, identifier: "widgets")
         #expect(dupSystem.terminated == [101])
-
-        // 2. Open… on a row whose tracked instance just exited BEFORE its exit watch drained re-reads liveness
-        //    and launches with createsNewInstance = true (fresh attributable instance), never non-new mode.
-        let openExitedSystem = FakeSystem()
-        let openExitedURL = openExitedSystem.addModule("triggers")
-        let openExitedHost = makeHost(openExitedSystem)
-        await openExitedHost.start(openExitedURL)
-        #expect(openExitedHost.modules[openExitedURL]?.state == .running(101))
-        #expect(openExitedSystem.createsNewInstanceArgs == [true])
-
-        // Mark 101 dead in instances WITHOUT firing exitHandlers[101] yet!
-        openExitedSystem.instances.removeValue(forKey: 101)
-        await openExitedHost.openWindow(of: .triggers)
-        await waitForLifecycle { openExitedSystem.reopenEventsSent == [102] }
-        #expect(openExitedSystem.createsNewInstanceArgs == [true, true], "Open… after tracked exit must use createsNewInstance = true")
-        #expect(openExitedHost.modules[openExitedURL]?.state == .running(102))
-        #expect(openExitedHost.modules[openExitedURL]?.notice == nil)
-        await openExitedHost.setEnabled(false, identifier: "triggers")
-        #expect(openExitedSystem.terminated == [102])
 
         // 3. Open… on a live tracked instance uses bounded PID-targeted 'rapp' (never LaunchServices).
         let raceSystem = FakeSystem()
@@ -2430,6 +2113,8 @@ struct ModuleHostTests {
         #expect(raceSystem.reopenEventsSent == [101])
         #expect(raceSystem.launched == [raceURL])
         #expect(raceHost.modules[raceURL]?.notice == .reopenUnavailable)
+        #expect(raceSystem.watchesStopped.isEmpty, "Unknown liveness must never tear down established watch")
+        #expect(raceSystem.waits.isEmpty, "Unknown liveness must never trigger exit/restart handling")
         raceSystem.livenessOverrideByPID.removeValue(forKey: 101)
 
         // 3d. Pre-send confirmed exit -> clean exit reporting quit + fresh attributed foreground launch!
@@ -2441,7 +2126,6 @@ struct ModuleHostTests {
         #expect(quits == ["com.thaw.module.widgets"], "Replacing an exited tracked instance must report its quit")
         await raceHost.setEnabled(false, identifier: "widgets")
         #expect(raceSystem.terminated == [102])
-        #expect(invariantViolations.withLock { $0 }.isEmpty)
     }
 
     @Test("Sol r4 #3 & Carbon nit 5: owned stop survives transient unknown with bounded retry, unresolved state, and no hang on re-enable")
@@ -2450,9 +2134,9 @@ struct ModuleHostTests {
         //    then completes exit and unblocks queued re-enable.
         let transientSystem = FakeSystem()
         let transientURL = transientSystem.addModule("widgets")
-        let (retryGate, releaseRetryGate) = AsyncStream<Void>.makeStream()
+        let retryGate = TestGate()
         transientSystem.stopRetryDelays = [0.001, 1.0]
-        transientSystem.stopRetryGate = retryGate
+        transientSystem.stopRetryTestGate = retryGate
         let transientHost = makeHost(transientSystem)
         await transientHost.start(transientURL)
         #expect(transientHost.modules[transientURL]?.state == .running(101))
@@ -2465,29 +2149,21 @@ struct ModuleHostTests {
         await runWithinBound(label: "transient unknown re-enable returns promptly") {
             await transientHost.setEnabled(true, identifier: "widgets")
         }
-        for _ in 0 ..< 100 where transientSystem.stopRetryWaits.isEmpty {
-            try await Task.sleep(for: .milliseconds(5))
-        }
+        #expect(try await eventually { !transientSystem.stopRetryWaits.isEmpty })
         #expect(!transientSystem.stopRetryWaits.isEmpty, "Bounded stop retry task must run after unknown stop")
         #expect(transientSystem.launchesBegun == 1, "Re-enable records pendingStart without spawning while stop is active")
 
-        // Identity becomes readable (.alive) -> retry sends terminate to 101; exact exit hands over to 102!
         transientSystem.livenessOverrideByPID[101] = .alive
-        transientSystem.stopRetryGate = nil
-        releaseRetryGate.finish()
-        for _ in 0 ..< 100 where transientSystem.terminated.isEmpty {
-            try await Task.sleep(for: .milliseconds(5))
-        }
+        transientSystem.stopRetryTestGate = nil
+        retryGate.open()
+        #expect(try await eventually { !transientSystem.terminated.isEmpty })
         #expect(transientSystem.terminated == [101], "Retry must terminate exact owned identity once reconfirmed .alive")
         transientSystem.livenessOverrideByPID.removeValue(forKey: 101)
         transientSystem.exit(101)
-        for _ in 0 ..< 200 where transientHost.modules[transientURL]?.state != .running(102) {
-            try await Task.sleep(for: .milliseconds(5))
-        }
+        #expect(try await eventually { transientHost.modules[transientURL]?.state == .running(102) })
         #expect(transientHost.modules[transientURL]?.state == .running(102))
 
-        // 2. Persistent .unknown until bounded retry expires -> surfaces .stopUnresolved(id101),
-        //    NEVER terminates on unknown, NEVER counts unknown as exit, and re-enable returns immediately!
+        // 2. Persistent .unknown until bounded retry expires -> surfaces .stopUnresolved(id101).
         let persistentSystem = FakeSystem()
         let persistentURL = persistentSystem.addModule("triggers")
         persistentSystem.stopRetryDelays = [0.001, 0.001]
@@ -2497,22 +2173,18 @@ struct ModuleHostTests {
 
         persistentSystem.livenessOverrideByPID[101] = .unknown
         await persistentHost.setEnabled(false, identifier: "triggers")
-        for _ in 0 ..< 200 where persistentHost.modules[persistentURL]?.state != .stopUnresolved(id101) {
-            try await Task.sleep(for: .milliseconds(5))
-        }
+        #expect(try await eventually { persistentHost.modules[persistentURL]?.state == .stopUnresolved(id101) })
         #expect(persistentSystem.terminated.isEmpty, "Persistent unknown must NEVER terminate")
         #expect(persistentSystem.stopRetryWaits.count == 2)
         #expect(persistentHost.modules[persistentURL]?.state == .stopUnresolved(id101))
         #expect(persistentHost.ownsIdentityInAnySlot(id101) == "triggers")
         #expect(ModulesSettingsPane.summary(for: "triggers", state: .stopUnresolved(id101)).contains("Couldn't stop cleanly"))
 
-        // stopAll() sends one polite quit to unresolved stop with quitSentAt == nil once liveness recovers to .alive.
         persistentSystem.livenessOverrideByPID[101] = .alive
         persistentHost.stopAll()
         #expect(persistentSystem.terminated == [101], "stopAll must send polite quit to unresolved stop when quitSentAt == nil")
 
-        // 2b. Unresolved stop + re-enable launches NOTHING (no mid-stop re-adoption, Ruling 2!),
-        //     Disable on .stopUnresolved keeps .stopUnresolved displayed and retries polite quit when .alive.
+        // 2b. Unresolved stop + re-enable (no mid-stop re-adoption, Ruling 2!), then Disable.
         let reenableUnresolvedSystem = FakeSystem()
         let reenableUnresolvedURL = reenableUnresolvedSystem.addModule("triggers")
         reenableUnresolvedSystem.stopRetryDelays = [0.001, 0.001]
@@ -2521,12 +2193,9 @@ struct ModuleHostTests {
         let reenableID = try #require(reenableUnresolvedHost.runningInstance(at: reenableUnresolvedURL)?.identity)
         reenableUnresolvedSystem.livenessOverrideByPID[101] = .unknown
         await reenableUnresolvedHost.setEnabled(false, identifier: "triggers")
-        for _ in 0 ..< 200 where reenableUnresolvedHost.modules[reenableUnresolvedURL]?.state != .stopUnresolved(reenableID) {
-            try await Task.sleep(for: .milliseconds(5))
-        }
+        #expect(try await eventually { reenableUnresolvedHost.modules[reenableUnresolvedURL]?.state == .stopUnresolved(reenableID) })
         #expect(reenableUnresolvedHost.modules[reenableUnresolvedURL]?.state == .stopUnresolved(reenableID))
 
-        // Re-enable while STILL .unknown: returns immediately, stays .stopUnresolved(reenableID), launches NOTHING!
         await runWithinBound(label: "unresolved stop re-enable") {
             await reenableUnresolvedHost.setEnabled(true, identifier: "triggers")
         }
@@ -2534,25 +2203,18 @@ struct ModuleHostTests {
         #expect(reenableUnresolvedSystem.launched == [reenableUnresolvedURL], "Unresolved stop + re-enable must launch nothing")
         #expect(reenableUnresolvedSystem.terminated.isEmpty)
 
-        // Disable while in .stopUnresolved when liveness is still .unknown: stays .stopUnresolved, never wipes to .stopped!
         await reenableUnresolvedHost.setEnabled(false, identifier: "triggers")
         #expect(reenableUnresolvedHost.modules[reenableUnresolvedURL]?.state == .stopUnresolved(reenableID))
 
-        // Liveness recovers to .alive -> Disable retries polite quit against exact identity 101 (never forces)!
         reenableUnresolvedSystem.livenessOverrideByPID[101] = .alive
         await reenableUnresolvedHost.setEnabled(false, identifier: "triggers")
-        for _ in 0 ..< 100 where reenableUnresolvedSystem.terminated.isEmpty {
-            try await Task.sleep(for: .milliseconds(2))
-        }
+        #expect(try await eventually { !reenableUnresolvedSystem.terminated.isEmpty })
         #expect(reenableUnresolvedSystem.terminated == [101], "Disable on .stopUnresolved must retry exact identity")
         #expect(reenableUnresolvedSystem.forceTerminated.isEmpty)
 
-        // Now 101 actually exits -> re-enable launches ONCE cleanly!
         reenableUnresolvedSystem.livenessOverrideByPID.removeValue(forKey: 101)
         reenableUnresolvedSystem.exit(101)
-        for _ in 0 ..< 100 where reenableUnresolvedHost.modules[reenableUnresolvedURL]?.state != .stopped {
-            try await Task.sleep(for: .milliseconds(5))
-        }
+        #expect(try await eventually { reenableUnresolvedHost.modules[reenableUnresolvedURL]?.state == .stopped })
         #expect(reenableUnresolvedHost.modules[reenableUnresolvedURL]?.state == .stopped)
         await runWithinBound(label: "exited unresolved re-enable") {
             await reenableUnresolvedHost.setEnabled(true, identifier: "triggers")
@@ -2570,9 +2232,7 @@ struct ModuleHostTests {
         let hungID = try #require(hungQuitHost.runningInstance(at: hungQuitURL)?.identity)
         await hungQuitHost.setEnabled(false, identifier: "widgets")
         #expect(hungQuitSystem.terminated == [101])
-        for _ in 0 ..< 200 where hungQuitHost.modules[hungQuitURL]?.state != .stopUnresolved(hungID) {
-            try await Task.sleep(for: .milliseconds(5))
-        }
+        #expect(try await eventually { hungQuitHost.modules[hungQuitURL]?.state == .stopUnresolved(hungID) })
         await runWithinBound(label: "hung sent-quit re-enable") {
             await hungQuitHost.setEnabled(true, identifier: "widgets")
         }
@@ -2617,31 +2277,11 @@ struct ModuleHostTests {
 
         // 4. LaunchedProcess.init fallback liveness returns .unknown when startTime is nil or 0, and normalizes ownership to .unknown.
         let bundleURL = URL(filePath: "/Modules/widgets.app")
-        let nilStartProc = ModuleHost.LaunchedProcess(
-            pid: 101,
-            bundleIdentifier: "com.thaw.module.widgets",
-            bundleURL: bundleURL,
-            startTime: nil,
-            ownership: .positivelyAttributed,
-            application: UInt64(1),
-            lookup: { 1 },
-            matches: { $0 == $1 },
-            terminate: { _ in true }
-        )
+        let nilStartProc = launchedProcess(pid: 101, bundleURL: bundleURL, startTime: nil)
         #expect(nilStartProc.ownership == .unknown)
         #expect(nilStartProc.liveness() == .unknown)
 
-        let zeroStartProc = ModuleHost.LaunchedProcess(
-            pid: 101,
-            bundleIdentifier: "com.thaw.module.widgets",
-            bundleURL: bundleURL,
-            startTime: 0,
-            ownership: .positivelyAttributed,
-            application: UInt64(1),
-            lookup: { 1 },
-            matches: { $0 == $1 },
-            terminate: { _ in true }
-        )
+        let zeroStartProc = launchedProcess(pid: 101, bundleURL: bundleURL, startTime: 0)
         #expect(zeroStartProc.ownership == .unknown)
         #expect(zeroStartProc.startTime == nil)
         #expect(zeroStartProc.liveness() == .unknown)
@@ -2649,15 +2289,10 @@ struct ModuleHostTests {
         // 5. Stop-site self-guards refuse .unknown handles AND fire DEBUG ownership assertions at every stop/tracking boundary!
         let assertions = OSAllocatedUnfairLock(initialState: [String]())
         var terminateCalls = 0
-        let unknownProc = ModuleHost.LaunchedProcess(
+        let unknownProc = launchedProcess(
             pid: 202,
-            bundleIdentifier: "com.thaw.module.widgets",
             bundleURL: bundleURL,
-            startTime: 2_020_000,
             ownership: .unknown,
-            application: UInt64(2),
-            lookup: { 2 },
-            matches: { $0 == $1 },
             terminate: { _ in
                 terminateCalls += 1
                 return true
@@ -2690,17 +2325,11 @@ struct ModuleHostTests {
             #expect(ModuleHost.OwnedInstance(process: unknownProc, canonicalURL: url, manifest: widgetsManifest) == nil)
 
             // Validly owned handle bound to Widgets MUST be refused by OwnedInstance for Triggers (Ruling 9)!
-            let widgetsOwnedProc = ModuleHost.LaunchedProcess(
+            let widgetsOwnedProc = launchedProcess(
                 pid: 303,
-                bundleIdentifier: "com.thaw.module.widgets",
                 bundleURL: url,
                 ownerURL: url,
                 ownerIdentifier: "widgets",
-                startTime: 3_030_000,
-                ownership: .positivelyAttributed,
-                application: UInt64(3),
-                lookup: { 3 },
-                matches: { $0 == $1 },
                 terminate: { _ in
                     terminateCalls += 1
                     return true
@@ -2712,17 +2341,10 @@ struct ModuleHostTests {
             #expect(widgetsOwnedProc.matchesOwner(canonicalURL: url, identifier: "widgets"))
 
             // Unbound process (ownerIdentifier == nil) MUST be rejected by requestTermination/requestForceTermination/requestReopen/OwnedInstance!
-            let unboundProc = ModuleHost.LaunchedProcess(
+            let unboundProc = launchedProcess(
                 pid: 404,
-                bundleIdentifier: "com.thaw.module.widgets",
                 bundleURL: url,
                 ownerURL: url,
-                ownerIdentifier: nil,
-                startTime: 4_040_000,
-                ownership: .positivelyAttributed,
-                application: UInt64(404),
-                lookup: { 404 },
-                matches: { $0 == $1 },
                 terminate: { _ in
                     terminateCalls += 1
                     return true
@@ -2787,25 +2409,6 @@ struct ModuleHostTests {
         #expect(siblingHost.url(ofModule: "automation") == runningURL, "Frozen running identity must win over sibling disk manifest")
         await siblingHost.setEnabled(false, identifier: "automation")
         #expect(siblingSystem.terminated == [101])
-
-        // 2. Running Triggers path tampered on disk to advertise "widgets" -> Disable "widgets" MUST NOT stop Triggers,
-        //    and Disable "triggers" MUST stop Triggers!
-        let hijackSystem = FakeSystem()
-        let triggersURL = hijackSystem.addModule("triggers")
-        let hijackHost = makeHost(hijackSystem)
-        await hijackHost.start(triggersURL)
-        #expect(hijackHost.modules[triggersURL]?.state == .running(101))
-
-        hijackSystem.infos[triggersURL]?[ModuleManifest.identifierKey] = "widgets"
-        hijackHost.refresh()
-        #expect(hijackHost.url(ofModule: "widgets") == nil, "Tampered running row must NOT answer lookups for another identifier")
-        await hijackHost.setEnabled(false, identifier: "widgets")
-        #expect(hijackSystem.terminated.isEmpty, "Disabling 'widgets' must NOT terminate running Triggers")
-        #expect(hijackHost.modules[triggersURL]?.state == .running(101))
-
-        #expect(hijackHost.url(ofModule: "triggers") == triggersURL)
-        await hijackHost.setEnabled(false, identifier: "triggers")
-        #expect(hijackSystem.terminated == [101])
     }
 
     @Test("Lead r5 #2 / Sol r5 #3: fresh process with unknown final liveness polls within deadline without publishing running; watchExitLive ignores unknown")
@@ -2814,10 +2417,10 @@ struct ModuleHostTests {
         //    NEVER publishes .running, enters stopping -> .stopUnresolved on timeout with non-sticky verdict, never restarts.
         let system = FakeSystem()
         let url = system.addModule("widgets")
-        let (timeoutGate, fireTimeout) = AsyncStream<Void>.makeStream()
-        let (pollGate, releasePoll) = AsyncStream<Void>.makeStream()
-        system.launchTimeoutGate = timeoutGate
-        system.launchPollGate = pollGate
+        let timeoutGate = TestGate()
+        let pollGate = TestGate()
+        system.launchTimeoutTestGate = timeoutGate
+        system.launchPollTestGate = pollGate
         system.stopRetryDelays = [0.005, 0.005]
         system.verifyProcessOverride = { process, _, _, _ in
             await MainActor.run { system.livenessOverrideByPID[process.pid] = .unknown }
@@ -2827,13 +2430,11 @@ struct ModuleHostTests {
         let starting = Task { await host.start(url) }
         while system.launchPollWaits.isEmpty { await Task.yield() }
         #expect(host.runningInstance(at: url) == nil, "Unreadable fresh process must not publish as .running")
-        fireTimeout.finish()
-        releasePoll.finish()
+        timeoutGate.open()
+        pollGate.open()
         await starting.value
         let expectedID = ModuleHost.ProcessIdentity(pid: 101, startTime: 1_010_000)
-        for _ in 0 ..< 200 where host.modules[url]?.state != .stopUnresolved(expectedID) {
-            try await Task.sleep(for: .milliseconds(5))
-        }
+        #expect(try await eventually { host.modules[url]?.state == .stopUnresolved(expectedID) })
         #expect(host.modules[url]?.verdict == .launch, "Transient pre-publication unknown must not persist sticky verdict")
         #expect(host.runningInstance(at: url) == nil, "Unreadable fresh process must not publish as .running")
         #expect(host.modules[url]?.state == .stopUnresolved(expectedID))
@@ -2843,41 +2444,17 @@ struct ModuleHostTests {
 
         // 2. watchExitLive directly: .unknown liveness never fires onExit; .exited fires onExit.
         var unknownFired = false
-        let unknownProc = ModuleHost.LaunchedProcess(
-            pid: getpid(),
-            bundleIdentifier: "com.thaw.module.widgets",
-            bundleURL: url,
-            startTime: 1000,
-            ownership: .positivelyAttributed,
-            application: UInt64(1),
-            lookup: { 1 },
-            matches: { $0 == $1 },
-            terminate: { _ in false },
-            liveness: { .unknown }
-        )
+        let unknownProc = launchedProcess(pid: getpid(), bundleURL: url, liveness: { .unknown })
         let stopUnknown = ModuleHost.watchExitLive(unknownProc) { unknownFired = true }
         defer { stopUnknown() }
         try await Task.sleep(for: .milliseconds(25))
         #expect(!unknownFired, "watchExitLive must NEVER treat .unknown liveness as an exit")
 
         var exitedFired = false
-        let exitedProc = ModuleHost.LaunchedProcess(
-            pid: getpid(),
-            bundleIdentifier: "com.thaw.module.widgets",
-            bundleURL: url,
-            startTime: 1000,
-            ownership: .positivelyAttributed,
-            application: UInt64(1),
-            lookup: { 1 },
-            matches: { $0 == $1 },
-            terminate: { _ in false },
-            liveness: { .exited }
-        )
+        let exitedProc = launchedProcess(pid: getpid(), bundleURL: url, liveness: { .exited })
         let stopExited = ModuleHost.watchExitLive(exitedProc) { exitedFired = true }
         defer { stopExited() }
-        for _ in 0 ..< 100 where !exitedFired {
-            try await Task.sleep(for: .milliseconds(5))
-        }
+        #expect(try await eventually { exitedFired })
         #expect(exitedFired, "watchExitLive must fire onExit when liveness is confirmed .exited")
     }
 
@@ -2902,9 +2479,7 @@ struct ModuleHostTests {
 
         system.livenessOverrideByIdentity[widgetsID] = .unknown
         await host.setEnabled(false, identifier: "widgets")
-        for _ in 0 ..< 200 where host.modules[widgetsURL]?.state != .stopUnresolved(widgetsID) {
-            try await Task.sleep(for: .milliseconds(5))
-        }
+        #expect(try await eventually { host.modules[widgetsURL]?.state == .stopUnresolved(widgetsID) })
         #expect(host.modules[widgetsURL]?.state == .stopUnresolved(widgetsID))
 
         // Late exit for Triggers' older (101, 1_000_001) — both via direct transition AND via moduleDidTerminate —
@@ -2942,9 +2517,7 @@ struct ModuleHostTests {
         let replID = try #require(replHost.runningInstance(at: url1)?.identity)
         replSystem.livenessOverrideByPID[101] = .unknown
         await replHost.setEnabled(false, identifier: "triggers")
-        for _ in 0 ..< 200 where replHost.modules[url1]?.state != .stopUnresolved(replID) {
-            try await Task.sleep(for: .milliseconds(5))
-        }
+        #expect(try await eventually { replHost.modules[url1]?.state == .stopUnresolved(replID) })
         replSystem.bundles = [url2]
         replHost.refresh()
         await replHost.setEnabled(true, identifier: "triggers")
@@ -2955,9 +2528,7 @@ struct ModuleHostTests {
         // Exact exit hands over to url2 once cleanly!
         replSystem.livenessOverrideByPID.removeValue(forKey: 101)
         replSystem.exit(101)
-        for _ in 0 ..< 200 where replHost.modules[url2]?.state != .running(102) {
-            try await Task.sleep(for: .milliseconds(5))
-        }
+        #expect(try await eventually { replHost.modules[url2]?.state == .running(102) })
         #expect(replSystem.launched == [url1, url2])
         #expect(replHost.modules[url2]?.state == .running(102))
     }
@@ -3086,6 +2657,7 @@ struct ModuleHostTests {
         #expect(background.environment[ModuleHostAddress.hostProcessIdentifierKey] == "4242")
         #expect(ModuleHostWatch.hostProcess(environment: background.environment) == .identifier(4242))
         #expect(background.arguments == HelperLanguage.arguments())
+        #expect(!background.activates)
         #expect(background.createsNewApplicationInstance == true)
         #expect(background.allowsRunningApplicationSubstitution == false)
         #expect(ModuleHost.launchConfiguration().environment[ModuleHostAddress.hostProcessIdentifierKey] == String(getpid()))

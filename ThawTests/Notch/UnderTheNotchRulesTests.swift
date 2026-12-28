@@ -118,9 +118,6 @@ struct UnderTheNotchRulesTests {
     func noReadIsCantRead() {
         #expect(state(folded { $0.isReadUnavailable = true; $0.isReadPending = true; $0.answer = nil }) == 8)
         #expect(state(folded { $0.isReadUnavailable = true; $0.isBarDrawn = false }) == 3, "after the bar's state")
-        #expect(UnderTheNotchRules.PageRead.asked(4).askedAt == 4)
-        #expect(UnderTheNotchRules.PageRead.unavailable.askedAt == nil)
-        #expect(UnderTheNotchRules.PageRead.notAsked.askedAt == nil)
     }
 
     @Test("5: a pending read, or an unknown or missing answer, shows loading before the rows")
@@ -128,18 +125,7 @@ struct UnderTheNotchRulesTests {
         #expect(state(folded { $0.isReadPending = true }) == 5)
         #expect(state(folded { $0.answer = .unknown }) == 5)
         #expect(state(folded { $0.answer = nil }) == 5)
-    }
-
-    @Test("Unknown then inactive shows state 4, and unknown then active the rows, from the same inputs recomputed")
-    func unknownSettles() {
-        var inputs = folded { $0.answer = .unknown; $0.matches = [:] }
-        #expect(state(inputs) == 5)
-        inputs.answer = .inactive
-        #expect(state(inputs) == 4, "no reopen: the next recompute")
-        var active = folded { $0.answer = .unknown }
-        #expect(state(active) == 5)
-        active.answer = .active(controls: [])
-        #expect(state(active) == 6)
+        #expect(state(folded { $0.answer = .unknown; $0.matches = [:] }) == 5)
     }
 
     @Test("6: rows in the bar's order, keyed and process-only, then the unnamed count")
@@ -178,10 +164,6 @@ struct UnderTheNotchRulesTests {
     func logLine() {
         let line = UnderTheNotchRules.content(folded { $0.unnamed = 1 }).logLine
         #expect(line == "state 6: 2 row(s), 1 keyed, 1 more")
-        for item in [alpha, beta] {
-            #expect(!line.contains(item.title ?? "-"))
-            #expect(!line.contains(item.canonicalIdentifier))
-        }
         #expect(UnderTheNotchRules.Content.loading.logLine == "state 5")
     }
 

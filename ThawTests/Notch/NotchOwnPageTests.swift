@@ -48,13 +48,6 @@ struct NotchOwnPageTests {
         UserDefaults(suiteName: suiteName)!
     }
 
-    /// Far off every display, so the windows the suite makes never draw where anyone sees them.
-    private static let frame = CGRect(x: -40000, y: -40000, width: 1728, height: 1117)
-    private static let metrics = NotchScreenMetrics(
-        screenFrame: frame,
-        notch: CGRect(x: frame.midX - 90, y: frame.maxY - 32, width: 180, height: 32)
-    )
-
     private static func entry(_ id: ModuleID, offersPage: Bool) -> NotchModuleEntry {
         NotchModuleEntry(
             type: PageModule.self,
@@ -76,7 +69,7 @@ struct NotchOwnPageTests {
             safeMode: NotchSafeMode(store: store, launchID: UUID().uuidString),
             modules: [Self.entry("pager", offersPage: true), Self.entry("plain", offersPage: false), Self.entry("idle", offersPage: true)],
             markerWait: { try? await Task.sleep(for: .seconds(3600)) },
-            screens: { [IslandScreen(displayID: 1, screen: NSScreen.screens[0], metrics: Self.metrics, barHeight: 38)] },
+            screens: { [IslandScreen(displayID: 1, screen: NSScreen.screens[0], metrics: NotchEarsTests.metrics, barHeight: 38)] },
             usesSystemPermissions: false
         )
         controller.performSetup(with: AppState())

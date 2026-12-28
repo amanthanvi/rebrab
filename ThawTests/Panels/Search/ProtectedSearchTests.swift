@@ -78,22 +78,6 @@ struct ProtectedSearchTests {
             panel.enterNotchScope(history.scopeID)
         }
 
-        func repeatedReturn() throws -> NSEvent {
-            let first = try panel.testKey(.returnKey)
-            return try #require(NSEvent.keyEvent(
-                with: .keyDown,
-                location: .zero,
-                modifierFlags: [],
-                timestamp: 0,
-                windowNumber: panel.windowNumber,
-                context: nil,
-                characters: "",
-                charactersIgnoringModifiers: "",
-                isARepeat: true,
-                keyCode: first.keyCode
-            ))
-        }
-
         func submit(_ text: String) async {
             model.searchText = text
             panel.submitNotchSearch()
@@ -233,7 +217,7 @@ struct ProtectedSearchTests {
     @Test("A held Return cannot turn scope entry into a history read")
     func repeatedReturn() async throws {
         let fixture = Fixture()
-        let repeated = try fixture.repeatedReturn()
+        let repeated = try fixture.panel.testKey(.returnKey, isARepeat: true)
         #expect(fixture.panel.handleKeyDown(repeated) == nil)
         await fixture.model.notchScopes.searchTask?.value
         #expect(fixture.history.queries.isEmpty)

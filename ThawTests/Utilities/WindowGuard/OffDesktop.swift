@@ -6,6 +6,7 @@
 //  Licensed under the GNU GPLv3
 
 import AppKit
+@testable import Thaw
 
 /// What a test window must look like to the person at the Mac the tests run on: nothing. A window is invisible when its
 /// alpha is 0 or its frame meets no screen's, so a test that has to order a panel in (to check its sizing, or a wait on its
@@ -25,6 +26,17 @@ enum OffDesktop {
     static let treatingPresenter: @MainActor @Sendable (NSPanel) -> Void = { panel in
         treat(panel)
         panel.orderFrontRegardless()
+    }
+
+    /// Gives a Rebrab Bar panel its real placement and ordering, with the entrance's fade-in and the keys taken out: the panel
+    /// is treated as it is ordered in, and nothing asks for the keys (WindowTripwire).
+    static func installPresenter(on panel: ThawBarPanel) {
+        panel.showing.environment.present = { panel, remainsCurrent in
+            guard remainsCurrent() else { return }
+            treat(panel)
+            panel.orderFrontRegardless()
+        }
+        panel.showing.environment.makeKey = { _ in }
     }
 
     /// Treats the window, and moves it off every screen: for a window AppKit orders in the middle of a session, which no test

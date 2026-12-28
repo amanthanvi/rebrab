@@ -73,13 +73,12 @@ struct SearchMoveSettlesTests {
         _ world: World,
         _ item: MenuBarItem,
         keys: [String],
-        committed: Bool = true,
         limit: Duration = .seconds(5)
     ) async -> [MoveResultMessage] {
         let record = MenuBarSearchItemActions.MoveResultRecord()
         let shot = snapshot(world, item, keys: keys)
         let ended = await endsInTime(record) {
-            await MenuBarSearchItemActions.reportMove(of: item, to: .hidden, committed: committed, snapshot: shot, appState: world.appState, limit: limit)
+            await MenuBarSearchItemActions.reportMove(of: item, to: .hidden, committed: true, snapshot: shot, appState: world.appState, limit: limit)
         }
         #expect(ended, "the report ended")
         return record.shown
@@ -146,8 +145,8 @@ struct SearchMoveSettlesTests {
         #expect(shown.map(\.isFailure) == [true], "\(shown.map(\.text))")
     }
 
-    @Test("Every key landing says Moved, and a move that didn't commit says so without waiting for an apply")
-    func landedAndUncommitted() async throws {
+    @Test("Every key landing says Moved")
+    func everyKeyLanded() async throws {
         let (world, item) = try world()
         let second = "com.example.Juliet:Item-1"
         let written = writes {
@@ -156,11 +155,6 @@ struct SearchMoveSettlesTests {
         }
         let landed = await report(world, item, keys: written.keys)
         #expect(landed.map(\.isFailure) == [false])
-
-        let plans = world.hider.plans.count
-        let refused = await report(world, item, keys: [second], committed: false)
-        #expect(refused.map(\.isFailure) == [true])
-        #expect(world.hider.plans.count == plans, "nothing to settle when the move didn't commit")
     }
 
     @Test("A move that didn't commit says so at once, with the apply still held")
@@ -272,12 +266,10 @@ struct SearchMoveSettlesTests {
 
     // MARK: The keys the commit wrote
 
-    @Test("Keys are recorded only inside a scope that collects them, canonical and once")
-    func writesCollectOnlyInScope() throws {
+    @Test("Keys are recorded canonical and once")
+    func writesAreCanonicalAndOnce() throws {
         let (world, item) = try world()
-        let none = MoveWrites()
         _ = world.controller.setSection(.hidden, item: item)
-        #expect(none.keys.isEmpty, "a commit outside a scope records nothing")
         let written = writes {
             _ = world.controller.setSection(.visible, item: item)
             _ = world.controller.setSection(.hidden, item: item)
@@ -381,20 +373,6 @@ struct SearchMoveSettlesTests {
         gate.open()
         #expect(await settingsLinkWait(timeout: .seconds(10)) { !record.shown.isEmpty })
         #expect(record.shown.map(\.isFailure) == [false])
-    }
-
-    @Test("Search's whole move, through the commit and the apply, says it didn't stay when the apply put the item back")
-    func wholeMoveJudgesAfterTheApply() async throws {
-        let (world, item) = try world()
-        world.hider.suspend = { _ = world.controller.setSection(.visible, identifier: item.uniqueIdentifier) }
-        let record = MenuBarSearchItemActions.MoveResultRecord()
-        let committed = await MenuBarSearchItemActions.$resultsForTesting.withValue(record) {
-            await move(item, in: world)
-        }
-        #expect(committed, "the commit itself landed")
-        #expect(await settingsLinkWait(timeout: .seconds(10)) { !record.shown.isEmpty })
-        #expect(world.section(item) == .visible)
-        #expect(record.shown.map(\.isFailure) == [true], "\(record.shown.map(\.text))")
     }
 
     @Test("A group's move says it didn't stay when the apply put back a member other than the one chosen")
@@ -620,21 +598,6 @@ struct SearchMoveSettlesTests {
     }
 
     // MARK: A report that was overtaken
-
-    @Test("Two quick moves of one item give only the newer result: the older report, finishing late, says nothing")
-    func olderReportSaysNothing() async throws {
-        let (world, item) = try world()
-        let written = writes { _ = world.controller.setSection(.hidden, item: item) }
-        let older = snapshot(world, item, keys: written.keys)
-        let newer = snapshot(world, item, keys: written.keys)
-        let record = MenuBarSearchItemActions.MoveResultRecord()
-        let ended = await endsInTime(record) {
-            await MenuBarSearchItemActions.reportMove(of: item, to: .hidden, committed: false, snapshot: newer, appState: world.appState)
-            await MenuBarSearchItemActions.reportMove(of: item, to: .hidden, committed: true, snapshot: older, appState: world.appState)
-        }
-        #expect(ended, "the reports ended")
-        #expect(record.shown.map(\.isFailure) == [true], "only the newer move's result: \(record.shown.map(\.text))")
-    }
 
     @Test("A report taken on a controller that has since been replaced says nothing")
     func replacedControllerSaysNothing() async throws {

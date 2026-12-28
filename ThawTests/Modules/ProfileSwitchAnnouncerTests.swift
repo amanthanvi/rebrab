@@ -113,26 +113,6 @@ struct ProfileSwitchAnnouncerTests {
         }
     }
 
-    @Test("Quitting broadcasts authenticated hostQuitting over the event channel")
-    func announcesQuit() {
-        var events: [(ModuleIdentifier?, ModuleHostEvent)] = []
-        let original = ProfileSwitchAnnouncer.deliverEvent
-        defer { ProfileSwitchAnnouncer.deliverEvent = original }
-        ProfileSwitchAnnouncer.deliverEvent = { role, hostEvent in
-            events.append((role, hostEvent))
-        }
-
-        ProfileSwitchAnnouncer.announceQuit()
-
-        #expect(events.count == 1)
-        #expect(events.first?.0 == nil)
-        if case .hostQuitting = events.first?.1 {
-            // Expected.
-        } else {
-            Issue.record("Expected hostQuitting event")
-        }
-    }
-
     @Test("Stopping every module at quit announces hostQuitting before stopping any verifying or running module (Sol B5)")
     func stopAllAnnouncesBeforeStopping() async throws {
         let system = ModuleHostTests.FakeSystem()

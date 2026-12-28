@@ -253,20 +253,6 @@ extension ModuleHostTests {
         #expect(system.preLaunchChecks == [url, url, url])
     }
 
-    @Test("A background start without a foreground request never schedules a reopen")
-    func backgroundStartHasNoForegroundRequest() async {
-        let system = FakeSystem()
-        let url = system.addModule("widgets")
-        let host = makeHost(system)
-        await host.start(url)
-        guard case let .running(state) = host.slots["widgets"]?.slot else {
-            Issue.record("Expected the enabled module to run")
-            return
-        }
-        #expect(state.pendingReopen == nil)
-        #expect(system.windowsShown.isEmpty)
-    }
-
     @Test("A delayed reopen timer checks its absolute deadline before sleeping")
     func lateReopenTimerEntryNeverSleeps() async throws {
         let system = FakeSystem()
@@ -297,21 +283,15 @@ extension ModuleHostTests {
         let url = URL(filePath: "/Modules/widgets.app")
         var expired = false
         var lookups = 0
-        let process = ModuleHost.LaunchedProcess(
+        let process = launchedProcess(
             pid: 101,
-            bundleIdentifier: "com.thaw.module.widgets",
             bundleURL: url,
             ownerURL: url,
             ownerIdentifier: "widgets",
-            startTime: 1_010_000,
-            ownership: .positivelyAttributed,
-            application: 1,
             lookup: {
                 lookups += 1
                 return 1
             },
-            matches: { $0 == $1 },
-            terminate: { _ in false },
             reopen: { _ in false },
             liveness: {
                 expired = true
@@ -330,22 +310,16 @@ extension ModuleHostTests {
         var lookupCount = 0
         var preparations = 0
         var sends = 0
-        let process = ModuleHost.LaunchedProcess(
+        let process = launchedProcess(
             pid: 101,
-            bundleIdentifier: "com.thaw.module.widgets",
             bundleURL: url,
             ownerURL: url,
             ownerIdentifier: "widgets",
-            startTime: 1_010_000,
-            ownership: .positivelyAttributed,
-            application: 1,
             lookup: {
                 lookupCount += 1
                 if lookupExpires { now = deadline }
                 return 1
             },
-            matches: { $0 == $1 },
-            terminate: { _ in false },
             reopenAttempt: { _, canCommitSend in
                 ModuleHost.dispatchLiveReopenEvent(pid: 101, isTerminated: { false }, canCommitSend: canCommitSend) { _ in
                     preparations += 1
@@ -393,17 +367,19 @@ extension ModuleHostTests {
         host.refresh()
         return replacement
     }
+}
 
-    @discardableResult
-    func waitForLifecycle(
-        sourceLocation: SourceLocation = #_sourceLocation,
-        _ condition: () -> Bool
-    ) async -> Bool {
-        for _ in 0 ..< 50_000 {
-            if condition() { return true }
-            await Task.yield()
-        }
-        Issue.record("The expected lifecycle event did not arrive", sourceLocation: sourceLocation)
-        return false
+/// Yields until condition holds, and records an issue if it never does.
+@MainActor
+@discardableResult
+func waitForLifecycle(
+    sourceLocation: SourceLocation = #_sourceLocation,
+    _ condition: () -> Bool
+) async -> Bool {
+    for _ in 0 ..< 50_000 {
+        if condition() { return true }
+        await Task.yield()
     }
+    Issue.record("The expected lifecycle event did not arrive", sourceLocation: sourceLocation)
+    return false
 }

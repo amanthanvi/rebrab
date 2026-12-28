@@ -72,15 +72,6 @@ struct NotchHUDIntegrationTests {
         UserDefaults(suiteName: suiteName)!
     }
 
-    /// Far off every display, so nothing the suite makes draws where anyone sees it.
-    private static let frame = CGRect(x: -40000, y: -40000, width: 1728, height: 1117)
-    private static let metrics = NotchScreenMetrics(screenFrame: frame, notch: CGRect(x: frame.midX - 90, y: frame.maxY - 32, width: 180, height: 32))
-
-    private func launch(_ output: FailingOutput) async throws -> (NotchSuiteController, HUDModule) {
-        let (suite, module, _) = try await launchWithState(output)
-        return (suite, module)
-    }
-
     /// Polls, for at most `seconds`, until admission is valid and has held its generation for a whole
     /// recheck window (1.3 s): setup can start more than one round of the Island's rechecks.
     private func waitForAdmission(_ controller: HUDController, seconds: Double = 6) async throws {
@@ -126,7 +117,7 @@ struct NotchHUDIntegrationTests {
             safeMode: NotchSafeMode(store: store, launchID: UUID().uuidString),
             modules: [entry],
             markerWait: {},
-            screens: { [IslandScreen(displayID: 1, screen: NSScreen.screens[0], metrics: Self.metrics, barHeight: 38)] },
+            screens: { [IslandScreen(displayID: 1, screen: NSScreen.screens[0], metrics: NotchEarsTests.metrics, barHeight: 38)] },
             usesSystemPermissions: false,
             focusQuiet: NotchFocusQuiet { false }
         )
@@ -191,7 +182,7 @@ struct NotchHUDIntegrationTests {
 
     @Test("The screen-parameter notification, before its debounce, does the same")
     func screenSignal() async throws {
-        let (suite, module) = try await launch(FailingOutput())
+        let (suite, module, _) = try await launchWithState(FailingOutput())
         defer { cleanUp(suite) }
         try await expectUnknownThroughTheRecheck(suite, module) {
             NotificationCenter.default.post(name: NSApplication.didChangeScreenParametersNotification, object: nil)
