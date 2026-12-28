@@ -116,11 +116,9 @@ public struct MenuBarAgentReader: Sendable {
         guard let agentPID = Self.agentPID() else { throw AXReadError.agentNotRunning }
         let agent = AXUIElementCreateApplication(agentPID)
         AXUIElementSetMessagingTimeout(agent, messagingTimeout)
-        guard let windows = Self.copy(agent, kAXWindowsAttribute) as? [AXUIElement], !windows.isEmpty else { throw AXReadError.noBarWindow }
-        let main = CGDisplayBounds(CGMainDisplayID())
-        let frames = windows.map(Self.frame(of:))
-        let index = frames.firstIndex { $0.map { main.contains(CGPoint(x: $0.midX, y: $0.midY)) } ?? false } ?? 0
-        return (agentPID, windows[index], frames[index])
+        guard let windows = Self.copy(agent, kAXWindowsAttribute) as? [AXUIElement] else { throw AXReadError.noBarWindow }
+        let selected = try Self.selectBarWindow(windows, mainDisplay: { CGDisplayBounds(CGMainDisplayID()) }, frameOf: Self.frame(of:))
+        return (agentPID, selected.window, selected.frame)
     }
 
     func children(of element: AXUIElement) -> [AXUIElement] {
@@ -143,6 +141,23 @@ public struct MenuBarAgentReader: Sendable {
             element = next
         }
         return (agentPID, lastAgentElement)
+    }
+
+    /// A frame read asks MenuBarAgent. Stop at the first match and keep the first reading for fallback.
+    static func selectBarWindow<Window>(
+        _ windows: [Window], mainDisplay: () -> CGRect, frameOf: (Window) -> CGRect?
+    ) throws -> (window: Window, frame: CGRect?) {
+        guard let first = windows.first else { throw AXReadError.noBarWindow }
+        let main = mainDisplay()
+        var firstFrame: CGRect?
+        for (index, window) in windows.enumerated() {
+            let frame = frameOf(window)
+            if index == 0 { firstFrame = frame }
+            if let frame, main.contains(CGPoint(x: frame.midX, y: frame.midY)) {
+                return (window, frame)
+            }
+        }
+        return (first, firstFrame)
     }
 
     static func copy(_ element: AXUIElement, _ attribute: String) -> AnyObject? {
