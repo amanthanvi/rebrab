@@ -23,7 +23,7 @@ protocol ExternalValuesProviding: AnyObject {
     /// Stops every read, as when the items are hidden.
     func stopAll()
     /// Called when a read finishes with a value that differs from the last, so the widget shows it at once
-    /// instead of at the next tick.
+    /// instead of at the next tick. Reads that end together share one call.
     var onNewValue: (@MainActor () -> Void)? { get set }
     /// Called whenever a read finishes, so the engine arms its timer for the new due date, changed value or not.
     var onScheduleChange: (@MainActor () -> Void)? { get set }
@@ -115,9 +115,10 @@ final class ExternalSources: ExternalValuesProviding {
             if refresh(node, key: key, now: now) { live.insert(key) }
             if let value = latest[key] { result[node.id] = value }
         }
-        for key in allKeys where key.widget == widget.id && !live.contains(key) {
+        for key in held[widget.id] ?? [] where !live.contains(key) {
             drop(key)
         }
+        held[widget.id] = live.isEmpty ? nil : live
         return result
     }
 
@@ -213,7 +214,7 @@ final class ExternalSources: ExternalValuesProviding {
     }
 
     func forget(widgetID: UUID) {
-        for key in allKeys where key.widget == widgetID {
+        for key in held.removeValue(forKey: widgetID) ?? [] {
             drop(key)
         }
     }
@@ -224,15 +225,31 @@ final class ExternalSources: ExternalValuesProviding {
 
     func stopAll() {
         nowPlaying.stop()
-        for key in allKeys {
+        for key in held.values.joined() {
             drop(key)
         }
+        held = [:]
+        hasNews = false
         switchWatcher?.invalidate()
         switchWatcher = nil
     }
 
-    private var allKeys: Set<Key> {
-        Set(latest.keys).union(reads.keys).union(schedules.keys).union(targets.keys)
+    /// The external steps each widget had when it was last evaluated. Nothing else holds a value, a read or a schedule.
+    private var held: [UUID: Set<Key>] = [:]
+
+    /// Whether a new value is still to be announced.
+    private var hasNews = false
+
+    /// Announces a new value. The reads that ended while the main actor was busy are already in line for it, so they all
+    /// come before the announcement and share it. Internal so that a test can put several values in one turn.
+    func announce() {
+        guard !hasNews else { return }
+        hasNews = true
+        Task { [weak self] in
+            guard let self, hasNews else { return }
+            hasNews = false
+            onNewValue?()
+        }
     }
 
     /// Forgets a source's value, cancels its read and makes any late result from it count for nothing.
@@ -326,7 +343,7 @@ final class ExternalSources: ExternalValuesProviding {
             let new = value ?? FlowValue.none
             let changed = latest[key] != new
             latest[key] = new
-            if changed { onNewValue?() }
+            if changed { announce() }
             onScheduleChange?()
         }
         reads[key] = Read(token: token, task: task)

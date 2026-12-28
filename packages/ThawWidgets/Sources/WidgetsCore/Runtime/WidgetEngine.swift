@@ -25,7 +25,9 @@ final class WidgetEngine {
     static let shared = WidgetEngine()
 
     /// Every widget, enabled or not, in the order made.
-    private(set) var widgets: [WidgetDefinition] = []
+    private(set) var widgets: [WidgetDefinition] = [] {
+        didSet { fastestInterval = nil }
+    }
     /// Why the saved widgets can't be changed, if they can't.
     private(set) var readOnlyReason: WidgetLibrary.ReadOnlyReason?
 
@@ -51,6 +53,8 @@ final class WidgetEngine {
     @ObservationIgnored private var nextBeat: Date?
     /// How many times the timer has fired, for tests.
     @ObservationIgnored private(set) var wakeCount = 0
+    /// The fastest interval of the enabled widgets, kept until the widgets change: every finished read asks for it.
+    @ObservationIgnored private var fastestInterval: TimeInterval??
     @ObservationIgnored private var isStarted = false
     /// Whether Rebrab has hidden the module's items. Nothing is read or refreshed while it has.
     @ObservationIgnored private var isHidden = false
@@ -75,7 +79,11 @@ final class WidgetEngine {
         self.external = external
         self.actions = actions
         self.offersNowPlaying = offersNowPlaying
-        self.external.onNewValue = { [weak self] in self?.republish() }
+        self.external.onNewValue = { [weak self] in
+            self?.republish()
+            // That may have started the read the timer is armed for.
+            self?.arm(now: Date())
+        }
         self.external.onScheduleChange = { [weak self] in self?.arm(now: Date()) }
     }
 
@@ -262,7 +270,10 @@ final class WidgetEngine {
     /// items are hidden.
     var requiredInterval: TimeInterval? {
         guard !isHidden else { return nil }
-        return activeWidgets.compactMap(\.refreshInterval).min()
+        if let fastestInterval { return fastestInterval }
+        let fastest = activeWidgets.compactMap(\.refreshInterval).min()
+        fastestInterval = .some(fastest)
+        return fastest
     }
 
     /// The least the timer is ever set ahead.
