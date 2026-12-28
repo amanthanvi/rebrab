@@ -30,24 +30,31 @@ struct RevealLockPresentationHostScanTests {
         return rest[..<stop.lowerBound]
     }
 
-    /// The files under Thaw/ that construct a view named type, by path from the root.
-    private func mounts(of type: String) throws -> Set<String> {
-        let pattern = try Regex("(^|[^A-Za-z0-9_.])\(type)\\(")
+    /// Every Swift file under Thaw/, by path from the root, read once for all the types mounts(of:in:) looks for.
+    private func thawSources() throws -> [String: String] {
         // FileManager can return /private/var for a checkout reached through /var.
         // Compare paths in the same namespace before removing the root prefix.
         let prefix = Self.root.resolvingSymlinksInPath().path + "/"
         let thaw = Self.root.appending(path: "Thaw")
         let enumerator = try #require(FileManager.default.enumerator(at: thaw, includingPropertiesForKeys: nil))
-        var found: Set<String> = []
+        var sources: [String: String] = [:]
         for case let url as URL in enumerator where url.pathExtension == "swift" {
-            let lines = try String(contentsOf: url, encoding: .utf8).split(separator: "\n")
-            if lines.contains(where: { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("//") && $0.contains(pattern) }) {
-                let path = url.resolvingSymlinksInPath().path
-                try #require(path.hasPrefix(prefix))
-                found.insert(String(path.dropFirst(prefix.count)))
-            }
+            let path = url.resolvingSymlinksInPath().path
+            try #require(path.hasPrefix(prefix))
+            sources[String(path.dropFirst(prefix.count))] = try String(contentsOf: url, encoding: .utf8)
         }
-        return found
+        return sources
+    }
+
+    /// The sources that construct a view named type.
+    private func mounts(of type: String, in sources: [String: String]) throws -> Set<String> {
+        let pattern = try Regex("(^|[^A-Za-z0-9_.])\(type)\\(")
+        // The plain search rules out nearly every file before the regex runs line by line.
+        return Set(sources.filter { _, text in
+            text.contains("\(type)(") && text.split(separator: "\n").contains {
+                !$0.trimmingCharacters(in: .whitespaces).hasPrefix("//") && $0.contains(pattern)
+            }
+        }.keys)
     }
 
     @Test("Every Layout bar and preview host registers its own presentation, and nothing else mounts one")
@@ -63,8 +70,9 @@ struct RevealLockPresentationHostScanTests {
             "ThawBarPreview": ["Thaw/Settings/SettingsPanes/Displays/ThawBarSettingsPane.swift"],
             "LayoutBarLockedPlaceholder": ["Thaw/Panels/LayoutBar/LayoutBar.swift", "Thaw/Settings/SettingsPanes/Displays/ThawBarPreview.swift"],
         ]
+        let sources = try thawSources()
         for (type, files) in expected {
-            #expect(try mounts(of: type) == files, "\(type) is mounted only where a presentation host covers it")
+            #expect(try mounts(of: type, in: sources) == files, "\(type) is mounted only where a presentation host covers it")
         }
 
         // The five hosts.

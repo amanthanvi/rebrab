@@ -76,16 +76,21 @@ struct CaptureScopeGuardTests {
         let sources = try Self.swiftSources(under: root)
         #expect(!sources.isEmpty, "found no sources to scan; the scan itself is broken")
 
-        for rule in Self.rules {
-            let offenders = sources.filter { path in
-                guard !rule.allowedPrefixes.contains(where: path.hasPrefix) else {
-                    return false
-                }
-                guard let contents = try? String(contentsOf: root.appending(path: path), encoding: .utf8) else {
-                    return false
-                }
-                return Self.mentions(rule.symbol, inCodeOf: contents)
+        // Each file is read once for all the rules, and only one that names a symbol at all is searched line by line.
+        var offendersBySymbol: [String: [String]] = [:]
+        for path in sources {
+            guard let contents = try? String(contentsOf: root.appending(path: path), encoding: .utf8) else {
+                continue
             }
+            for rule in Self.rules where contents.contains(rule.symbol)
+                && !rule.allowedPrefixes.contains(where: path.hasPrefix)
+                && Self.mentions(rule.symbol, inCodeOf: contents) {
+                offendersBySymbol[rule.symbol, default: []].append(path)
+            }
+        }
+
+        for rule in Self.rules {
+            let offenders = offendersBySymbol[rule.symbol] ?? []
 
             #expect(
                 offenders.isEmpty,
