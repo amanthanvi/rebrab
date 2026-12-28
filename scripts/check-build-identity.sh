@@ -12,13 +12,38 @@ set -eu
 ROOT=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd -P)
 cd "$ROOT"
 failures=0
-# -showBuildSettings resolves the Swift packages. Without a checkout folder of our own it clones them
-# (about 170 MB) into a new folder under ~/Library/Developer/Xcode/DerivedData for every checkout path
-# it runs from, and nothing ever deletes those. Keep them under .build, which the repo's hygiene rules
-# already cover.
-PACKAGES="$ROOT/.build/identity-check-packages"
-settings_file=$(mktemp)
-trap 'rm -f "$settings_file"' EXIT
+work=$(mktemp -d)
+running=
+cleanup() {
+    # Stops only the xcodebuild calls this run started and hasn't waited for.
+    for pid in $running; do kill "$pid" 2>/dev/null || :; done
+    wait
+    rm -rf "$work"
+}
+trap cleanup EXIT
+trap 'exit 129' HUP
+trap 'exit 130' INT
+trap 'exit 143' TERM
+
+# -showBuildSettings first resolves every Swift package a project names, cloning any it lacks. That was most of this
+# check's time, and packages set none of the app's build settings. So read a copy of the project that differs in two
+# ways: it names no packages, and projectDirPath points here so relative paths (an .xcconfig, SRCROOT) still resolve.
+mkdir "$work/Thaw.xcodeproj"
+plutil -convert xml1 -o "$work/project.xml" Thaw.xcodeproj/project.pbxproj
+python3 - "$work/project.xml" "$work/Thaw.xcodeproj/project.pbxproj" "$ROOT" <<'PY'
+import plistlib
+import sys
+
+source, copy, root = sys.argv[1:]
+with open(source, "rb") as file:
+    project = plistlib.load(file)
+for item in project["objects"].values():
+    item.pop("packageReferences", None)
+    item.pop("packageProductDependencies", None)
+project["objects"][project["rootObject"]]["projectDirPath"] = root
+with open(copy, "wb") as file:
+    plistlib.dump(project, file)
+PY
 
 setting() { # <target> <key>
     awk -v target="$1" -v key="$2" '
@@ -31,6 +56,17 @@ setting() { # <target> <key>
     ' "$settings_file"
 }
 
+read_settings() { # <configuration> <mode>; runs in the background, writing only to files of its own
+    configuration=$1 mode=$2
+    if [ "$mode" = unsigned ]; then set -- CODE_SIGNING_ALLOWED=NO; else set --; fi
+    # Xcode makes a DerivedData folder for every project path it opens. Kept in $work, it's deleted with the rest.
+    xcodebuild -scmProvider system -packageAuthorizationProvider netrc -project "$work/Thaw.xcodeproj" \
+        -IDECustomDerivedDataLocation="$work/DerivedData-$configuration-$mode" \
+        -target Thaw -target ThawControls -target MenuBarCaptureService -target ThawTests \
+        -configuration "$configuration" -showBuildSettings "$@" > "$work/$configuration-$mode" 2>/dev/null &
+    running="$running$! "
+}
+
 expect() { # <label> <expected> <actual>
     if [ "$2" = "$3" ]; then
         printf 'ok    %s = %s\n' "$1" "$3"
@@ -40,15 +76,15 @@ expect() { # <label> <expected> <actual>
     fi
 }
 
-check() { # <configuration> <flag> <bundle id> <name> <scheme>; flag is "signed" or an override
+check() { # <configuration> <mode> <bundle id> <name> <scheme>; call in the order the settings were started
     configuration=$1 mode=$2 id=$3 name=$4 scheme=$5
-    if [ "$mode" = unsigned ]; then set -- CODE_SIGNING_ALLOWED=NO; else set --; fi
     label="$configuration $mode"
-    # Reading all four targets together makes Xcode resolve packages once per configuration and signing mode.
-    if ! xcodebuild -scmProvider system -packageAuthorizationProvider netrc -project Thaw.xcodeproj \
-        -clonedSourcePackagesDirPath "$PACKAGES" -onlyUsePackageVersionsFromResolvedFile -skipPackageUpdates \
-        -target Thaw -target ThawControls -target MenuBarCaptureService -target ThawTests \
-        -configuration "$configuration" -showBuildSettings "$@" > "$settings_file" 2>/dev/null; then
+    settings_file="$work/$configuration-$mode"
+    pid=${running%% *}
+    status=0
+    wait "$pid" || status=$?
+    running=${running#* }
+    if [ "$status" -ne 0 ]; then
         printf 'FAIL  %s: xcodebuild could not read build settings\n' "$label" >&2
         failures=$((failures + 1))
         return
@@ -73,6 +109,13 @@ check() { # <configuration> <flag> <bundle id> <name> <scheme>; flag is "signed"
     host=$(setting ThawTests TEST_HOST)
     expect "$label test host" "$name.app/Contents/MacOS/$name" "${host#"$(setting ThawTests BUILT_PRODUCTS_DIR)"/}"
 }
+
+# The calls run side by side: with no packages to clone, they share only the copied project, which they just read.
+# Each check waits for its own call, so results keep this order and a call that fails is reported as its own.
+read_settings Debug signed
+read_settings Release signed
+read_settings Debug unsigned
+read_settings Release unsigned
 
 check Debug signed com.amanthanvi.rebrab.dev Rebrab rebrab
 check Release signed com.amanthanvi.rebrab Rebrab rebrab
