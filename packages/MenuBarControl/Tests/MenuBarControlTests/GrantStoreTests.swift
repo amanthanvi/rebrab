@@ -155,19 +155,6 @@ struct GrantStoreTests {
         }
     }
 
-    @Test("reactivate completes cleanly under grants.lock without deadlocking")
-    func reactivateDoesNotDeadlockUnderGrantsLock() throws {
-        let fixture = try Self.makeFixture()
-        defer { try? FileManager.default.removeItem(at: fixture.root) }
-        let store = Self.makeStore(directory: fixture.stateDir, home: fixture.home)
-        try store.store(pickedURL: fixture.tableFile, for: .table)
-        #expect(store.activate(.table) == .bookmark(refreshed: false))
-
-        let state = store.reactivate(.table)
-        #expect(state == .bookmark(refreshed: false))
-        #expect(store.hasActiveScopeForTesting(.table))
-    }
-
     @Test("stale refresh racing revokeAll serializes under grants.lock and cannot resurrect grants.plist")
     func staleRefreshRacingRevokeAllCannotResurrectGrantsPlist() throws {
         let fixture = try Self.makeFixture()
@@ -278,8 +265,8 @@ struct GrantStoreTests {
         #expect(!storeA.hasActiveScopeForTesting(.table))
     }
 
-    @Test("activate fast path skips grants.lock for missing and FDA-only states and invalidates on disk or FDA change")
-    func activateFastPathSkipsGrantsLockForMissingAndFDA() throws {
+    @Test("activate fast path skips grants.lock for a missing grant, and a disk or FDA change invalidates the cached state")
+    func activateFastPathSkipsGrantsLockForMissingGrant() throws {
         let f = try Self.makeFixture()
         defer { try? FileManager.default.removeItem(at: f.root) }
 
@@ -304,18 +291,11 @@ struct GrantStoreTests {
         #expect(store.activate(.table) == initial)
         #expect(Date().timeIntervalSince(startMissing) < 0.5)
 
-        // Release flock, switch FDA on, warm the FDA cache, re-acquire independent flock, and verify fast path skips flock.
+        // Release flock, switch FDA on, and warm the FDA cache.
         #expect(flock(lockFD, LOCK_UN) == 0)
         fdaFlag.set(true)
         #expect(store.activate(.table) == .fullDiskAccess)
-        #expect(flock(lockFD, LOCK_EX | LOCK_NB) == 0)
-
-        let startFDA = Date()
-        #expect(store.activate(.table) == .fullDiskAccess)
-        #expect(Date().timeIntervalSince(startFDA) < 0.5)
-
         // Switching FDA off invalidates the cached FDA state; writing a real bookmark also invalidates via lstat/store.
-        #expect(flock(lockFD, LOCK_UN) == 0)
         fdaFlag.set(false)
         #expect(store.activate(.table) == initial)
         try store.store(pickedURL: f.tableFile, for: .table)

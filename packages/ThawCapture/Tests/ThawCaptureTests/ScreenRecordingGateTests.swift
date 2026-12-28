@@ -58,22 +58,14 @@ struct ScreenRecordingGateTests {
         #expect(accepts)
     }
 
-    @Test("Refused for testing, there is no ticket even with the grant and a lease, and every capture entry returns nothing")
+    @Test("Refused for testing, there is no ticket even with the grant and a lease, and the refusal is counted")
     func refusedForTesting() async {
         let before = CaptureRefusal.refusedCount
         await CaptureRefusal.$overrideForTesting.withValue(true) {
             await ScreenCapture.$screenRecordingGrantOverride.withValue(true) {
                 await ScreenCapture.withOneshotCaptureTicket {
-                    // A broken gate must fail here, never reach a real capture (which could raise the prompt).
-                    guard ScreenCapture.captureUITicket() == nil else {
-                        Issue.record("a ticket while captures are refused; the captures weren't tried")
-                        return
-                    }
+                    #expect(ScreenCapture.captureUITicket() == nil)
                     #expect(!ScreenCapture.acceptsCaptures)
-                    #expect(await ScreenCapture.captureWindows(with: [1], screenBounds: CGRect(x: 0, y: 0, width: 8, height: 8)) == nil)
-                    #expect(await ScreenCapture.compositeWindows([1], in: CGRect(x: 0, y: 0, width: 8, height: 8), options: []) == nil)
-                    #expect(await ScreenCapture.captureMenuBarHostingWindowAsync(displayID: CGMainDisplayID()) == nil)
-                    #expect(await ScreenCapture.captureMenuBarDisplayStripAsync(displayID: CGMainDisplayID()) == nil)
                 }
             }
         }

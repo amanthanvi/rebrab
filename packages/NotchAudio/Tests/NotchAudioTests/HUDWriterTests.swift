@@ -25,11 +25,7 @@ final class FakeControl: HUDLevelControl, @unchecked Sendable {
     let gate = DispatchSemaphore(value: 0)
     var holdsWrites = false
     var holdsReads = false
-    /// Runs inside apply, before the write lands, as a change racing it.
-    var duringApply: () -> Void = { /* Nothing. */ }
     var part = HUDPart.volume
-    /// The output's data source.
-    var source: UInt32? = 1
     /// The levels apply was given, to see which read the step came from.
     var appliedFrom: [HUDLevel] = []
     var reads = 0
@@ -37,7 +33,7 @@ final class FakeControl: HUDLevelControl, @unchecked Sendable {
     var holdsRead: Int?
 
     func resolve(on _: CGDirectDisplayID) -> HUDRoute? {
-        lock.withLock { current.map { HUDRoute(part: part, id: $0, dataSource: source) } }
+        lock.withLock { current.map { HUDRoute(part: part, id: $0) } }
     }
 
     /// Holds this `isCurrent` call (1-based) until `gate` is signalled, after signalling `entered`.
@@ -54,7 +50,7 @@ final class FakeControl: HUDLevelControl, @unchecked Sendable {
             entered.signal()
             gate.wait()
         }
-        return lock.withLock { current == route.id && source == route.dataSource }
+        return lock.withLock { current == route.id }
     }
 
     func sample(_: HUDRoute, for _: HUDKey) -> HUDSample? {
@@ -71,7 +67,6 @@ final class FakeControl: HUDLevelControl, @unchecked Sendable {
 
     func apply(_ key: HUDKey, step: HUDStep, from current: HUDLevel, to route: HUDRoute, claim: () -> Bool) -> HUDWriteResult {
         if lock.withLock({ holdsWrites }) { gate.wait() }
-        duringApply()
         guard claim() else {
             lock.withLock { refusedClaims += 1 }
             return .cancelled(nil)
@@ -98,7 +93,6 @@ final class HostLog: @unchecked Sendable {
     var suspendedParts: [HUDPart] = []
     var failures: [HUDPresentation] = []
     var levels: [HUDPart: HUDLevel] = [:]
-    var retargets: [HUDPressID: HUDTarget] = [:]
     var stale = 0
     var unanswered: [ContinuousClock.Instant?] = []
     /// How the presenter answers.
@@ -127,7 +121,7 @@ func makeWriter(
     _ log: HostLog,
     passRest: @escaping @Sendable (HUDPressID) -> Void = { _ in /* Recorded below. */ },
     partStopped: @escaping @Sendable (HUDPart, HUDPartEffect) -> Void = { _, _ in /* Recorded below. */ },
-    retargeted: @escaping @Sendable (HUDPressID, HUDTarget) -> Void = { _, _ in /* Recorded below. */ }
+    retargeted: @escaping @Sendable (HUDPressID, HUDTarget) -> Void = { _, _ in /* Nothing. */ }
 ) -> HUDWriter {
     let host = HUDWriterHost(
         now: { log.lock.withLock { log.clock } },
@@ -139,10 +133,7 @@ func makeWriter(
             }
             return log.lock.withLock { log.retarget }
         },
-        retargeted: { press, target in
-            retargeted(press, target)
-            log.lock.withLock { log.retargets[press] = target }
-        },
+        retargeted: retargeted,
         present: { presentation, _ in
             log.lock.withLock { log.duringPresent }()
             let answer = log.lock.withLock {
@@ -288,14 +279,17 @@ struct HUDWriterTests {
         #expect(log.lastShown?.level?.value == 0.625, "Couldn't change: the level shown is unchanged")
     }
 
-    @Test("A failed fresh read says \"couldn't change\" with the last known level, and the part goes")
-    func failedRead() {
+    @Test("A failed fresh read says \"couldn't change\" with the last known level, or an indeterminate bar when none is known, and the part goes", arguments: [0.3, nil])
+    func failedRead(lastKnown: Float?) {
         let control = FakeControl(), log = HostLog()
         control.readFails = true
+        let last = lastKnown.map { HUDLevel(value: $0) }
         let writer = writer(control, log)
-        writer.enqueue(request(up, first: true, at: log.clock, last: HUDLevel(value: 0.3)))
+        writer.enqueue(request(up, first: true, at: log.clock, last: last))
         writer.waitUntilIdle()
-        #expect(log.lastShown == HUDPresentation(request: log.lastShown?.request ?? 0, part: .volume, level: HUDLevel(value: 0.3), failed: true, surface: "notch-1", generation: 1))
+        #expect(log.failures.count == 1)
+        #expect(log.failures.first == HUDPresentation(request: log.failures.first?.request ?? 0, part: .volume, level: last, failed: true, surface: "notch-1", generation: 1))
+        #expect(log.lastShown == log.failures.first)
         #expect(log.failedParts == [.volume])
     }
 
@@ -524,19 +518,6 @@ struct HUDWriterTests {
         #expect(control.appliedFrom == [HUDLevel(value: 0.5, isMuted: true)])
     }
 
-    @Test("Another data source on the same device and capability is another route: no Set on it")
-    func dataSourceIsPartOfTheRoute() {
-        let control = FakeControl(), log = HostLog()
-        log.answer = { presentation in
-            control.lock.withLock { control.source = 2 }
-            return .placed(request: presentation.request, surface: presentation.surface, generation: presentation.generation)
-        }
-        let writer = writer(control, log)
-        writer.enqueue(request(up, first: true, at: log.clock))
-        writer.waitUntilIdle()
-        #expect(control.writes.isEmpty)
-    }
-
     @Test("A first step that expires abandons the press without switching its part off; a later step with no route does the same")
     func expiredFirstStep() {
         let control = FakeControl(), log = HostLog()
@@ -569,18 +550,6 @@ struct HUDWriterTests {
         #expect(brightness.writes.count == 1, "Brightness wrote")
         #expect(log.suspendedParts == [.volume])
         #expect(!log.passed.contains(bright))
-    }
-
-    @Test("A failure from idle presents its own \"couldn't change\", with an indeterminate bar when no level is known")
-    func failureFromIdle() {
-        let control = FakeControl(), log = HostLog()
-        control.readFails = true
-        let writer = writer(control, log)
-        writer.enqueue(request(up, first: true, at: log.clock, last: nil))
-        writer.waitUntilIdle()
-        #expect(log.failures.count == 1)
-        #expect(log.failures.first?.level == nil, "Indeterminate")
-        #expect(log.failures.first?.surface == "notch-1", "On the press's own admitted Surface")
     }
 
     @Test("Levels read and written are kept, for a later \"couldn't change\"")

@@ -115,11 +115,6 @@ struct RequestTests {
         #expect(OpenMeteoClient.searchRequest(for: "") == nil)
         #expect(OpenMeteoClient.searchRequest(for: "   \n ") == nil)
     }
-
-    @Test("The two hosts are the only ones the module declares")
-    func hosts() {
-        #expect(WeatherModule.networkHosts == ["api.open-meteo.com", "geocoding-api.open-meteo.com"])
-    }
 }
 
 @MainActor

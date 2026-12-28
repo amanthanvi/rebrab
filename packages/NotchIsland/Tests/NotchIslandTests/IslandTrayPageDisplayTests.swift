@@ -82,10 +82,6 @@ struct IslandTrayPageDisplayTests {
         return controller
     }
 
-    private static func pageIDs(_ unit: IslandUnit) -> [ModuleID] {
-        unit.model.pages.map(\.id)
-    }
-
     @Test("A unit's model carries its screen's display, from the start and after an update")
     func modelCarriesTheDisplay() throws {
         let seen = Seen()
@@ -153,6 +149,6 @@ struct IslandTrayPageDisplayTests {
         let unit = try #require(controller.unit(for: 2))
         controller.openTray()
         #expect(unit.appliedState == .expanded)
-        #expect(Self.pageIDs(unit) == ["probe", "everywhere"], "Display 2's notch doesn't offer the main-notch page")
+        #expect(unit.model.pages.map(\.id) == ["probe", "everywhere"], "Display 2's notch doesn't offer the main-notch page")
     }
 }

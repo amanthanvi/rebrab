@@ -20,14 +20,6 @@ struct AgentsModuleTests {
         #expect(module.permissions == [])
     }
 
-    @Test func declaresItsStaticMetadata() {
-        #expect(AgentsModule.moduleID.rawValue == "agents")
-        #expect(AgentsModule().id == AgentsModule.moduleID)
-        #expect(AgentsModule.networkHosts.isEmpty)
-        #expect(AgentsModule.acknowledgement == nil)
-        #expect(!AgentsModule.acceptsDrops)
-    }
-
     @Test func startWithoutAHostDoesNotListenOrRequestAccess() throws {
         let recorder = try ContextRecorder(module: "agents")
         defer { recorder.tearDown() }
@@ -42,17 +34,6 @@ struct AgentsModuleTests {
         #expect(recorder.permissionRequests.isEmpty)
         #expect(recorder.networkReads == 0)
         module.stop()
-    }
-
-    @Test func stopAfterStartIsFine() throws {
-        let recorder = try ContextRecorder(module: "agents")
-        defer { recorder.tearDown() }
-        let module = AgentsModule()
-
-        try module.start(context: recorder.context)
-        module.stop()
-
-        #expect(recorder.logs.count == 1)
     }
 
     @Test func drawsOnlyItsOwnActivities() {

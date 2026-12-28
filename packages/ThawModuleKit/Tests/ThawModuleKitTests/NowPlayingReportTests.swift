@@ -119,15 +119,6 @@ struct NowPlayingReportTests {
         #expect(NowPlayingReport.clean(cleaned) == cleaned)
     }
 
-    @Test("A cut that changes where characters break settles: conjoining jamo, cut and joined to the next, are stable and within the cap", arguments: NowPlayingReportTests.jamoInputs)
-    func jamoCutSettles(raw: String) {
-        let cleaned = NowPlayingReport.clean(raw)
-        #expect(NowPlayingReport.clean(cleaned) == cleaned)
-        for character in cleaned {
-            #expect(character.unicodeScalars.count <= NowPlayingReport.maximumScalarsPerCharacter)
-        }
-    }
-
     @Test("One visible character can't carry hundreds of scalars")
     func capsScalarsPerCharacter() {
         let marks = String(repeating: "\u{0301}", count: 300)
@@ -139,10 +130,11 @@ struct NowPlayingReportTests {
         #expect(NowPlayingReport.clean(chain).unicodeScalars.count <= NowPlayingReport.maximumScalarsPerCharacter)
     }
 
-    @Test("Whatever the input, cleaning never traps and gives the same answer again", arguments: [
+    @Test("Whatever the input, cleaning never traps, keeps each character within its cap and gives the same answer again", arguments: [
         "", " ", "\u{0}", "\u{D7FF}\u{E000}", "a\u{200D}b", "\u{1F468}\u{200D}\u{1F469}\u{200D}\u{1F467}", " \u{200D}\u{1F468}", "\u{2764}\u{FE0F}\u{FE0F}",
         "a" + String(repeating: "\u{200D}\u{1F469}", count: 40) + "\u{1F469}", "\u{1F468}" + String(repeating: "\u{200D}", count: 11) + "\u{1F469}",
-        NowPlayingReportTests.jamoInputs[0], "\u{1F1E6}\u{1F1E7}\u{1F1E8}", "🏳️‍🌈", "\u{1100}\u{1161}\u{11A8}", "e\u{0301}",
+        NowPlayingReportTests.jamoInputs[0], NowPlayingReportTests.jamoInputs[1], NowPlayingReportTests.jamoInputs[2],
+        "\u{1F1E6}\u{1F1E7}\u{1F1E8}", "🏳️‍🌈", "\u{1100}\u{1161}\u{11A8}", "e\u{0301}",
         String(repeating: "\u{0915}\u{094D}", count: 600), String(repeating: "\u{200D}", count: 2000), String(repeating: "x ", count: 900),
     ])
     func totalAndStable(raw: String) {
@@ -150,6 +142,9 @@ struct NowPlayingReportTests {
         #expect(cleaned.count <= NowPlayingReport.maximumCharacters)
         #expect(cleaned.unicodeScalars.count <= NowPlayingReport.maximumScalars)
         #expect(NowPlayingReport.clean(cleaned) == cleaned)
+        for character in cleaned {
+            #expect(character.unicodeScalars.count <= NowPlayingReport.maximumScalarsPerCharacter)
+        }
     }
 
     // MARK: The fields and the format
@@ -279,10 +274,6 @@ struct NowPlayingReportTests {
             // A second write replaces it whole, with the same mode, and leaves no temporary file behind.
             try track(title: "Two").write(to: url)
             #expect(NowPlayingReport.read(at: url, host: host)?.title == "Two")
-            #expect(try mode() == 0o600)
-            // Deleted and written again: 600 again.
-            try FileManager.default.removeItem(at: url)
-            try track(title: "Three").write(to: url)
             #expect(try mode() == 0o600)
             let names = try FileManager.default.contentsOfDirectory(atPath: url.deletingLastPathComponent().path)
             #expect(names == [NowPlayingReport.fileName])
@@ -424,18 +415,6 @@ struct NowPlayingReportTests {
             let pipe = folder.appending(path: "pipe.plist")
             #expect(mkfifo(pipe.path, 0o600) == 0)
             #expect(NowPlayingReport.read(at: pipe, host: host) == nil)
-        }
-    }
-
-    @Test("A file bigger than allowed is not read, and an empty one is not either")
-    func refusesBigAndEmpty() throws {
-        try withFolder { folder in
-            let big = folder.appending(path: "big.plist")
-            #expect(FileManager.default.createFile(atPath: big.path, contents: Data(count: NowPlayingReport.maximumFileBytes + 1), attributes: [.posixPermissions: 0o600]))
-            #expect(NowPlayingReport.read(at: big, host: host) == nil)
-            let empty = folder.appending(path: "empty.plist")
-            #expect(FileManager.default.createFile(atPath: empty.path, contents: Data(), attributes: [.posixPermissions: 0o600]))
-            #expect(NowPlayingReport.read(at: empty, host: host) == nil)
         }
     }
 

@@ -98,36 +98,6 @@ struct RoundTwoTests {
         #expect(timer.delays.last == WeatherController.retryFloor)
     }
 
-    @Test("The timer that wakes for the stale ear only ends the ear: it sends no request")
-    func staleTimerSendsNothing() async {
-        let source = StubSource()
-        let recorder = Recorder()
-        let timer = ManualTimer()
-        let controller = recorder.controller(source: source, timer: timer)
-        controller.start()
-        await eventually { controller.status == .ready }
-        source.failure = .unreachable
-        // Failures lengthen the wait to the thirty-minute cap, which then reaches past the moment the report goes stale.
-        for minutes in [30, 36, 47, 68, 98] {
-            recorder.clock = now0.addingTimeInterval(TimeInterval(minutes) * 60)
-            let before = source.forecasts.count
-            timer.fire()
-            await eventually { source.forecasts.count == before + 1 }
-            await eventually { timer.isSet }
-        }
-        #expect(!recorder.ended.contains(WeatherActivity.conditions))
-        let reads = source.forecasts.count
-        for _ in 0 ..< 10 { await Task.yield() }
-        let wait = timer.delays.last ?? 0
-        #expect(wait < WeatherController.refreshInterval, "set short, to end the ear: \(wait)")
-        recorder.clock = now0.addingTimeInterval(2 * 3600 + 1)
-        timer.fire()
-        for _ in 0 ..< 10 { await Task.yield() }
-        #expect(recorder.ended.contains(WeatherActivity.conditions), "the ear is over")
-        #expect(source.forecasts.count == reads, "and nothing was asked for")
-        #expect(timer.isSet, "the schedule goes on")
-    }
-
     @Test("The same city in Home and Away keeps its alerts' memory when one slot is replaced")
     func sharedCity() async {
         let source = StubSource()

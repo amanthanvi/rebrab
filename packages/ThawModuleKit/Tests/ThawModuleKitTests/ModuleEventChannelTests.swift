@@ -19,10 +19,6 @@ struct ModuleEventChannelTests {
         func append(_ value: Value) {
             values.append(value)
         }
-
-        func snapshot() -> [Value] {
-            values
-        }
     }
 
     /// Creates a short unique temporary root under `/tmp` so socket `sun_path` stays well within 104 bytes.
@@ -43,6 +39,32 @@ struct ModuleEventChannelTests {
             try? await Task.sleep(for: .milliseconds(20))
         }
         return await condition()
+    }
+
+    /// Writes a client frame. The result isn't checked, since the server may have closed the peer already.
+    private func send(_ event: ModuleClientEvent, to fd: Int32) throws {
+        let frame = try #require(ModuleEventFraming.encode(event))
+        _ = frame.withUnsafeBytes { Darwin.write(fd, $0.baseAddress, $0.count) }
+    }
+
+    /// Reads a non-blocking descriptor until the other end closes it, for 2 seconds at most.
+    private func drain(_ fd: Int32) async throws -> (data: Data, sawEOF: Bool) {
+        var data = Data()
+        var scratch = [UInt8](repeating: 0, count: 4096)
+        let deadline = ContinuousClock.now + .seconds(2)
+        while ContinuousClock.now < deadline {
+            let n = Darwin.read(fd, &scratch, scratch.count)
+            if n > 0 {
+                data.append(contentsOf: scratch[0 ..< n])
+            } else if n == 0 {
+                return (data, true)
+            } else if errno == EAGAIN || errno == EWOULDBLOCK {
+                try await Task.sleep(for: .milliseconds(10))
+            } else {
+                break
+            }
+        }
+        return (data, false)
     }
 
     /// Runs a tiny separate Python child process connecting to an AF_UNIX socket, sending a line, and reading until EOF.
@@ -131,7 +153,7 @@ struct ModuleEventChannelTests {
 
         #expect(result.pid != getpid())
         #expect(result.receivedBytes.isEmpty, "Untrusted separate process must receive 0 bytes")
-        #expect(await readyCount.snapshot().isEmpty)
+        #expect(await readyCount.values.isEmpty)
     }
 
     @Test("Separate child process authenticates via real LOCAL_PEERTOKEN and SecCodeCopyGuestWithAttributes")
@@ -142,7 +164,6 @@ struct ModuleEventChannelTests {
         let ownASID = try #require(AnchoredTeam.ownAuditSessionID())
 
         let observedPeers = AsyncBox<AnchoredTeam.PeerIdentity>()
-        let readyPeers = AsyncBox<ModuleEventServer.PeerProcessKey>()
 
         // Signing-policy seam (mirroring AnchoredTeamTests): runs REAL LOCAL_PEERTOKEN + REAL
         // AnchoredTeam.ofAuditToken (SecCodeCopyGuestWithAttributes + SecCodeCheckValidity) against the
@@ -177,8 +198,7 @@ struct ModuleEventChannelTests {
         let holder = await MainActor.run { ServerHolder() }
         let server = ModuleEventServer(
             configuration: config,
-            onPeerReady: { role, key, _ in
-                Task { await readyPeers.append(key) }
+            onPeerReady: { role, _, _ in
                 holder.server?.send(to: role) { seq in
                     .profileSwitch(sequence: seq, switchID: switchEvent.switchID, phase: .willApply, event: switchEvent)
                 }
@@ -193,7 +213,7 @@ struct ModuleEventChannelTests {
         let sendText = try #require(String(data: readyFrame, encoding: .utf8))
         let result = try await runSeparateClientProcess(socketPath: socketPath, sendLine: sendText)
 
-        let peers = await observedPeers.snapshot()
+        let peers = await observedPeers.values
         let verifiedPeer = try #require(peers.first)
         #expect(verifiedPeer.pid == result.pid)
         #expect(verifiedPeer.pid != getpid())
@@ -246,71 +266,38 @@ struct ModuleEventChannelTests {
             bundledModuleURL: bundledScripts
         )
 
-        // Valid tracked peer passes.
-        #expect(
+        func decide(
+            _ peer: AnchoredTeam.PeerIdentity,
+            startTime: UInt64 = 12_345,
+            signing: AnchoredTeam.OwnSigning = .team(team),
+            enrollment: HostPeerEnrollment = tracked
+        ) -> ModuleEventTrust.Decision {
             ModuleEventTrust.evaluateHostPeer(
-                peer: peer(),
-                peerStartTime: 12_345,
-                ownSigning: .team(team),
+                peer: peer,
+                peerStartTime: startTime,
+                ownSigning: signing,
                 ownBundleIdentifier: hostID,
                 ownUID: ownUID,
                 ownAuditSession: ownASID,
-                enrollment: { _ in tracked }
-            ) == .allow(.scripts)
-        )
+                enrollment: { _ in enrollment }
+            )
+        }
+
+        // Valid tracked peer passes.
+        #expect(decide(peer()) == .allow(.scripts))
 
         // Hand-launched bundled copy passes when no tracked PID is active and module is enabled.
         let handLaunched = HostPeerEnrollment(isEnabled: true, trackedProcess: nil, bundledModuleURL: bundledScripts)
-        #expect(
-            ModuleEventTrust.evaluateHostPeer(
-                peer: peer(pid: 900),
-                peerStartTime: 99_999,
-                ownSigning: .team(team),
-                ownBundleIdentifier: hostID,
-                ownUID: ownUID,
-                ownAuditSession: ownASID,
-                enrollment: { _ in handLaunched }
-            ) == .allow(.scripts)
-        )
+        #expect(decide(peer(pid: 900), startTime: 99_999, enrollment: handLaunched) == .allow(.scripts))
 
         // M2: same-team peer outside bundled path is rejected even when no tracked PID is active.
-        #expect(
-            ModuleEventTrust.evaluateHostPeer(
-                peer: peer(pid: 900, url: oldCopyScripts),
-                peerStartTime: 99_999,
-                ownSigning: .team(team),
-                ownBundleIdentifier: hostID,
-                ownUID: ownUID,
-                ownAuditSession: ownASID,
-                enrollment: { _ in handLaunched }
-            ) == .deny("peer-not-bundled-copy")
-        )
+        #expect(decide(peer(pid: 900, url: oldCopyScripts), startTime: 99_999, enrollment: handLaunched) == .deny("peer-not-bundled-copy"))
 
         // Same-team peer with different PID while a tracked PID is active is rejected.
-        #expect(
-            ModuleEventTrust.evaluateHostPeer(
-                peer: peer(pid: 401),
-                peerStartTime: 12_345,
-                ownSigning: .team(team),
-                ownBundleIdentifier: hostID,
-                ownUID: ownUID,
-                ownAuditSession: ownASID,
-                enrollment: { _ in tracked }
-            ) == .deny("peer-pid-mismatch-with-tracked")
-        )
+        #expect(decide(peer(pid: 401)) == .deny("peer-pid-mismatch-with-tracked"))
 
         // Recycled PID (different start time) is rejected.
-        #expect(
-            ModuleEventTrust.evaluateHostPeer(
-                peer: peer(pid: 400),
-                peerStartTime: 55_555,
-                ownSigning: .team(team),
-                ownBundleIdentifier: hostID,
-                ownUID: ownUID,
-                ownAuditSession: ownASID,
-                enrollment: { _ in tracked }
-            ) == .deny("peer-start-time-mismatch")
-        )
+        #expect(decide(peer(pid: 400), startTime: 55_555) == .deny("peer-start-time-mismatch"))
 
         // Carbon R1: disabled module is rejected for ALL THREE roles (scripts, triggers, widgets).
         for (role, url) in [
@@ -319,90 +306,20 @@ struct ModuleEventChannelTests {
             (ModuleIdentifier.widgets, bundledWidgets),
         ] {
             let disabled = HostPeerEnrollment(isEnabled: false, trackedProcess: nil, bundledModuleURL: url)
-            #expect(
-                ModuleEventTrust.evaluateHostPeer(
-                    peer: peer(bundleID: "\(hostID).module.\(role.rawValue)", url: url),
-                    peerStartTime: 12_345,
-                    ownSigning: .team(team),
-                    ownBundleIdentifier: hostID,
-                    ownUID: ownUID,
-                    ownAuditSession: ownASID,
-                    enrollment: { _ in disabled }
-                ) == .deny("module-disabled")
-            )
+            #expect(decide(peer(bundleID: "\(hostID).module.\(role.rawValue)", url: url), enrollment: disabled) == .deny("module-disabled"))
         }
 
         // .noTeam / .unverified host accepts nothing (team-only host).
         for hostSigning in [AnchoredTeam.OwnSigning.noTeam, .unverified] {
-            #expect(
-                ModuleEventTrust.evaluateHostPeer(
-                    peer: peer(),
-                    peerStartTime: 12_345,
-                    ownSigning: hostSigning,
-                    ownBundleIdentifier: hostID,
-                    ownUID: ownUID,
-                    ownAuditSession: ownASID,
-                    enrollment: { _ in tracked }
-                ) == .deny("host-not-team-signed")
-            )
+            #expect(decide(peer(), signing: hostSigning) == .deny("host-not-team-signed"))
         }
 
         // Wrong team, noTeam peer, wrong UID, wrong ASID, wrong bundle ID, invalid code are all refused.
-        #expect(
-            ModuleEventTrust.evaluateHostPeer(
-                peer: peer(team: "OTHER99999"),
-                peerStartTime: 12_345,
-                ownSigning: .team(team),
-                ownBundleIdentifier: hostID,
-                ownUID: ownUID,
-                ownAuditSession: ownASID,
-                enrollment: { _ in tracked }
-            ) == .deny("peer-team-mismatch")
-        )
-        #expect(
-            ModuleEventTrust.evaluateHostPeer(
-                peer: peer(team: nil),
-                peerStartTime: 12_345,
-                ownSigning: .team(team),
-                ownBundleIdentifier: hostID,
-                ownUID: ownUID,
-                ownAuditSession: ownASID,
-                enrollment: { _ in tracked }
-            ) == .deny("peer-team-mismatch")
-        )
-        #expect(
-            ModuleEventTrust.evaluateHostPeer(
-                peer: peer(euid: 502),
-                peerStartTime: 12_345,
-                ownSigning: .team(team),
-                ownBundleIdentifier: hostID,
-                ownUID: ownUID,
-                ownAuditSession: ownASID,
-                enrollment: { _ in tracked }
-            ) == .deny("peer-process-boundary-mismatch")
-        )
-        #expect(
-            ModuleEventTrust.evaluateHostPeer(
-                peer: peer(asid: 999),
-                peerStartTime: 12_345,
-                ownSigning: .team(team),
-                ownBundleIdentifier: hostID,
-                ownUID: ownUID,
-                ownAuditSession: ownASID,
-                enrollment: { _ in tracked }
-            ) == .deny("peer-process-boundary-mismatch")
-        )
-        #expect(
-            ModuleEventTrust.evaluateHostPeer(
-                peer: peer(bundleID: "com.evil.other"),
-                peerStartTime: 12_345,
-                ownSigning: .team(team),
-                ownBundleIdentifier: hostID,
-                ownUID: ownUID,
-                ownAuditSession: ownASID,
-                enrollment: { _ in tracked }
-            ) == .deny("peer-bundle-id-mismatch")
-        )
+        #expect(decide(peer(team: "OTHER99999")) == .deny("peer-team-mismatch"))
+        #expect(decide(peer(team: nil)) == .deny("peer-team-mismatch"))
+        #expect(decide(peer(euid: 502)) == .deny("peer-process-boundary-mismatch"))
+        #expect(decide(peer(asid: 999)) == .deny("peer-process-boundary-mismatch"))
+        #expect(decide(peer(bundleID: "com.evil.other")) == .deny("peer-bundle-id-mismatch"))
     }
 
     @Test("M4: socket directory rejects symlinks, enforces 0700/0600, preserves non-sockets on sweep, and verifies (dev, ino)")
@@ -577,11 +494,8 @@ struct ModuleEventChannelTests {
         defer { Darwin.close(peerFD) }
         var smallBuf: Int32 = 1024
         _ = setsockopt(peerFD, SOL_SOCKET, SO_RCVBUF, &smallBuf, socklen_t(MemoryLayout<Int32>.size))
-        let readyBytes = try #require(ModuleEventFraming.encode(.ready(module: .scripts, incarnation: UUID())))
-        _ = readyBytes.withUnsafeBytes { raw in
-            Darwin.write(peerFD, raw.baseAddress, readyBytes.count)
-        }
-        #expect(await waitUntil { await !ready.snapshot().isEmpty })
+        try send(.ready(module: .scripts, incarnation: UUID()), to: peerFD)
+        #expect(await waitUntil { await !ready.values.isEmpty })
 
         // Flood outbound frames from @MainActor; main actor must return promptly and drop the stalled peer.
         let payloadName = String(repeating: "X", count: 500)
@@ -596,7 +510,7 @@ struct ModuleEventChannelTests {
             return ContinuousClock.now - started
         }
         #expect(mainElapsed < .seconds(2), "Main actor must never block on a stalled peer")
-        #expect(await waitUntil { await !disconnected.snapshot().isEmpty }, "Stalled peer must be dropped")
+        #expect(await waitUntil { await !disconnected.values.isEmpty }, "Stalled peer must be dropped")
 
         // Oversize inbound line (> 16 KiB) immediately closes the peer connection.
         let peerFD2 = try #require(ModuleEventSocketOps.connectNonBlocking(to: socketPath))
@@ -630,7 +544,6 @@ struct ModuleEventChannelTests {
         let root = try makeShortTempRoot()
         defer { try? FileManager.default.removeItem(at: root) }
         let hostID = "t.\(UUID().uuidString.prefix(8))"
-        let pidVersionCounter = AsyncBox<Int32>()
 
         let received = AsyncBox<ModuleHostEvent>()
         let disconnects = AsyncBox<Bool>()
@@ -655,7 +568,6 @@ struct ModuleEventChannelTests {
 
         // First host server (incarnation pidVersion = 1)
         let server1 = try makeServer()
-        await pidVersionCounter.append(1)
 
         let lock = NSLock()
         nonisolated(unsafe) var currentHostVersion: Int32 = 1
@@ -683,7 +595,7 @@ struct ModuleEventChannelTests {
         await client.start()
         defer { Task { @MainActor in client.stop() } }
 
-        #expect(await waitUntil { await connected.snapshot().count == 1 })
+        #expect(await waitUntil { await connected.values.count == 1 })
         let token1 = UUID()
         let profile1 = UUID()
         server1.send(to: .triggers) { seq in
@@ -692,24 +604,24 @@ struct ModuleEventChannelTests {
         server1.send(to: .triggers) { seq in
             .activeProfileChanged(sequence: seq, revision: 2, activeProfileID: profile1, activeProfileName: "Two", ownershipToken: token1, origin: .profileApply(requestID: nil))
         }
-        #expect(await waitUntil { await received.snapshot().count == 2 })
+        #expect(await waitUntil { await received.values.count == 2 })
 
         // Bare EOF without hostQuitting -> didQuit == false, client reconnects to restarted host (incarnation 2)
         // whose sequence resets to 1, and accepts sequence=1!
         server1.stop()
-        #expect(await waitUntil { await disconnects.snapshot() == [false] })
+        #expect(await waitUntil { await disconnects.values == [false] })
 
         lock.withLock { currentHostVersion = 2 }
         let server2 = try makeServer()
         defer { server2.stop() }
 
-        #expect(await waitUntil { await connected.snapshot().count == 2 })
+        #expect(await waitUntil { await connected.values.count == 2 })
         let profile2 = UUID()
         server2.send(to: .triggers) { seq in
             .activeProfileChanged(sequence: seq, revision: 1, activeProfileID: profile2, activeProfileName: "Fresh", ownershipToken: UUID(), origin: .snapshot)
         }
-        #expect(await waitUntil { await received.snapshot().count == 3 })
-        let last = await received.snapshot().last
+        #expect(await waitUntil { await received.values.count == 3 })
+        let last = await received.values.last
         #expect(last?.sequence == 1)
         if case let .activeProfileChanged(_, _, id, _, _, _) = last {
             #expect(id == profile2)
@@ -774,7 +686,7 @@ struct ModuleEventChannelTests {
 
         // Let at least one ENOENT retry happen before server starts.
         try await Task.sleep(for: .milliseconds(120))
-        #expect(await connected.snapshot().isEmpty)
+        #expect(await connected.values.isEmpty)
 
         let server = ModuleEventServer(
             configuration: ModuleEventServer.Configuration(
@@ -791,7 +703,7 @@ struct ModuleEventChannelTests {
         try #require(server.start())
         defer { server.stop() }
 
-        #expect(await waitUntil { await connected.snapshot().count == 1 })
+        #expect(await waitUntil { await connected.values.count == 1 })
     }
 
     @Test("Sol 1 & Opus N4/N5: disabled module mid-handshake cannot become ready and stale enrollment generation gets zero deliveries")
@@ -816,7 +728,7 @@ struct ModuleEventChannelTests {
                 currentEnrollmentStatus: { _ in statusLock.withLock { $0 } },
                 authenticator: { tokenData in
                     guard let peer = AnchoredTeam.ofAuditToken(tokenData) else { return .deny("bad") }
-                    let attempt = await authStarted.snapshot().count
+                    let attempt = await authStarted.values.count
                     await authStarted.append(attempt)
                     if attempt == 0 {
                         // Part A: authenticate cleanly for .scripts with gen0, leave pending until ready.
@@ -841,38 +753,33 @@ struct ModuleEventChannelTests {
         // Part A: peer authenticated into pending slot (before ready), then host calls disconnect(.scripts).
         let fdA = try #require(ModuleEventSocketOps.connectNonBlocking(to: path))
         defer { Darwin.close(fdA) }
-        #expect(await waitUntil { await authStarted.snapshot().count == 1 })
+        #expect(await waitUntil { await authStarted.values.count == 1 })
         try await Task.sleep(for: .milliseconds(30))
         server.disconnect(module: .scripts)
         try await Task.sleep(for: .milliseconds(30))
-        if let readyFrame = ModuleEventFraming.encode(.ready(module: .scripts, incarnation: UUID())) {
-            _ = readyFrame.withUnsafeBytes { Darwin.write(fdA, $0.baseAddress, $0.count) }
-        }
+        try send(.ready(module: .scripts, incarnation: UUID()), to: fdA)
         try await Task.sleep(for: .milliseconds(60))
-        #expect(await ready.snapshot().isEmpty)
+        #expect(await ready.values.isEmpty)
 
         // Part B: peer is mid-auth when host calls disconnect(.triggers) -> never completes enrollment.
         let fdB = try #require(ModuleEventSocketOps.connectNonBlocking(to: path))
         defer { Darwin.close(fdB) }
-        #expect(await waitUntil { await authStarted.snapshot().count == 2 })
+        #expect(await waitUntil { await authStarted.values.count == 2 })
         server.disconnect(module: .triggers)
         try await Task.sleep(for: .milliseconds(30))
         authGate.continuation.finish()
         try await Task.sleep(for: .milliseconds(40))
-        if let readyFrame = ModuleEventFraming.encode(.ready(module: .triggers, incarnation: UUID())) {
-            _ = readyFrame.withUnsafeBytes { Darwin.write(fdB, $0.baseAddress, $0.count) }
-        }
+        try send(.ready(module: .triggers, incarnation: UUID()), to: fdB)
         try await Task.sleep(for: .milliseconds(60))
-        #expect(await ready.snapshot().isEmpty)
+        #expect(await ready.values.isEmpty)
 
         // Part C: active peer with gen0 gets zero bytes once generation advances to gen1 AND fires onPeerDisconnected.
         let fdC = try #require(ModuleEventSocketOps.connectNonBlocking(to: path))
         defer { Darwin.close(fdC) }
-        #expect(await waitUntil { await authStarted.snapshot().count == 3 })
+        #expect(await waitUntil { await authStarted.values.count == 3 })
         try await Task.sleep(for: .milliseconds(30))
-        let readyC = try #require(ModuleEventFraming.encode(.ready(module: .widgets, incarnation: UUID())))
-        _ = readyC.withUnsafeBytes { Darwin.write(fdC, $0.baseAddress, $0.count) }
-        #expect(await waitUntil { await ready.snapshot() == [.widgets] })
+        try send(.ready(module: .widgets, incarnation: UUID()), to: fdC)
+        #expect(await waitUntil { await ready.values == [.widgets] })
 
         statusLock.withLock { $0 = .active(gen1) }
         let makeEventCalled = OSAllocatedUnfairLock(initialState: false)
@@ -885,7 +792,7 @@ struct ModuleEventChannelTests {
         let n = Darwin.read(fdC, &probe, probe.count)
         #expect(!makeEventCalled.withLock { $0 }, "send(to:) must reject stale generation before invoking makeEvent")
         #expect(n == 0, "Stale generation peer must be closed with zero bytes delivered, got n=\(n)")
-        #expect(await waitUntil { await disconnected.snapshot().contains(.widgets) })
+        #expect(await waitUntil { await disconnected.values.contains(.widgets) })
     }
 
     @Test("Opus S-B: auth and ready enrollment-generation checks independently reject stale peers without disconnect")
@@ -952,14 +859,13 @@ struct ModuleEventChannelTests {
         #expect(preReadyRead == -1 && (errno == EAGAIN || errno == EWOULDBLOCK), "Authenticated peer should still be open before ready")
 
         statusLock.withLock { $0 = .active(gen3) }
-        let readyFrame = try #require(ModuleEventFraming.encode(.ready(module: .triggers, incarnation: UUID())))
-        _ = readyFrame.withUnsafeBytes { Darwin.write(fdB, $0.baseAddress, $0.count) }
+        try send(.ready(module: .triggers, incarnation: UUID()), to: fdB)
         #expect(await waitUntil(timeout: .milliseconds(500)) {
             var buf = [UInt8](repeating: 0, count: 16)
             return Darwin.read(fdB, &buf, buf.count) == 0
         }, "Ready-phase enrollment generation check must reject and close stale peer")
         try await Task.sleep(for: .milliseconds(40))
-        #expect(await ready.snapshot().isEmpty)
+        #expect(await ready.values.isEmpty)
     }
 
     @Test("Sol 3 & Opus N-3: queued ordinary delivery crossing quit drain does not close live peer before hostQuitting")
@@ -1010,7 +916,7 @@ struct ModuleEventChannelTests {
         )
         await client.start()
         defer { Task { @MainActor in client.stop() } }
-        #expect(await waitUntil { await ready.snapshot() == [.triggers] })
+        #expect(await waitUntil { await ready.values == [.triggers] })
 
         // Simulate prepareForHostQuit() transitioning to .quittingDrain BEFORE a queued ordinary send runs,
         // followed by broadcastHostQuitting() clearing the status only after queuing the quit notice.
@@ -1030,12 +936,12 @@ struct ModuleEventChannelTests {
         })
 
         #expect(await waitUntil {
-            await received.snapshot().contains {
+            await received.values.contains {
                 if case .hostQuitting = $0 { return true }
                 return false
             }
         }, "Live peer must still receive hostQuitting after an ordinary send hits quittingDrain")
-        let events = await received.snapshot()
+        let events = await received.values
         #expect(events.count == 1, "Ordinary traffic must be dropped during quittingDrain while hostQuitting is delivered")
         #expect(statusLock.withLock { $0 } == .unavailable)
     }
@@ -1078,9 +984,8 @@ struct ModuleEventChannelTests {
         let fd = try #require(ModuleEventSocketOps.connectNonBlocking(to: path))
         defer { Darwin.close(fd) }
         try await Task.sleep(for: .milliseconds(30))
-        let readyTriggers = try #require(ModuleEventFraming.encode(.ready(module: .triggers, incarnation: UUID())))
-        _ = readyTriggers.withUnsafeBytes { Darwin.write(fd, $0.baseAddress, $0.count) }
-        #expect(await waitUntil { await ready.snapshot() == [.triggers] })
+        try send(.ready(module: .triggers, incarnation: UUID()), to: fd)
+        #expect(await waitUntil { await ready.values == [.triggers] })
 
         let padding = String(repeating: "x", count: 900)
         let totalFrames = 32
@@ -1102,38 +1007,21 @@ struct ModuleEventChannelTests {
         statusLock.withLock { $0[.triggers] = .active(gen2) }
 
         // Drain the client socket until EOF; resumed writeSource must detect stale generation and abort remaining frames.
-        var accumulated = Data()
-        var scratch = [UInt8](repeating: 0, count: 4096)
-        let deadline = ContinuousClock.now + .seconds(2)
-        var sawEOF = false
-        while ContinuousClock.now < deadline {
-            let n = Darwin.read(fd, &scratch, scratch.count)
-            if n > 0 {
-                accumulated.append(contentsOf: scratch[0 ..< n])
-            } else if n == 0 {
-                sawEOF = true
-                break
-            } else if errno == EAGAIN || errno == EWOULDBLOCK {
-                try await Task.sleep(for: .milliseconds(10))
-            } else {
-                break
-            }
-        }
+        let (accumulated, sawEOF) = try await drain(fd)
         let deliveredLines = accumulated.split(separator: 0x0A).count
         #expect(sawEOF, "Resumed writeSource must close connection on stale generation")
         #expect(deliveredLines < totalFrames, "Queued frames waiting on writeSource must not flush after generation change (\(deliveredLines)/\(totalFrames))")
-        #expect(await waitUntil { await disconnected.snapshot().contains(.triggers) })
+        #expect(await waitUntil { await disconnected.values.contains(.triggers) })
 
         // 2. Opus N-5: host-initiated disconnect(module:) also invokes onPeerDisconnected.
         authRole.withLock { $0 = .scripts }
         let fdScripts = try #require(ModuleEventSocketOps.connectNonBlocking(to: path))
         defer { Darwin.close(fdScripts) }
         try await Task.sleep(for: .milliseconds(30))
-        let readyScripts = try #require(ModuleEventFraming.encode(.ready(module: .scripts, incarnation: UUID())))
-        _ = readyScripts.withUnsafeBytes { Darwin.write(fdScripts, $0.baseAddress, $0.count) }
-        #expect(await waitUntil { await ready.snapshot().contains(.scripts) })
+        try send(.ready(module: .scripts, incarnation: UUID()), to: fdScripts)
+        #expect(await waitUntil { await ready.values.contains(.scripts) })
         server.disconnect(module: .scripts)
-        #expect(await waitUntil { await disconnected.snapshot().contains(.scripts) })
+        #expect(await waitUntil { await disconnected.values.contains(.scripts) })
     }
 
     @Test("Sol 4 & Opus N-1: burst of paired willApply/didApply frames delivers strictly FIFO via DispatchQueue.main")
@@ -1185,7 +1073,7 @@ struct ModuleEventChannelTests {
         )
         await client.start()
         defer { Task { @MainActor in client.stop() } }
-        #expect(await waitUntil { await ready.snapshot() == [.scripts] })
+        #expect(await waitUntil { await ready.values == [.scripts] })
 
         var expected: [(UUID, ProfileSwitch.Phase)] = []
         for idx in 0 ..< 20 {
@@ -1262,7 +1150,7 @@ struct ModuleEventChannelTests {
         // Flip allowPeer WITHOUT calling notifyHostProcessAppeared(): the scheduled 0.80 s retry connects
         // on its own, proving backoff escalated before acceptance and host frame acceptance resets it.
         allowPeer.withLock { $0 = true }
-        #expect(await waitUntil(timeout: .seconds(5)) { await ready.snapshot().count == 1 })
+        #expect(await waitUntil(timeout: .seconds(5)) { await ready.values.count == 1 })
         let times = attemptTimes.withLock { $0 }
         try #require(times.count >= 5)
         let escalatedGap = times[4] - times[3]
@@ -1281,13 +1169,13 @@ struct ModuleEventChannelTests {
                 origin: .snapshot
             )
         }
-        #expect(await waitUntil(timeout: .seconds(5)) { await received.snapshot().count == 1 })
+        #expect(await waitUntil(timeout: .seconds(5)) { await received.values.count == 1 })
 
         // Disconnect now -> because host frame acceptance reset backoff to 0.03 s, reconnect finishes
         // well under 0.55 s (vs >= 0.80 s if acceptance did not reset backoff).
         let disconnectAt = ContinuousClock.now
         server.disconnect(module: .triggers)
-        #expect(await waitUntil(timeout: .seconds(5)) { await ready.snapshot().count == 2 })
+        #expect(await waitUntil(timeout: .seconds(5)) { await ready.values.count == 2 })
         let reconnectDelay = ContinuousClock.now - disconnectAt
         #expect(
             reconnectDelay < .milliseconds(550),
@@ -1406,9 +1294,8 @@ struct ModuleEventChannelTests {
         let fd = try #require(ModuleEventSocketOps.connectNonBlocking(to: path))
         defer { Darwin.close(fd) }
         try await Task.sleep(for: .milliseconds(30))
-        let readyFrame = try #require(ModuleEventFraming.encode(.ready(module: .triggers, incarnation: UUID())))
-        _ = readyFrame.withUnsafeBytes { Darwin.write(fd, $0.baseAddress, $0.count) }
-        #expect(await waitUntil { await ready.snapshot() == [.triggers] })
+        try send(.ready(module: .triggers, incarnation: UUID()), to: fd)
+        #expect(await waitUntil { await ready.values == [.triggers] })
 
         // Fill kernel send buffer with ordinary frames so an ordinary frame sits partially written behind EAGAIN.
         let padding = String(repeating: "p", count: 1000)
@@ -1437,8 +1324,7 @@ struct ModuleEventChannelTests {
 
         // Opus N-a: even an inbound client frame arriving after the enrollment map cleared must not
         // close the connection ahead of flushing the queued hostQuitting notice.
-        let lateInbound = try #require(ModuleEventFraming.encode(.ready(module: .triggers, incarnation: UUID())))
-        _ = lateInbound.withUnsafeBytes { Darwin.write(fd, $0.baseAddress, $0.count) }
+        try send(.ready(module: .triggers, incarnation: UUID()), to: fd)
         try await Task.sleep(for: .milliseconds(30))
 
         // Now drain the client socket: resumed writeSource must finish the partial ordinary frame and flush hostQuitting!
@@ -1499,27 +1385,23 @@ struct ModuleEventChannelTests {
         let triggersFD = try #require(ModuleEventSocketOps.connectNonBlocking(to: path))
         defer { Darwin.close(triggersFD) }
         try await Task.sleep(for: .milliseconds(30))
-        let readyTriggers = try #require(ModuleEventFraming.encode(.ready(module: .triggers, incarnation: UUID())))
-        _ = readyTriggers.withUnsafeBytes { Darwin.write(triggersFD, $0.baseAddress, $0.count) }
-        #expect(await waitUntil { await ready.snapshot() == [.triggers] })
+        try send(.ready(module: .triggers, incarnation: UUID()), to: triggersFD)
+        #expect(await waitUntil { await ready.values == [.triggers] })
 
-        let cancelFrame = try #require(ModuleEventFraming.encode(.cancelEpisode(episodeID: "ep-1")))
-        _ = cancelFrame.withUnsafeBytes { Darwin.write(triggersFD, $0.baseAddress, $0.count) }
-        #expect(await waitUntil { await cancelled.snapshot() == ["ep-1"] })
+        try send(.cancelEpisode(episodeID: "ep-1"), to: triggersFD)
+        #expect(await waitUntil { await cancelled.values == ["ep-1"] })
 
         // Non-Triggers role sending cancelEpisode is rejected and closed without invoking onCancelEpisode.
         authRole.withLock { $0 = .scripts }
         let scriptsFD = try #require(ModuleEventSocketOps.connectNonBlocking(to: path))
         defer { Darwin.close(scriptsFD) }
         try await Task.sleep(for: .milliseconds(30))
-        let readyScripts = try #require(ModuleEventFraming.encode(.ready(module: .scripts, incarnation: UUID())))
-        _ = readyScripts.withUnsafeBytes { Darwin.write(scriptsFD, $0.baseAddress, $0.count) }
-        #expect(await waitUntil { await ready.snapshot().count == 2 })
+        try send(.ready(module: .scripts, incarnation: UUID()), to: scriptsFD)
+        #expect(await waitUntil { await ready.values.count == 2 })
 
-        let forbiddenFrame = try #require(ModuleEventFraming.encode(.cancelEpisode(episodeID: "ep-forged")))
-        _ = forbiddenFrame.withUnsafeBytes { Darwin.write(scriptsFD, $0.baseAddress, $0.count) }
+        try send(.cancelEpisode(episodeID: "ep-forged"), to: scriptsFD)
         try await Task.sleep(for: .milliseconds(60))
-        #expect(await cancelled.snapshot() == ["ep-1"])
+        #expect(await cancelled.values == ["ep-1"])
     }
 
     @Test("Opus N-2: broadcastHostQuitting delivers exactly one notice to eligible peers and closes stale peers with zero bytes")
@@ -1564,18 +1446,16 @@ struct ModuleEventChannelTests {
         let scriptsFD = try #require(ModuleEventSocketOps.connectNonBlocking(to: path))
         defer { Darwin.close(scriptsFD) }
         try await Task.sleep(for: .milliseconds(30))
-        let readyScripts = try #require(ModuleEventFraming.encode(.ready(module: .scripts, incarnation: UUID())))
-        _ = readyScripts.withUnsafeBytes { Darwin.write(scriptsFD, $0.baseAddress, $0.count) }
-        #expect(await waitUntil { await ready.snapshot() == [.scripts] })
+        try send(.ready(module: .scripts, incarnation: UUID()), to: scriptsFD)
+        #expect(await waitUntil { await ready.values == [.scripts] })
 
         // Connect .triggers peer, then mark .triggers stale (.unavailable) while .scripts enters .quittingDrain.
         nextAuth.withLock { $0 = (.triggers, genTriggers) }
         let triggersFD = try #require(ModuleEventSocketOps.connectNonBlocking(to: path))
         defer { Darwin.close(triggersFD) }
         try await Task.sleep(for: .milliseconds(30))
-        let readyTriggers = try #require(ModuleEventFraming.encode(.ready(module: .triggers, incarnation: UUID())))
-        _ = readyTriggers.withUnsafeBytes { Darwin.write(triggersFD, $0.baseAddress, $0.count) }
-        #expect(await waitUntil { await ready.snapshot().count == 2 })
+        try send(.ready(module: .triggers, incarnation: UUID()), to: triggersFD)
+        #expect(await waitUntil { await ready.values.count == 2 })
 
         statuses.withLock {
             $0[.scripts] = .quittingDrain(genScripts)
@@ -1593,43 +1473,14 @@ struct ModuleEventChannelTests {
         try await Task.sleep(for: .milliseconds(60))
 
         // 1. Stale .triggers peer must be closed with ZERO hostQuitting bytes!
-        #expect(await waitUntil { await disconnected.snapshot().contains(.triggers) })
-        var triggersData = Data()
-        var triggersSawEOF = false
-        var scratch = [UInt8](repeating: 0, count: 4096)
-        let triggersDeadline = ContinuousClock.now + .seconds(2)
-        while ContinuousClock.now < triggersDeadline {
-            let n = Darwin.read(triggersFD, &scratch, scratch.count)
-            if n > 0 {
-                triggersData.append(contentsOf: scratch[0 ..< n])
-            } else if n == 0 {
-                triggersSawEOF = true
-                break
-            } else if errno == EAGAIN || errno == EWOULDBLOCK {
-                try await Task.sleep(for: .milliseconds(10))
-            } else {
-                break
-            }
-        }
+        #expect(await waitUntil { await disconnected.values.contains(.triggers) })
+        let (triggersData, triggersSawEOF) = try await drain(triggersFD)
         #expect(triggersSawEOF, "Stale peer must be closed by broadcastHostQuitting")
         #expect(triggersData.isEmpty, "Stale peer must receive zero bytes from broadcastHostQuitting, got \(triggersData.count)")
 
         // 2. Eligible .scripts peer must receive EXACTLY ONE hostQuitting frame (repeat broadcast ignored!).
         server.stop()
-        var scriptsData = Data()
-        let scriptsDeadline = ContinuousClock.now + .seconds(2)
-        while ContinuousClock.now < scriptsDeadline {
-            let n = Darwin.read(scriptsFD, &scratch, scratch.count)
-            if n > 0 {
-                scriptsData.append(contentsOf: scratch[0 ..< n])
-            } else if n == 0 {
-                break
-            } else if errno == EAGAIN || errno == EWOULDBLOCK {
-                try await Task.sleep(for: .milliseconds(10))
-            } else {
-                break
-            }
-        }
+        let scriptsData = try await drain(scriptsFD).data
         let scriptsEvents = scriptsData
             .split(separator: 0x0A)
             .compactMap { ModuleEventFraming.decodeHostEvent(from: Data($0)) }

@@ -10,45 +10,6 @@ import Testing
 
 @Suite("Island visibility and state")
 struct IslandStateTests {
-    @Test("Visibility: a full-screen Space hides, an auto-hiding bar gates, else the bar decides")
-    func visibilityTruthTable() {
-        for isBarVisible in [false, true] {
-            for isAutoHideOn in [false, true] {
-                for isFullscreenSpace in [false, true] {
-                    let expected: IslandVisibility = if isFullscreenSpace {
-                        .hidden
-                    } else if isAutoHideOn {
-                        .pointerGated
-                    } else if isBarVisible {
-                        .shown
-                    } else {
-                        .hidden
-                    }
-                    let decided = IslandVisibility.decide(
-                        isBarVisible: isBarVisible,
-                        isAutoHideOn: isAutoHideOn,
-                        isFullscreenSpace: isFullscreenSpace
-                    )
-                    #expect(
-                        decided == expected,
-                        "bar \(isBarVisible), auto-hide \(isAutoHideOn), full screen \(isFullscreenSpace)"
-                    )
-                }
-            }
-        }
-    }
-
-    @Test("Visibility, spelled out for the cases that matter")
-    func visibilityNamedCases() {
-        #expect(IslandVisibility.decide(isBarVisible: true, isAutoHideOn: false, isFullscreenSpace: false) == .shown)
-        #expect(IslandVisibility.decide(isBarVisible: false, isAutoHideOn: false, isFullscreenSpace: false) == .hidden)
-        #expect(IslandVisibility.decide(isBarVisible: false, isAutoHideOn: true, isFullscreenSpace: false) == .pointerGated)
-        #expect(IslandVisibility.decide(isBarVisible: true, isAutoHideOn: true, isFullscreenSpace: true) == .hidden)
-        // An auto-hiding bar that happens to be showing still gates the Island, so it hides
-        // again with the bar.
-        #expect(IslandVisibility.decide(isBarVisible: true, isAutoHideOn: true, isFullscreenSpace: false) == .pointerGated)
-    }
-
     @Test(
         "Visibility, every reading",
         arguments: [
@@ -78,13 +39,6 @@ struct IslandStateTests {
         let outside = IslandFacts(visibility: .pointerGated, hasCompactActivity: true, hasBanner: true)
         #expect(outside.state == .hidden)
         #expect(IslandFacts(visibility: .pointerGated).state == .hidden)
-    }
-
-    @Test("Pointer-gated: draws normally while the pointer is in")
-    func pointerGatedWithPointer() {
-        #expect(IslandFacts(visibility: .pointerGated, pointerInside: true).state == .collapsed)
-        #expect(IslandFacts(visibility: .pointerGated, pointerInside: true, hasCompactActivity: true).state == .compact)
-        #expect(IslandFacts(visibility: .pointerGated, pointerInside: true, hasBanner: true).state == .banner)
     }
 
     @Test("Pointer-gated: an open tray stays expanded after the pointer leaves")

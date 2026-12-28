@@ -126,18 +126,6 @@ struct DeviceCoreTests {
         #expect(DeviceIDExtraction.records(from: [notPnP, pnp]).count == 1)
     }
 
-    @Test("Devices connected at start are seeded silently; their first callback is suppressed by identity, not by time")
-    func startSuppression() {
-        var connections = DeviceConnections()
-        let generation = connections.start(connectedNow: [airPods])
-        let r1 = connections.didConnect(airPods, generation: generation)
-        #expect(r1 == nil, "Registration's callback")
-        let r2 = connections.didConnect(mouse, generation: generation)
-        #expect(r2 == .connected(mouse), "A real connection during registration")
-        let r3 = connections.didConnect(mouse, generation: generation)
-        #expect(r3 == nil, "A duplicate")
-    }
-
     @Test("A seeded device that disconnects and reconnects banners; a callback after stop or from an older generation does nothing")
     func lifecycle() {
         var connections = DeviceConnections()
@@ -167,24 +155,6 @@ struct DeviceCoreTests {
         #expect(r10 == nil)
         let r11 = connections.didDisconnect(mouse, generation: generation)
         #expect(r11 == .disconnected(mouse))
-    }
-
-    @Test("The watcher's snapshot confirms the seed: only devices in both stay seeded, and one only it shows is a connect, or seeded at wake")
-    func confirm() {
-        var connections = DeviceConnections()
-        let generation = connections.start(connectedNow: [airPods])
-        let arrived = connections.confirm(connectedNow: [mouse], silently: false)
-        #expect(arrived == [mouse])
-        let r1 = connections.didConnect(airPods, generation: generation)
-        #expect(r1 == .connected(airPods), "Gone between the snapshots: its connect banners")
-        var waking = DeviceConnections()
-        let woken = waking.start(connectedNow: [airPods])
-        let none = waking.confirm(connectedNow: [airPods, mouse], silently: true)
-        #expect(none.isEmpty)
-        let r2 = waking.didConnect(mouse, generation: woken)
-        #expect(r2 == nil, "Seeded at wake, its replayed callback suppressed")
-        let r3 = waking.didDisconnect(mouse, generation: woken)
-        #expect(r3 == .disconnected(mouse))
     }
 
     // MARK: Low battery

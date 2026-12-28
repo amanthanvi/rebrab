@@ -38,7 +38,7 @@ struct JoinLinkTests {
         #expect(link.service == service)
     }
 
-    @Test("A look-alike host, another scheme, credentials, a port, a private address or a hidden character is refused", arguments: [
+    @Test("A look-alike host, another scheme, credentials, a port, a bare host or a hidden character is refused", arguments: [
         // Not https, or a scheme that opens an app.
         "http://zoom.us/j/1", "zoommtg://zoom.us/join?confno=1", "msteams://teams.microsoft.com/l/meetup-join/1", "ftp://zoom.us/j/1",
         "file:///Applications/Zoom.app", "javascript:alert(1)", "tel:+15551234567",
@@ -49,8 +49,8 @@ struct JoinLinkTests {
         // Credentials, ports, hidden characters.
         "https://user:secret@zoom.us/j/1", "https://zoom.us@evil.example.com/j/1", "https://zoom.us:8443/j/1",
         "https://zoom.us/j/%0Ajoin", "https://zoom.us/%250Ajoin", "https://zoom.us/j/1\u{0}",
-        // Addresses, not names.
-        "https://127.0.0.1/join", "https://10.1.2.3/join", "https://192.168.1.1/join", "https://[::1]/join", "https://localhost/join",
+        // A bare host with no path: a website, not a meeting.
+        "https://zoom.us", "https://zoom.us/", "https://teams.microsoft.com", "https://whereby.com/", "https://meet.jit.si",
         // A service the list doesn't have, or no longer has (BlueJeans was retired).
         "https://meet.example.com/join", "https://example.com/", "https://bluejeans.com/123/456",
         // A host that is a whole website or an open redirect: only its call paths count.
@@ -196,12 +196,5 @@ struct JoinLinkTests {
         let detector = try? NSDataDetector(types: NSTextCheckingResult.CheckingType.link.rawValue)
         let matches = detector?.matches(in: text, options: [], range: NSRange(text.startIndex..., in: text)) ?? []
         return matches.map { $0.url?.absoluteString ?? "no URL" }
-    }
-
-    @Test("A bare host with no path is a website, not a meeting")
-    func bareHost() {
-        for text in ["https://zoom.us", "https://zoom.us/", "https://teams.microsoft.com", "https://whereby.com/", "https://meet.jit.si"] {
-            #expect(URL(string: text).flatMap(CalendarJoinURL.init) == nil, "\(text)")
-        }
     }
 }

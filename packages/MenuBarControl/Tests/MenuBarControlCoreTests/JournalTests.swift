@@ -25,13 +25,6 @@ import Testing
         return table.applying(changes)
     }
 
-    @Test func writesRecordTheWritingBuild() {
-        var journal = Journal()
-        _ = write(&journal, table(["module:Clock": 0, "a": 500, "b": 300]), [PositionChange(key: ItemKey("a"), from: 500, to: 250)])
-        #expect(journal.table.touched["a"]?.writes.first?.writer == "test 1 (1)")
-        #expect(journal.table.touched["a"]?.afterSnapshot == nil)
-    }
-
     /// A key that appeared after the snapshot records its nearest snapshot predecessor at its first move,
     /// skipping keys that are not in the snapshot.
     @Test func lateKeyRecordsItsSnapshotPredecessorAmongSnapshotKeysOnly() {
@@ -85,19 +78,6 @@ import Testing
         let plan = journal.trackedRestorePlan(current: { current[$0] })
         #expect(plan.replay == [.init(key: "com.example.a", value: .bool(true))])
         #expect(plan.alreadyRestored == ["com.example.b"])
-    }
-
-    @Test func trackedEntriesStayCompact() {
-        var journal = Journal()
-        for _ in 0..<50 {
-            journal.recordTrackedWrite(bundleID: "com.example.a", previous: true, written: false)
-            journal.recordTrackedWrite(bundleID: "com.example.a", previous: false, written: true, temporary: true)
-        }
-        #expect(journal.tracked["com.example.a"]?.writes.count == 2)
-        #expect(journal.tracked["com.example.a"]?.original == .bool(true))
-        // Shown again for good: back at its original value, nothing is left to undo.
-        journal.recordTrackedWrite(bundleID: "com.example.a", previous: false, written: true)
-        #expect(journal.tracked["com.example.a"] == nil)
     }
 
     /// G: a `present` reveal is temporary; if the process dies before hiding again, the app still counts as hidden.

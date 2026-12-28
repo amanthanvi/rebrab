@@ -127,6 +127,14 @@ struct DiagnosticLoggerRotationTests {
         #expect(prunedByCount.map(\.lastPathComponent) == ["item-dump-3.json", "item-dump-old.json"])
     }
 
+    private func create(_ name: String, daysAgo: Double, in folder: URL, now: Date) throws -> URL {
+        let url = folder.appendingPathComponent(name)
+        try Data("{}".utf8).write(to: url)
+        let created = now.addingTimeInterval(-daysAgo * 86400)
+        try FileManager.default.setAttributes([.creationDate: created, .modificationDate: created], ofItemAtPath: url.path)
+        return url
+    }
+
     @Test("On-disk item dump pruning removes stale and excess dumps while preserving logs and a protected oldest dump")
     func pruneItemDumpsOnDisk() throws {
         let scratch = FileManager.default.temporaryDirectory
@@ -135,21 +143,14 @@ struct DiagnosticLoggerRotationTests {
         defer { try? FileManager.default.removeItem(at: scratch) }
 
         let now = Date(timeIntervalSince1970: 1_800_000_000)
-        func create(_ name: String, daysAgo: Double) throws -> URL {
-            let url = scratch.appendingPathComponent(name)
-            try Data("{}".utf8).write(to: url)
-            let created = now.addingTimeInterval(-daysAgo * 86400)
-            try FileManager.default.setAttributes([.creationDate: created, .modificationDate: created], ofItemAtPath: url.path)
-            return url
-        }
 
-        let logFile = try create("thaw_keep.log", daysAgo: 30)
+        let logFile = try create("thaw_keep.log", daysAgo: 30, in: scratch, now: now)
         // Protected dump is BOTH oldest (past retentionDays=2) AND over count (maxCount=2 with 3 newer dumps).
-        let protectedOldest = try create("item-dump-0-protected.json", daysAgo: 10.0)
-        let newest = try create("item-dump-5.json", daysAgo: 0.01)
-        let excess1 = try create("item-dump-4.json", daysAgo: 0.2)
-        let excess2 = try create("item-dump-3.json", daysAgo: 0.5)
-        let expired = try create("item-dump-1.json", daysAgo: 5.0)
+        let protectedOldest = try create("item-dump-0-protected.json", daysAgo: 10.0, in: scratch, now: now)
+        let newest = try create("item-dump-5.json", daysAgo: 0.01, in: scratch, now: now)
+        let excess1 = try create("item-dump-4.json", daysAgo: 0.2, in: scratch, now: now)
+        let excess2 = try create("item-dump-3.json", daysAgo: 0.5, in: scratch, now: now)
+        let expired = try create("item-dump-1.json", daysAgo: 5.0, in: scratch, now: now)
 
         let removed = DiagnosticLogger.pruneItemDumps(in: scratch, retentionDays: 2, maxCount: 2, now: now, protected: [protectedOldest])
         #expect(removed == 3)
@@ -169,24 +170,17 @@ struct DiagnosticLoggerRotationTests {
         defer { try? FileManager.default.removeItem(at: scratch) }
 
         let now = Date()
-        func create(_ name: String, daysAgo: Double) throws -> URL {
-            let url = scratch.appendingPathComponent(name)
-            try Data("{}".utf8).write(to: url)
-            let created = now.addingTimeInterval(-daysAgo * 86400)
-            try FileManager.default.setAttributes([.creationDate: created, .modificationDate: created], ofItemAtPath: url.path)
-            return url
-        }
 
-        let oldLog = try create("thaw_2026-01-01_00-00-00.log", daysAgo: 10)
-        let freshLog = try create("thaw_2026-01-10_00-00-00_2.log", daysAgo: 0.1)
-        let personal = try create("other.log", daysAgo: 10)
+        let oldLog = try create("thaw_2026-01-01_00-00-00.log", daysAgo: 10, in: scratch, now: now)
+        let freshLog = try create("thaw_2026-01-10_00-00-00_2.log", daysAgo: 0.1, in: scratch, now: now)
+        let personal = try create("other.log", daysAgo: 10, in: scratch, now: now)
         let folder = scratch.appendingPathComponent("thaw_2026-01-01_00-00-01.log", isDirectory: true)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
         try FileManager.default.setAttributes([.creationDate: now.addingTimeInterval(-10 * 86400)], ofItemAtPath: folder.path)
-        let expiredDump = try create("item-dump-old.json", daysAgo: 5)
+        let expiredDump = try create("item-dump-old.json", daysAgo: 5, in: scratch, now: now)
         var recentDumps: [URL] = []
         for idx in 1 ... 6 {
-            recentDumps.append(try create("item-dump-recent-\(idx).json", daysAgo: Double(idx) * 0.05))
+            recentDumps.append(try create("item-dump-recent-\(idx).json", daysAgo: Double(idx) * 0.05, in: scratch, now: now))
         }
 
         let logger = DiagnosticLogger(forTestingLogDirectory: scratch)

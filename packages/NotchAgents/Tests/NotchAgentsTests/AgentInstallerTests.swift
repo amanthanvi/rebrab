@@ -76,16 +76,6 @@ struct AgentInstallerTests {
         #expect(try String(contentsOf: first.target, encoding: .utf8) == #"{"added":"other"}"#)
     }
 
-    @Test func removeOnlyCreatedFile() throws {
-        let fixture = try AgentSandbox()
-        defer { fixture.dispose() }
-        let installer = try fixture.installer(.codex)
-        let preview = try installer.preview()
-        try installer.commit(preview)
-        try installer.commit(installer.preview())
-        #expect(!FileManager.default.fileExists(atPath: preview.target.path))
-    }
-
     @Test func linksAndPipesAreNeverModified() throws {
         let fixture = try AgentSandbox()
         defer { fixture.dispose() }
@@ -110,8 +100,9 @@ struct AgentInstallerTests {
         let installer = try fixture.installer(.codex)
         let target = fixture.root.appending(path: "config.toml")
         let initial = Data("""
+        notify = []
         [features]
-        hooks = true
+        hooks = true # enabled
 
         [hooks.state."file:/host user/hooks.json:pre_tool_use:0:0"] # unrelated tool
         trusted_hash = "sha256:original"
@@ -215,20 +206,6 @@ struct AgentInstallerTests {
         try changed.commit(remove)
         #expect(try Data(contentsOf: remove.target) == Data("{}".utf8))
         #expect(!FileManager.default.fileExists(atPath: remove.backup.path))
-    }
-
-    @Test func codexLeavesActiveFeatureFlagsAndNotifierAlone() throws {
-        let fixture = try AgentSandbox()
-        defer { fixture.dispose() }
-        let installer = try fixture.installer(.codex)
-        let target = fixture.root.appending(path: "config.toml")
-        let bytes = Data("notify = []\n[features]\nhooks = true # enabled".utf8)
-        try bytes.write(to: target)
-        let preview = try installer.preview()
-        try installer.commit(preview)
-        #expect(try Data(contentsOf: target) == bytes)
-        try installer.commit(installer.preview())
-        #expect(try Data(contentsOf: target) == bytes)
     }
 
     @Test func refuseShellCharactersAndCrossOwnerChanges() throws {

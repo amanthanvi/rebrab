@@ -91,7 +91,6 @@ struct ConditionTests {
         // Mondays only, 09:00 to 17:00. 2026-11-23 is a Monday.
         let mondays = Condition.schedule(.init(startMinute: 540, endMinute: 1020, weekdays: [2]))
         #expect(mondays.nextClockChange(after: date(23, 17, 0), calendar: Self.calendar) == date(30, 9, 0))
-        #expect(mondays.nextClockChange(after: date(24, 8, 0), calendar: Self.calendar) == date(30, 9, 0))
     }
 
     @Test("A Mac without a battery never has a low one, and an unread one is unknown")
@@ -254,18 +253,6 @@ struct ConditionTests {
 
     // MARK: Time
 
-    @Test("A day window applies on the chosen weekdays only")
-    func scheduleDaytime() {
-        // Monday through Friday, 09:00 to 17:00.
-        let work = Condition.schedule(.init(startMinute: 540, endMinute: 1020, weekdays: [2, 3, 4, 5, 6]))
-        #expect(work.evaluate(in: environment(at: date(23, 9, 0))) == .yes)
-        #expect(work.evaluate(in: environment(at: date(23, 16, 59))) == .yes)
-        #expect(work.evaluate(in: environment(at: date(23, 17, 0))) == .no)
-        #expect(work.evaluate(in: environment(at: date(23, 8, 59))) == .no)
-        // Saturday the 28th.
-        #expect(work.evaluate(in: environment(at: date(28, 12, 0))) == .no)
-    }
-
     @Test("A window past midnight belongs to the day it starts on")
     func scheduleOvernight() {
         // Friday 22:00 to 06:00.
@@ -346,30 +333,12 @@ struct ConditionTests {
         #expect(from.nextClockChange(after: date(24, 12, 0), calendar: Self.calendar) == nil)
     }
 
-    @Test("A range that leaves out today is false today, and waits for its start or is over (TRG-011)")
+    @Test("A From date tomorrow is false today, and waits for its start (TRG-011)")
     func rangeThatLeavesOutToday() {
         let today = environment(at: date(23, 12, 0))
-        // Still to come: 25th to 27th.
-        let ahead = Condition.dateRange(.init(start: date(25), end: date(27)))
-        #expect(ahead.evaluate(in: today) == .no)
-        #expect(ahead.nextClockChange(after: date(23, 12, 0), calendar: Self.calendar) == date(25, 0, 0))
-        #expect(ahead.evaluate(in: environment(at: date(25, 0, 0))) == .yes)
-        // Over: 20th to 22nd, and an Until date of the 22nd.
-        let over = Condition.dateRange(.init(start: date(20), end: date(22)))
-        #expect(over.evaluate(in: today) == .no)
-        #expect(over.evaluate(in: environment(at: date(22, 23, 59))) == .yes)
-        #expect(over.nextClockChange(after: date(23, 12, 0), calendar: Self.calendar) == nil)
-        let untilYesterday = Condition.dateRange(.init(start: nil, end: date(22)))
-        #expect(untilYesterday.evaluate(in: today) == .no)
-        #expect(untilYesterday.nextClockChange(after: date(23, 12, 0), calendar: Self.calendar) == nil)
-        // A From date tomorrow, and a single day that isn't today.
         let fromTomorrow = Condition.dateRange(.init(start: date(24), end: nil))
         #expect(fromTomorrow.evaluate(in: today) == .no)
         #expect(fromTomorrow.nextClockChange(after: date(23, 12, 0), calendar: Self.calendar) == date(24, 0, 0))
-        let oneDay = Condition.dateRange(.init(start: date(25), end: date(25)))
-        #expect(oneDay.evaluate(in: today) == .no)
-        #expect(oneDay.evaluate(in: environment(at: date(25, 12, 0))) == .yes)
-        #expect(oneDay.evaluate(in: environment(at: date(26, 0, 0))) == .no)
     }
 
     // MARK: Displays

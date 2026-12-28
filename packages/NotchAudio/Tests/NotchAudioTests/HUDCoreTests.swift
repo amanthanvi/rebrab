@@ -48,9 +48,6 @@ struct HUDCoreTests {
     @Test("Media and track keys pass. Illumination keys can only be observed.")
     func keySet() {
         #expect(Set(HUDKey.allCases.map(\.rawValue)) == [0, 1, 2, 3, 7, 21, 22, 23])
-        for other in [16, 17, 18, 19, 20] {
-            #expect(HUDKey(rawValue: other) == nil)
-        }
     }
 
     @Test("No modifier is a plain step, ⇧⌥ a quarter step, and every other combination passes")

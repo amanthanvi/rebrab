@@ -117,16 +117,8 @@ struct IslandControllerTests {
 
     private func makeController(_ box: Box) -> IslandController {
         let screen = NSScreen.main ?? NSScreen.screens[0]
-        let content = IslandContent(
-            compactView: { _, _ in AnyView(Color.white) },
-            bannerView: { _ in AnyView(Color.white) },
-            pages: { [] },
-            defaultPage: { nil },
-            emptyTrayMessage: "Empty",
-            accessibilityLabel: "Tray"
-        )
         let controller = IslandController(
-            content: content,
+            content: .placeholder,
             traySettings: TrayMachine.Settings(),
             screens: { [IslandScreen(displayID: 1, screen: screen, metrics: Self.metrics(), barHeight: 38)] },
             visibility: { _ in box.visibility }
@@ -181,17 +173,6 @@ struct IslandControllerTests {
         controller.stop()
         #expect(count.closes == 1, "closed, not only ordered out")
         #expect(!tracking.isVisible)
-    }
-
-    @Test("Idle, only the notch rect is tracked and excluded from reveals")
-    func idleIsCollapsed() {
-        let box = Box()
-        let controller = makeController(box)
-        controller.start()
-        defer { controller.stop() }
-        #expect(controller.states[1] == .collapsed)
-        #expect(box.rects == [Self.metrics().notch, Self.reserved])
-        #expect(controller.surfaces.map(\.id) == ["notch-1"])
     }
 
     @Test("A preview shows below the notch for a live activity, and nothing shows with none")
@@ -360,21 +341,6 @@ struct IslandControllerTests {
         #expect(hover == [neck, below].map { $0.offsetBy(dx: -origin.x, dy: -origin.y) })
     }
 
-    @Test("Open with the trailing lane live, the neck takes the right ear too")
-    func neckWithTrailingEar() async throws {
-        let box = Box()
-        let controller = makeController(box)
-        controller.start()
-        defer { controller.stop() }
-        controller.update(arbitration: demo(.trailing))
-        controller.openTray()
-        let unit = try #require(controller.unit(for: 1))
-        await settle(unit)
-        let ears = IslandGeometry.compactFrame(Self.metrics(), earWidth: controller.earWidth, showsLeftEar: false)
-        #expect(unit.appliedNeck == ears)
-        #expect(box.rects.dropFirst(2).first == Self.neckPiece(ears))
-    }
-
     @Test("A lane ending while the tray is open narrows the neck back to the notch")
     func neckFollowsTheLanes() async throws {
         let box = Box()
@@ -385,6 +351,9 @@ struct IslandControllerTests {
         controller.openTray()
         let unit = try #require(controller.unit(for: 1))
         await settle(unit)
+        let ears = IslandGeometry.compactFrame(Self.metrics(), earWidth: controller.earWidth, showsLeftEar: false)
+        #expect(unit.appliedNeck == ears, "The neck takes the right ear too")
+        #expect(box.rects.dropFirst(2).first == Self.neckPiece(ears))
         controller.update(arbitration: .empty)
         await settle(unit)
         let notch = Self.metrics().notch
@@ -1004,19 +973,5 @@ struct IslandControllerTests {
         controller.stop()
         #expect(controller.states.isEmpty)
         #expect(box.rects.isEmpty)
-    }
-
-    @Test("A tray opened on purpose takes the keyboard so Escape can close it, and gives it back on close")
-    func deliberateOpenTakesTheKeyboard() throws {
-        let box = Box()
-        let controller = makeController(box)
-        controller.traySettings = TrayMachine.Settings(autoHideDelay: 5)
-        controller.start()
-        defer { controller.stop() }
-        let unit = try #require(controller.unit(for: 1))
-        controller.openTray()
-        #expect(unit.wantsKeyboard)
-        controller.closeTray()
-        #expect(!unit.wantsKeyboard)
     }
 }

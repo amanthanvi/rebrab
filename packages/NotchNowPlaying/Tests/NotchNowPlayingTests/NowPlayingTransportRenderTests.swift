@@ -101,23 +101,6 @@ struct NowPlayingTransportRenderTests {
         #expect(!rendered.next.isEnabled)
     }
 
-    @Test func theRenderedAutomationDenialNamesTheAppAndShowsItsSettingsLink() throws {
-        let harness = ControllerHarness()
-        harness.running = [.spotify]
-        harness.statuses[.automation(bundleIdentifier: ScriptedPlayer.spotify.bundleIdentifier)] = .denied
-        let controller = harness.controller(adapter: false)
-        controller.start()
-        defer { controller.stop() }
-        let host = hosted(NowPlayingTransport(controller: controller))
-        let rendered = try #require(transportView(in: host))
-        #expect(!rendered.caption.isHidden)
-        #expect(rendered.caption.stringValue == "Automation for Spotify is off, so the controls can't reach it.")
-        #expect(!rendered.permissionLink.isHidden)
-        #expect(rendered.permissionLink.title == "Turn it on")
-        #expect(rendered.permissionLink.accessibilityURL() == NowPlayingTrayView.automationSettings)
-        #expect(harness.requests.isEmpty)
-    }
-
     @Test func theRenderedSliderNamesTheDestinationAndReflectsAvailability() throws {
         let harness = ControllerHarness()
         harness.running = [.spotify]
@@ -284,7 +267,9 @@ extension NowPlayingTransportRenderTests {
         let cell = try #require(caption.cell)
         let measured = cell.cellSize(forBounds: CGRect(x: 0, y: 0, width: caption.bounds.width, height: 1000))
         #expect(measured.height <= caption.bounds.height)
+        #expect(!caption.isHidden)
         #expect(transport.caption.stringValue.contains("Spotify"))
+        #expect(caption.stringValue.contains("is off") == denied)
         let parts: [NSView] = [transport.previous, transport.playPause, transport.next, transport.caption, transport.permissionLink]
         for part in parts where !part.isHidden {
             let frame = part.convert(part.bounds, to: host)

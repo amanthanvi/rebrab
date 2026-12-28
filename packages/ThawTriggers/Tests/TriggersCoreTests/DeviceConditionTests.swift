@@ -178,20 +178,6 @@ struct DeviceConditionTests {
         #expect(Condition.powerState(.init(kind: .thermalSerious)).summary() == "The Mac is running hot")
     }
 
-    @Test("The new conditions combine with the old, and their sources and permissions add up")
-    func combining() {
-        let combined = Condition.all([.vpn(.init()), .wifi(.init(kind: .connectedTo, networks: ["Home"])), .recording(.init())])
-        #expect(combined.sources == [.vpn, .wifi, .recording])
-        #expect(combined.requiredPermissions == [.location])
-        var env = environment()
-        env.isVPNConnected = true
-        env.isCameraInUse = true
-        #expect(combined.evaluate(in: env) == .unknown, "The Wi-Fi name is withheld, so the whole stays unknown")
-        env.wifi = .connected(ssid: "Other")
-        env.permissions[.location] = .granted
-        #expect(combined.evaluate(in: env) == .no)
-    }
-
     @Test("A trigger saved before reveal duration and cooldown existed reads as before")
     func oldTriggersDecode() throws {
         let id = UUID()

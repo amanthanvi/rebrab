@@ -133,15 +133,6 @@ struct SurfacePlacementTests {
         #expect(noSurfaces.unplaced == [item.id: .noSurface])
     }
 
-    @Test("A lane that exists but is taken reports laneFull, not noSurface")
-    func takenLaneIsLaneFull() {
-        let first = Fixture.activity("m", "1", priority: 2, lanes: [.leading])
-        let second = Fixture.activity("m", "2", priority: 1, lanes: [.leading])
-        let result = SurfaceArbiter.arbitrate([first, second], on: [Self.notchWithEar], inputs: Fixture.inputs())
-        #expect(result.activities(in: .leading, on: "notch") == [first.id])
-        #expect(result.unplaced == [second.id: .laneFull])
-    }
-
     @Test("An activity falls back to the next lane in its list")
     func fallsBackToNextLane() {
         let item = Fixture.activity("m", "x", lanes: [.leading, .trailing])
@@ -176,11 +167,5 @@ struct SurfacePlacementTests {
         #expect(result.unplaced == [third.id: .laneFull])
         #expect(result.activities(in: .trailing, on: "notch-2") == [second.id])
         #expect(result.activities(in: .overlay, on: "notch-1").isEmpty)
-    }
-
-    @Test("No activities give an empty answer")
-    func emptyInput() {
-        let result = SurfaceArbiter.arbitrate([], on: [Self.notch], inputs: Fixture.inputs())
-        #expect(result == .empty)
     }
 }

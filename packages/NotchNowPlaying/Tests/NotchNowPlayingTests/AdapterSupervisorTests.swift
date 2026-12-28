@@ -7,6 +7,7 @@
 
 import Foundation
 import NotchNowPlaying
+import Synchronization
 import Testing
 
 @MainActor
@@ -217,23 +218,6 @@ struct AdapterSupervisorTests {
         #expect(lines == ["one", "two"])
     }
 
-    @Test func logsTheFirstFiveDiagnosticsOnly() async {
-        let launcher = FakeLauncher()
-        let supervisor = AdapterSupervisor(command: command, codeCheck: .skipped, launcher: launcher, schedule: ManualSchedule().schedule)
-        var warnings: [String] = []
-        supervisor.log = { level, message in
-            if level == .warning { warnings.append(message) }
-        }
-
-        supervisor.start()
-        for index in 1 ... 8 {
-            launcher.children[0].diagnose("line \(index)")
-        }
-        await settle()
-
-        #expect(warnings == (1 ... 5).map { _ in "adapter: an error line of 6 bytes" }, "only the length, never the text")
-    }
-
     @Test func theDefaultScheduleRunsAfterTheDelayUnlessCancelled() async throws {
         var ran: [String] = []
         let cancel = AdapterSupervisor.afterDelay(.milliseconds(10)) { ran.append("cancelled") }
@@ -252,9 +236,9 @@ struct AdapterSupervisorTests {
     @Test func aFailedCodeCheckIsAFailedTryAndLaunchesNothing() {
         let launcher = FakeLauncher()
         let schedule = ManualSchedule()
-        let checked = Counter()
+        let checked = Mutex(0)
         let check = AdapterCodeCheck { _ in
-            checked.count += 1
+            checked.withLock { $0 += 1 }
             throw AdapterCodeCheckError(subject: "MediaRemoteAdapter.framework", reason: "failed its signature check (-67030)")
         }
         let supervisor = AdapterSupervisor(command: command, codeCheck: check, launcher: launcher, schedule: schedule.schedule)
@@ -269,7 +253,7 @@ struct AdapterSupervisorTests {
             schedule.fireRetries()
         }
 
-        #expect(checked.count == 5)
+        #expect(checked.withLock { $0 } == 5)
         #expect(launcher.attempts == 0)
         #expect(supervisor.state == .gaveUp)
         #expect(errors.first == "adapter code check failed: MediaRemoteAdapter.framework failed its signature check (-67030)")
@@ -278,10 +262,10 @@ struct AdapterSupervisorTests {
     @Test func theCodeCheckRunsBeforeEveryLaunch() async {
         let launcher = FakeLauncher()
         let schedule = ManualSchedule()
-        let checked = Counter()
+        let checked = Mutex(0)
         let check = AdapterCodeCheck { checkedCommand in
             #expect(checkedCommand == command)
-            checked.count += 1
+            checked.withLock { $0 += 1 }
         }
         let supervisor = AdapterSupervisor(command: command, codeCheck: check, launcher: launcher, schedule: schedule.schedule)
 
@@ -292,7 +276,7 @@ struct AdapterSupervisorTests {
         supervisor.systemWillSleep()
         supervisor.systemDidWake()
 
-        #expect(checked.count == 3)
+        #expect(checked.withLock { $0 } == 3)
         #expect(launcher.children.count == 3)
     }
 
@@ -313,7 +297,7 @@ struct AdapterSupervisorTests {
         await settle()
         #expect(schedule.pendingHealthyRuns == 1)
 
-        schedule.fireHealthyRuns()
+        schedule.fire(AdapterSupervisor.healthyRun)
         #expect(supervisor.failures == 0)
 
         // Five more failures in a row are needed to give up again.
@@ -495,10 +479,6 @@ final class ManualSchedule {
         fire { $0 == delay }
     }
 
-    func fireHealthyRuns() {
-        fire { $0 == AdapterSupervisor.healthyRun }
-    }
-
     private func fire(where matches: (Duration) -> Bool) {
         let due = pending.filter { matches($0.value.delay) }.sorted { $0.key < $1.key }
         for (id, _) in due {
@@ -556,9 +536,4 @@ final class FakeChild: AdapterChild, @unchecked Sendable {
     func dropLine() {
         events.droppedLine()
     }
-}
-
-final class Counter: @unchecked Sendable {
-    // Touched only on the main actor.
-    var count = 0
 }

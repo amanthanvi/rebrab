@@ -140,7 +140,6 @@ final class StubLocation: WeatherLocationSource {
 final class ManualTimer {
     private(set) var delays: [TimeInterval] = []
     private var action: (@MainActor () -> Void)?
-    private(set) var cancels = 0
 
     var isSet: Bool { action != nil }
 
@@ -149,7 +148,6 @@ final class ManualTimer {
         self.action = action
         return { [weak self] in
             MainActor.assumeIsolated {
-                self?.cancels += 1
                 self?.action = nil
             }
         }

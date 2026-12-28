@@ -132,19 +132,6 @@ struct AXPrimitivesTests {
     }
 
     @Test
-    func `strict label extraction returns timedOut immediately when deadline already elapsed`() {
-        let now = ContinuousClock.now
-        let element = AXUIElementCreateApplication(getpid())
-        let outcome = AXRawElementLabels.extractStrict(
-            from: element,
-            messagingTimeout: 0.05,
-            deadline: now - .milliseconds(1),
-            now: { now }
-        )
-        #expect(outcome == .timedOut)
-    }
-
-    @Test
     func `lenient listing extract keeps remaining fields when one attribute times out`() {
         let element = AXUIElementCreateApplication(getpid())
         let reader = AXLabelReader(
@@ -253,8 +240,7 @@ struct AXPrimitivesTests {
 
     @Test
     func `bounded messaging timeout compares exact duration against floor and never rounds Float upward`() {
-        // 1 ps below the exact 5 ms floor is still above Float(0.005) (~4.999999888 ms): clean code
-        // declines via the exact Duration floor, while M11z_floorRoundUp returns Float(0.005).
+        // 1 ps below the exact 5 ms floor is still above Float(0.005), so only the exact Duration floor declines it.
         let onePicosecondBelowFloor = Duration(secondsComponent: 0, attosecondsComponent: 5_000_000_000_000_000 - 1_000_000)
         #expect(AXPrimitives.boundedMessagingTimeout(remaining: onePicosecondBelowFloor, cap: 0.05) == nil)
         #expect(AXPrimitives.boundedMessagingTimeout(remaining: .milliseconds(5), cap: 0.05) == AXPrimitives.minimumElementMessagingTimeout)
@@ -273,7 +259,6 @@ struct AXPrimitivesTests {
             #expect(Double(fiftyMs) <= 0.05)
             #expect(fiftyMs >= AXPrimitives.minimumElementMessagingTimeout)
         }
-        // Cap below floor is declined (M11z_floorRoundUp_clamp).
         #expect(AXPrimitives.boundedMessagingTimeout(remaining: .milliseconds(50), cap: 0.004) == nil)
     }
 

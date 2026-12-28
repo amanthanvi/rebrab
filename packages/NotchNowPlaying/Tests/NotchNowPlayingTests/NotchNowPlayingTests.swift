@@ -46,7 +46,6 @@ struct NowPlayingModuleTests {
         #expect(recorder.ended.isEmpty)
         #expect(recorder.permissionRequests.isEmpty)
         #expect(recorder.networkReads == 0)
-        module.stop()
     }
 
     @Test func theTrackBannerIsOffAndHidingWhilePausedOnByDefault() throws {
@@ -63,7 +62,6 @@ struct NowPlayingModuleTests {
         recorder.store.set(true, forKey: "Notch.nowPlaying.showsTrackBanner")
         try module.start(context: recorder.context)
         #expect(module.controller?.showsTrackBanner == true, "a user who turns it on keeps it")
-        module.stop()
     }
 
     @Test func savingASettingStoresOnlyThatKey() throws {
@@ -76,16 +74,8 @@ struct NowPlayingModuleTests {
         #expect(recorder.store.object(forKey: "Notch.nowPlaying.showsTrackBanner") == nil, "the banner keeps following its default")
     }
 
-    @Test func theDefaultModuleFindsNoAdapterOutsideTheApp() throws {
-        let recorder = try ContextRecorder(module: "nowPlaying")
-        defer { recorder.tearDown() }
-        let module = isolatedModule(adapter: { AdapterCommand.stream(options: ["--micros"]).map { AdapterSupervisor(command: $0, codeCheck: .skipped) } })
-
-        try module.start(context: recorder.context)
-        defer { module.stop() }
-
-        #expect(module.adapter == nil)
-        module.stop()
+    @Test func noStreamCommandOutsideTheApp() {
+        #expect(AdapterCommand.stream() == nil)
     }
 
     @Test func creatingTheModuleStartsNoAdapter() {
@@ -135,7 +125,6 @@ struct NowPlayingModuleTests {
         defer { module.stop() }
 
         #expect(recorder.logs.contains { $0.level == .error && $0.message.hasPrefix("adapter didn't start") })
-        module.stop()
     }
 
     @Test func aSkippedCodeCheckIsLogged() throws {
@@ -151,7 +140,6 @@ struct NowPlayingModuleTests {
         defer { module.stop() }
 
         #expect(recorder.logs.contains { $0.level == .warning && $0.message.contains("code check is skipped") })
-        module.stop()
     }
 
     @Test func sleepAndWakeNotificationsStopAndRestartTheAdapterUntilStop() async throws {

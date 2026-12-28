@@ -269,8 +269,8 @@ struct NowPlayingTargetTests {
         #expect(harness.scripted.sent.map(\.0) == expected)
     }
 
-    @Test func queuedSeekRechecksTheTrackAtDispatch() async throws {
-        let harness = ControllerHarness()
+    /// A started controller on a first payload, whose adapter sends wait on the gate; every run is recorded.
+    private func controllerHoldingSends(_ harness: ControllerHarness) async -> (gate: Gate, controller: NowPlayingController) {
         let gate = Gate()
         var services = harness.services
         services.runAdapter = { args in
@@ -280,8 +280,14 @@ struct NowPlayingTargetTests {
         }
         let controller = NowPlayingController(adapter: harness.supervisor(), services: services)
         controller.start()
-        defer { controller.stop() }
         await harness.emit(samplePayload())
+        return (gate, controller)
+    }
+
+    @Test func queuedSeekRechecksTheTrackAtDispatch() async throws {
+        let harness = ControllerHarness()
+        let (gate, controller) = await controllerHoldingSends(harness)
+        defer { controller.stop() }
         let handoff = Task { await controller.nextTrack() }
         while gate.entered == 0 { await Task.yield() }
         let target = try #require(controller.currentSeekTarget)
@@ -295,17 +301,8 @@ struct NowPlayingTargetTests {
 
     @Test func anOldSeekSubmittedLastCannotReplaceTheCurrentSeek() async throws {
         let harness = ControllerHarness()
-        let gate = Gate()
-        var services = harness.services
-        services.runAdapter = { args in
-            harness.adapterRuns.append(args)
-            if args.first == "send" { await gate.wait() }
-            return .exited(0)
-        }
-        let controller = NowPlayingController(adapter: harness.supervisor(), services: services)
-        controller.start()
+        let (gate, controller) = await controllerHoldingSends(harness)
         defer { controller.stop() }
-        await harness.emit(samplePayload())
         let old = try #require(controller.currentSeekTarget)
         let handoff = Task.immediate { await controller.nextTrack() }
         #expect(await gate.entersBeforeTimeout())
@@ -313,8 +310,12 @@ struct NowPlayingTargetTests {
         let current = Task.immediate { await controller.seek(to: 71) }
         #expect(controller.commands.waitingCount == 1)
         let stale = Task.immediate { await controller.seek(to: 20, for: old) }
+        let otherRoute = NowPlayingPress(route: .scripted, player: .music, instance: nil, session: controller.currentPress.session)
+        let wrong = Task.immediate {
+            await controller.seek(to: 20, for: NowPlayingSeekTarget(press: otherRoute, revision: controller.playbackRevision))
+        }
         gate.open()
-        _ = await (handoff.value, current.value, stale.value)
+        _ = await (handoff.value, current.value, stale.value, wrong.value)
         #expect(harness.adapterRuns == [["send", "4"], ["seek", "71000000"]])
     }
 

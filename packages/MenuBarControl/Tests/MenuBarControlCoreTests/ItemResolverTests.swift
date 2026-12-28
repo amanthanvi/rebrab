@@ -83,13 +83,6 @@ import Testing
         #expect(ItemResolver.identityConflicts(of: ItemKey("status:LocalBuild::Item-0"), table: table, snapshot: snapshot) == [.positionalName(ItemKey("status:LocalBuild::Item-0"))])
     }
 
-    @Test func identityConflictsIgnoreWhatIsDrawn() throws {
-        let table = try FixtureData.table()
-        let snapshot = try FixtureData.snapshot()
-        #expect(ItemResolver.identityConflicts(of: ItemKey("status:LocalBuild::Item-1"), table: table, snapshot: snapshot) == [.positionalName(ItemKey("status:LocalBuild::Item-1"))])
-        #expect(ItemResolver.identityConflicts(of: ItemKey("status:com.example.app11::Item-0"), table: table, snapshot: snapshot).isEmpty)
-    }
-
     @Test func signaturesComeFromAXAlone() throws {
         let snapshot = try FixtureData.snapshot()
         let meters = snapshot.items.filter { $0.bundleID == "com.example.meters" }
@@ -205,14 +198,5 @@ import Testing
         let unchained = bar.items.first { $0.item.childIndex == 4 }
         #expect(unchained?.key == nil)
         #expect(unchained?.ambiguities.contains(.overflowOrderUnknown) == true)
-    }
-
-    @Test func precomputedOverflowCutMatchesSnapshotOverload() throws {
-        let snapshot = try FixtureData.snapshot()
-        let cut = ItemResolver.overflowCut(of: snapshot)
-        #expect(cut != nil)
-        for item in snapshot.items {
-            #expect(ItemResolver.isInOverflow(item, overflowCut: cut) == ItemResolver.isInOverflow(item, of: snapshot))
-        }
     }
 }

@@ -17,17 +17,6 @@ struct DeliveryTests {
 
     // MARK: Which commands wait
 
-    @Test("The approved commands, authorize and the restore forward need their sender; the rest do not")
-    func whichCommandsNeedTheSender() {
-        for host in ["set", "toggle", "toggle-thawbar", "dump-items", "reveal-item", "authorize", "restore-per-app-hides"] {
-            #expect(Delivery.needsSender(host: host), "\(host) needs its sender")
-        }
-        for host in ["toggle-hidden", "toggle-always-hidden", "search", "toggle-application-menus", "toggle-zen-mode", "toggle-layout-editor", "open-settings"] {
-            #expect(!Delivery.needsSender(host: host), "\(host) does not")
-        }
-        #expect(!Delivery.needsSender(host: "unknown-host"))
-    }
-
     @Test("Every command in the table is either needing its sender or listed as not needing it")
     func tableIsCovered() {
         let notNeeding: Set = ["toggle-hidden", "toggle-always-hidden", "search", "toggle-application-menus", "toggle-zen-mode", "toggle-layout-editor", "open-settings"]

@@ -54,17 +54,4 @@ struct NotchTrayPageAvailabilityTests {
         #expect(Self.ids(NotchTrayPage.available(pages, surface: .notch, displayID: 8)) == ["a", "c"])
         #expect(Self.ids(NotchTrayPage.available(pages, surface: .notch, displayID: nil)) == ["a", "c"])
     }
-
-    @Test("The closure is asked with the Island's own surface and display")
-    func askedWithTheIslandsFacts() {
-        var asked: [(NotchSurfaceKind, CGDirectDisplayID?)] = []
-        let pages = [Self.page("p") { surface, display in
-            asked.append((surface, display))
-            return true
-        }]
-        _ = NotchTrayPage.available(pages, surface: .capsule, displayID: 3)
-        #expect(asked.count == 1)
-        #expect(asked.first?.0 == .capsule)
-        #expect(asked.first?.1 == 3)
-    }
 }

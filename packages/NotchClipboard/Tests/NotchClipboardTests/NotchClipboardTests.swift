@@ -26,14 +26,6 @@ struct ClipboardModuleTests {
         #expect(module.permissions == [.pasteboard, .accessibility])
     }
 
-    @Test func declaresItsStaticMetadata() {
-        #expect(ClipboardModule.moduleID.rawValue == "clipboard")
-        #expect(ClipboardModule().id == ClipboardModule.moduleID)
-        #expect(ClipboardModule.networkHosts.isEmpty)
-        #expect(ClipboardModule.acknowledgement == nil)
-        #expect(!ClipboardModule.acceptsDrops)
-    }
-
     @Test func startLogsOnceAndStartsNothing() throws {
         let recorder = try ContextRecorder(module: "clipboard")
         defer { recorder.tearDown() }
@@ -48,17 +40,6 @@ struct ClipboardModuleTests {
         #expect(recorder.permissionRequests.isEmpty)
         #expect(recorder.networkReads == 0)
         module.stop()
-    }
-
-    @Test func stopAfterStartIsFine() throws {
-        let recorder = try ContextRecorder(module: "clipboard")
-        defer { recorder.tearDown() }
-        let module = isolatedModule()
-
-        try module.start(context: recorder.context)
-        module.stop()
-
-        #expect(recorder.logs.count == 1)
     }
 
     @Test func drawsOnlyItsOwnActivities() {

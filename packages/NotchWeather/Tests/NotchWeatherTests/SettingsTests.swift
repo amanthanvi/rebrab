@@ -60,6 +60,7 @@ struct SettingsTests {
         recorder.context.defaults.set(Data(bad.utf8), forKey: WeatherSetting.away.rawValue)
         let read = WeatherSettings(reading: recorder.context.defaults)
         #expect(read.home?.coordinate.latitude == 47.38)
+        #expect(read.home?.coordinate.longitude == 8.54)
         #expect(read.away == nil)
     }
 

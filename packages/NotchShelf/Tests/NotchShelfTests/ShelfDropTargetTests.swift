@@ -16,28 +16,23 @@ import Testing
 struct ShelfDropTargetTests {
     @Test("The notch uses the running shelf's bookmark path and refuses delivery after stop")
     func directDelivery() async throws {
-        let scratch = try Scratch()
-        let recorder = try ContextRecorder(module: "shelf")
-        defer { recorder.tearDown() }
-        let module = ShelfModule(storage: ShelfStorage(folder: scratch.shelf))
-        try module.start(context: recorder.context)
-        defer { module.stop() }
-        let model = try #require(module.model)
-        let target = try #require(module.trayPage?.fileDropTarget)
-        #expect(module.trayPage?.fileDropTarget === target)
-        let original = try scratch.file("sample.txt")
+        let shelf = try RunningShelf()
+        defer { shelf.finish() }
+        let target = try #require(shelf.module.trayPage?.fileDropTarget)
+        #expect(shelf.module.trayPage?.fileDropTarget === target)
+        let original = try shelf.scratch.file("sample.txt")
         let drag = NotchTestDrag()
         try #require(drag.draggingPasteboard.writeObjects([original as NSURL]))
         #expect(target.accepts(drag))
-        #expect(model.addTask == nil)
+        #expect(shelf.model.addTask == nil)
         #expect(target.perform(drag))
-        await model.addTask?.value
-        #expect(model.items.map(\.name) == ["sample.txt"])
-        #expect(model.items.first?.isOwnedCopy == false)
-        #expect(recorder.permissionRequests.isEmpty)
-        module.stop()
-        try module.start(context: recorder.context)
-        #expect(module.trayPage?.fileDropTarget !== target)
+        await shelf.model.addTask?.value
+        #expect(shelf.model.items.map(\.name) == ["sample.txt"])
+        #expect(shelf.model.items.first?.isOwnedCopy == false)
+        #expect(shelf.recorder.permissionRequests.isEmpty)
+        shelf.module.stop()
+        try shelf.module.start(context: shelf.recorder.context)
+        #expect(shelf.module.trayPage?.fileDropTarget !== target)
         #expect(!target.accepts(drag))
         #expect(!target.perform(drag))
         #expect(FileManager.default.fileExists(atPath: original.path))

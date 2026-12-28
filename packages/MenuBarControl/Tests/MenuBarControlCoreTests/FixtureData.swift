@@ -19,6 +19,4 @@ enum FixtureData {
     static func snapshot() throws -> MenuBarSnapshot {
         try JSONDecoder().decode(MenuBarSnapshot.self, from: Data(contentsOf: url("snapshot.json")))
     }
-
-    static func key(_ raw: String) -> ItemKey { ItemKey(raw) }
 }

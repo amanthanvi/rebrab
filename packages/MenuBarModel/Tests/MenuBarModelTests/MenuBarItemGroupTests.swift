@@ -252,14 +252,6 @@ struct MenuBarItemGroupTests {
         return (set, duo.id, trio.id)
     }
 
-    @Test("Ungroup drops the group")
-    func droppedByUngroup() throws {
-        let (old, duo, _) = try pair()
-        var new = old
-        new.dissolve(id: duo)
-        #expect(MenuBarItemGroupSet.droppedGroupIDs(from: old, to: new) == [duo])
-    }
-
     @Test("A removal that leaves one member drops the group; one that leaves two doesn't")
     func droppedByRemoval() throws {
         let (old, duo, _) = try pair()

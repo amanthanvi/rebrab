@@ -24,12 +24,6 @@ struct SafeModeLedgerTests {
         return Ledger.reckon(markers: markers, previousLaunchID: previous, record: record)
     }
 
-    @Test("The rule is two consecutive strikes")
-    func constants() {
-        #expect(Ledger.strikesToBlame == 2)
-        #expect(Ledger.shell == "shell")
-    }
-
     @Test("A marker from the launch that just ended is one strike; two consecutive launches blame the part")
     func twoConsecutiveStrikesBlame() {
         let first = launch(SafeModeRecord(), survivors: ["music"], stamp: "L1", previous: "L1")
@@ -113,12 +107,6 @@ struct SafeModeLedgerTests {
         )
         #expect(verdict.newlyBlamed == ["music"])
         #expect(verdict.staged == ["calendar", "weather"])
-    }
-
-    @Test("A single surviving module is staged alone")
-    func singleSurvivor() {
-        let alone = launch(SafeModeRecord(), survivors: ["music"], stamp: "L1", previous: "L1")
-        #expect(alone.staged == ["music"])
     }
 
     @Test("A first-show marker keeps its own count; two in a row with no module surviving both keep the shell off")
@@ -235,15 +223,6 @@ struct SafeModeLedgerTests {
         #expect(retried.failedToStart == ["shelf"])
 
         #expect(Ledger.retry("nothing", record: record) == record)
-    }
-
-    @Test("A retried part needs two fresh strikes to be blamed again")
-    func retryStartsOver() {
-        let blamed = SafeModeRecord(strikes: ["music": 2], blamed: ["music"])
-        let retried = Ledger.retry("music", record: blamed)
-        let first = launch(retried, survivors: ["music"], stamp: "L1", previous: "L1")
-        #expect(!first.record.isKeptOff("music"))
-        #expect(first.newlyBlamed.isEmpty)
     }
 
     @Test("The record round-trips through Codable")

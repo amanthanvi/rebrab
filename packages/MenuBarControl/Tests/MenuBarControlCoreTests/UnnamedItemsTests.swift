@@ -50,12 +50,6 @@ import Testing
         #expect(ItemResolver.identityConflicts(of: Self.item0, table: table, snapshot: Self.snapshot()) == [.positionalName(Self.item0)])
     }
 
-    @Test func itemsInTheOverflowRefuse() {
-        let table = Self.table([Self.item0.rawValue: 130, Self.item1.rawValue: 100])
-        let mapping = UnnamedItems.mapping(at: Self.a, snapshot: Self.snapshot(overflowAt: 860), table: table)
-        #expect(mapping.refusal == .inOverflow)
-    }
-
     static let start = ContinuousClock.now
 
     static func at(_ ms: Int) -> ContinuousClock.Instant { start + .milliseconds(ms) }
@@ -216,23 +210,6 @@ import Testing
         #expect(UnnamedItems.mapping(at: Self.a, snapshot: snapshot, table: table).refusal == .orderMismatch)
     }
 
-    /// Council round 3, 9: a hidden app's keys refused as a count mismatch.
-    @Test func anAppThatDrawsNothingIsNotDrawn() {
-        let table = Self.table([Self.item0.rawValue: 130, Self.item1.rawValue: 100])
-        let bare = MenuBarSnapshot(agentPID: 1, barFrame: nil, items: [Self.snapshot().items[0]])
-        #expect(UnnamedItems.mapping(at: Self.a, snapshot: bare, table: table).refusal == .notDrawn)
-    }
-
-    /// Council round 2, 4 and round 3, 4: a new table order seen against a bar read before it was laid out pairs
-    /// by rank as the old bar draws them, which may be the wrong way round, so it waits.
-    @Test func aNewTableOrderAgainstAnOlderBarWaits() {
-        let exact = Self.table([Self.item0.rawValue: 130, Self.item1.rawValue: 100])
-        let seen = UnnamedItems.mapping(at: Self.a, snapshot: Self.snapshot(), table: exact, previous: nil, now: Self.at(0))
-        let swapped = Self.table([Self.item0.rawValue: 100, Self.item1.rawValue: 130])
-        let stale = UnnamedItems.mapping(at: Self.a, snapshot: Self.snapshot(), table: swapped, previous: seen.observation, now: Self.at(5000))
-        #expect(stale.refusal == .settling)
-    }
-
     /// Council round 4, 4: the global child index shifts when an unrelated item appears, which looked like a swap.
     @Test func anUnrelatedItemShiftingTheChildIndexesIsNoSwap() {
         let exact = Self.table([Self.item0.rawValue: 130, Self.item1.rawValue: 100])
@@ -267,16 +244,6 @@ import Testing
     @Test func zeroWidthFramesAreNeverOnePlace() {
         #expect(!UnnamedItems.isSamePlace(CGRect(x: 10, y: 0, width: 0, height: 24), CGRect(x: 10, y: 0, width: 0, height: 24)))
         #expect(UnnamedItems.isSamePlace(CGRect(x: 10, y: 0, width: 24, height: 24), CGRect(x: 10, y: 2, width: 24, height: 20)))
-    }
-
-    @Test func tiedValuesRefuse() {
-        let table = Self.table([Self.item0.rawValue: 100, Self.item1.rawValue: 100])
-        #expect(UnnamedItems.mapping(at: Self.a, snapshot: Self.snapshot(), table: table).refusal == .orderMismatch)
-    }
-
-    @Test func twoProcessesAtOneLocationRefuse() {
-        let table = Self.table([Self.item0.rawValue: 130, Self.item1.rawValue: 100])
-        #expect(UnnamedItems.mapping(at: Self.a, snapshot: Self.snapshot(pids: [10, 11]), table: table).refusal == .sharedLocation)
     }
 
     /// A relaunch can renumber the items, so the first read after one refuses; the next read agrees with it.

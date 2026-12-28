@@ -7,7 +7,6 @@
 
 import AppKit
 import NotchCoreUI
-import SwiftUI
 import Testing
 @testable import NotchIsland
 
@@ -65,16 +64,8 @@ struct IslandFeelTests {
     private func makeController(_ box: Box) -> IslandController {
         let metrics = NotchScreenMetrics(screenFrame: Self.frame, notch: Self.notch)
         let screen = NSScreen.main ?? NSScreen.screens[0]
-        let content = IslandContent(
-            compactView: { _, _ in AnyView(Color.white) },
-            bannerView: { _ in nil },
-            pages: { [] },
-            defaultPage: { nil },
-            emptyTrayMessage: "Empty",
-            accessibilityLabel: "Tray"
-        )
         let controller = IslandController(
-            content: content,
+            content: .placeholder,
             traySettings: TrayMachine.Settings(opensOnHover: false),
             screens: { [IslandScreen(displayID: 1, screen: screen, metrics: metrics, barHeight: 38)] },
             visibility: { _ in .shown }

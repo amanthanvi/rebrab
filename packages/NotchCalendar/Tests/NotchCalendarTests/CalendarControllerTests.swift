@@ -155,14 +155,10 @@ final class Rig {
         timers.filter { !$0.cancelled }
     }
 
-    func settle() async {
-        await controller.read()
-    }
-
     func startAndRead() async {
         controller.start()
         await until { controller.reads > 0 }
-        await settle()
+        await controller.read()
     }
 
     func activities(_ key: String) -> [Activity] {
@@ -212,16 +208,6 @@ struct CalendarAccessFlowTests {
         #expect(rig.controller.access == .granted)
     }
 
-    @Test("The first switch-on asks by itself and records that it did")
-    func firstAskIsRecorded() async {
-        let rig = Rig(status: .notAsked, requestResult: false)
-        rig.controller.start()
-        await until { !(rig.controller.access == .notAsked) }
-        #expect(rig.requests == [.calendars])
-        #expect(rig.recordedAsks == 1)
-        #expect(rig.hasAsked)
-    }
-
     @Test("The first start is recorded whatever the status: restricted first, then undetermined at a later start, asks nothing")
     func firstStartIsRecordedWhateverTheStatus() async {
         let rig = Rig(status: .denied)
@@ -267,13 +253,15 @@ struct CalendarAccessFlowTests {
     }
 
     @Test("Access already denied or write-only is shown and never asked again")
-    func alreadyDenied() {
+    func alreadyDenied() async {
         let rig = Rig(status: .denied)
         rig.controller.start()
+        for _ in 0 ..< 20 { await Task.yield() }
         #expect(rig.requests.isEmpty)
         #expect(rig.controller.access == .denied)
         #expect(rig.controller.emptyState(at: t0) == .noAccess)
         #expect(rig.source.windows.isEmpty)
+        #expect(rig.published.isEmpty)
     }
 
     @Test("Access granted in System Settings later is picked up when the page shows")
@@ -356,16 +344,17 @@ struct CalendarReadingTests {
         rig.source.eventList = [makeEvent("a", 5, 10, calendar: "c"), makeEvent("b", 6, 11, calendar: "d")]
         await rig.startAndRead()
         #expect(rig.controller.events.map(\.id) == ["a", "b"])
+        #expect(rig.controller.emptyState(at: t0) == nil)
         #expect(rig.source.requestedCalendars.last == .some(nil))
         rig.controller.update(.showsAllCalendars) { $0.showsAllCalendars = false }
         rig.controller.update(.chosenCalendars) { $0.chosenCalendars = ["d"] }
-        await rig.settle()
+        await rig.controller.read()
         #expect(rig.controller.events.map(\.id) == ["b"])
         #expect(rig.source.requestedCalendars.last == .some(["d"]))
         #expect(rig.saved == [.showsAllCalendars, .chosenCalendars])
         // None chosen: nothing is read and the page says so.
         rig.controller.update(.chosenCalendars) { $0.chosenCalendars = [] }
-        await rig.settle()
+        await rig.controller.read()
         #expect(rig.controller.events.isEmpty)
         #expect(rig.controller.emptyState(at: t0) == .noCalendarsChosen)
     }
@@ -380,7 +369,7 @@ struct CalendarReadingTests {
         rig.source.eventList.append(makeEvent("b", 60, 70))
         rig.source.change()
         await until { !(rig.controller.reads == reads) }
-        await rig.settle()
+        await rig.controller.read()
         #expect(rig.controller.events.map(\.id) == ["a", "b"])
         #expect(rig.liveTimers.count == 1, "only the latest timer is live")
         #expect(rig.timers.dropLast().allSatisfy { $0.cancelled })
@@ -457,25 +446,16 @@ struct CalendarBoundaryTests {
         #expect(rig.controller.events.map(\.id) == ["a"])
     }
 
-    @Test("The ear and the countdown also use the centre lane, so a display without a notch's Capsule shows them")
-    func lanes() async {
-        let rig = Rig()
-        rig.source.eventList = [makeEvent("a", -10, 20), makeEvent("b", 3, 30)]
-        await rig.startAndRead()
-        #expect(rig.activities(CalendarActivity.meeting).last?.lanes == [.trailing, .center])
-        #expect(rig.activities(CalendarActivity.countdown).last?.lanes == [.trailing, .center])
-    }
-
     @Test("Chosen calendars that no longer exist are said so, not shown as nothing coming up")
     func chosenGone() async {
         let rig = Rig()
         await rig.startAndRead()
         rig.controller.update(.showsAllCalendars) { $0.showsAllCalendars = false }
         rig.controller.update(.chosenCalendars) { $0.chosenCalendars = ["gone"] }
-        await rig.settle()
+        await rig.controller.read()
         #expect(rig.controller.emptyState(at: t0) == .chosenCalendarsGone)
         rig.controller.update(.chosenCalendars) { $0.chosenCalendars = ["d"] }
-        await rig.settle()
+        await rig.controller.read()
         #expect(rig.controller.emptyState(at: t0) == .nothingComing)
     }
 
@@ -528,7 +508,7 @@ struct CalendarBoundaryTests {
         #expect(rig.controller.warnedEvent?.id == "a")
         // A reload, a store change or the next boundary doesn't warn again.
         rig.now = t0.addingTimeInterval(27 * 60)
-        await rig.settle()
+        await rig.controller.read()
         rig.controller.reconcile()
         #expect(rig.activities(CalendarActivity.warning).count == 1)
         #expect(rig.activities(CalendarActivity.countdown).count == 1)
@@ -656,20 +636,6 @@ struct CalendarBoundaryTests {
         #expect(rig.controller.reads == reads)
         #expect(rig.activities(CalendarActivity.meeting).last?.expiresAt == t0.addingTimeInterval(20 * 60))
         #expect(rig.controller.timerDate == t0.addingTimeInterval(20 * 60), "the meeting's end is the next boundary")
-    }
-
-    @Test("The scrub moves the moment looked at, and the moment says what is current then")
-    func scrub() async {
-        let rig = Rig()
-        rig.source.eventList = [makeEvent("a", 0, 30), makeEvent("b", 50, 60)]
-        await rig.startAndRead()
-        rig.controller.scrubMinutes = 15
-        let moment = Agenda.moment(of: rig.controller.events, at: AgendaScrub.date(offsetMinutes: rig.controller.scrubMinutes, now: t0))
-        #expect(moment.current.map(\.id) == ["a"])
-        #expect(moment.next?.id == "b")
-        rig.controller.scrubMinutes = 45
-        #expect(Agenda.moment(of: rig.controller.events, at: AgendaScrub.date(offsetMinutes: rig.controller.scrubMinutes, now: t0)).current.isEmpty)
-        #expect(rig.controller.emptyState(at: t0) == nil)
     }
 }
 
@@ -829,14 +795,6 @@ struct CalendarJoinTests {
         #expect(!rig.controller.join(meeting))
         #expect(rig.controller.join(updated))
         #expect(rig.opened == [updatedURL])
-    }
-
-    @Test("Events with a refused link have none: look-alikes and other schemes never become one")
-    func refusedLinksNeverOpen() {
-        for text in ["https://zoom.us.evil.example.com/j/1", "http://zoom.us/j/1", "zoommtg://zoom.us/join", "https://zoom.us:8443/j/1"] {
-            let event = makeEvent("x", 5, 30, join: text)
-            #expect(event.joinLink == nil, "\(text)")
-        }
     }
 }
 

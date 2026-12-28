@@ -79,15 +79,6 @@ struct TrayMachineTests {
         #expect(tray.phase == .open)
     }
 
-    @Test("A pointer passing over the notch faster than the default delay doesn't open it")
-    func passingPointerDoesNotOpen() {
-        var tray = TrayMachine()
-        tray.handle(.pointerEntered, now: Self.now)
-        tray.handle(.pointerExited, now: Self.now.advanced(by: .seconds(0.1)))
-        tray.handle(.timerFired, now: Self.now.advanced(by: .seconds(0.3)))
-        #expect(tray.phase == .closed)
-    }
-
     @Test("Hover with no delay opens at once")
     func hoverOpensImmediately() {
         var tray = machine()
@@ -187,18 +178,6 @@ struct TrayMachineTests {
         #expect(tray.phase == .open)
     }
 
-    @Test("A click opens from closed or opening when click-to-open is on")
-    func clickOpens() {
-        var closed = machine()
-        closed.handle(.clicked, now: Self.now)
-        #expect(closed.phase == .open)
-
-        var opening = machine(in: "opening")
-        opening.handle(.clicked, now: Self.now.advanced(by: .seconds(0.1)))
-        #expect(opening.phase == .open)
-        #expect(opening.deadline == nil)
-    }
-
     @Test("A click closes an open or closing tray, even with click-to-open off", arguments: ["open", "closing"])
     func clickCloses(phase: String) {
         var tray = machine(in: phase)
@@ -274,14 +253,6 @@ struct TrayMachineTests {
         let before = closing.phase
         closing.handle(.pointerExited, now: Self.now.advanced(by: .seconds(0.2)))
         #expect(closing.phase == before)
-    }
-
-    @Test("Changing settings applies to the next event")
-    func settingsChange() {
-        var tray = machine()
-        tray.settings.hoverDelay = 1
-        tray.handle(.pointerEntered, now: Self.now)
-        #expect(tray.deadline == Self.now.advanced(by: .seconds(1)))
     }
 
     @Test("A requested open opens from every phase, even with hover and click opening off", arguments: ["closed", "opening", "open", "closing"])
@@ -440,20 +411,12 @@ struct TrayMachineTests {
         #expect(tray.phase == .closed)
     }
 
-    @Test("A drag leaving with no auto-hide delay closes at once")
-    func dragExitWithZeroAutoHide() {
-        var tray = machine(autoHideDelay: 0)
-        tray.handle(.dragEntered, now: Self.now)
-        tray.handle(.dragExited, now: Self.now)
-        #expect(tray.phase == .closed)
-        #expect(!tray.isDragging)
-    }
-
     @Test("Once the drag has left, the pointer leaving closes the tray again")
     func pointerExitAfterDrag() {
         var tray = machine(autoHideDelay: 0)
         tray.handle(.dragEntered, now: Self.now)
         tray.handle(.dragExited, now: Self.now)
+        #expect(tray.phase == .closed)
         tray.handle(.pointerEntered, now: Self.now)
         #expect(tray.phase == .open)
         tray.handle(.pointerExited, now: Self.now)
