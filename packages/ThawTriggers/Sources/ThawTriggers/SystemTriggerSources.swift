@@ -30,6 +30,7 @@ final class SystemTriggerSources: TriggerSources {
     /// The running list, watched rather than launch and quit notices: macOS posts those for no app with LSUIElement (most menu
     /// bar apps) and no background app, so an app-running trigger on one never saw it start or quit.
     private var runningAppsObservation: NSKeyValueObservation?
+    private let runningApps: RunningAppsReader
     private var focusObservers: [() -> Void] = []
     private var clockTimer: Timer?
     /// The socket queue can have learned of an EOF or a new Zen epoch before the main actor catches up.
@@ -39,9 +40,14 @@ final class SystemTriggerSources: TriggerSources {
     private lazy var devices = DeviceSources(report: { [weak self] change in self?.report?(change) }, spaces: ActiveSpaceWatcher(send: sendToHost))
     private let sendToHost: (URL) -> Void
 
-    /// `sendToHost` sends a rebrab:// request to Rebrab, which asks who sent it.
-    init(hostFocusNotifications: [Notification.Name], sendToHost: @escaping (URL) -> Void) {
+    /// `sendToHost` sends a rebrab:// request to Rebrab, which asks who sent it. A test supplies its own `runningApps`.
+    init(
+        hostFocusNotifications: [Notification.Name],
+        runningApps: RunningAppsReader = RunningAppsReader(),
+        sendToHost: @escaping (URL) -> Void
+    ) {
         self.hostFocusNotifications = hostFocusNotifications
+        self.runningApps = runningApps
         self.sendToHost = sendToHost
         installClockObservers()
     }
@@ -125,6 +131,7 @@ final class SystemTriggerSources: TriggerSources {
         devices.configure(needs.kinds)
         armClock(for: needs.nextClockChange)
         if !needs.kinds.contains(.apps) {
+            runningApps.forget()
             report? {
                 $0.runningApps = nil
                 $0.frontmostApp = nil
@@ -197,7 +204,7 @@ final class SystemTriggerSources: TriggerSources {
 
     private func readApps() {
         guard needs.kinds.contains(.apps) else { return }
-        let running = Set(NSWorkspace.shared.runningApplications.compactMap { $0.isTerminated ? nil : $0.bundleIdentifier })
+        let running = runningApps.bundleIdentifiers()
         let frontmost = NSWorkspace.shared.frontmostApplication?.bundleIdentifier
         report? {
             $0.runningApps = running
