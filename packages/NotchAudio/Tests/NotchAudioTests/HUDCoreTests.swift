@@ -17,7 +17,7 @@ struct HUDCoreTests {
     private static let start = ContinuousClock.now
 
     /// A snapshot that takes every key: admitted, live, permitted, both parts on.
-    private static func ready(at now: ContinuousClock.Instant = start) -> HUDSnapshot {
+    static func ready(at now: ContinuousClock.Instant = start) -> HUDSnapshot {
         var snapshot = HUDSnapshot()
         snapshot.admission = HUDAdmissionSnapshot(display: 1, surface: "notch-1", generation: 1, validUntil: now + .seconds(30), displayIsBuiltIn: true)
         snapshot.permissionsGranted = true

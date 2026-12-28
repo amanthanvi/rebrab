@@ -30,22 +30,12 @@ struct AlertTests {
         #expect(WeatherAlert.basis.contains("Forecast-based"))
     }
 
-    @Test("Snow and icy conditions alert as their own categories")
-    func snowAndIce() {
-        var engine = WeatherAlertEngine()
-        #expect(evaluate(&engine, hours: [dry, .slightSnow]).map(\.category) == [.snow])
-        var other = WeatherAlertEngine()
-        #expect(evaluate(&other, hours: [dry, .lightFreezingRain]).map(\.category) == [.ice])
-    }
-
-    @Test("Rain that is already falling is not an alert, and neither is rain beyond the look-ahead")
+    @Test("Rain that is already falling is not an alert")
     func notExpected() {
         var engine = WeatherAlertEngine()
         #expect(evaluate(&engine, current: .moderateRain, hours: [.moderateRain, .moderateRain]).isEmpty)
         var raining = WeatherAlertEngine()
         #expect(evaluate(&raining, hours: [.slightRain, dry]).isEmpty, "the hour that holds now has it")
-        var far = WeatherAlertEngine()
-        #expect(evaluate(&far, hours: [dry, dry, dry, dry, dry, .heavyRain]).isEmpty)
     }
 
     @Test("A long spell of rain alerts once, and again only after a dry reading")

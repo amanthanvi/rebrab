@@ -8,12 +8,6 @@ import Testing
 @Suite struct ListBackupTests {
     let container = PreferenceContainer.controlCenter(home: "/nonexistent")
 
-    func list(_ allowed: [String: Bool]) -> TrackedApplications {
-        TrackedApplications(pairs: allowed.sorted { $0.key < $1.key }.map { bundleID, isAllowed in
-            .init(key: .dictionary(["bundle": .dictionary(["_0": .string(bundleID)])]), value: .dictionary(["isAllowed": .bool(isAllowed)]))
-        })
-    }
-
     func make(_ allowed: [String: Bool]) throws -> (MenuBarController, InMemoryPreferences, URL) {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent("mbc-backups-\(UUID().uuidString)")
         let preferences = InMemoryPreferences([container: [TrackedApplications.preferenceKey: try list(allowed).plist()]])
@@ -285,12 +279,5 @@ import Testing
         #expect(store.peek() == nil)
         #expect(store.pendingQuarantines().isEmpty, "only a locked load sets a damaged file aside")
         #expect(FileManager.default.fileExists(atPath: store.url.path))
-    }
-
-    @Test func aCurrentJournalStillReads() throws {
-        let (store, directory) = store()
-        defer { try? FileManager.default.removeItem(at: directory) }
-        try store.update { $0.recordTrackedWrite(bundleID: "com.example.a", previous: true, written: false) }
-        #expect(try store.load().perAppHidden == ["com.example.a"])
     }
 }

@@ -11,7 +11,7 @@ import ThawModuleKit
 @testable import WidgetsCore
 
 @MainActor
-private final class FakePublisher: WidgetItemPublishing {
+final class FakePublisher: WidgetItemPublishing {
     struct Call: Equatable {
         var widget: UUID
         var presentation: WidgetPresentation?
@@ -34,7 +34,7 @@ private final class FakePublisher: WidgetItemPublishing {
 }
 
 @MainActor
-private final class FakeReadings: ReadingsProviding {
+final class FakeReadings: ReadingsProviding {
     var readings = SourceReadings()
     var asked: [SourceNeeds] = []
     var stops = 0
@@ -66,7 +66,7 @@ private final class FakeExternal: ExternalValuesProviding {
     func stopAll() { stoppedAll += 1 }
 }
 
-private final class MemoryStore: WidgetLibraryStoring {
+final class MemoryStore: WidgetLibraryStoring {
     var library = WidgetLibrary()
     func load() -> WidgetLibrary { library }
     func save(_ library: WidgetLibrary) { self.library = library }
@@ -403,9 +403,7 @@ struct WidgetEngineTests {
         try await Task.sleep(for: .milliseconds(100))
         #expect(env.createDesktop == .bool(false), "another widget can still show them")
         engine.delete(widgetID: second.id, now: now)
-        for _ in 0 ..< 100 where env.desktopIconsBackup != nil {
-            try await Task.sleep(for: .milliseconds(20))
-        }
+        await eventually { env.desktopIconsBackup == nil }
         #expect(env.createDesktop == nil, "the key was missing before, and is again")
         #expect(env.desktopIconsBackup == nil)
         engine.stop()
@@ -430,9 +428,7 @@ struct WidgetEngineTests {
         // An edit that drops it restores what was there, with its type.
         widget.nodes.removeAll { $0.id == "m" }
         engine.save(widget, now: now)
-        for _ in 0 ..< 100 where env.desktopIconsBackup != nil {
-            try await Task.sleep(for: .milliseconds(20))
-        }
+        await eventually { env.desktopIconsBackup == nil }
         #expect(env.createDesktop == .integer(1))
         #expect(env.desktopIconsBackup == nil)
         engine.stop()

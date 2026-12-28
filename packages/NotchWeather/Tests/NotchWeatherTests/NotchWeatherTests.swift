@@ -9,6 +9,7 @@ import Foundation
 import NotchCoreUI
 import NotchModuleTestSupport
 @testable import NotchWeather
+import Synchronization
 import Testing
 
 @MainActor
@@ -25,8 +26,6 @@ struct WeatherModuleTests {
     }
 
     @Test func declaresItsStaticMetadata() {
-        #expect(WeatherModule.moduleID.rawValue == "weather")
-        #expect(WeatherModule().id == WeatherModule.moduleID)
         #expect(WeatherModule.networkHosts == ["api.open-meteo.com", "geocoding-api.open-meteo.com"])
         #expect(WeatherModule.acknowledgement?.text.contains("Open-Meteo") == true)
         #expect(WeatherModule.acknowledgement?.text.contains("CC BY 4.0") == true)
@@ -92,15 +91,9 @@ struct WeatherModuleTests {
 
     @Test("With the switch on, a stored place is read through the gate, and only to the two hosts")
     func startWithSwitchOn() async throws {
-        final class Hits: @unchecked Sendable {
-            private let lock = NSLock()
-            private var hosts: [String] = []
-            func add(_ host: String) { lock.lock(); hosts.append(host); lock.unlock() }
-            var all: [String] { lock.lock(); defer { lock.unlock() }; return hosts }
-        }
-        let hits = Hits()
+        let hits = Mutex<[String]>([])
         let gate = NotchNetworkGate { request in
-            hits.add(request.url?.host ?? "")
+            hits.withLock { $0.append(request.url?.host ?? "") }
             let response = HTTPURLResponse(url: request.url ?? URL(fileURLWithPath: "/"), statusCode: 200, httpVersion: nil, headerFields: nil)
             return (Data(Fixtures.forecastJSON.utf8), response ?? URLResponse())
         }
@@ -113,7 +106,7 @@ struct WeatherModuleTests {
         try module.start(context: recorder.context)
         for _ in 0 ..< 400 where module.controller?.status != .ready { try await Task.sleep(for: .milliseconds(5)) }
         #expect(module.controller?.status == .ready)
-        #expect(hits.all == ["api.open-meteo.com"])
+        #expect(hits.withLock { $0 } == ["api.open-meteo.com"])
         #expect(recorder.published.contains { $0.id.key == WeatherActivity.conditions })
         module.stop()
         #expect(recorder.ended.contains { $0.key == WeatherActivity.conditions })

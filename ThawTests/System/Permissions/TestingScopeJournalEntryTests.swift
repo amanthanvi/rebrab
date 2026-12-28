@@ -137,9 +137,9 @@ struct TestingScopeJournalEntryTests {
         #expect(try fixture.entry(mechanism, fixture.outside) != nil)
     }
 
-    @Test("The mechanism's replay, run under a scope, restores the fixture and leaves the real app's hide")
-    func mechanismReplayUnderAScope() async throws {
-        let fixture = try TestingScopeRig()
+    @Test("The mechanism's replay, run under a scope, restores the fixture and leaves the real app's hide", arguments: [HidingBackendMode.perApp, .standard])
+    func mechanismReplayUnderAScope(mode: HidingBackendMode) async throws {
+        let fixture = try TestingScopeRig(mode: mode)
         defer { fixture.cleanUp() }
         let mechanism = fixture.rig.makeMechanism()
         let before = try #require(try fixture.entry(mechanism, fixture.outside))

@@ -29,17 +29,14 @@ struct LaunchActionRequestTests {
         .init(widgetID: widgetID, entryID: entry)
     }
 
-    private final class Lines {
-        var all: [String] = []
-    }
-
     private func run(
-        _ entry: String, _ action: WidgetAction?, env: FakeEnvironment, enabled: Bool = true, lines: Lines = Lines()
+        _ entry: String, _ action: WidgetAction?, env: FakeEnvironment, enabled: Bool = true
     ) async -> [String] {
+        var lines: [String] = []
         await LaunchActionRequest.run(
             Self.request(entry), in: Self.library([(entry, action)], enabled: enabled), environment: env
-        ) { lines.all.append($0) }
-        return lines.all
+        ) { lines.append($0) }
+        return lines
     }
 
     // MARK: Reading the argument
@@ -117,18 +114,17 @@ struct LaunchActionRequestTests {
     func nothingToRun() async {
         let env = FakeEnvironment()
         let beep = WidgetAction(kind: WidgetAction.beep, target: "")
-        var lines = Lines()
+        var lines: [String] = []
         await LaunchActionRequest.run(
             .init(widgetID: UUID(), entryID: "e"), in: Self.library([("e", beep)]), environment: env
-        ) { lines.all.append($0) }
-        await LaunchActionRequest.run(Self.request("missing"), in: Self.library([("e", beep)]), environment: env) { lines.all.append($0) }
-        await LaunchActionRequest.run(Self.request("e"), in: Self.library([("e", nil)]), environment: env) { lines.all.append($0) }
-        await LaunchActionRequest.run(Self.request("e"), in: Self.library([("e", beep)], enabled: false), environment: env) { lines.all.append($0) }
+        ) { lines.append($0) }
+        await LaunchActionRequest.run(Self.request("missing"), in: Self.library([("e", beep)]), environment: env) { lines.append($0) }
+        await LaunchActionRequest.run(Self.request("e"), in: Self.library([("e", nil)]), environment: env) { lines.append($0) }
+        await LaunchActionRequest.run(Self.request("e"), in: Self.library([("e", beep)], enabled: false), environment: env) { lines.append($0) }
         #expect(env.calls.isEmpty)
-        #expect(lines.all == [
+        #expect(lines == [
             "not run: no widget with that id", "not run: no menu entry with that id",
             "not run: the entry has no action", "not run: the widget is switched off",
         ])
-        lines = Lines()
     }
 }

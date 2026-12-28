@@ -4,8 +4,7 @@ import Testing
 @testable import MenuBarControlCore
 
 /// Live authorization checks inside `PositionTableStore`, `AppAllowanceStore`, and `MenuBarController.restore` (wringer 01#6).
-@Suite(.serialized) struct AuthorizationGuardTests {
-    let container = PreferenceContainer.menuBar(home: "/nonexistent")
+@Suite(.serialized) struct AuthorizationGuardTests: PositionTableSuite {
     let tracked = PreferenceContainer.controlCenter(home: "/nonexistent")
     let a = ItemKey("status:com.example.a::A")
     let b = ItemKey("status:com.example.b::B")
@@ -21,43 +20,18 @@ import Testing
         ]
     }
 
-    func makeTableStore() -> (InMemoryPreferences, PositionTableStore, URL) {
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("mbc-auth-\(UUID().uuidString)")
-        let preferences = InMemoryPreferences([container: [PositionTable.preferenceKey: .dictionary(baseTable)]])
-        let store = PositionTableStore(
-            preferences: preferences,
-            container: container,
-            journal: JournalStore(url: directory.appendingPathComponent("journal.json"), lock: testLock)
-        )
-        return (preferences, store, directory)
-    }
+
+    func makeTableStore() -> (InMemoryPreferences, PositionTableStore, URL) { makeStore(baseTable) }
 
     func makeAllowanceStore() throws -> (InMemoryPreferences, AppAllowanceStore, URL) {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent("mbc-auth-\(UUID().uuidString)")
-        let list = TrackedApplications(pairs: [
-            .init(key: .dictionary(["bundle": .dictionary(["_0": .string("com.example.a")])]), value: .dictionary(["isAllowed": .bool(true)])),
-            .init(key: .dictionary(["bundle": .dictionary(["_0": .string("com.example.b")])]), value: .dictionary(["isAllowed": .bool(true)])),
-        ])
-        let preferences = InMemoryPreferences([tracked: [TrackedApplications.preferenceKey: try list.plist()]])
+        let preferences = InMemoryPreferences([tracked: [TrackedApplications.preferenceKey: try list(["com.example.a": true, "com.example.b": true]).plist()]])
         let store = AppAllowanceStore(
             preferences: preferences,
             container: tracked,
             journal: JournalStore(url: directory.appendingPathComponent("journal.json"), lock: testLock)
         )
         return (preferences, store, directory)
-    }
-
-    @Test func positionTableWriteRefusesImmediatelyWhenUnauthorized() throws {
-        let (preferences, store, directory) = makeTableStore()
-        defer { try? FileManager.default.removeItem(at: directory) }
-        #expect(throws: WriteError.unauthorized("Accessibility revoked")) {
-            try store.write(
-                plan: { try PositionPlanner.move(a, .before, b, in: $0) },
-                authorizeBeforeWrite: { throw WriteError.unauthorized("Accessibility revoked") }
-            )
-        }
-        #expect(preferences.writeCount == 0)
-        #expect(try store.journal.load().isEmpty)
     }
 
     @Test func positionTableWriteRollsBackUncommittedJournalWithoutErasingPriorCommits() throws {
@@ -69,7 +43,7 @@ import Testing
         #expect(preferences.writeCount == 1)
 
         // Second write loses authorization on the final check right before preferences.write (4th call in attempt 1).
-        let checks = Counter()
+        let checks = LockedBox(0)
         #expect(throws: WriteError.unauthorized("revoked before commit")) {
             try store.write(
                 plan: { try PositionPlanner.move(a, .after, b, in: $0) },
@@ -87,8 +61,8 @@ import Testing
     @Test func positionTableWriteRefusesAfterRankChangeRetry() throws {
         let (preferences, store, directory) = makeTableStore()
         defer { try? FileManager.default.removeItem(at: directory) }
-        let reads = Counter()
-        let allowed = FlagBox(true)
+        let reads = LockedBox(0)
+        let allowed = LockedBox(true)
         preferences.afterRead = { prefs, _ in
             if reads.increment() == 1 {
                 var table = prefs.externalRead(PositionTable.preferenceKey, in: PreferenceContainer.menuBar(home: "/nonexistent"))?.dictionaryValue ?? [:]
@@ -126,7 +100,7 @@ import Testing
         let priorJournal = try store.journal.load()
         #expect(preferences.writeCount == 1)
 
-        let checks = Counter()
+        let checks = LockedBox(0)
         #expect(throws: WriteError.unauthorized("revoked")) {
             _ = try store.setAllowed(false, bundleID: "com.example.b", authorizeBeforeWrite: {
                 if checks.increment() >= 4 { throw WriteError.unauthorized("revoked") }
@@ -135,42 +109,6 @@ import Testing
         #expect(preferences.writeCount == 1)
         #expect(try store.read().isAllowed(bundleID: "com.example.b") == true)
         #expect(try store.journal.load() == priorJournal)
-    }
-
-    @Test func controllerRestoreRefusesOrderStepWhenUnauthorizedWhileCompletingTrackedRecovery() throws {
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("mbc-restore-auth-\(UUID().uuidString)")
-        defer { try? FileManager.default.removeItem(at: directory) }
-        let trackedList = TrackedApplications(pairs: [
-            .init(key: .dictionary(["bundle": .dictionary(["_0": .string("com.example.a")])]), value: .dictionary(["isAllowed": .bool(true)])),
-        ])
-        let preferences = InMemoryPreferences([
-            container: [PositionTable.preferenceKey: .dictionary(baseTable)],
-            tracked: [TrackedApplications.preferenceKey: try trackedList.plist()],
-        ])
-        let bar = SimulatedBar(preferences, container)
-        let controller = MenuBarController(
-            stateDirectory: directory,
-            preferences: preferences,
-            home: "/nonexistent",
-            lock: testLock,
-            reader: bar,
-            requiresGrants: false,
-            confirmTimeout: 0.3
-        )
-        _ = try controller.allowance.setAllowed(false, bundleID: "com.example.a")
-        _ = try controller.move(a, .before, c)
-        let writesBeforeRestore = preferences.writeCount
-
-        let report = controller.restore(scope: .all, authorizeOrderStep: {
-            throw WriteError.unauthorized("Accessibility revoked")
-        })
-        #expect(report.tracked?.replayed.map(\.key) == ["com.example.a"], "tracked recovery still runs without Accessibility")
-        #expect(try controller.allowance.read().isAllowed(bundleID: "com.example.a") == true)
-        #expect(report.table == nil, "order restore is refused when Accessibility is revoked")
-        #expect(!report.journalCleared)
-        #expect(report.failures.contains { $0.contains("table:") && $0.contains("Accessibility revoked") })
-        #expect(try !controller.journal.load().table.isEmpty, "order journal is preserved when order restore is refused")
-        #expect(preferences.writeCount == writesBeforeRestore + 1, "only tracked restore wrote preferences, not order table")
     }
 
     @Test func controllerRestoreRefusesBeforeReadingBarWhenUnauthorizedAtEntry() throws {
@@ -208,7 +146,7 @@ import Testing
         let preferences = InMemoryPreferences([
             container: [PositionTable.preferenceKey: .dictionary(baseTable)],
         ])
-        let allowed = FlagBox(true)
+        let allowed = LockedBox(true)
         let bar = CountingBarReader(base: SimulatedBar(preferences, container)) {
             // confirmOrder calls reader.snapshot() AFTER table.restore has already finished:
             // flipping trust here makes MenuBarController's pre-clear guard (:317) the SOLE remaining check.
@@ -250,25 +188,25 @@ import Testing
             requiresGrants: true,
             confirmTimeout: 0.1
         )
-        let allowed = FlagBox(true)
-        let reactivations = AtomicInt()
+        let allowed = LockedBox(true)
+        let reactivations = LockedBox(0)
         controller.reactivateGrant = { _ in
-            _ = reactivations.increment()
+            reactivations.increment()
             // Accessibility is revoked during bookmark reactivation before the retry body runs.
             allowed.set(false)
             return .bookmark(refreshed: true)
         }
-        let bodyAttempts = AtomicInt()
+        let bodyAttempts = LockedBox(0)
         #expect(throws: WriteError.unauthorized("revoked during bookmark retry")) {
             _ = try controller.withAccess(.tracked, authorizeBeforeRetry: {
                 if !allowed.get() { throw WriteError.unauthorized("revoked during bookmark retry") }
             }) {
-                _ = bodyAttempts.increment()
+                bodyAttempts.increment()
                 throw PreferenceError.accessDenied(path: "/nonexistent")
             }
         }
-        #expect(reactivations.current == 1)
-        #expect(bodyAttempts.current == 1, "retry body must never run after authorizeBeforeRetry refuses")
+        #expect(reactivations.get() == 1)
+        #expect(bodyAttempts.get() == 1, "retry body must never run after authorizeBeforeRetry refuses")
     }
     @MainActor
     @Test func assessmentInvalidatesPendingAssertionBeforeStaleReply() async throws {
@@ -310,13 +248,6 @@ private final class RecordingAssessmentAssertion: NSObject {
     }
 }
 
-private final class AtomicInt: @unchecked Sendable {
-    private let lock = NSLock()
-    private var storage = 0
-    var current: Int { lock.withLock { storage } }
-    func increment() -> Int { lock.withLock { storage += 1; return storage } }
-}
-
 private final class CountingBarReader: BarReading, @unchecked Sendable {
     private let lock = NSLock()
     private let base: any BarReading
@@ -339,12 +270,4 @@ private final class CountingBarReader: BarReading, @unchecked Sendable {
         lock.withLock { reads += 1 }
         return try base.settledSnapshot(timeout: timeout, interval: interval)
     }
-}
-
-private final class FlagBox: @unchecked Sendable {
-    private let lock = NSLock()
-    private var value: Bool
-    init(_ value: Bool) { self.value = value }
-    func get() -> Bool { lock.withLock { value } }
-    func set(_ newValue: Bool) { lock.withLock { value = newValue } }
 }

@@ -18,13 +18,6 @@ extension TriggerEnginePauseTests {
         )
     }
 
-    private func reply(_ request: TriggerProfileRequest, retry: Bool = false) -> ThawProfileReplies.Applied {
-        .init(
-            requestID: request.requestID.uuidString, profileID: request.profileID, episodeGeneration: request.episodeGeneration,
-            outcome: retry ? .unverified : .applied, settingsApplied: true, retryPending: retry, problem: nil
-        )
-    }
-
     private var travel: Trigger {
         Trigger(
             condition: .focus(.init()),
@@ -33,10 +26,7 @@ extension TriggerEnginePauseTests {
     }
 
     private func superseded(_ request: TriggerProfileRequest) -> ThawProfileReplies.Applied {
-        .init(
-            requestID: request.requestID.uuidString, profileID: request.profileID, episodeGeneration: request.episodeGeneration,
-            outcome: .superseded, settingsApplied: false, problem: nil
-        )
+        reply(request, .superseded, settings: false)
     }
 
     private func editWorkInZen() throws -> (TriggerEngine, TriggerPause, UUID, TriggerProfileRequest) {
@@ -80,7 +70,7 @@ extension TriggerEnginePauseTests {
         #expect(next.profileID == .test(30))
         engine.profileCommitted(requestID: request.requestID.uuidString, activeProfileID: .test(20), attempted: nil, session: session)
         #expect(engine.expected?.request == next)
-        #expect(engine.profileApplyFinished(reply(next, retry: true), session: session))
+        #expect(engine.profileApplyFinished(reply(next, .refused, retry: true), session: session))
         #expect(engine.profileApplyFinished(reply(next), session: session))
         engine.profileCommitted(requestID: request.requestID.uuidString, activeProfileID: .test(20), attempted: nil, session: session)
         #expect(engine.currentProfileID == next.profileID)
@@ -172,14 +162,10 @@ extension TriggerEnginePauseTests {
     }
 
     private func pendingMeeting(workRetry: Bool) throws -> (TriggerEngine, TriggerPause, UUID, TriggerProfileRequest, TriggerProfileRequest) {
-        let meeting = Trigger(
-            condition: .focus(.init()),
-            actions: [.switchProfile(profileID: .test(30), name: "Meeting", restorePrevious: true)]
-        )
-        let (engine, pause, session) = try start([meeting, work])
+        let (engine, pause, session) = try start([travel, work])
         engine.sample(true, enabled: false)
         let initial = try #require(engine.expected?.request)
-        #expect(engine.profileApplyFinished(reply(initial, retry: workRetry), session: session))
+        #expect(engine.profileApplyFinished(reply(initial, workRetry ? .refused : .applied, retry: workRetry), session: session))
         engine.sample(true, focus: .on, enabled: false)
         clock.advance(by: 2)
         let challenger = try #require(engine.expected?.request)
@@ -306,13 +292,7 @@ extension TriggerEnginePauseTests {
 
     @Test("A manual choice while a challenger is pending displaces the older retry too")
     func manualDuringRetry() throws {
-        let (engine, _, session) = try start([travel, work])
-        engine.sample(true, enabled: false)
-        let initial = try #require(engine.expected?.request)
-        #expect(engine.profileApplyFinished(reply(initial, retry: true), session: session))
-        engine.sample(true, focus: .on, enabled: false)
-        clock.advance(by: 2)
-        let challenger = try #require(engine.expected?.request)
+        let (engine, _, session, initial, challenger) = try pendingMeeting(workRetry: true)
         engine.profileDidChange(to: .test(40), session: session)
         engine.profileCommitted(requestID: initial.requestID.uuidString, activeProfileID: .test(20), attempted: nil, session: session)
         #expect(engine.profileApplyFinished(superseded(challenger), session: session))
@@ -358,7 +338,7 @@ extension TriggerEnginePauseTests {
         engine.sample(false)
         clock.advance(by: 1)
         engine.setZen(true, session: session)
-        #expect(engine.profileApplyFinished(reply(request, retry: true), session: session))
+        #expect(engine.profileApplyFinished(reply(request, .refused, retry: true), session: session))
         #expect(engine.profileOverrideOwner == nil)
         clock.advance(by: TriggerEngine.confirmationWindow + 1)
         #expect(engine.profileApplyFinished(reply(request), session: session))
@@ -378,7 +358,7 @@ extension TriggerEnginePauseTests {
         let (engine, pause, session) = try start(competing ? [work, travel] : [work])
         engine.sample(true)
         let first = try #require(engine.expected?.request)
-        #expect(engine.profileApplyFinished(reply(first, retry: true), session: session))
+        #expect(engine.profileApplyFinished(reply(first, .refused, retry: true), session: session))
         engine.setZen(true, session: session)
         engine.setZen(false, session: session)
         try #require(engine.acknowledgeHolds(pause.snapshot.id, retained: [:]))
@@ -405,6 +385,7 @@ extension TriggerEnginePauseTests {
         #expect(next.requestID != first.requestID)
         #expect(next.episodeGeneration != first.episodeGeneration)
         #expect(!engine.profileApplyFinished(reply(first), session: session))
+        engine.profileCommitted(requestID: first.requestID.uuidString, activeProfileID: .test(20), attempted: nil, session: session)
         #expect(engine.profileOverrideOwner == nil)
         #expect(engine.profileApplyFinished(reply(next), session: session))
         #expect(engine.profileOverrideOwner == work.id)
@@ -415,7 +396,7 @@ extension TriggerEnginePauseTests {
         let (engine, pause, session) = try start([work])
         engine.sample(true)
         let request = try #require(engine.expected?.request)
-        #expect(engine.profileApplyFinished(reply(request, retry: true), session: session))
+        #expect(engine.profileApplyFinished(reply(request, .refused, retry: true), session: session))
         engine.setZen(true, session: session)
         #expect(engine.profileApplyFinished(superseded(request), session: session))
         engine.setZen(false, session: session)

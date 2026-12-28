@@ -17,22 +17,6 @@ struct TriggersManagerTests {
         Trigger(condition: .appRunning(.init(bundleID: app, name: app)), actions: [.showItems([.init(id: target, name: target)])])
     }
 
-    private func withManager(_ body: (TriggersManager, UserDefaults, FakeSources, RecordedOutputs, ManualClock) throws -> Void) throws {
-        let suite = ScratchSuites.name("TriggersManagerTests")
-        let store = try #require(UserDefaults(suiteName: suite))
-        defer { ScratchSuites.remove(suite) }
-        let manager = TriggersManager(store: store, now: { Date(timeIntervalSince1970: 1_800_000_000) })
-        let sources = FakeSources()
-        let outputs = RecordedOutputs()
-        let clock = ManualClock()
-        defer { manager.stop() }
-        try body(manager, store, sources, outputs, clock)
-    }
-
-    private func start(_ manager: TriggersManager, _ sources: FakeSources, _ outputs: RecordedOutputs, _ clock: ManualClock) {
-        manager.start(sources: sources, outputs: outputs.outputs, clock: clock.triggerClock)
-    }
-
     @Test("Triggers persist; running state and holds do not")
     func persistence() throws {
         try withManager { manager, store, sources, outputs, clock in

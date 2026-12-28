@@ -13,14 +13,6 @@ import Testing
 @MainActor
 @Suite("The council's follow-ups: the ear while blocked, the wake mark's carriers, pruned reports and spaced searches")
 struct FollowUpTests {
-    private func settle() async {
-        for _ in 0 ..< 10 { await Task.yield() }
-    }
-
-    private func ears(_ recorder: Recorder) -> [Activity] {
-        recorder.published.filter { $0.id.key == WeatherActivity.conditions }
-    }
-
     @Test("A flip while the network switch is off publishes no ear, and neither does one to a revoked My location")
     func noEarWhileBlocked() async {
         let source = StubSource()
@@ -37,9 +29,9 @@ struct FollowUpTests {
         // The switch goes off: the ear is cleared, and a flip back to a place with a cached report brings none.
         source.available = false
         controller.networkSwitchMayHaveChanged()
-        let before = ears(recorder).count
+        let before = ears(recorder)
         controller.show(.home)
-        #expect(ears(recorder).count == before, "switch off: no ear")
+        #expect(ears(recorder) == before, "switch off: no ear")
         #expect(controller.status == .networkOff)
         // The switch comes back and Location is revoked: Away is My location.
         source.available = true
@@ -47,7 +39,7 @@ struct FollowUpTests {
         recorder.clock = now0.addingTimeInterval(130)
         controller.show(.away)
         #expect(controller.status == .locationOff)
-        #expect(ears(recorder).count == before, "Location off: no ear")
+        #expect(ears(recorder) == before, "Location off: no ear")
     }
 
     @Test("A stopped module publishes no ear for a place change")
@@ -62,15 +54,15 @@ struct FollowUpTests {
         await eventually { source.forecasts.count == 2 }
         await eventually { controller.status == .ready }
         controller.stop()
-        let before = ears(recorder).count
+        let before = ears(recorder)
         recorder.clock = now0.addingTimeInterval(130)
         controller.show(.home)
-        #expect(ears(recorder).count == before, "a flip to a place with a cached report, after stop, shows nothing")
+        #expect(ears(recorder) == before, "a flip to a place with a cached report, after stop, shows nothing")
         #expect(source.forecasts.count == 2, "and reads nothing")
     }
 
-    @Test("Pressing Refresh while a wake's read is held keeps the wake's mark")
-    func refreshKeepsTheMark() async {
+    @Test("A wake's read held by the minute keeps the wake's mark, with or without a Refresh press meanwhile", arguments: [true, false])
+    func refreshKeepsTheMark(pressed: Bool) async {
         let source = StubSource()
         source.failure = .unreachable
         let recorder = Recorder()
@@ -80,10 +72,13 @@ struct FollowUpTests {
         await eventually { controller.status == .failed(.unreachable) }
         recorder.clock = now0.addingTimeInterval(20)
         controller.didWake()
-        recorder.clock = now0.addingTimeInterval(30)
-        controller.refreshByRequest()
+        if pressed {
+            recorder.clock = now0.addingTimeInterval(30)
+            controller.refreshByRequest()
+        }
         await settle()
-        #expect(source.forecasts.count == 1, "both are held by the minute")
+        #expect(source.forecasts.count == 1, "held by the minute")
+        #expect((timer.delays.last ?? .infinity) <= WeatherController.manualRefreshSpacing)
         recorder.clock = now0.addingTimeInterval(61)
         timer.fire()
         await eventually { source.forecasts.count == 2 }

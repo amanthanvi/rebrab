@@ -111,24 +111,12 @@ final class ScriptedOutput: AudioOutputSystem, @unchecked Sendable {
     }
 }
 
-/// The writer and the tap core against round 3's settlement (council r3).
 @Suite("HUD settlement: writer and core", .serialized)
 struct HUDSettlementTests {
     private static let start = ContinuousClock.now
     nonisolated(unsafe) private static var serial = 1000
 
-    private static func store() -> HUDSnapshotStore {
-        let store = HUDSnapshotStore()
-        store.update {
-            $0.admission = HUDAdmissionSnapshot(display: 1, surface: "notch-1", generation: 1, validUntil: start + .seconds(30), displayIsBuiltIn: true)
-            $0.permissionsGranted = true
-            $0.enabled = [.volume, .brightness]
-            $0.volume = HUDVolumeCapability(canSet: true, canSetMute: true, isMuted: false)
-            $0.volumeFeedbackOn = false
-            $0.brightnessReady = true
-        }
-        return store
-    }
+    private static func store() -> HUDSnapshotStore { admittingStore(at: start) }
 
     private static func request(_ press: HUDPressID, first: Bool = true, at time: ContinuousClock.Instant = start) -> HUDWriteRequest {
         serial += 1

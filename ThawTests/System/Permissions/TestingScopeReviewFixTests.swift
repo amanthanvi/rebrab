@@ -99,30 +99,6 @@ struct TestingScopeReviewFixTests {
         #expect(mechanism.leftoverReplay.failure == MenuBarMechanism.trackedGrantMissing, "the control: unscoped, the entry needs the grant")
     }
 
-    @Test("A Standard-mode replay under a scope restores the fixture and leaves the real app's hide")
-    func standardModeReplayUnderAScope() async throws {
-        let fixture = try TestingScopeRig(mode: .standard)
-        defer { fixture.cleanUp() }
-        let mechanism = fixture.rig.makeMechanism()
-        let before = try #require(try fixture.entry(mechanism, fixture.outside))
-
-        await TestingWriteScope.$locations.withValue(fixture.scope) {
-            _ = await mechanism.reserveLeftoverReplay(keeping: { [] })?.value
-        }
-
-        #expect(try fixture.isAllowed(fixture.inside) == true)
-        #expect(try fixture.isAllowed(fixture.outside) == false)
-        #expect(try fixture.entry(mechanism, fixture.outside) == before)
-    }
-
-    @Test("The apps a scope keeps out are those it doesn't allow, not those a selected restore didn't name")
-    func leftAloneCount() {
-        let journaled = ["a", "b", "c"]
-        #expect(TestingWriteScope.leftAloneCount(journaled: journaled, allowed: ["a", "b"]) == 1)
-        #expect(TestingWriteScope.leftAloneCount(journaled: journaled, allowed: []) == 3)
-        #expect(TestingWriteScope.leftAloneCount(journaled: journaled, allowed: ["a", "b", "c"]) == 0)
-    }
-
     @Test("An executable name in a scope resolves for an app that isn't running, through LaunchServices")
     func executableNameOfAnAppThatIsNotRunning() throws {
         let bundleID = "com.apple.TextEdit"

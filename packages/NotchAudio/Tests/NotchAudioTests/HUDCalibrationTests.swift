@@ -68,12 +68,6 @@ struct HUDCalibrationTests {
     }
 }
 
-private final class TrialTap: HUDTapping, Sendable {
-    func start(ready: @escaping @Sendable (Bool) -> Void) { ready(true) }
-    func stop() {}
-    func reenable() {}
-}
-
 private final class Hardware: Sendable {
     let brightness = Mutex<Float?>(0.5)
     let writes = Mutex<[Float]>([])
@@ -99,7 +93,7 @@ private final class Trial {
         parts.builtInDisplay = { 1 }
         parts.feedbackOn = { [hardware] in hardware.feedback.withLock { $0 } }
         parts.auditDelays = [.zero, .zero]
-        parts.makeTap = { _, _, _ in TrialTap() }
+        parts.makeTap = { _, _, _ in FakeTap() }
         parts.loadBrightness = { [hardware] in
             DisplayBrightness(get: { _ in hardware.brightness.withLock { $0 } }, set: { _, level in
                 hardware.writes.withLock { $0.append(level) }

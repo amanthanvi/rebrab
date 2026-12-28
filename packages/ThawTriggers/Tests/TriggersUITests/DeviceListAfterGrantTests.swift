@@ -13,10 +13,8 @@ import ThawModuleTestSupport
 @testable import ThawTriggers
 @testable import TriggersCore
 
-/// The device editors read their lists again after access is granted, with the editor still open. The editor used to
-/// re-read only when the engine's copy of the permission changed, which a grant in System Settings never reaches, nor
-/// one made while the engine isn't reporting Bluetooth. A fake authorizer stands in for macOS's answer, since a test
-/// can't press the real prompt.
+/// The device editors read their lists again after access is granted, with the editor still open: a grant made in System
+/// Settings never reaches the engine's copy. A fake authorizer stands in for macOS, since a test can't press the prompt.
 @MainActor
 @Suite("Device editors list devices after a grant, without reopening", .serialized)
 struct DeviceListAfterGrantTests {
@@ -50,14 +48,6 @@ struct DeviceListAfterGrantTests {
                 try? await Task.sleep(for: .milliseconds(20))
             }
         }
-    }
-
-    private func eventually(_ condition: () -> Bool) async -> Bool {
-        for _ in 0 ..< 100 {
-            if condition() { return true }
-            try? await Task.sleep(for: .milliseconds(10))
-        }
-        return condition()
     }
 
     // MARK: The list

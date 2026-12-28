@@ -175,7 +175,7 @@ struct SpaceBluetoothConditionTests {
         #expect(allowed.overall == .yes)
     }
 
-    @Test("The two new kinds round trip through storage and the editor's kinds")
+    @Test("The two new kinds round trip through storage")
     func storage() throws {
         let conditions: [Condition] = [
             .activeSpace(.init(displayID: "A", displayName: "Built-in", desktop: 4, isActive: false)),
@@ -184,29 +184,18 @@ struct SpaceBluetoothConditionTests {
         for condition in conditions {
             let decoded = try JSONDecoder().decode(Condition.self, from: JSONEncoder().encode(condition))
             #expect(decoded == condition)
-            #expect(ConditionKind(condition)?.condition != nil)
         }
-        #expect(ConditionKind(.activeSpace(.init())) == .activeSpace)
-        #expect(ConditionKind(.bluetooth(.init())) == .bluetooth)
-        #expect(TriggerPermission.bluetooth.title == "Bluetooth")
-        #expect(!TriggerPermission.bluetooth.reason.isEmpty)
     }
 }
 
 @MainActor
 @Suite("Triggers manager: Space and Bluetooth sources and permission")
 struct SpaceBluetoothManagerTests {
-    private func withManager(_ body: (TriggersManager, FakeSources, RecordedOutputs, ManualClock) throws -> Void) throws {
-        let suite = ScratchSuites.name("SpaceBluetoothManagerTests")
-        let store = try #require(UserDefaults(suiteName: suite))
-        defer { ScratchSuites.remove(suite) }
-        let manager = TriggersManager(store: store, now: { Date(timeIntervalSince1970: 1_800_000_000) })
-        let sources = FakeSources()
-        let outputs = RecordedOutputs()
-        let clock = ManualClock()
-        defer { manager.stop() }
-        manager.start(sources: sources, outputs: outputs.outputs, clock: clock.triggerClock)
-        try body(manager, sources, outputs, clock)
+    private func withStartedManager(_ body: (TriggersManager, FakeSources, RecordedOutputs, ManualClock) throws -> Void) throws {
+        try withManager { manager, _, sources, outputs, clock in
+            start(manager, sources, outputs, clock)
+            try body(manager, sources, outputs, clock)
+        }
     }
 
     private static let keyID = "0123456789abcdef"
@@ -218,7 +207,7 @@ struct SpaceBluetoothManagerTests {
 
     @Test("Bluetooth is asked for when a trigger that uses it is saved, and not before")
     func askedOnSave() throws {
-        try withManager { manager, sources, _, _ in
+        try withStartedManager { manager, sources, _, _ in
             manager.previewSources(for: keyboard.condition)
             _ = manager.liveRun(keyboard)
             _ = manager.testRun(keyboard)
@@ -236,7 +225,7 @@ struct SpaceBluetoothManagerTests {
 
     @Test("A switched-off trigger asks for nothing when saved")
     func disabledAsksForNothing() throws {
-        try withManager { manager, sources, _, _ in
+        try withStartedManager { manager, sources, _, _ in
             var off = keyboard
             off.isEnabled = false
             manager.save(off)
@@ -246,7 +235,7 @@ struct SpaceBluetoothManagerTests {
 
     @Test("A Bluetooth trigger waits for access, then acts when the device connects and lets go when it leaves")
     func acts() throws {
-        try withManager { manager, sources, outputs, clock in
+        try withStartedManager { manager, sources, outputs, clock in
             manager.save(keyboard)
             #expect(manager.statuses[keyboard.id] == .needsPermission(.bluetooth, .notDetermined))
             sources.change { $0.connectedBluetooth = BluetoothReading(keyID: Self.keyID, hashes: [Self.deviceHash]) }
@@ -265,7 +254,7 @@ struct SpaceBluetoothManagerTests {
 
     @Test("With every trigger switched off nothing is asked on save; switching them on asks, once for each permission")
     func askedWhenSwitchedOn() throws {
-        try withManager { manager, sources, _, _ in
+        try withStartedManager { manager, sources, _, _ in
             manager.setTriggersOn(false)
             manager.save(keyboard)
             var second = keyboard
@@ -289,7 +278,7 @@ struct SpaceBluetoothManagerTests {
 
     @Test("A Space trigger starts the Space source and no permission is asked")
     func spaceSource() throws {
-        try withManager { manager, sources, _, _ in
+        try withStartedManager { manager, sources, _, _ in
             let trigger = Trigger(condition: .activeSpace(.init(displayID: "A", desktop: 2)), actions: [.showHiddenSection])
             manager.save(trigger)
             #expect(sources.configured.last?.kinds == [.space])
@@ -385,6 +374,5 @@ struct BluetoothAddressHashTests {
         #expect(condition.evaluate(in: env) == .unknown, "Without the key ID this would read not connected")
         env.connectedBluetooth = try BluetoothReading(keyID: #require(before.keyID), hashes: [#require(before.hash(address))])
         #expect(condition.evaluate(in: env) == .yes)
-        #expect(Condition.bluetooth(.init(addressHash: String(repeating: "a", count: 64), keyID: "", name: "Keyboard")).isValid == false)
     }
 }

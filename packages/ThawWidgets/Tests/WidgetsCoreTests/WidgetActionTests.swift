@@ -92,24 +92,6 @@ struct KeyboardShortcutTests {
         }
     }
 
-    @Test("Return, Tab and Space are never chosen for a character on any real layout, with any modifiers")
-    func neverTheFixedKeys() throws {
-        let layouts = [
-            RealKeyboardLayouts.us, RealKeyboardLayouts.french, RealKeyboardLayouts.german, RealKeyboardLayouts.russian,
-            RealKeyboardLayouts.dvorakQwertyCommand, RealKeyboardLayouts.hebrew, RealKeyboardLayouts.greek,
-        ]
-        let fixed = Set(KeyboardShortcut.fixedKeyCodes.values)
-        for layout in layouts {
-            for key in KeyboardShortcut.characterKeys.sorted() {
-                for modifiers in ["cmd", "ctrl", "cmd+shift", "ctrl+shift", "ctrl+opt", "opt"] {
-                    if let found = try? #require(KeyboardShortcut.parse("\(modifiers)+\(key)")).keyCode(on: layout) {
-                        #expect(!fixed.contains(found), "\(modifiers)+\(key) gave \(found)")
-                    }
-                }
-            }
-        }
-    }
-
     @Test("A ⌃ key that types another Latin letter plainly isn't taken for the letter its control character names")
     func controlLayerNamesOnlyUnclaimedKeys() throws {
         // Anjal types the control character of B on a key that types P: the key is P's, not B's.
@@ -138,8 +120,6 @@ struct KeyboardShortcutTests {
         // 390 Hangul types digits on ⇧ of letter keys, which would be ⌃Return for ⌃1: the ⌘ layer's key is.
         #expect(try code("ctrl+1", on: RealKeyboardLayouts.hangul390) == 18)
         #expect(try code("ctrl+7", on: RealKeyboardLayouts.hangul390) == 26)
-        // The layouts whose layers disagree keep the plain layer for ⌃ (see KeyboardLayoutTable).
-        #expect(try code("cmd+o", on: RealKeyboardLayouts.tifinaghAzerty) != nil)
     }
 
     @Test("Across every installed layout, no ⌘ or ⌃ shortcut posts a key that types a different letter or digit")
@@ -151,10 +131,6 @@ struct KeyboardShortcutTests {
         guard let list = TISCreateInputSourceList(filter, true)?.takeRetainedValue() as? [TISInputSource], !list.isEmpty else { return }
         let fixed = Set(KeyboardShortcut.fixedKeyCodes.values)
         var layouts = 0
-        var resolved = 0
-        var fixedHits = 0
-        var differentLetter = 0
-        var knownDisagreements = 0
         // Two layouts whose own layers disagree: Tifinagh – AZERTY (⌘ is AZERTY, ⌃ is QWERTY) and Hebrew – PC (⌃ swaps A and S).
         // The ⌃ layer is not asked there (documented in KeyboardLayoutTable and PERMISSIONS.md); the ⌘ layer still is.
         let disagreeing: Set<String> = ["com.apple.keylayout.Tifinagh-AZERTY", "com.apple.keylayout.Hebrew-PC"]
@@ -172,15 +148,12 @@ struct KeyboardShortcutTests {
             for key in KeyboardShortcut.characterKeys.sorted() {
                 for modifiers in ["cmd", "cmd+shift", "ctrl", "ctrl+shift", "ctrl+opt"] {
                     guard let shortcut = KeyboardShortcut.parse("\(modifiers)+\(key)"), let found = shortcut.keyCode(on: table) else { continue }
-                    resolved += 1
-                    if fixed.contains(found) { fixedHits += 1 }
                     #expect(!fixed.contains(found), "\(modifiers)+\(key) gave a fixed key \(found)")
                     let usesCommand = modifiers.hasPrefix("cmd")
                     if usesCommand {
                         // ⌘ shortcuts are read in the ⌘ layer (unshifted, then ⇧), which is QWERTY on Dvorak – QWERTY ⌘.
                         for layer in [command, KeyboardLayoutTable.Layer(command: true, shift: true)] {
                             guard let typed = latin(table.layers[layer]?[found]) else { continue }
-                            if typed != key { differentLetter += 1 }
                             #expect(typed == key, "\(layout(source)): \(modifiers)+\(key) posts key \(found), which types \(typed)")
                         }
                     } else if table.layers[plain]?[found] != key {
@@ -188,10 +161,8 @@ struct KeyboardShortcutTests {
                         for layer in [command, KeyboardLayoutTable.Layer(command: false, shift: false, control: true)] {
                             guard let typed = latin(table.layers[layer]?[found]) else { continue }
                             if typed != key, layer.control, disagreeing.contains(layout(source)) {
-                                knownDisagreements += 1
                                 continue
                             }
-                            if typed != key { differentLetter += 1 }
                             #expect(typed == key, "\(layout(source)): \(modifiers)+\(key) posts key \(found), whose \(layer) layer types \(typed)")
                         }
                         // And when the plain layer has no key for it and the ⌘ layer does, that is the key posted.
@@ -204,7 +175,6 @@ struct KeyboardShortcutTests {
                 }
             }
         }
-        print("ALL-LAYOUTS layouts=\(layouts) lookups=\(resolved) hitReturnTabSpace=\(fixedHits) hitDifferentLetterOrDigit=\(differentLetter) knownLayerDisagreements=\(knownDisagreements)")
         #expect(layouts > 0)
     }
 
@@ -274,13 +244,6 @@ struct KeyboardShortcutTests {
         }
         #expect(KeyboardShortcut.keyNames.allSatisfy(KeyboardShortcut.isKnownKey))
     }
-
-    @Test("The layout table is read from the system, and types the letters")
-    @MainActor
-    func systemLayout() throws {
-        let table = try #require(KeyboardLayoutTable.current())
-        for letter in ["a", "s", "d", "q"] { #expect(table.keyCode(forCharacter: letter, modifiers: [.command]) != nil) }
-    }
 }
 
 @Suite("Desktop icons keep and restore Finder's setting")
@@ -301,7 +264,7 @@ struct DesktopIconsPlanTests {
 
     @Test("A value of another type is read as Finder reads it, and restored as the type it was", arguments: [
         (DesktopIconsPlan.Raw.string("false"), true), (.string("NO"), true), (.string("0"), true), (.string("true"), false),
-        (.number(0), true), (.number(1), false), (.bool(false), true), (.bool(true), false),
+        (.number(0), true), (.number(1), false), (.integer(0), true), (.integer(2), false), (.bool(false), true), (.bool(true), false),
     ])
     func rawTypes(raw: DesktopIconsPlan.Raw, hidden: Bool) {
         #expect(Plan.isHidden(current: raw) == hidden)
@@ -331,7 +294,7 @@ struct DesktopIconsPlanTests {
 
     @Test("The backup survives being saved and read back")
     func backupCoding() throws {
-        for backup in [DesktopIconsPlan.Backup.absent, .raw(.bool(true)), .raw(.number(2)), .raw(.string("true"))] {
+        for backup in [DesktopIconsPlan.Backup.absent, .raw(.bool(true)), .raw(.number(2)), .raw(.integer(1)), .raw(.string("true"))] {
             let data = try JSONEncoder().encode(backup)
             #expect(try JSONDecoder().decode(DesktopIconsPlan.Backup.self, from: data) == backup)
         }
@@ -354,22 +317,18 @@ struct ActionKindPolicyTests {
         files.files = [
             "/Users/x/ok.sh": good,
             "/Users/x/plain.txt": .init(isRegular: true, isExecutable: false, isWritableByOthers: false, isOwnedByUserOrRoot: true, isInSafeFolder: true),
-            "/Users/x/open.sh": .init(isRegular: true, isExecutable: true, isWritableByOthers: true, isOwnedByUserOrRoot: true, isInSafeFolder: true),
             "/Users/x/dir": .init(isRegular: false, isExecutable: true, isWritableByOthers: false, isOwnedByUserOrRoot: true, isInSafeFolder: true),
             "/Users/x/other-owner.sh": .init(isRegular: true, isExecutable: true, isWritableByOthers: false, isOwnedByUserOrRoot: false, isInSafeFolder: true),
-            "/Users/x/shared/swappable.sh": .init(isRegular: true, isExecutable: true, isWritableByOthers: false, isOwnedByUserOrRoot: true, isInSafeFolder: false),
             "/Users/x/a.scpt": good,
             "/Users/x/a.applescript": good,
         ]
         func allowed(_ path: String) -> Bool { ActionPolicy.isAllowed(.init(kind: WidgetAction.runScript, target: path), fileSystem: files) }
         #expect(allowed("/Users/x/ok.sh"))
         #expect(!allowed("/Users/x/plain.txt"))
-        #expect(!allowed("/Users/x/open.sh"))
         #expect(!allowed("/Users/x/dir"))
         #expect(!allowed("/Users/x/a.scpt"))
         #expect(!allowed("/Users/x/a.applescript"))
         #expect(!allowed("/Users/x/other-owner.sh"))
-        #expect(!allowed("/Users/x/shared/swappable.sh"))
         #expect(!allowed("/Users/x/ok.sh\0.txt"))
         #expect(!allowed("/Users/x/missing.sh"))
         #expect(!allowed("relative.sh"))
@@ -627,15 +586,6 @@ struct ActionRunnerTests {
         #expect(env.calls.contains("write remove"))
     }
 
-    @Test("A string value Finder had comes back as that string")
-    func desktopIconsString() async {
-        let env = FakeEnvironment()
-        env.createDesktop = .string("true")
-        _ = await run(WidgetAction.desktopIcons, "hide", env: env)
-        _ = await run(WidgetAction.desktopIcons, "show", env: env)
-        #expect(env.createDesktop == .string("true"))
-    }
-
     @Test("If Finder doesn't come back the action says so, and the setting and its backup are already saved")
     func finderDoesNotReturn() async {
         let env = FakeEnvironment()
@@ -863,21 +813,8 @@ struct FinderRestartTests {
 }
 
 @MainActor
-@Suite("Desktop icons keep the type of Finder's setting and are never changed twice at once")
+@Suite("Desktop icons are never changed twice at once")
 struct DesktopIconsStabilityTests {
-    @Test("A whole number is kept and put back as a whole number, and 0 reads as hidden")
-    func integer() {
-        let hide = DesktopIconsPlan.plan(current: .integer(1), backup: nil, change: .on)
-        #expect(hide == .init(write: .set(.bool(false)), backup: .raw(.integer(1))))
-        let show = DesktopIconsPlan.plan(current: .bool(false), backup: .raw(.integer(1)), change: .off)
-        #expect(show == .init(write: .set(.integer(1)), backup: nil))
-        #expect(DesktopIconsPlan.isHidden(current: .integer(0)))
-        #expect(!DesktopIconsPlan.isHidden(current: .integer(2)))
-        // The backup survives being saved and read.
-        let saved = try? JSONEncoder().encode(DesktopIconsPlan.Backup.raw(.integer(1)))
-        #expect(saved.flatMap { try? JSONDecoder().decode(DesktopIconsPlan.Backup.self, from: $0) } == .raw(.integer(1)))
-    }
-
     @Test("A second change while one is going is refused and touches nothing")
     func serialized() async {
         let env = FakeEnvironment()

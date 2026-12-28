@@ -237,11 +237,7 @@ struct TriggerEngineResilienceTests {
         battery(10, in: engine)
         clock.advance(by: 1.1)
         #expect(out.events == ["profile 1400", "profile 0A00", "profile 1400"])
-        let stale = ThawProfileReplies.Applied(
-            requestID: restore.requestID.uuidString, profileID: restore.profileID, episodeGeneration: restore.episodeGeneration,
-            outcome: .applied, settingsApplied: true, problem: nil
-        )
-        #expect(!engine.profileApplyFinished(stale))
+        #expect(!engine.profileApplyFinished(reply(restore)))
         engine.observedProfile(.test(20))
         #expect(engine.status(of: trigger) == .active, "Not yielded to you: you changed nothing")
         battery(50, in: engine)
@@ -286,26 +282,6 @@ struct TriggerEngineResilienceTests {
         clock.advance(by: 2)
         #expect(out.events == ["+section", "-section"])
         #expect(engine.status(of: trigger) == .needsPermission(.location, .denied))
-    }
-
-    @Test("A revoked permission also restores the profile that was switched")
-    func revokedPermissionRestoresProfile() {
-        let trigger = Trigger(
-            condition: .wifi(.init(kind: .connectedTo, networks: ["Home"])),
-            actions: [.switchProfile(profileID: .test(20), name: "Home", restorePrevious: true)]
-        )
-        let (engine, out, clock, _) = make([trigger])
-        engine.observedProfile(.test(10))
-        var env = engine.environment
-        env.permissions[.location] = .granted
-        env.wifi = .connected(ssid: "Home")
-        engine.update(env)
-        engine.observedProfile(.test(20))
-        env.permissions[.location] = .denied
-        env.wifi = .connected(ssid: nil)
-        engine.update(env)
-        clock.advance(by: 16)
-        #expect(out.events == ["profile 1400", "profile 0A00"])
     }
 
     @Test("A script that keeps failing ends the trigger, and the status says why")

@@ -14,16 +14,21 @@ import NotchModuleTestSupport
 import Synchronization
 import Testing
 
-/// A tap that only records what the controller asked of it.
-private final class FakeTap: HUDTapping, @unchecked Sendable {
+/// A tap that says at once whether it was made, and records what the controller asked of it.
+final class FakeTap: HUDTapping, @unchecked Sendable {
+    let made: Bool
     let lock = NSLock()
     var starts = 0
     var stops = 0
     var reenables = 0
 
+    init(made: Bool = true) {
+        self.made = made
+    }
+
     func start(ready: @escaping @Sendable (Bool) -> Void) {
         lock.withLock { starts += 1 }
-        ready(true)
+        ready(made)
     }
 
     func stop() {
@@ -51,6 +56,7 @@ struct HUDControllerTests {
         made: Made = Made(),
         appNotifications: NotificationCenter = NotificationCenter(),
         systemNotifications: NotificationCenter = NotificationCenter(),
+        volumeSystem: any AudioOutputSystem = FakeOutputSystem(),
         now: @escaping @Sendable () -> ContinuousClock.Instant = { .now }
     ) -> HUDController {
         var parts = HUDControllerParts()
@@ -70,7 +76,7 @@ struct HUDControllerTests {
             host: made.fake.host,
             settings: HUDSettings(defaults: recorder.context.defaults),
             verification: verification,
-            volumeSystem: FakeOutputSystem(),
+            volumeSystem: volumeSystem,
             parts: parts,
             now: now
         )
@@ -251,51 +257,6 @@ struct HUDControllerTests {
     }
 }
 
-/// An output whose level can't be read.
-private final class UnreadableOutput: AudioOutputSystem, @unchecked Sendable {
-    let queue = DispatchQueue(label: "test.hud-unreadable")
-
-    func state() -> AudioOutputState {
-        let device = AudioOutputDevice(id: 1, name: "Test", kind: .builtInSpeakers)
-        return AudioOutputState(outputs: [device], current: device, volume: volumeState(of: 1))
-    }
-
-    func volumeState(of _: AudioObjectID) -> AudioOutputVolumeState {
-        AudioOutputVolumeState(level: nil, canSet: true, isMuted: false, canSetMute: true)
-    }
-
-    func setDefaultOutput(_: AudioObjectID) -> Bool { false }
-    func setVolume(_: Float, of _: AudioObjectID) -> Bool { false }
-    func setMuted(_: Bool, of _: AudioObjectID) -> Bool { false }
-    func observe(onChange _: @escaping @Sendable (AudioOutputChange) -> Void) { /* Nothing changes. */ }
-    func watch(device _: AudioObjectID?) { /* Nothing to watch. */ }
-    func stopObserving() { /* Nothing to stop. */ }
-}
-
-/// Brightness whose Get can be held, recording each Set.
-private final class HeldBrightness: @unchecked Sendable {
-    let lock = NSLock()
-    var sets = 0
-    var holdGet = false
-    let entered = DispatchSemaphore(value: 0), release = DispatchSemaphore(value: 0)
-
-    var interface: DisplayBrightness {
-        DisplayBrightness(
-            get: { _ in
-                if self.lock.withLock({ self.holdGet }) {
-                    self.entered.signal()
-                    self.release.wait()
-                }
-                return 0.4
-            },
-            set: { _, _ in
-                self.lock.withLock { self.sets += 1 }
-                return true
-            }
-        )
-    }
-}
-
 extension HUDControllerTests {
     @Test("A volume read that fails from idle shows the real presenter's \"couldn't change\" on the admitted Surface, with no HUD up before")
     func readFailureFromIdle() async throws {
@@ -303,15 +264,9 @@ extension HUDControllerTests {
         defer { recorder.tearDown() }
         let made = Made()
         made.fake.placed = false
-        var parts = HUDControllerParts()
-        parts.session = HUDSessionState { true }
-        parts.secureInput = { false }
-        parts.feedbackOn = { false }
-        parts.makeTap = { _, _, _ in FakeTap() }
-        let controller = HUDController(
-            context: recorder.context, host: made.fake.host, settings: HUDSettings(defaults: recorder.context.defaults),
-            verification: HUDVerification(volume: true, brightness: false), volumeSystem: UnreadableOutput(), parts: parts
-        )
+        let output = ScriptedOutput()
+        output.level = nil
+        let controller = controller(recorder, made: made, volumeSystem: output)
         controller.start()
         defer { controller.stop() }
         controller.keeper.refresh()
@@ -330,7 +285,7 @@ extension HUDControllerTests {
     func probeKeyOnTheTapThread() throws {
         let recorder = try ContextRecorder(module: "huds", permissionStatus: granted)
         defer { recorder.tearDown() }
-        let brightness = HeldBrightness()
+        let brightness = ScriptedBrightness()
         var parts = HUDControllerParts()
         parts.loadBrightness = { brightness.interface }
         parts.builtInDisplay = { 1 }
@@ -351,18 +306,24 @@ extension HUDControllerTests {
         #expect(!core.handle(HUDKeyEvent(keyType: 2, phase: .up, time: .now)))
         let token = probe.noteKey(2, .down).map { _ in 0 } ?? probe.noteKey(2, .up)
         let armed = try #require(token)
-        brightness.lock.withLock { brightness.holdGet = true }
+        let entered = DispatchSemaphore(value: 0), release = DispatchSemaphore(value: 0)
+        brightness.lock.withLock {
+            brightness.duringRead = {
+                entered.signal()
+                release.wait()
+            }
+        }
         let done = DispatchSemaphore(value: 0)
         DispatchQueue.global().async {
             _ = probe.run(token: armed)
             done.signal()
         }
-        brightness.entered.wait()
+        entered.wait()
         // Without yielding to main: the tap's call alone moves the token.
         #expect(!core.handle(HUDKeyEvent(keyType: 3, phase: .down, time: .now)))
-        brightness.release.signal()
+        release.signal()
         done.wait()
-        #expect(brightness.sets == 0, "No write-back after a newer key")
+        #expect(brightness.sets.isEmpty, "No write-back after a newer key")
     }
 
     @Test("Each controller's brightness marker is its own, so an old Set returning after a restart can't clear the new one's")

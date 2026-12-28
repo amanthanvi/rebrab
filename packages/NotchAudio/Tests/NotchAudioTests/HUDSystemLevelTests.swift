@@ -13,14 +13,6 @@ import SwiftUI
 import Synchronization
 import Testing
 
-private final class Listener: HUDTapping, Sendable {
-    let made: Bool
-    init(made: Bool) { self.made = made }
-    func start(ready: @escaping @Sendable (Bool) -> Void) { ready(made) }
-    func stop() {}
-    func reenable() {}
-}
-
 @MainActor
 @Suite("Listen-only HUDs", .serialized)
 struct HUDSystemLevelTests {
@@ -54,7 +46,7 @@ struct HUDSystemLevelTests {
             parts.secureInput = { [probe] in probe.secure.withLock { $0 } }
             parts.makeTap = { core, _, _ in
                 #expect(core.listenOnly)
-                return Listener(made: made)
+                return FakeTap(made: made)
             }
             parts.readKeyboard = { [probe] in probe.keyboard.withLock { $0 } }
             parts.loadBrightness = { [probe] in
@@ -228,7 +220,6 @@ extension HUDSystemLevelTests {
                 settings: setup.settings, controller: setup.controller, verification: .init(volume: false, brightness: false)
             )
             let host = NSHostingView(rootView: content.frame(width: 450))
-            #expect(host.window == nil)
             return host.fittingSize.height
         }
         let enabled = settingsHeight()
@@ -248,7 +239,6 @@ extension HUDSystemLevelTests {
             model.part = part
             model.level = HUDLevel(value: 0.35, isMuted: part == .volume)
             let host = NSHostingView(rootView: HUDView(model: model))
-            #expect(host.window == nil)
             #expect(host.fittingSize.width > 120)
             #expect(host.fittingSize.height > 0)
         }

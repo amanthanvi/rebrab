@@ -10,24 +10,21 @@ import Foundation
 @testable import NotchAudio
 import NotchCoreUI
 import NotchModuleTestSupport
+import Synchronization
 import Testing
+
+/// A store holding `HUDCoreTests.ready`: every key is taken from `now`.
+func admittingStore(at now: ContinuousClock.Instant) -> HUDSnapshotStore {
+    let store = HUDSnapshotStore()
+    store.update { $0 = HUDCoreTests.ready(at: now) }
+    return store
+}
 
 @Suite("HUD tap core and probe", .serialized)
 struct HUDPartsTests {
     private static let start = ContinuousClock.now
 
-    private static func store(validFor seconds: Int = 30) -> HUDSnapshotStore {
-        let store = HUDSnapshotStore()
-        store.update {
-            $0.admission = HUDAdmissionSnapshot(display: 1, surface: "notch-1", generation: 1, validUntil: start + .seconds(seconds), displayIsBuiltIn: true)
-            $0.permissionsGranted = true
-            $0.enabled = [.volume, .brightness]
-            $0.volume = HUDVolumeCapability(canSet: true, canSetMute: true, isMuted: false)
-            $0.volumeFeedbackOn = false
-            $0.brightnessReady = true
-        }
-        return store
-    }
+    private static func store() -> HUDSnapshotStore { admittingStore(at: start) }
 
     /// A writer whose requests go nowhere: its control never answers placement.
     private static func idleWriter(_ log: HostLog = HostLog()) -> HUDWriter {
@@ -117,19 +114,6 @@ struct HUDPartsTests {
         #expect(store.snapshot.enabled.contains(.volume))
     }
 
-    @Test("An invalidation, then re-admission between repeats: the rest passes, with no resume and no move")
-    func noResumeAfterReadmission() {
-        let store = Self.store()
-        let core = HUDTapCore(store: store, writer: Self.idleWriter(), secureInput: { false })
-        #expect(core.handle(HUDKeyEvent(keyType: 0, phase: .down, time: Self.start)))
-        store.update { $0.admission.validUntil = nil }
-        #expect(!core.handle(HUDKeyEvent(keyType: 0, phase: .repeat, time: Self.start)))
-        store.update { $0.admission.validUntil = Self.start + .seconds(30) }
-        #expect(!core.handle(HUDKeyEvent(keyType: 0, phase: .repeat, time: Self.start)), "Re-admitted, same Surface: no resume")
-        store.update { $0.admission.surface = "notch-2" }
-        #expect(!core.handle(HUDKeyEvent(keyType: 0, phase: .repeat, time: Self.start)), "Elsewhere: no move")
-    }
-
     @Test("A press taken under one admission isn't taken under another, even an admitting one")
     func oneAdmissionPerPress() {
         let store = Self.store()
@@ -184,33 +168,8 @@ struct HUDPartsTests {
 
     // MARK: The brightness probe
 
-    private final class Brightness: @unchecked Sendable {
-        let lock = NSLock()
-        var value: Float = 0.4
-        var sets: [Float] = []
-        var setFails = false
-        var duringRead: () -> Void = { /* Nothing. */ }
-        var duringSet: () -> Void = { /* Nothing. */ }
-
-        var interface: DisplayBrightness {
-            DisplayBrightness(
-                get: { _ in
-                    self.duringRead()
-                    return self.lock.withLock { self.value }
-                },
-                set: { _, value in
-                    self.duringSet()
-                    return self.lock.withLock {
-                        self.sets.append(value)
-                        return !self.setFails
-                    }
-                }
-            )
-        }
-    }
-
     @MainActor
-    private func probe(_ brightness: Brightness, _ recorder: ContextRecorder, builtIn: CGDirectDisplayID? = 1) -> HUDBrightnessProbe {
+    private func probe(_ brightness: ScriptedBrightness, _ recorder: ContextRecorder, builtIn: CGDirectDisplayID? = 1) -> HUDBrightnessProbe {
         HUDBrightnessProbe(brightness: brightness.interface, marker: recorder.context.callMarker("brightness"), builtInDisplay: { builtIn })
     }
 
@@ -219,7 +178,7 @@ struct HUDPartsTests {
     func probeSucceeds() throws {
         let recorder = try ContextRecorder(module: "huds")
         defer { recorder.tearDown() }
-        let brightness = Brightness()
+        let brightness = ScriptedBrightness()
         let probe = probe(brightness, recorder)
         #expect(probe.noteKey(2, .up) == nil, "An orphan up never arms it")
         #expect(probe.noteKey(2, .down) == nil)
@@ -235,7 +194,7 @@ struct HUDPartsTests {
     func keyCancelsTheProbe() throws {
         let recorder = try ContextRecorder(module: "huds")
         defer { recorder.tearDown() }
-        let brightness = Brightness()
+        let brightness = ScriptedBrightness()
         let probe = probe(brightness, recorder)
         _ = probe.noteKey(2, .down)
         let first = try #require(probe.noteKey(2, .up))
@@ -253,7 +212,7 @@ struct HUDPartsTests {
     func stopInvalidates() throws {
         let recorder = try ContextRecorder(module: "huds")
         defer { recorder.tearDown() }
-        let brightness = Brightness()
+        let brightness = ScriptedBrightness()
         let probe = probe(brightness, recorder)
         _ = probe.noteKey(2, .down)
         let token = try #require(probe.noteKey(2, .up))
@@ -267,7 +226,7 @@ struct HUDPartsTests {
     func probeFails() throws {
         let recorder = try ContextRecorder(module: "huds")
         defer { recorder.tearDown() }
-        let brightness = Brightness()
+        let brightness = ScriptedBrightness()
         brightness.setFails = true
         let probe = probe(brightness, recorder)
         _ = probe.noteKey(2, .down)
@@ -285,7 +244,7 @@ struct HUDPartsTests {
     func probeWithoutBuiltIn() throws {
         let recorder = try ContextRecorder(module: "huds")
         defer { recorder.tearDown() }
-        let brightness = Brightness()
+        let brightness = ScriptedBrightness()
         let probe = probe(brightness, recorder, builtIn: nil)
         _ = probe.noteKey(2, .down)
         #expect(probe.noteKey(2, .up) == nil, "Nothing arms with no built-in target")
@@ -297,17 +256,17 @@ struct HUDPartsTests {
     func probeKeepsItsTarget() throws {
         let recorder = try ContextRecorder(module: "huds")
         defer { recorder.tearDown() }
-        let brightness = Brightness()
-        let target = LockedDisplay(1)
-        let probe = HUDBrightnessProbe(brightness: brightness.interface, marker: recorder.context.callMarker("brightness"), builtInDisplay: { target.value })
+        let brightness = ScriptedBrightness()
+        let target = Mutex<CGDirectDisplayID?>(1)
+        let probe = HUDBrightnessProbe(brightness: brightness.interface, marker: recorder.context.callMarker("brightness"), builtInDisplay: { target.withLock { $0 } })
         _ = probe.noteKey(2, .down)
         #expect(probe.noteKey(3, .up) == nil, "The other key's up")
         _ = probe.noteKey(2, .down)
-        target.value = 2
+        target.withLock { $0 = 2 }
         #expect(probe.noteKey(2, .up) == nil, "Pressed on one target, released on another")
         _ = probe.noteKey(2, .down)
         let token = try #require(probe.noteKey(2, .up))
-        target.value = 3
+        target.withLock { $0 = 3 }
         #expect(probe.run(token: token) == .waiting, "The target changed with no signal")
         #expect(brightness.sets.isEmpty)
     }
@@ -315,7 +274,7 @@ struct HUDPartsTests {
     @MainActor
     @Test("A brightness key through the core while the probe's marker is still being stored stops the write-back")
     func keyWhileTheMarkerBegins() throws {
-        let brightness = Brightness()
+        let brightness = ScriptedBrightness()
         let entered = DispatchSemaphore(value: 0), release = DispatchSemaphore(value: 0)
         let marker = NotchCallMarker(begin: {
             entered.signal()
@@ -363,43 +322,5 @@ struct HUDPartsTests {
         #expect(recorder.markers.open.isEmpty, "Closed though it failed")
         _ = marker.around(changes: true) { (true, true) }
         #expect(recorder.markers.events.count == 2, "Only the first was marked")
-    }
-
-    @MainActor
-    @Test("A Set in flight keeps its marker until it returns")
-    func markerHeldThroughTheSet() throws {
-        let recorder = try ContextRecorder(module: "huds")
-        defer { recorder.tearDown() }
-        let marker = HUDFirstChangeMarker(marker: recorder.context.callMarker("brightness"))
-        let started = DispatchSemaphore(value: 0), release = DispatchSemaphore(value: 0), done = DispatchSemaphore(value: 0)
-        DispatchQueue.global().async {
-            _ = marker.around(changes: true) {
-                started.signal()
-                release.wait()
-                return (true, true)
-            }
-            done.signal()
-        }
-        started.wait()
-        // Nothing closes a marker around a Set in flight.
-        #expect(recorder.markers.open == ["brightness"])
-        release.signal()
-        done.wait()
-        #expect(recorder.markers.open.isEmpty)
-    }
-}
-
-/// A display ID set on one thread and read on another.
-final class LockedDisplay: @unchecked Sendable {
-    private let lock = NSLock()
-    private var stored: CGDirectDisplayID?
-
-    init(_ value: CGDirectDisplayID?) {
-        stored = value
-    }
-
-    var value: CGDirectDisplayID? {
-        get { lock.withLock { stored } }
-        set { lock.withLock { stored = newValue } }
     }
 }

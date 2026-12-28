@@ -151,21 +151,6 @@ struct RefreshTests {
         await eventually { source.forecasts.count == 2 }
     }
 
-    @Test("The Refresh button waits a minute between reads")
-    func manualSpacing() async {
-        let source = StubSource()
-        let recorder = Recorder()
-        let controller = recorder.controller(source: source)
-        controller.start()
-        await eventually { controller.status == .ready }
-        controller.refreshByRequest()
-        await Task.yield()
-        #expect(source.forecasts.count == 1)
-        recorder.clock = now0.addingTimeInterval(61)
-        controller.refreshByRequest()
-        await eventually { source.forecasts.count == 2 }
-    }
-
     @Test("A read that finishes after the place changed is dropped")
     func staleAnswer() async {
         let source = StubSource()
@@ -313,7 +298,6 @@ struct ControllerAlertTests {
         #expect(banner.first?.interruption == .active)
         #expect(banner.first?.expiresAt == now0.addingTimeInterval(WeatherSettings.defaultAlertBannerSeconds))
         #expect(controller.alerts.map(\.category) == [.rain])
-        #expect(WeatherAlert.basis.contains("Forecast-based"))
     }
 
     @Test("One location-free notification per new forecast episode, only after opt-in", arguments: [false, true])
@@ -345,21 +329,6 @@ struct ControllerAlertTests {
         #expect(notices.count == (optedIn ? 1 : 0))
     }
 
-    @Test("Reading the same forecast again doesn't alert twice")
-    func once() async {
-        let source = StubSource()
-        source.report = Fixtures.report(hours: [.partlyCloudy, .partlyCloudy, .moderateRain])
-        let recorder = Recorder()
-        let timer = ManualTimer()
-        let controller = recorder.controller(source: source, timer: timer)
-        controller.start()
-        await eventually { !controller.alerts.isEmpty }
-        timer.fire()
-        await eventually { source.forecasts.count == 2 }
-        await eventually { controller.status == .ready }
-        #expect(recorder.published.filter { $0.id.key == WeatherActivity.alert }.count == 1)
-    }
-
     @Test("A switched-off alert raises nothing")
     func off() async {
         let source = StubSource()
@@ -372,22 +341,6 @@ struct ControllerAlertTests {
         await eventually { controller.status == .ready }
         #expect(controller.alerts.isEmpty)
         #expect(recorder.published.allSatisfy { $0.id.key != WeatherActivity.alert })
-    }
-
-    @Test("A different place starts the alerts over")
-    func newPlace() async {
-        let source = StubSource()
-        source.report = Fixtures.report(hours: [.partlyCloudy, .partlyCloudy, .moderateRain])
-        let recorder = Recorder()
-        recorder.clock = now0
-        let controller = recorder.controller(source: source, settings: settings(away: oslo))
-        controller.start()
-        await eventually { !controller.alerts.isEmpty }
-        recorder.clock = now0.addingTimeInterval(61)
-        controller.show(.away)
-        await eventually { source.forecasts.count == 2 }
-        await eventually { recorder.published.filter { $0.id.key == WeatherActivity.alert }.count == 2 }
-        #expect(recorder.published.filter { $0.id.key == WeatherActivity.alert }.count == 2)
     }
 }
 

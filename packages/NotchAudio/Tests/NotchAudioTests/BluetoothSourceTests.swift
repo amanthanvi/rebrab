@@ -101,14 +101,6 @@ final class FakeSystem: BluetoothSystem {
     }
 }
 
-/// Runs every block already on the main queue, the receiver's hops among them.
-@MainActor
-func drainMainQueue() async {
-    await withCheckedContinuation { continuation in
-        DispatchQueue.main.async { continuation.resume() }
-    }
-}
-
 /// The IOBluetooth adapter's own lines, through the receiver's real path: `forward`, the main-queue
 /// hop, `received`, `deliver` and the watch rules (S10, #123 round 3 items 1, 2 and 4).
 @MainActor
@@ -146,7 +138,7 @@ struct BluetoothSourceTests {
         let oldReceiver = try #require(device.notices.last?.receiver)
         // A connect (a replay, or a reconnect whose disconnect was missed) replaces the watch.
         system.connect(device)
-        await drainMainQueue()
+        await hopToMain()
         #expect(recorder.events == [Event(address: "aa", connected: true)])
         #expect(old.unregistered, "The replaced watch is unregistered")
         let new = try #require(device.notices.last?.notice)
@@ -155,13 +147,13 @@ struct BluetoothSourceTests {
         device.connected = false
         old.fired = true
         oldReceiver.forward(device: device, notice: old, connected: false)
-        await drainMainQueue()
+        await hopToMain()
         #expect(recorder.events.count == 1, "Not through the device's current watch")
         #expect(!new.unregistered, "The current watch stays")
         #expect(device.watchCalls == 2)
         device.connected = true
         device.dropConnection()
-        await drainMainQueue()
+        await hopToMain()
         #expect(recorder.events.last == Event(address: "aa", connected: false), "The current watch still sees the disconnect")
         #expect(recorder.events.count == 2)
     }
@@ -177,12 +169,12 @@ struct BluetoothSourceTests {
         let first = try #require(device.notices.last?.notice)
         // Down and back before the callback is delivered; no connect callback comes.
         device.dropConnection(reconnectBeforeDelivery: true)
-        await drainMainQueue()
+        await hopToMain()
         #expect(recorder.events.isEmpty, "Connected again: nothing shown")
         #expect(first.unregistered, "The used-up notice is unregistered")
         #expect(device.live.count == 1, "A fresh watch replaces it")
         device.dropConnection()
-        await drainMainQueue()
+        await hopToMain()
         #expect(recorder.events == [Event(address: "aa", connected: false)], "The next disconnect is still seen")
         #expect(device.live.isEmpty, "A used-up watch isn't kept")
         #expect(device.notices.allSatisfy { $0.notice.unregistered }, "Each used-up notice is unregistered")
@@ -199,7 +191,7 @@ struct BluetoothSourceTests {
         _ = start(source, recorder)
         // Queued before sleep, delivered after wake: the device is down now.
         system.connect(device)
-        await drainMainQueue()
+        await hopToMain()
         #expect(recorder.events.isEmpty)
         #expect(device.watchCalls == 0)
     }
@@ -232,7 +224,7 @@ struct BluetoothSourceTests {
         #expect(notice.notice.unregistered)
         #expect(system.connectNotices.allSatisfy { $0.notice.unregistered })
         notice.receiver.forward(device: device, notice: notice.notice, connected: false)
-        await drainMainQueue()
+        await hopToMain()
         #expect(recorder.events.isEmpty)
         #expect(device.descriptions == 1, "Only start's snapshot looked at it")
     }

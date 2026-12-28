@@ -217,25 +217,6 @@ extension TriggerRunTests {
         #expect(manager.runChoices.first == before[0])
         #expect(manager.runNow(before[0]))
     }
-
-    @Test("A manual choice returns after cooldown without waiting for a fresh reading")
-    func cooldown() throws {
-        let suite = ScratchSuites.name("TriggerRunCooldown")
-        defer { ScratchSuites.remove(suite) }
-        let store = try #require(UserDefaults(suiteName: suite))
-        let rule = Trigger(condition: .power(.init()), actions: [.showHiddenSection], cooldownSeconds: 15)
-        try TriggerStore(store: store).save([rule])
-        let manager = TriggersManager(store: store)
-        manager.start(sources: sources, outputs: out.outputs, clock: clock.triggerClock)
-        defer { manager.stop() }
-        let choice = try #require(manager.runChoices.first)
-        #expect(manager.runNow(choice))
-        clock.advance(by: 11)
-        #expect(manager.runChoices.isEmpty)
-        clock.advance(by: 5)
-        #expect(manager.runChoices.first?.id == rule.id)
-        #expect(manager.runChoices.first?.token != choice.token)
-    }
 }
 
 extension TriggerRunTests {

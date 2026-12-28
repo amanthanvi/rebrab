@@ -13,10 +13,6 @@ import Testing
 @MainActor
 @Suite("Round three of the council: a flip's state, the wake mark, a repeated location and the stale ear")
 struct RoundThreeTests {
-    private func settle() async {
-        for _ in 0 ..< 10 { await Task.yield() }
-    }
-
     @Test("Clearing a city and choosing it again within the minute shows its report, not \"Choose a city\"")
     func chooseAgain() async {
         let source = StubSource()
@@ -75,23 +71,6 @@ struct RoundThreeTests {
         await eventually { source.forecasts.count == 5 }
         await eventually { timer.isSet }
         #expect(timer.delays.last == WeatherController.retryFloor, "the next failure starts the backoff again: \(timer.delays)")
-    }
-
-    @Test("A wake while a read is loading is that read: its failure is retried quickly")
-    func wakeDuringLoad() async {
-        let source = StubSource()
-        source.holds = true
-        let recorder = Recorder()
-        let timer = ManualTimer()
-        let controller = recorder.controller(source: source, timer: timer)
-        controller.start()
-        await eventually { source.forecasts.count == 1 }
-        controller.didWake()
-        source.holds = false
-        source.failure = .unreachable
-        source.release()
-        await eventually { controller.status == .failed(.unreachable) }
-        #expect(timer.delays.last == WeatherController.wakeRetry, "\(timer.delays)")
     }
 
     @Test("A wake during a load resets the failures: after earlier failures, the retry's failure starts the backoff over")
