@@ -16,24 +16,10 @@ import MenuBarModel
 /// the Rebrab Bar lists it by its process only, and Layout's out-of-room warning, which names and moves fresh keyed matches
 /// only, leaves it out.
 ///
-/// `listingKey` gives such a stand-in the app's one key, `status:<location>::<name>`, for the folded listing only, as a
-/// fallback after the store's own resolve (`resolve(…, forWriting: false)`). It applies when all of these hold, on the read
-/// and table the listing was given (the scan pass's `BarObservation` read, or the action's fresh read):
-/// - the item is the walk's stand-in: titled `Item-N`, instance 0, on the walk's `Item-0` synthetic window, another app's
-///   (not Rebrab's, not MenuBarAgent's), and not a multiline-status app's (the OneDrive class, whose placeholders take saved
-///   titles of their own);
-/// - it is its app's only item among the listed items;
-/// - the read draws exactly one entry for its process, folded behind the »;
-/// - the table holds exactly one key at any of that entry's location candidates, not itself named `Item-N`, and the store's
-///   identity check finds no conflict for it (ItemResolver.identityConflicts: no other drawn process at its location).
-///
-/// The item keeps its identity (`<bundle>:Item-0`): the listing renames, records and writes nothing with this key (the stand-in
-/// merge, StandInMergeProof, forgets a recorded `Item-N` key on a count proof of its own, never with this key). It lets the listing
-/// match the item by key, so Layout's warning can name the app, and "Move to Hidden" can move it, which hides by app. A folded
-/// tile is still never pressed (MenuBarItemManager.refusesFoldedClick).
-///
-/// A learned volatile-title app's stand-in is titled `Item` (MenuBarItemTag.volatileTitlePlaceholder), not `Item-0`, so it is
-/// never keyed here and stays process-only.
+/// `listingKey` gives such a stand-in the app's one key, `status:<location>::<name>`, for the folded listing only: the item
+/// keeps its identity, and nothing is recorded or written with the key. docs/MENUBAR_CONTROL_BOUNDARY.md lists when it
+/// applies. A multiline-status app's stand-in (the OneDrive class) is left out, since its placeholders take saved titles of
+/// their own.
 ///
 /// Known limit: an app that isn't drawn (not running, or hidden by Rebrab) and left a key at an executable-name location
 /// another app shares can't be seen by the identity check; the key is still at most this app's one key at its own location

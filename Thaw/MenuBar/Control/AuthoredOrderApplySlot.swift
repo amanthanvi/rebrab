@@ -17,14 +17,12 @@ final class AuthoredOrderApplySlot {
     struct Suspended: Equatable {
         let moved: Set<String>
         let savedVisibleOrder: [String]
-        let committedLayoutRevision: Int
     }
 
     private var task: Task<Void, Never>?
     private(set) var isExplicit = false
     private(set) var moved: Set<String> = []
     private(set) var suspended: Suspended?
-    private(set) var committedLayoutRevision = 0
 
     var isPending: Bool {
         task != nil
@@ -64,29 +62,22 @@ final class AuthoredOrderApplySlot {
         return next
     }
 
-    /// Pauses an active explicit apply for a swap's `prepare()` while retaining its moved IDs, authored Visible order,
-    /// and the current committed layout revision so a stopped or refused swap never drops the user's edit.
+    /// Pauses an active explicit apply for a swap's `prepare()` while retaining its moved IDs and authored Visible order,
+    /// so a stopped or refused swap never drops the user's edit.
     func suspendForSwap(moved: Set<String>, savedVisibleOrder: [String]) {
-        suspended = Suspended(
-            moved: moved,
-            savedVisibleOrder: savedVisibleOrder,
-            committedLayoutRevision: committedLayoutRevision
-        )
+        suspended = Suspended(moved: moved, savedVisibleOrder: savedVisibleOrder)
     }
 
-    /// A replacement layout committed (swap, profile apply, backup restore, Rebuild, reset): advances the revision
-    /// and suppresses any paused explicit apply from before the commit.
+    /// A replacement layout committed (swap, profile apply, backup restore, Rebuild, reset): suppresses any paused
+    /// explicit apply from before the commit.
     func noteLayoutCommitted() {
-        committedLayoutRevision += 1
         suspended = nil
     }
 
     /// Consumes the paused explicit apply only if no replacement layout has committed since it was paused.
     func takeSuspendedIfUnchanged() -> Suspended? {
-        guard let current = suspended else { return nil }
-        suspended = nil
-        guard current.committedLayoutRevision == committedLayoutRevision else { return nil }
-        return current
+        defer { suspended = nil }
+        return suspended
     }
 
     /// The apply ended on its own (not cancelled): the slot is free.

@@ -5,7 +5,6 @@
 //  Copyright (Thaw) © 2026 Toni Förster
 //  Licensed under the GNU GPLv3
 
-import AppKit
 import SwiftUI
 
 /// How much the Material fill blurs and frosts what is behind the menu bar, from a
@@ -46,11 +45,6 @@ nonisolated enum MenuBarMaterialThickness: Int, CaseIterable, Codable, Hashable,
         case .thick: .thickMaterial
         case .ultraThick: .ultraThickMaterial
         }
-    }
-
-    /// The AppKit material the overlay's blur view uses, the same at every level.
-    var visualEffectMaterial: NSVisualEffectView.Material {
-        .menu
     }
 
     /// How opaque the blur view is drawn: the thicker the level, the less of what is behind shows through.

@@ -16,7 +16,7 @@ import MenuBarModel
 /// `offerAfter`, and the window server also says it isn't responding. Each process is offered once: a "Not Now"
 /// stands until the app quits. MenuBarAgent counts once the window server has said it isn't responding at every look
 /// for `agentRestartAfter`; it's restarted at most once per process.
-nonisolated struct OwnerHealth: Equatable {
+nonisolated struct OwnerHealth {
     static let offerAfter: Duration = .seconds(20)
     static let agentRestartAfter: Duration = .seconds(15)
 
@@ -26,10 +26,6 @@ nonisolated struct OwnerHealth: Equatable {
     private var agentUnresponsive: (pid: pid_t, since: ContinuousClock.Instant)?
     /// MenuBarAgent processes already restarted.
     private(set) var restartedAgents: Set<pid_t> = []
-
-    static func == (lhs: OwnerHealth, rhs: OwnerHealth) -> Bool {
-        lhs.offered == rhs.offered && lhs.restartedAgents == rhs.restartedAgents && lhs.agentUnresponsive?.pid == rhs.agentUnresponsive?.pid
-    }
 
     /// The apps to offer a force quit for now, oldest first. `running` drops what was offered for processes gone.
     mutating func ownersToOffer(

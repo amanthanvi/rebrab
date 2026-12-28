@@ -150,22 +150,14 @@ extension MenuBarMechanism {
         permissionResetGeneration &+= 1
     }
 
-    func noteGrantsRevoked() {
-        grantsRevocationGeneration &+= 1
-    }
-
-    func clearLapsedGrants() {
-        lapsedGrants.removeAll()
-    }
-
     /// Revokes both picked-file grants off the main actor under `grants.lock`, then clears lapsed state.
     func revokePickedFileGrants() async throws {
         let grants = control.grants
         try await Task.detached(priority: .userInitiated) {
             try grants.revokeAll()
         }.value
-        clearLapsedGrants()
-        noteGrantsRevoked()
+        lapsedGrants.removeAll()
+        grantsRevocationGeneration &+= 1
         onStateChange?()
     }
 
@@ -273,35 +265,22 @@ extension MenuBarMechanism {
         control: MenuBarController,
         hasTrackedGrant: Bool
     ) -> JournalLoadStep {
+        let kind: UnreadableJournalKind
+        let detail: String
         // Read-only inspection never renames or quarantines a corrupt journal during coexistence.
         switch control.journal.inspectLocked() {
         case let .loaded(journal):
             return .loaded(journal)
         case let .pendingQuarantine(path):
-            return .stopped(
-                hasTrackedGrant
-                    ? .blockedByUnreadableJournal(.quarantined, detail: path)
-                    : .deferredUnreadableJournal(.quarantined)
-            )
+            (kind, detail) = (.quarantined, path)
         case let .newerVersion(version):
-            return .stopped(
-                hasTrackedGrant
-                    ? .blockedByUnreadableJournal(.newerVersion, detail: "journal version \(version)")
-                    : .deferredUnreadableJournal(.newerVersion)
-            )
-        case let .corrupt(detail):
-            return .stopped(
-                hasTrackedGrant
-                    ? .blockedByUnreadableJournal(.corrupt, detail: detail)
-                    : .deferredUnreadableJournal(.corrupt)
-            )
-        case let .unreadable(detail):
-            return .stopped(
-                hasTrackedGrant
-                    ? .blockedByUnreadableJournal(.unreadable, detail: detail)
-                    : .deferredUnreadableJournal(.unreadable)
-            )
+            (kind, detail) = (.newerVersion, "journal version \(version)")
+        case let .corrupt(reason):
+            (kind, detail) = (.corrupt, reason)
+        case let .unreadable(reason):
+            (kind, detail) = (.unreadable, reason)
         }
+        return .stopped(hasTrackedGrant ? .blockedByUnreadableJournal(kind, detail: detail) : .deferredUnreadableJournal(kind))
     }
 
     private nonisolated static func eligiblePerAppHidesForReset(

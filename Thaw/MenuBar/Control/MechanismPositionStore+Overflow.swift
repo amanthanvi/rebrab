@@ -117,7 +117,6 @@ extension MechanismPositionStore.BarOverflow {
         keylessOverflowPIDs = Set(resolved.items.filter { $0.region == .overflow && $0.key == nil }.map(\.item.ownerPID))
         self.edge = edge
         self.drawn = drawn
-        // The frames MenuBarAgent gives the visible items of this bar, by key.
         let onThisBar = Set(drawn.map(\.childIndex))
         let siblingIndex = BarOverflowSiblingIndex(resolved: resolved, table: table)
         visibleFrames = Dictionary(

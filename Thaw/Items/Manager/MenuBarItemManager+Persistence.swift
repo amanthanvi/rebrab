@@ -206,8 +206,8 @@ extension MenuBarItemManager {
         persistSavedSectionOrder()
     }
 
-    /// A superseding layout actually committed (swap, profile apply, backup restore, Rebuild, reset): advances the
-    /// committed layout revision, suppresses any paused explicit Layout apply, and clears its physical-apply guard
+    /// A superseding layout actually committed (swap, profile apply, backup restore, Rebuild, reset): suppresses any
+    /// paused explicit Layout apply, and clears its physical-apply guard
     /// only when a paused edit was actually suppressed (leaving a forward swap landing's own guard intact). It leaves a
     /// concealed write an earlier Layout edit queued: that write re-derives from the record at Stages 1 and 3, so after a
     /// real replacement it writes this layout's order (or drops and queues a write of it), and after a commit that

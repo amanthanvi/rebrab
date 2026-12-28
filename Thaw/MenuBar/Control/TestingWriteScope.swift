@@ -156,21 +156,13 @@ nonisolated enum TestingWriteScope {
         }
     }
 
-    /// Every running app inside the scope (the fixtures), for the allow-list's log; none without a scope.
-    static func runningAppsInScope() -> Set<String> {
+    /// Every running app inside the scope (the fixtures, for the allow-list's log), or every one outside it (for Standard's
+    /// allow-list); none without a scope.
+    static func runningApps(inScope: Bool) -> Set<String> {
         guard let scope = locations else { return [] }
         return Set(NSWorkspace.shared.runningApplications.compactMap { app in
             guard let bundleID = app.bundleIdentifier else { return nil }
-            return allowsApp(bundleID, executableName: app.executableURL?.lastPathComponent, scope: scope) ? bundleID : nil
-        })
-    }
-
-    /// Every running app outside the scope, for Standard's allow-list.
-    static func runningAppsOutsideScope() -> Set<String> {
-        guard let scope = locations else { return [] }
-        return Set(NSWorkspace.shared.runningApplications.compactMap { app in
-            guard let bundleID = app.bundleIdentifier else { return nil }
-            return allowsApp(bundleID, executableName: app.executableURL?.lastPathComponent, scope: scope) ? nil : bundleID
+            return allowsApp(bundleID, executableName: app.executableURL?.lastPathComponent, scope: scope) == inScope ? bundleID : nil
         })
     }
 

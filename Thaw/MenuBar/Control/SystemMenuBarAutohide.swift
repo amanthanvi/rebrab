@@ -39,13 +39,9 @@ final class SystemMenuBarAutohideStore: MenuBarAutohideStoring {
 
     /// The stored value, readable from any process: the system reports it, unlike the per-Space overrides.
     nonisolated static func storedHidesOnDesktop() -> Bool? {
-        storedBool(hideKey)
-    }
-
-    nonisolated private static func storedBool(_ key: String) -> Bool? {
         // Another process (System Settings) may have written since this one last read.
         CFPreferencesSynchronize(kCFPreferencesAnyApplication, kCFPreferencesCurrentUser, kCFPreferencesAnyHost)
-        guard let value = CFPreferencesCopyValue(key as CFString, kCFPreferencesAnyApplication, kCFPreferencesCurrentUser, kCFPreferencesAnyHost)
+        guard let value = CFPreferencesCopyValue(hideKey as CFString, kCFPreferencesAnyApplication, kCFPreferencesCurrentUser, kCFPreferencesAnyHost)
         else { return nil }
         return (value as? NSNumber)?.boolValue
     }

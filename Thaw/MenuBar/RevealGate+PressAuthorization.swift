@@ -208,13 +208,8 @@ extension RevealGate {
         } else {
             nil
         }
-        syncCommitState()
-        let bound = boundGrant(forKey: key, mintedItemGrantID: mintedID)
-        let authorization = PressAuthorization(
-            gate: commitGate,
-            capturedSecurityGeneration: securityGeneration,
-            capturedZenStarts: zenStarts,
-            scope: .item(key: key, boundGrant: bound),
+        let authorization = captureAuthorization(
+            scope: .item(key: key, boundGrant: boundGrant(forKey: key, mintedItemGrantID: mintedID)),
             deputy: nil
         )
         return .authorized(authorization: authorization, mintedItemGrantID: mintedID)
@@ -262,13 +257,8 @@ extension RevealGate {
         } else {
             mintedID = nil
         }
-        syncCommitState()
-        let bound = boundGrant(forKey: key, mintedItemGrantID: mintedID)
-        let authorization = PressAuthorization(
-            gate: commitGate,
-            capturedSecurityGeneration: securityGeneration,
-            capturedZenStarts: zenStarts,
-            scope: .item(key: key, boundGrant: bound),
+        let authorization = captureAuthorization(
+            scope: .item(key: key, boundGrant: boundGrant(forKey: key, mintedItemGrantID: mintedID)),
             deputy: deputy
         )
         guard authorization.isStillAuthorized else {
@@ -329,15 +319,24 @@ extension RevealGate {
     /// Builds a lock-free `.processOnly` authorization for `rebrab://proxy-press?bundle=X`; none during Zen (MB-REV-016b).
     func processOnlyAuthorization(bundle: String, deputy: DeputyAdmission?) -> PressAuthorization? {
         guard menuBarManager?.isZenModeActive != true else { return nil }
+        let authorization = captureAuthorization(scope: .processOnly(bundle: bundle), deputy: deputy)
+        return authorization.isStillAuthorized ? authorization : nil
+    }
+
+    /// Syncs the commit gate, then captures its state and scope, read after the sync, in one authorization.
+    private func captureAuthorization(
+        scope: @autoclosure () -> PressAuthorization.Scope,
+        deputy: DeputyAdmission?
+    ) -> PressAuthorization {
         syncCommitState()
-        let authorization = PressAuthorization(
+        let scope = scope()
+        return PressAuthorization(
             gate: commitGate,
             capturedSecurityGeneration: securityGeneration,
             capturedZenStarts: zenStarts,
-            scope: .processOnly(bundle: bundle),
+            scope: scope,
             deputy: deputy
         )
-        return authorization.isStillAuthorized ? authorization : nil
     }
 
     private func isCoveredOnlyByExistingItemGrant(key: String) -> Bool {

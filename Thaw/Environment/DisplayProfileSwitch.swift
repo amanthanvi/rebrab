@@ -30,10 +30,6 @@ protocol DisplayProfileTarget: AnyObject {
     func reconcileDisplayEpisode(displayUUID: String?, connectedUUIDs: Set<String>?)
 }
 
-extension DisplayProfileTarget {
-    func reconcileDisplayEpisode(displayUUID _: String?, connectedUUIDs _: Set<String>?) {}
-}
-
 extension ProfileManager: DisplayProfileTarget {}
 
 /// Remember both the owning display and the combination at the last complete settle.

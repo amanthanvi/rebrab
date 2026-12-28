@@ -21,10 +21,8 @@ struct MenuBarMaterialTests {
         #expect(MenuBarMaterialThickness.allCases == [.ultraThin, .thin, .regular, .thick, .ultraThick])
     }
 
-    @Test("The thickness levels frost in order: one material, each level more opaque than the last")
+    @Test("The thickness levels frost in order: each level more opaque than the last")
     func thicknessLevelsAreInOrder() {
-        let materials = Set(MenuBarMaterialThickness.allCases.map(\.visualEffectMaterial.rawValue))
-        #expect(materials.count == 1)
         let opacities = MenuBarMaterialThickness.allCases.map(\.effectOpacity)
         #expect(zip(opacities, opacities.dropFirst()).allSatisfy { $0 < $1 })
         #expect(opacities.allSatisfy { $0 > 0 && $0 <= 1 })

@@ -248,11 +248,7 @@ nonisolated final class MechanismSignal: @unchecked Sendable {
 extension MenuBarMechanism {
     /// The assessment-mode items to keep, given the Apple items assigned to a concealed section.
     static func systemItems(for hiddenTitles: Set<String>) -> Set<AssessmentSystemItem> {
-        var hidden: Set<AssessmentSystemItem> = []
-        for title in hiddenTitles {
-            if let item = systemItem(forTitle: title) { hidden.insert(item) }
-        }
-        return hidden
+        Set(hiddenTitles.compactMap { systemItem(forTitle: $0) })
     }
 
     static func systemItem(forTitle title: String) -> AssessmentSystemItem? {

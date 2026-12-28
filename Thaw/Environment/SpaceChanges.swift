@@ -85,15 +85,6 @@ final class SpaceChanges {
         }
     }
 
-    /// The live feed, with its raw active-Space notifications reaching this instance's raw observers.
-    func liveFeed(
-        center: NotificationCenter = NSWorkspace.shared.notificationCenter,
-        screenCenter: NotificationCenter = .default,
-        register: (@escaping @Sendable (WindowServerSpaceEvent) -> Void) -> Bool = { Bridging.setSpaceEventHandler($0) }
-    ) -> AsyncStream<SpaceSignal> {
-        Self.liveFeed(center: center, screenCenter: screenCenter, register: register) { [weak self] in self?.receivedRawActiveSpace() }
-    }
-
     /// Every change admitted from now on, until the stream's consumer goes away.
     func changes() -> AsyncStream<SpaceChange> {
         let id = UUID()
@@ -159,14 +150,14 @@ extension SpaceChanges {
     /// The window server is the only source that says a Space was created or deleted. A display arriving
     /// or leaving always counts as a possible list change, and without the window server each switch does too.
     ///
-    /// `onRawActiveSpace` runs on the main actor for each active-Space signal, inline when it arrives
+    /// Each active-Space signal reaches this instance's raw observers on the main actor, inline when it arrives
     /// on main, before the signal enters the stream.
-    static func liveFeed(
+    func liveFeed(
         center: NotificationCenter = NSWorkspace.shared.notificationCenter,
         screenCenter: NotificationCenter = .default,
-        register: (@escaping @Sendable (WindowServerSpaceEvent) -> Void) -> Bool = { Bridging.setSpaceEventHandler($0) },
-        onRawActiveSpace: @escaping @MainActor @Sendable () -> Void = { /* No raw observer. */ }
+        register: (@escaping @Sendable (WindowServerSpaceEvent) -> Void) -> Bool = { Bridging.setSpaceEventHandler($0) }
     ) -> AsyncStream<SpaceSignal> {
+        let onRawActiveSpace: @MainActor @Sendable () -> Void = { [weak self] in self?.receivedRawActiveSpace() }
         let (stream, continuation) = AsyncStream<SpaceSignal>.makeStream()
         let raw: @Sendable () -> Void = {
             guard !Thread.isMainThread else {
@@ -184,7 +175,7 @@ extension SpaceChanges {
             }
         }
         if !registered {
-            diagLog.warning("Window server Space events are unavailable; using NSWorkspace notifications only")
+            Self.diagLog.warning("Window server Space events are unavailable; using NSWorkspace notifications only")
         }
         nonisolated(unsafe) let observer = center.addObserver(forName: NSWorkspace.activeSpaceDidChangeNotification, object: nil, queue: nil) { _ in
             raw()

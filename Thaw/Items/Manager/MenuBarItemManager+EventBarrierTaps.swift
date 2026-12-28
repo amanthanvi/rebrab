@@ -93,7 +93,12 @@ extension MenuBarItemManager {
         state: EventContinuationState
     ) -> EventTap {
         EventTap(
-            inertForTestingLabel: "EventTap 1 (inert test)",
+            label: "EventTap 1 (inert test)",
+            types: [.null],
+            location: .sessionEventTap,
+            placement: .headInsertEventTap,
+            option: .listenOnly,
+            opensPort: false,
             callback: makeEntryEventTapCallback(context: context, state: state)
         )
     }

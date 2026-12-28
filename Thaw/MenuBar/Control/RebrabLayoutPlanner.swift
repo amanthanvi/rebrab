@@ -71,17 +71,7 @@ nonisolated struct RebrabLayoutPlanner: MenuBarLayoutPlanning {
         }
         if !current.isEmpty { segments.append(current) }
         guard !desiredOrder.isEmpty else { return segments }
-        let rank = Dictionary(desiredOrder.enumerated().map { ($1, $0) }, uniquingKeysWith: { first, _ in first })
-        return segments.map { segment in
-            segment.enumerated().sorted { lhs, rhs in
-                switch (rank[lhs.element.uniqueIdentifier], rank[rhs.element.uniqueIdentifier]) {
-                case let (left?, right?): left < right
-                case (.some, .none): true
-                case (.none, .some): false
-                case (.none, .none): lhs.offset < rhs.offset
-                }
-            }.map(\.element)
-        }
+        return segments.map { $0.ranked(by: desiredOrder) }
     }
 
     private func isAnchor(_ item: MenuBarItem, experimentalSystemItemHiding: Bool) -> Bool {
@@ -212,6 +202,17 @@ nonisolated struct RebrabLayoutPlanner: MenuBarLayoutPlanning {
 
     func orderDescription(_ items: [MenuBarItem]) -> String {
         MenuBarItem.sortByLeadingEdge(items).map(\.logString).joined(separator: " | ")
+    }
+}
+
+nonisolated extension [MenuBarItem] {
+    /// These items in order where order names them, and the rest after them in the order they came in.
+    func ranked(by order: [String]) -> [MenuBarItem] {
+        let rank = Dictionary(order.enumerated().map { ($1, $0) }, uniquingKeysWith: { first, _ in first })
+        return enumerated()
+            .map { (rank: rank[$1.uniqueIdentifier] ?? .max, offset: $0, item: $1) }
+            .sorted { ($0.rank, $0.offset) < ($1.rank, $1.offset) }
+            .map(\.item)
     }
 }
 

@@ -46,18 +46,6 @@ extension NativeOverflowPresence {
         return rebrab.overflowObservations.filters[displayID]?.reported ?? .unknown
     }
 
-    /// Lists now, and in every listing until stopCovering, covering displayID whatever the answer is, so a reader can
-    /// tell "nothing folded" from "not read". One listing at a time still: a listing in flight runs this one after it.
-    /// Returns the revision the reader's evidence must start at or after, bumped first so that evidence from before the
-    /// request never counts.
-    @discardableResult
-    func listNow(covering displayID: CGDirectDisplayID, items: [MenuBarItem], store: MechanismPositionStore) -> Int {
-        let asked = revisionForRequest()
-        coverAlso(displayID)
-        list(items, store: store)
-        return asked
-    }
-
     /// displayID's evidence from the last listing made for it, if that listing started at or after `revision`.
     func read(on displayID: CGDirectDisplayID?, since revision: Int) -> ReadEvidence? {
         guard let displayID, let evidence = readEvidence[displayID], evidence.startedAt >= revision else { return nil }

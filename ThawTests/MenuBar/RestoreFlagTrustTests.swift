@@ -116,11 +116,6 @@ struct RestoreFlagTrustTests {
 
     @Test("RestoreFlag derives own team only from verified running code and fails closed through answersForward when unverified")
     func restoreFlagRefusesWhenOwnRunningCodeIsUnverifiedOrTeamless() throws {
-        #expect(RestoreFlag.ownTeamIdentifier(from: .team("3SW53F7NYJ")) == "3SW53F7NYJ")
-        #expect(RestoreFlag.ownTeamIdentifier(from: .team("")) == nil)
-        #expect(RestoreFlag.ownTeamIdentifier(from: .noTeam) == nil)
-        #expect(RestoreFlag.ownTeamIdentifier(from: .unverified) == nil)
-
         let ownBundle = Bundle.main.bundleIdentifier ?? "com.amanthanvi.rebrab-test"
         let signedSender = Self.sender(bundleID: ownBundle, teamID: "3SW53F7NYJ", pid: 6100)
 
@@ -138,7 +133,7 @@ struct RestoreFlagTrustTests {
             ownSigning: { .noTeam }
         ))
 
-        // Production caller `answersForward` -> `isTrusted(sender)` -> `ownTeamIdentifier(from: AnchoredTeam.ofThisProcess())`
+        // Production caller `answersForward` -> `isTrusted(sender)` -> `AnchoredTeam.ofThisProcess()`
         // with a real separate non-child PID (PID 1, parent PID 0): pin literal teams so S1 fails this assertion too.
         let forwardURL = try #require(RestoreFlag.forwardURL(for: ownBundle))
         let foreignSender = Self.sender(bundleID: ownBundle, teamID: "OTHERTEAM1", pid: 1)

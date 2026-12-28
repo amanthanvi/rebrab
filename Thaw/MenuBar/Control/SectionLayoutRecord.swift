@@ -329,11 +329,6 @@ nonisolated struct SectionLayoutRecord: Equatable, Codable, Sendable {
             if let slots = item.departed { departed = (departed ?? [:]).merging([item.key: slots]) { $1 } }
         }
     }
-
-    /// The order as Thaw's saved section order stores it.
-    var savedOrder: [String: [String]] {
-        Dictionary(uniqueKeysWithValues: order.map { ($0.key.rawValue, $0.value) })
-    }
 }
 
 // MARK: - A stand-in key merged into its app's own key (#296)

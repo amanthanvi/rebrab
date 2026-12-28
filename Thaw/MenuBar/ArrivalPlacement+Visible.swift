@@ -12,17 +12,7 @@ import MenuBarModel
 /// A Visible arrival's write (#152 round 2): one store move of the icon to beside the marker's anchor, under the one-key
 /// scope, so only the icon's key is written. Nothing else is re-applied and the section's other items are never
 /// reordered: the move reads the bar, not the record, so an item the record doesn't list is never planned.
-/// - It waits, up to readyLooks looks, for the icon drawn on the bar (not in macOS's overflow) with a key, beside an
-///   anchor drawn in Visible (not in the overflow either) with a key. Every gate (VisibleBar.refusal), the user's own order
-///   and a swap or layout apply under way (VisibleBar.stopped) are checked on each look, again once the lane is held, and
-///   again right before each write, the settle retry's included. A swap or layout apply stops it quietly.
-/// - What stops it is said: an anchor that isn't drawn, an icon or anchor with no certain key, an icon or anchor in macOS's
-///   overflow (even with a key: bringing it out would push an item the user placed into the overflow; two such looks end the
-///   wait), a bar it can't read, or a move that would change another key. It never falls back to the section's apply.
-/// - The move pairs from a fresh walk when the store asks for one (VisibleBar.freshWalk).
-/// - After a write that placed the icon's key, MenuBarAgent is nudged as every write path nudges it (VisibleBar.didWrite),
-///   and the bar is walked afresh, nothing written again, until it shows the icon beside its anchor. "Already there" is
-///   confirmed by a fresh walk too.
+/// What stops it is said. It never falls back to the section's apply, and a move that would change another key is refused.
 extension ArrivalPlacement {
     /// Where a marker the user set puts an arrival: beside an anchor the user chose, on its left or its right.
     struct Beside: Equatable {
@@ -105,9 +95,7 @@ extension ArrivalPlacement {
     static let besideLooks = 8
     static let besidePoll: Duration = .milliseconds(500)
 
-    /// Why no Visible move may be made now, or nil: Rebrab stood down, Manual or the breaker open (blocker); a section
-    /// shown; room made for Hidden; MenuBarAgent restarting; the bar hidden; MenuBarAgent ignoring preferred positions; the
-    /// bar settling after a reveal or a hide (the nudge's hold); the screen locked.
+    /// Why no Visible move may be made now, or nil. The blocker is Rebrab stood down, Manual, or the breaker open.
     nonisolated static func visibleGate(
         blocker: String?,
         revealed: MenuBarSectionName?,

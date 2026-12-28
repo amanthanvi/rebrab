@@ -1286,7 +1286,7 @@ extension ControlItem {
     /// The click policy, on the actor the rest of the app expects it on.
     @MainActor private func performActionOnMain() {
         guard let appState, isSystemMenuBarOnScreen else {
-            return ControlItemPressRecord.clear()
+            return ControlItemPressRecord.last = nil
         }
         // No event of its own (a hosted divider, an AX press): the press recorded on this item, or a plain click.
         let event = Self.ownMouseEvent(NSApp.currentEvent, buttonWindow: statusItem.button?.window)

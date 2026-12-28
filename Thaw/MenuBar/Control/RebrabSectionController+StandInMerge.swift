@@ -11,14 +11,8 @@ import MenuBarModel
 
 /// #296: the record's stand-in key merged into its app's own key, once StandInMergeProof proves they are one icon.
 ///
-/// A publication (`cacheDidPublish`) only records the candidates the pass proves, against the pass's walked items
-/// (`noteWalked`, before rebucket) and the pass's own read of the bar (`BarObservation`, the generation current when the
-/// walk was noted, at most a second old). It writes nothing. A candidate that holds in two accepted passes in a row asks for
-/// the work item (`commitStandInMerge`), so the new-icon follower sees T's first listing while S is still recorded and
-/// joins T to its app's section instead of placing it as a new app's first icon. The work item is an automatic origin of
-/// the record, beside `commitArrival`: it takes the repair lane (`RepairOrchestrator.Work.standInMerge`, cause
-/// `standInProven`), proves the pair again against a current read and the record as it is then, and commits with
-/// `explicit: false`. It writes no order-table key, so it needs no `StoreWritePermit`.
+/// A publication only records candidates; a work item under the repair lane proves the pair again and commits. The whole
+/// rule is in docs/MENUBAR_CONTROL_BOUNDARY.md.
 ///
 /// It is skipped, and tried again at the next pass that still proves the pair, while an explicit edit or its apply is
 /// pending, a profile, a restore, a reset or a session restore applies, a swap memory exists in any phase, a reveal or a
@@ -29,17 +23,7 @@ import MenuBarModel
 ///
 /// The merge is monotone: removing S from its app's keys can only turn the app from shown to hidden (it is hidden when
 /// every one of its keys is concealed, HidingPlan.make), and an unrecorded T that takes S's section leaves the same set of
-/// sections. So it never shows an app the plan hid, and putting it off is always safe. Every pairing:
-///
-/// | S | T | Before | After | The bar |
-/// | --- | --- | --- | --- | --- |
-/// | Visible | Hidden | split, shown | hidden | the app hides, as T's tile says |
-/// | Visible | Always Hidden | split, shown | hidden | the app hides |
-/// | Hidden | Visible | shown | shown | nothing |
-/// | Hidden | Always Hidden | hidden; shown on a Hidden reveal | hidden, also on a Hidden reveal | a Hidden reveal no longer shows it |
-/// | Always Hidden | Visible | shown | shown | nothing |
-/// | Always Hidden | Hidden | hidden; shown on a Hidden reveal | the same | nothing |
-/// | any X | unrecorded | as with S alone | T in X | nothing |
+/// sections. So it never shows an app the plan hid, and putting it off is always safe.
 ///
 /// A user who drags S's tile in the one or two passes before the merge (a Hidden reveal lists both) has the app hidden
 /// again to match T's: the merge only re-hides to match Layout.

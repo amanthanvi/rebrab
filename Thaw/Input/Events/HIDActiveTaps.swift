@@ -32,14 +32,6 @@ final class HIDActiveTaps {
         case showOnClickGuard
         case clockActivation
         case notificationCenterHotkey
-
-        var label: String {
-            switch self {
-            case .showOnClickGuard: "showOnClickGuardTap"
-            case .clockActivation: "clockActivationTap"
-            case .notificationCenterHotkey: "notificationCenterHotkeyTap"
-            }
-        }
     }
 
     /// What a tap does with an event: the event to pass on, or nil to swallow it.
@@ -119,7 +111,7 @@ final class HIDActiveTaps {
         case .clockActivation: ([.leftMouseDown, .leftMouseUp, .leftMouseDragged], .sessionEventTap)
         case .notificationCenterHotkey: ([.keyDown, .keyUp], .hidEventTap)
         }
-        return EventTap(label: kind.label, types: types, location: location, placement: .headInsertEventTap, option: .defaultTap) { _, event in
+        return EventTap(label: "\(kind)Tap", types: types, location: location, placement: .headInsertEventTap, option: .defaultTap) { _, event in
             handler(event)
         }
     }

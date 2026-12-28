@@ -11,12 +11,7 @@ import MenuBarControlCore
 import MenuBarModel
 
 /// One read of MenuBarAgent's bar and one read of the order table, taken together off the main actor once per scan pass and
-/// tagged with a generation, so the three things that look at the bar after a scan share it instead of each reading on the main
-/// actor (the follow-up #76's settlement and #129 deferred):
-/// - #86's drawn projection (RebrabSectionController.cacheDidPublish, through `LayoutListingState.read`);
-/// - #76's folded classification (NativeOverflowPresence, through `NativeOverflowSignals.listingInputs`);
-/// - #129's fold verdict (MenuBarItemManager.ownControlsAreFolded, through retentionVerdict);
-/// - #296's stand-in merge proof (RebrabSectionController+StandInMerge, through `StandInMergeEnvironment.reading`).
+/// tagged with a generation, so what looks at the bar after a scan shares it instead of each reading on the main actor.
 ///
 /// A read starts a new generation; a completion whose generation is no longer the latest started, or that an invalidation
 /// (a table write, a display change, a MenuBarAgent restart) overtook, is never published. A pass that finds a read in flight

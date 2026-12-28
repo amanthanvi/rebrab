@@ -85,6 +85,21 @@ struct PermittedPositionStore {
 
     // MARK: Writing
 
+    /// Runs one write under the permit's hold, or answers refused once the lane gave that hold to another.
+    private func write<Answer>(
+        _ name: String,
+        permit: borrowing StoreWritePermit,
+        refused: Answer,
+        _ body: () -> Answer
+    ) -> Answer {
+        guard permit.isCurrent else {
+            Self.refuse(name)
+            return refused
+        }
+        StoreWriteAudit.note(permit, write: name)
+        return PositionWriteHold.$current.withValue(permit.writeHold) { body() }
+    }
+
     @discardableResult
     func move(
         item: MenuBarItem,
@@ -93,12 +108,7 @@ struct PermittedPositionStore {
         experimentalSystemItemHiding: Bool,
         permit: borrowing StoreWritePermit
     ) -> Bool {
-        guard permit.isCurrent else {
-            Self.refuse("move")
-            return false
-        }
-        StoreWriteAudit.note(permit, write: "move")
-        return PositionWriteHold.$current.withValue(permit.writeHold) {
+        write("move", permit: permit, refused: false) {
             base.move(
                 item: item,
                 to: destination,
@@ -117,12 +127,7 @@ struct PermittedPositionStore {
         mayRewriteAroundUnplaceableItems: Bool,
         permit: borrowing StoreWritePermit
     ) -> Bool {
-        guard permit.isCurrent else {
-            Self.refuse("move")
-            return false
-        }
-        StoreWriteAudit.note(permit, write: "move")
-        return PositionWriteHold.$current.withValue(permit.writeHold) {
+        write("move", permit: permit, refused: false) {
             base.move(
                 item: item,
                 to: destination,
@@ -139,12 +144,7 @@ struct PermittedPositionStore {
         experimentalSystemItemHiding: Bool,
         permit: borrowing StoreWritePermit
     ) -> [String] {
-        guard permit.isCurrent else {
-            Self.refuse("applyOrder")
-            return []
-        }
-        StoreWriteAudit.note(permit, write: "applyOrder")
-        return PositionWriteHold.$current.withValue(permit.writeHold) {
+        write("applyOrder", permit: permit, refused: []) {
             base.applyOrder(
                 desiredOrder: desiredOrder,
                 liveItems: liveItems,
@@ -160,12 +160,7 @@ struct PermittedPositionStore {
         mayRewriteAroundUnplaceableItems: Bool,
         permit: borrowing StoreWritePermit
     ) -> [String] {
-        guard permit.isCurrent else {
-            Self.refuse("applyOrder")
-            return []
-        }
-        StoreWriteAudit.note(permit, write: "applyOrder")
-        return PositionWriteHold.$current.withValue(permit.writeHold) {
+        write("applyOrder", permit: permit, refused: []) {
             base.applyOrder(
                 desiredOrder: desiredOrder,
                 liveItems: liveItems,
@@ -181,12 +176,7 @@ struct PermittedPositionStore {
         experimentalSystemItemHiding: Bool,
         permit: borrowing StoreWritePermit
     ) -> [String] {
-        guard permit.isCurrent else {
-            Self.refuse("respaceOrder")
-            return []
-        }
-        StoreWriteAudit.note(permit, write: "respaceOrder")
-        return PositionWriteHold.$current.withValue(permit.writeHold) {
+        write("respaceOrder", permit: permit, refused: []) {
             base.respaceOrder(
                 desiredOrder: desiredOrder,
                 liveItems: liveItems,
@@ -202,12 +192,7 @@ struct PermittedPositionStore {
         mayRewriteAroundUnplaceableItems: Bool,
         permit: borrowing StoreWritePermit
     ) -> [String] {
-        guard permit.isCurrent else {
-            Self.refuse("respaceOrder")
-            return []
-        }
-        StoreWriteAudit.note(permit, write: "respaceOrder")
-        return PositionWriteHold.$current.withValue(permit.writeHold) {
+        write("respaceOrder", permit: permit, refused: []) {
             base.respaceOrder(
                 desiredOrder: desiredOrder,
                 liveItems: liveItems,
@@ -221,12 +206,7 @@ struct PermittedPositionStore {
         liveItems: [MenuBarItem],
         permit: borrowing StoreWritePermit
     ) -> [String] {
-        guard permit.isCurrent else {
-            Self.refuse("breakTiedSiblingWeights")
-            return []
-        }
-        StoreWriteAudit.note(permit, write: "breakTiedSiblingWeights")
-        return PositionWriteHold.$current.withValue(permit.writeHold) {
+        write("breakTiedSiblingWeights", permit: permit, refused: []) {
             base.breakTiedSiblingWeights(liveItems: liveItems)
         }
     }
@@ -237,12 +217,7 @@ struct PermittedPositionStore {
         liveItems: [MenuBarItem],
         permit: borrowing StoreWritePermit
     ) -> [String] {
-        guard permit.isCurrent else {
-            Self.refuse("applyControlItemOrder")
-            return []
-        }
-        StoreWriteAudit.note(permit, write: "applyControlItemOrder")
-        return PositionWriteHold.$current.withValue(permit.writeHold) {
+        write("applyControlItemOrder", permit: permit, refused: []) {
             base.applyControlItemOrder(
                 desiredOrder: desiredOrder,
                 opaqueVisibleKeys: opaqueVisibleKeys,
@@ -264,12 +239,7 @@ struct PermittedPositionStore {
         liveItems: [MenuBarItem],
         permit: borrowing StoreWritePermit
     ) -> Bool {
-        guard permit.isCurrent else {
-            Self.refuse("moveClusterAcrossDivider")
-            return false
-        }
-        StoreWriteAudit.note(permit, write: "moveClusterAcrossDivider")
-        return PositionWriteHold.$current.withValue(permit.writeHold) {
+        write("moveClusterAcrossDivider", permit: permit, refused: false) {
             base.moveClusterAcrossDivider(items, to: destination, liveItems: liveItems)
         }
     }

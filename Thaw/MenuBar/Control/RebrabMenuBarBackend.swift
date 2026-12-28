@@ -234,21 +234,6 @@ nonisolated struct RebrabMenuBarBackend: MenuBarBackend {
     /// the order they came in.
     @MainActor
     func overflowOrderedVisibleItems(_ items: [MenuBarItem], using order: [String]) -> [MenuBarItem] {
-        let rank = Dictionary(
-            order.enumerated().map { ($1, $0) },
-            uniquingKeysWith: { first, _ in first }
-        )
-        let ranked = items.enumerated().map { offset, item in
-            (item: item, rank: rank[item.uniqueIdentifier], offset: offset)
-        }
-        return ranked.sorted { lhs, rhs in
-            switch (lhs.rank, rhs.rank) {
-            case let (left?, right?): left == right ? lhs.offset < rhs.offset : left < right
-            case (.some, .none): true
-            case (.none, .some): false
-            case (.none, .none): lhs.offset < rhs.offset
-            }
-        }
-        .map(\.item)
+        items.ranked(by: order)
     }
 }

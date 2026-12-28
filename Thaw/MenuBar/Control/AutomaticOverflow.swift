@@ -34,10 +34,6 @@ struct AutomaticOverflow {
 }
 
 extension RebrabSectionController {
-    var overflowHidden: Set<String> {
-        automaticOverflow.selected
-    }
-
     @discardableResult
     func setAutomaticOverflow(_ items: [MenuBarItem], on display: CGDirectDisplayID?) -> Bool {
         let keys = Set(items.map(\.canonicalIdentifier))
@@ -46,7 +42,7 @@ extension RebrabSectionController {
 
     @discardableResult
     func installOverflow(_ next: AutomaticOverflow) -> Bool {
-        let changed = next.selected != overflowHidden || (!next.selected.isEmpty && next.display != automaticOverflow.display)
+        let changed = next.selected != overflowHiddenIdentifiers || (!next.selected.isEmpty && next.display != automaticOverflow.display)
         automaticOverflow = next
         guard changed else { return false }
         listing.changes.send()
@@ -69,7 +65,7 @@ extension RebrabSectionController {
     }
 
     var hasOverflowRoom: Bool {
-        !overflowHidden.isEmpty || activeTemporaryReveals.values.contains { entries in
+        !overflowHiddenIdentifiers.isEmpty || activeTemporaryReveals.values.contains { entries in
             entries.contains { !$0.overflowRoom.isEmpty }
         }
     }
@@ -93,12 +89,12 @@ extension RebrabSectionController {
     /// Recheck the mode and membership at activation. In particular, a switch
     /// to Per-app must never turn a temporary shortage into a persistent write.
     func overflowRoom(in assignment: inout [String: MenuBarSectionName], revealed: MenuBarSectionName?) -> Set<String> {
-        guard hasOverflowRoom, !roomHeldOffForDrag, recordHold == nil, !hider.isPerApp, isHidingAvailable else { return [] }
+        guard hasOverflowRoom, !roomState.heldOffForDrag, recordHold == nil, !hider.isPerApp, isHidingAvailable else { return [] }
         let gates = gates(on: automaticOverflow.display)
         guard !gates.perAppChosen, !gates.dragging else { return [] }
         var extra = Set<String>()
         if revealed == nil, !gates.hiddenAlwaysShown, !gates.hiddenHeld {
-            extra = overflowHidden
+            extra = overflowHiddenIdentifiers
         }
         for key in unlockedPresenting {
             for entry in activeTemporaryReveals[key] ?? [] {

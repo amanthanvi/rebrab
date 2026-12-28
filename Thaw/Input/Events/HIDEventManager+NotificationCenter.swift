@@ -135,9 +135,7 @@ extension HIDEventManager {
         guard !NotificationCenterEventReplay.isReplay(event) else { return event }
 
         if event.type == .leftMouseDragged, notificationCenterInput.hasClockPress {
-            if !notificationCenterInput.hasBalanceOnlyClockPress {
-                notificationCenterInput.dragClockPress(to: event.location)
-            }
+            notificationCenterInput.dragClockPress(to: event.location)
             return nil
         }
         if event.type == .leftMouseUp, notificationCenterInput.hasClockPress {

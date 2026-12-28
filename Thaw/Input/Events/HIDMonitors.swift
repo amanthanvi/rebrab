@@ -31,8 +31,6 @@ nonisolated enum HIDMonitor: CaseIterable, Sendable {
         }
     }
 
-    /// The monitors to run: none while the manager is disabled; otherwise the press, release and drag monitors, and
-    /// the scroll monitor only while Show on scroll is on.
     static func wantedMonitors(isEnabled: Bool, showOnScroll: Bool) -> Set<Self> {
         guard isEnabled else {
             return []
@@ -82,12 +80,6 @@ final class HIDMonitorSet {
         observationTask?.cancel()
     }
 
-    /// Whether the monitor for a kind is installed now.
-    func isRunning(_ kind: HIDMonitor) -> Bool {
-        monitors[kind]?.isRunning ?? false
-    }
-
-    /// Starts each wanted monitor that isn't running and stops each running one that isn't wanted.
     func synchronize(wanted: Set<HIDMonitor>, cause: Cause) {
         for kind in HIDMonitor.allCases {
             guard let monitor = monitors[kind] else {

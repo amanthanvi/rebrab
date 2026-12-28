@@ -235,9 +235,8 @@ enum OrganizeRun {
                     }
                 }
                 let changedUnderneath = report.droppedConcealedWrites.values.contains(.sectionChanged)
-                let itemOfKey = Dictionary(named.compactMap { item in read.keys[item].map { ($0, item) } }, uniquingKeysWith: { first, _ in first })
                 let afterTable = store.readRawPositions()
-                let written = OrganizeNow.Written(firstFrom: report.firstFrom, beforeTable: before, afterTable: afterTable, items: itemOfKey)
+                let written = OrganizeNow.Written(firstFrom: report.firstFrom, beforeTable: before, afterTable: afterTable)
                 // Named items but nothing written is a refusal, never "Already in order".
                 guard !written.changed.isEmpty else {
                     return (changedUnderneath ? .sectionChanged(moved: 0) : .refused(OrganizeNow.nothingMoved), nil)
@@ -295,8 +294,7 @@ enum OrganizeRun {
             let left = OrganizeNow.Written(
                 firstFrom: expected,
                 beforeTable: now.merging(expected.compactMapValues { $0 }) { $1 },
-                afterTable: now,
-                items: written.items
+                afterTable: now
             )
             return .kept(OrganizeNow.undoPartly, retry: left)
         }

@@ -33,13 +33,11 @@ extension HidingPlan {
 
     /// Of items, those plan conceals: by their own entry (concealedIdentifiers), or because their app is hidden (an item
     /// never assigned follows its app). MenuBarAgent's items count by title only, never as an app: `make` never puts
-    /// MenuBarAgent in hiddenApps today, so the exclusion is reached only by a plan built another way (tested directly).
+    /// MenuBarAgent in hiddenApps.
     static func concealedLive(_ items: Set<String>, by plan: HidingPlan) -> Set<String> {
         items.filter { identifier in
             if plan.concealedIdentifiers.contains(identifier) { return true }
-            guard let owner = MenuBarItemTag.persistentIdentifierParts(identifier)?.namespace,
-                  owner != SharedConstants.menuBarHostingBundleID
-            else { return false }
+            guard let owner = MenuBarItemTag.persistentIdentifierParts(identifier)?.namespace else { return false }
             return plan.hiddenApps.contains(owner)
         }
     }
