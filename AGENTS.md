@@ -204,7 +204,8 @@ such launches in a row keep that module off. More Debug-only arguments test the 
 
 - `$build_root/xcode-derived` for every `xcodebuild`, from any
   worktree. Never point `-derivedDataPath` at a dated, per-task or versioned path.
-- `packages/*/.build` for `swift test`; delete them when the task ends.
+- `packages/.build` for every package's tests (`scripts/test-packages.sh` shares it, so common dependencies compile
+  once), and `packages/*/.build` for a plain `swift test`; delete them when the task ends.
 - Logs go to `$TMPDIR` (or `.build/logs/`), never loose in `.build/`; delete them
   before finishing.
 - Run `du -sh "$build_root"` before and after heavy builds. Over

@@ -7,10 +7,15 @@
 # CI splits the same set between its two macOS jobs. The job name selects
 # packages only. SwiftPM runs the tests in its usual Debug configuration.
 # A failed package does not prevent the remaining packages from running.
+#
+# All packages build into one folder, packages/.build, so a dependency they share
+# (ThawUI, NotchCore, MenuBarModel, ThawModuleKit and the checkouts) is compiled
+# once, not once per package. Delete that folder when the task ends.
 set -u
 
 ROOT=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd -P) || exit 1
 cd "$ROOT" || exit 1
+SCRATCH="$ROOT/packages/.build"
 
 job=
 if [ "${1:-}" = --ci-job ]; then
@@ -55,7 +60,7 @@ for name in "$@"; do
     # Resolve first, retrying: a hosted runner's clone of a dependency from GitHub
     # sometimes fails once, and that should not count as a test failure.
     attempt=1
-    until swift package resolve --package-path "packages/$name"; do
+    until swift package resolve --package-path "packages/$name" --scratch-path "$SCRATCH"; do
         if [ "$attempt" -ge 3 ]; then
             break
         fi
@@ -63,7 +68,7 @@ for name in "$@"; do
         sleep $((attempt * 10))
         attempt=$((attempt + 1))
     done
-    swift test --package-path "packages/$name"
+    swift test --package-path "packages/$name" --scratch-path "$SCRATCH"
     status=$?
     [ -n "${GITHUB_ACTIONS:-}" ] && echo "::endgroup::"
     if [ "$status" -ne 0 ]; then
