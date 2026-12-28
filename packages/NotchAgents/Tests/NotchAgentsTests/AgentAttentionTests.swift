@@ -10,6 +10,7 @@ import AppKit
 @testable import NotchAgents
 import NotchCoreUI
 import NotchModuleTestSupport
+import Observation
 import SwiftUI
 import Testing
 
@@ -94,7 +95,7 @@ struct AgentAttentionTests {
         #expect(f.module.primary?.phase == .unconfirmed)
     }
 
-    @Test("The scheduled wake follows the still-waiting agent without another event")
+    @Test("The scheduled wake follows the still-waiting agent without another event", .timeLimit(.minutes(1)))
     func scheduledWake() async throws {
         let f = try Fixture()
         defer { f.finish() }
@@ -107,9 +108,10 @@ struct AgentAttentionTests {
         f.module.receive(try fixtureSignal(.request, .codex), at: start + .seconds(3))
         #expect(f.module.pendingAttention == start + .seconds(5))
         #expect(f.overlays.map(\.priority) == [40])
-        let deadline = ContinuousClock.now + .seconds(2)
-        while f.module.pendingAttention != nil, ContinuousClock.now < deadline {
-            try await Task.sleep(for: .milliseconds(5))
+        // The wake clears the deadline and publishes the banner in the same main-actor turn.
+        let deadlines = Observations { f.module.pendingAttention }
+        for await deadline in deadlines {
+            if deadline == nil { break }
         }
         #expect(f.module.pendingAttention == nil)
         #expect(f.module.banner?.phase == .input)
