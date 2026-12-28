@@ -147,6 +147,8 @@ jobs:
         env:
           # The Debug test host skips menu bar setup. The Release job only builds.
           TEST_RUNNER_XCODE_RUNNING_FOR_PREVIEWS: "1"
+          # Also the tests that wait in real time, which a local run leaves out.
+          TEST_RUNNER_REBRAB_REAL_TIME_TESTS: "1"
         run: |
           options=()
           if [[ "$XCODE_ACTION" == test ]]; then
