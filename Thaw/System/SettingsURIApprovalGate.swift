@@ -5,8 +5,8 @@
 //  Copyright (C) 2026 Rebrab contributors
 //  Licensed under the GNU GPLv3
 
-import Darwin
 import Foundation
+import ThawModuleKit
 
 /// Where the approval dialog is raised, how often and for whom (#140's plain-path hardening).
 ///
@@ -182,17 +182,7 @@ final class SettingsURIApprovalGate {
 
     /// This process's audit session identifier, read from its own audit token.
     nonisolated static var ownAuditSession: UInt32? {
-        var token = audit_token_t()
-        var count = mach_msg_type_number_t(MemoryLayout<audit_token_t>.size / MemoryLayout<natural_t>.size)
-        let result = withUnsafeMutablePointer(to: &token) { pointer in
-            pointer.withMemoryRebound(to: integer_t.self, capacity: Int(count)) {
-                task_info(mach_task_self_, task_flavor_t(TASK_AUDIT_TOKEN), $0, &count)
-            }
-        }
-        guard result == KERN_SUCCESS else { return nil }
-        // Word 6 is the audit session ID, as audit_token_to_asid in libbsm (<bsm/libbsm.h>) reads it. That function would
-        // be the way to read it, but it lives in libbsm, which this target doesn't link.
-        return token.val.6
+        AnchoredTeam.ownAuditSessionID().map(UInt32.init(bitPattern:))
     }
 
     // MARK: Programs that can't be approved

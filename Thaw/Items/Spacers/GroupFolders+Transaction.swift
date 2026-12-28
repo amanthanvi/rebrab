@@ -87,24 +87,20 @@ extension GroupFolders {
     func turnOn(
         _ origin: MenuBarItemGroupOrigin,
         members: [MenuBarItem],
+        appState: AppState,
         completion: (([MenuBarItem], UUID, [DissolvedFolder]) -> Void)?,
         declined: (() -> Void)?
-    ) -> [MenuBarItem] {
-        guard let appState else {
-            declined?()
-            return []
-        }
+    ) {
         let groupManager = appState.itemGroupManager
         // An automatic group becomes a user group, and its members' apps' items join it. Either can take a member out of
         // another folder, whose members then go back first (#300).
         guard let planned = folderOnPlan(origin, members: members, on: groupManager, appState: appState) else {
             declined?()
-            return []
+            return
         }
         let replan: @MainActor () -> FolderPlan? = { [weak self] in
             self?.folderOnPlan(origin, members: members, on: groupManager, appState: appState)?.plan
         }
-        var result: [MenuBarItem] = []
         let refused: @MainActor () -> Void = { declined?() }
         transact(planned.plan, folderSwitch: true, replan: replan, refused: refused) { [weak self] in
             let before = groupManager.snapshot()
@@ -126,10 +122,8 @@ extension GroupFolders {
                     return
                 }
                 completion?(made.moving, made.id, dissolved)
-                result = made.moving
             }
         }
-        return result
     }
 
     // MARK: Add to a folder

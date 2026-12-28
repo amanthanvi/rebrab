@@ -102,7 +102,7 @@ extension LayoutBackups {
     }
 
     /// Sync the rename before admitting a mutation. This uses fsync for process-crash recovery.
-    private nonisolated static func syncBackupDirectory(_ folder: URL) throws {
+    nonisolated static func syncBackupDirectory(_ folder: URL) throws {
         let fd = open(folder.path, O_RDONLY | O_DIRECTORY | O_NOFOLLOW)
         guard fd >= 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
         defer { close(fd) }

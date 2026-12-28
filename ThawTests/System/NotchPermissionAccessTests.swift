@@ -95,11 +95,7 @@ struct NotchPermissionAccessTests {
     }
 
     @Test
-    func `only the notch keys are notch kinds, and Automation has no single permission`() {
-        #expect(NotchPermissionKind(AppPermissions.PermissionKey.fullDiskAccess) == nil)
-        #expect(NotchPermissionKind(AppPermissions.PermissionKey.controlCenterAppList) == nil)
-        #expect(NotchPermissionKind(AppPermissions.PermissionKey.location) == .location)
-        #expect(NotchPermissionKind(AppPermissions.PermissionKey.pasteboard) == .pasteboard)
+    func `Automation has no single permission`() {
         #expect(NotchPermissionKind.automation.permission == nil)
         #expect(NotchPermissionKind.calendars.permission == .calendars)
     }

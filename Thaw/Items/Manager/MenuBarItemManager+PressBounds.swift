@@ -151,15 +151,7 @@ extension MenuBarItemManager {
         #if DEBUG
         if let override = entryTapPostOverride { return override }
         if isRunningInTestHost {
-            let recorder = onForbiddenLivePost
-            return {
-                let message = "Forbidden live CGEvent.post reached from test host without entryTapPostOverride"
-                if let recorder {
-                    recorder(message)
-                } else {
-                    preconditionFailure(message)
-                }
-            }
+            return { reportForbiddenLiveInput("Forbidden live CGEvent.post reached from test host without entryTapPostOverride") }
         }
         if let sink = lowLevelPostFallbackSinkForTesting {
             return { sink(context.event, context.sessionLocation) }
@@ -211,12 +203,8 @@ extension MenuBarItemManager {
             return
         }
         if Self.isRunningInTestHost {
-            let message = "Forbidden live event tap / CGEvent.post reached from test host without eventContinuationRunnerOverride"
-            if let recorder = Self.onForbiddenLivePost {
-                recorder(message)
-                throw EventError.cannotComplete
-            }
-            preconditionFailure(message)
+            Self.reportForbiddenLiveInput("Forbidden live event tap / CGEvent.post reached from test host without eventContinuationRunnerOverride")
+            throw EventError.cannotComplete
         }
         #endif
         try await live()

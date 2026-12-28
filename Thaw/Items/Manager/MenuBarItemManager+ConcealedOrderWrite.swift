@@ -194,7 +194,7 @@ extension MenuBarItemManager {
               let controller = rulesController,
               let installation = rulesControllerInstallation
         else { return skip(String(localized: "the order can’t be written now")) }
-        guard isSectionConcealed(section, on: controller) else {
+        guard OverflowOrderPolicy.isConcealed(section, revealed: controller.revealedSection) else {
             LayoutApplyReport.current?.noteExclusion(.presentationOrRevealHold, scope: .section(section))
             return skip(String(localized: "the section is shown"))
         }

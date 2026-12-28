@@ -35,21 +35,6 @@ final class AppPermissions: PermissionsManaging {
         case fullDiskAccess
         /// Identifies AppPermissions.controlCenterAppList.
         case controlCenterAppList
-        // The notch suite's permissions (ADR 0016 §3). They stay out of allPermissions and
-        // requiredPermissions, so onboarding and permissionsState never count them; each is
-        // asked for only when a notch module that needs it is switched on. The menu bar under
-        // the notch uses screenRecording. NotchPermissionAccess reads and asks for these.
-        /// Apple Events to one app at a time, so never granted as a whole.
-        case automation
-        /// Only for Weather's "Use my location".
-        case location
-        case calendars
-        /// Only when AirPods and Beats, or Other Bluetooth devices, are switched on in HUDs and AirPods.
-        case bluetooth
-        /// For the media key tap behind the notch's HUDs.
-        case inputMonitoring
-        /// Paste from Other Apps, for Clipboard History. Only System Settings can allow it.
-        case pasteboard
     }
 
     /// The state of the app's granted permissions.

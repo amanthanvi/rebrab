@@ -35,19 +35,13 @@ final class MenuBarItemGroupManager {
     /// edits that can are routed through the folders' restore first (#300).
     @ObservationIgnored weak var folders: GroupFolders?
 
-    enum LoadState {
+    enum LoadState: String {
         case absent
         case loaded
         case unreadable
 
         /// The state for public logs.
-        var logToken: String {
-            switch self {
-            case .absent: "absent"
-            case .loaded: "loaded"
-            case .unreadable: "unreadable"
-            }
-        }
+        var logToken: String { rawValue }
     }
 
     /// An unreadable store cannot establish which folders are stale. Observed: Layout's notice follows it (#460).

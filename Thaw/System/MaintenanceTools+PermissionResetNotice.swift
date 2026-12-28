@@ -23,20 +23,6 @@ nonisolated struct PendingPermissionResetNotice: Codable, Equatable, Sendable {
     /// the notice stays persisted until explicitly dismissed even once every known app is restored.
     var verifiedRestoredAppNames: [String]?
 
-    init(
-        hiddenAppNames: [String],
-        unreadableJournal: Bool,
-        hiddenBundleIDs: [String]? = nil,
-        legacyHiddenAppNames: [String]? = nil,
-        verifiedRestoredAppNames: [String]? = nil
-    ) {
-        self.hiddenAppNames = hiddenAppNames
-        self.unreadableJournal = unreadableJournal
-        self.hiddenBundleIDs = hiddenBundleIDs
-        self.legacyHiddenAppNames = legacyHiddenAppNames
-        self.verifiedRestoredAppNames = verifiedRestoredAppNames
-    }
-
     /// Bundle-ID-keyed entries (`(bundleID, displayName)`). Empty for a pure legacy notice (`hiddenBundleIDs == nil`).
     var keyedEntries: [(bundleID: String, displayName: String)] {
         guard let ids = hiddenBundleIDs, ids.count == hiddenAppNames.count else { return [] }
@@ -61,35 +47,12 @@ nonisolated struct PendingPermissionResetNotice: Codable, Equatable, Sendable {
 }
 
 extension MaintenanceTools {
-    /// Builds a durable notice when Reset Permissions revokes grants without restoring Per-app hides.
-    @MainActor
-    static func pendingPermissionResetNotice(
-        for perAppResult: PerAppPermissionResetResult,
-        displayNameForBundleID: (String) -> String
-    ) -> PendingPermissionResetNotice? {
-        switch perAppResult {
-        case let .deferredWithoutGrant(bundleIDs) where !bundleIDs.isEmpty:
-            return PendingPermissionResetNotice(
-                hiddenAppNames: bundleIDs.map(displayNameForBundleID),
-                unreadableJournal: false,
-                hiddenBundleIDs: bundleIDs
-            )
-        case .deferredUnreadableJournal:
-            return PendingPermissionResetNotice(hiddenAppNames: [], unreadableJournal: true)
-        case .nothingToRestore, .restored, .deferredWithoutGrant, .blockedByCoexistence,
-             .blockedByUnreadableJournal, .restoreFailed, .verificationFailed:
-            return nil
-        }
-    }
-
     /// Reconciles any previously persisted notice with a new Reset Permissions attempt.
     ///
     /// Persisted entries are keyed by bundle ID, never merged or pruned by display name, and never
     /// cleared without the person's explicit dismissal:
-    /// - An unreadable-journal retry keeps all prior entries and marks `unreadableJournal = true`.
     /// - A deferred-without-grant retry merges by bundle ID, keeping prior keyed rows, legacy name-only
     ///   rows, and any prior `unreadableJournal` flag.
-    /// - `.nothingToRestore` leaves any prior notice untouched.
     /// - `.restored(bundleIDs:)` removes only keyed entries whose bundle ID was verified restored; legacy
     ///   name-only rows and `unreadableJournal` remain intact, and even when every previously noted app
     ///   has been verified restored, the notice stays persisted (noting they were restored) until dismissed.
@@ -131,7 +94,6 @@ extension MaintenanceTools {
         newBundleIDs: [String],
         displayNameForBundleID: (String) -> String
     ) -> PendingPermissionResetNotice? {
-        guard !newBundleIDs.isEmpty else { return prior }
         var keyed = prior?.keyedEntries ?? []
         let legacy = prior?.nameOnlyEntries ?? []
         for bundleID in newBundleIDs where !keyed.contains(where: { $0.bundleID == bundleID }) {
@@ -177,7 +139,6 @@ extension MaintenanceTools {
         )
     }
 
-    /// Reads any pending Reset Permissions hidden-app notice from defaults.
     nonisolated static func loadPendingPermissionResetNotice(
         from defaults: UserDefaults = Defaults.store
     ) -> PendingPermissionResetNotice? {
@@ -187,7 +148,6 @@ extension MaintenanceTools {
         return try? JSONDecoder().decode(PendingPermissionResetNotice.self, from: data)
     }
 
-    /// Persists or clears the pending Reset Permissions hidden-app notice in defaults.
     nonisolated static func savePendingPermissionResetNotice(
         _ notice: PendingPermissionResetNotice?,
         to defaults: UserDefaults = Defaults.store
@@ -200,7 +160,6 @@ extension MaintenanceTools {
         defaults.set(data, forKey: key)
     }
 
-    /// Count-only diagnostic log line (no app names or bundle IDs, per W-LOGS).
     /// User-facing explanation naming the remaining hidden apps and how to show them again.
     nonisolated static func deferredNoticeText(for notice: PendingPermissionResetNotice) -> String {
         let remaining = notice.allRemainingHiddenAppNames
@@ -247,7 +206,6 @@ extension MaintenanceTools {
         return alert
     }
 
-    /// Default modal runner for the persisted launch notice.
     @MainActor
     static func runPendingPermissionResetAlert(_ alert: NSAlert) -> NSApplication.ModalResponse {
         NSApp.activate()

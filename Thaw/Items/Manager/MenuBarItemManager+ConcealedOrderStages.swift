@@ -90,7 +90,7 @@ extension MenuBarItemManager {
         else {
             return .invalid(.cannotWriteNow)
         }
-        guard isSectionConcealed(context.section, on: current) else { return .invalid(.sectionShown) }
+        guard OverflowOrderPolicy.isConcealed(context.section, revealed: current.revealedSection) else { return .invalid(.sectionShown) }
         guard !refuseMenuBarMutationWhileScreenLocked("concealed order write") else { return .invalid(.cannotWriteNow) }
         if let token = context.writeToken, !concealedWriteState.isCurrent(token, for: context.section) {
             return .invalid(.superseded)
@@ -153,14 +153,6 @@ extension MenuBarItemManager {
                 }
             }
         }
-    }
-
-    func isSectionConcealed(
-        _ section: MenuBarSection.Name,
-        on controller: any MenuBarSectionControlling
-    ) -> Bool {
-        let revealed = controller.revealedSection
-        return revealed != section && !(section == .hidden && revealed == .alwaysHidden)
     }
 
     func deriveConcealedOrderPlan(

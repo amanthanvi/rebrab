@@ -665,8 +665,6 @@ nonisolated enum MenuBarItemAXProvider {
         await enumerateMenuBarItemsResilient(state: state, scope: scope, priorityPIDs: priorityOwners, interactive: interactive)
     }
 
-    /// Distinguishes a trustworthy absence from an AX/MenuBarAgent read that could not be completed. Runtime monitoring
-    /// must not interpret a missing permission or transient agent restart as overflow disappearing.
     /// A recent answer from the tree walk, per display.
     struct OverflowObservationMemo {
         var observation: NativeOverflowReading

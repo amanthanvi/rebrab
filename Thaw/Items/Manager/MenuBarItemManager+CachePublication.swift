@@ -62,12 +62,8 @@ extension MenuBarItemManager {
     /// purge (`purgeItems`, `purgeDepartedOwners`), not a publication, so every later scan of that bar finds it unchanged, and
     /// the answer from before the quit stood until some scan changed the cache.
     ///
-    /// The look reads the store's cached bar read, which the scan's shared read seeds, and the chevron probe's memo (2 s),
-    /// which a newer good read of the display that disagrees with it overrides while no cached read answers (#306). When
-    /// either is missing (the memo usually is, since only a warm or a capture refreshes it), it warms off the main actor, at
-    /// most once a second per display: an Accessibility walk of MenuBarAgent's extras bar, and with no » found, the strip
-    /// hit-test at most once per absence cooldown. The override adds a warm only while a failed read (`.noRead`) is cached:
-    /// there a good read from before it, newer than the memo and disagreeing, takes away the memo's answer. A change of the answer brings the folded listing with it
+    /// The look reads only cached answers (NativeOverflowSignals+Superseded). When one is missing it warms them off the main
+    /// actor, at most once a second per display. A change of the answer brings the folded listing with it
     /// (AppSectionControlContext.nativeOverflowDidChange); an unchanged answer lists nothing.
     ///
     /// A test that installs a controller (RulesController.override) refreshes only the presence it installs, never the app's.

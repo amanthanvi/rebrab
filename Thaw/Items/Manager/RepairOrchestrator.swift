@@ -119,11 +119,6 @@ final class RepairOrchestrator {
         lane = RepairLane(staleAfter: staleAfter)
     }
 
-    /// How long one pass may hold the lane before the next takes it over.
-    var staleAfter: Duration {
-        lane.staleAfter
-    }
-
     // MARK: Asking
 
     /// Told when the user has changed the layout, by a drag or a Layout edit.

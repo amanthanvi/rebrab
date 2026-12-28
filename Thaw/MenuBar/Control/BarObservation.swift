@@ -94,7 +94,7 @@ final class BarObservation {
         inFlight = nil
     }
 
-    /// Where items are on the bar, from the current read (the store's own placement, as LayoutBackups.barRead gives it): no read
+    /// Where items are on the bar, from the current read (the store's own placement, as LayoutBackups.barPlaces gives it): no read
     /// of its own. Nil when there is no current read, or it lacks the bar or the table.
     func barRead(of items: [MenuBarItem]) -> BarRead? {
         guard let current, let snapshot = current.snapshot, let table = current.table, !table.raw.isEmpty else { return nil }

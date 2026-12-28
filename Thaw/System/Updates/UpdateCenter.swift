@@ -211,7 +211,6 @@ final class UpdateCenter: NSObject {
             }
             let next: State
             do {
-                try Task.checkCancellation()
                 next = try await discover(installed, channel).map(State.available) ?? .current
             } catch {
                 next = .failed(.metadata)

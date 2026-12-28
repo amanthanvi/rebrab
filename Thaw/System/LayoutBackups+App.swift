@@ -47,18 +47,12 @@ extension LayoutBackups {
         return captured
     }
 
-    /// What MenuBarAgent's bar shows for items: where each is (the store's own placement, MechanismPositionStore.barPlaces) and
-    /// the bar window's frame, from one bar read and one table read for the whole batch; nil when the bar can't be read: while the
-    /// system menu bar isn't drawn (auto-hidden, M2 S4), on a failed read, or on a read that lists nothing, as an auto-hidden
-    /// bar's does (a drawn bar always lists the Clock).
-    static func barRead(of items: [MenuBarItem], mechanism: MenuBarMechanism = .shared) -> BarRead? {
-        guard mechanism.isLiveSystemAllowed, NSScreen.screens.first?.isSystemMenuBarDrawn() != false else { return nil }
-        return MechanismPositionStore(mechanism: mechanism).barRead(of: items)
-    }
-
-    /// Where items are on the bar, as barRead's places; nil when the bar can't be read.
+    /// Where items are on the bar (the store's own placement, MechanismPositionStore.barPlaces), from one bar read and one table
+    /// read for the whole batch; nil when the bar can't be read: while the system menu bar isn't drawn (auto-hidden, M2 S4), on
+    /// a failed read, or on a read that lists nothing, as an auto-hidden bar's does (a drawn bar always lists the Clock).
     static func barPlaces(of items: [MenuBarItem], mechanism: MenuBarMechanism = .shared) -> [String: BarPlace]? {
-        barRead(of: items, mechanism: mechanism)?.places
+        guard mechanism.isLiveSystemAllowed, NSScreen.screens.first?.isSystemMenuBarDrawn() != false else { return nil }
+        return MechanismPositionStore(mechanism: mechanism).barRead(of: items)?.places
     }
 
     /// The items backup had on the bar in Visible that aren't there once the restore has landed, read after

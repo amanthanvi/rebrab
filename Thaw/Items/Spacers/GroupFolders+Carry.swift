@@ -27,9 +27,7 @@ extension GroupFolders {
 
     /// Carries the notes of members the edit took from one folder into another. before: the groups just before the edit.
     /// Returns the keys whose notes it wrote, by folder.
-    @discardableResult
     func carry(from before: MenuBarItemGroupSet, source: CarrySource, on manager: MenuBarItemGroupManager) -> [UUID: Set<String>] {
-        guard canWrite else { return [:] }
         let live = liveByKey()
         var written: [UUID: Set<String>] = [:]
         for group in manager.groupSet.groups where isFolder(.user(group.id)) && priorSections.entry(for: group.id) != nil {

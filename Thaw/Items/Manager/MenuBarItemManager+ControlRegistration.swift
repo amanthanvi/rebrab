@@ -52,9 +52,7 @@ nonisolated enum ControlRegistration: Equatable, Sendable {
     func controlsMissing(isSettling: Bool) -> Bool {
         switch self {
         case .listed, .parked: false
-        case .folded: !isSettling
-        case .unregistered: !isSettling
-        case .absent: !isSettling
+        case .folded, .unregistered, .absent: !isSettling
         }
     }
 

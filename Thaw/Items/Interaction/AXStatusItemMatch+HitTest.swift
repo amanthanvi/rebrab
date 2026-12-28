@@ -20,7 +20,8 @@ nonisolated extension AXStatusItemMatch {
     }
 
     /// Resolves `raw` to `(identityTitle, canonicalTitle)` using the same precedence as enumeration.
-    func resolvedLabelTitles(for raw: AXRawElementLabels) -> (resolved: String, canonical: String) {
+    /// An unlabeled element is named `Item-<fallbackIndex>`.
+    func resolvedLabelTitles(for raw: AXRawElementLabels, fallbackIndex: Int = 0) -> (resolved: String, canonical: String) {
         let axLabels = AXItemLabels(
             identifier: raw.identifier,
             childIdentifier: raw.childIdentifier,
@@ -29,7 +30,7 @@ nonisolated extension AXStatusItemMatch {
             axTitle: raw.title
         )
         let (identifier, description, axTitle) = axLabels.resolved
-        let displayTitle = axTitle ?? description ?? identifier ?? "Item-0"
+        let displayTitle = axTitle ?? description ?? identifier ?? "Item-\(fallbackIndex)"
         let resolved = MenuBarItemAXProvider.resolvedIdentityTitle(
             namespace: namespace,
             identifier: identifier,
@@ -45,26 +46,7 @@ nonisolated extension AXStatusItemMatch {
     /// the container, the matched bar member, and the hit leaf; refuses if any element has an
     /// internal contradiction or if any two present explicit IDs disagree, before any title check (R3).
     func explicitIdentifiersAgree(in inspection: HitTestInspection) -> Bool {
-        let sources: [AXRawElementLabels?] = [
-            inspection.containerLabels,
-            matchedBarMemberLabels(in: inspection),
-            inspection.leafLabels,
-        ]
-        var agreedID: String? = expectedExplicitIdentifier
-        for labels in sources {
-            guard let labels else { continue }
-            let extracted = Self.explicitStableIdentifier(in: labels, namespace: namespace)
-            if extracted.hasInternalConflict {
-                return false
-            }
-            guard let id = extracted.id else { continue }
-            if let existing = agreedID {
-                if existing != id { return false }
-            } else {
-                agreedID = id
-            }
-        }
-        return true
+        !Self.agreedExplicitIdentifier(in: inspection, namespace: namespace, expected: expectedExplicitIdentifier).conflicts
     }
 
     /// Returns the single consistent explicit stable identifier observed across container,
@@ -73,26 +55,28 @@ nonisolated extension AXStatusItemMatch {
         in inspection: HitTestInspection,
         namespace: MenuBarItemTag.Namespace
     ) -> String? {
-        let member: AXRawElementLabels? = if let children = inspection.barChildrenLabels,
-                                             let index = inspection.containerBarIndex,
-                                             children.indices.contains(index)
-        {
-            children[index]
-        } else {
-            nil
-        }
-        var agreedID: String?
-        for labels in [inspection.containerLabels, member, inspection.leafLabels].compactMap(\.self) {
+        agreedExplicitIdentifier(in: inspection, namespace: namespace, expected: nil).id
+    }
+
+    /// The one explicit stable identifier `expected`, the container, the matched bar member and the leaf agree on, nil
+    /// when none has one, and whether an element contradicts itself or another.
+    private static func agreedExplicitIdentifier(
+        in inspection: HitTestInspection,
+        namespace: MenuBarItemTag.Namespace,
+        expected: String?
+    ) -> (id: String?, conflicts: Bool) {
+        var agreedID = expected
+        for labels in [inspection.containerLabels, matchedBarMemberLabels(in: inspection), inspection.leafLabels].compactMap(\.self) {
             let extracted = explicitStableIdentifier(in: labels, namespace: namespace)
-            if extracted.hasInternalConflict { return nil }
+            if extracted.hasInternalConflict { return (nil, true) }
             guard let id = extracted.id else { continue }
             if let existing = agreedID {
-                if existing != id { return nil }
+                if existing != id { return (nil, true) }
             } else {
                 agreedID = id
             }
         }
-        return agreedID
+        return (agreedID, false)
     }
 
     /// Live matcher evaluating a hit-test inspection:
@@ -131,7 +115,7 @@ nonisolated extension AXStatusItemMatch {
         return matchesElement(rawLabels: inspection.containerLabels, siblingCount: liveCount)
     }
 
-    private func matchedBarMemberLabels(in inspection: HitTestInspection) -> AXRawElementLabels? {
+    private static func matchedBarMemberLabels(in inspection: HitTestInspection) -> AXRawElementLabels? {
         guard let children = inspection.barChildrenLabels,
               let index = inspection.containerBarIndex,
               children.indices.contains(index)
@@ -145,11 +129,6 @@ nonisolated extension AXStatusItemMatch {
         guard let children = inspection.barChildrenLabels else {
             return false
         }
-        if isVolatileTitleOwner || isGenericItem {
-            guard children.count == 1, !hasKnownSiblings else {
-                return false
-            }
-        }
         guard case let .matched(matchedIndex) = selectUniqueIndex(in: children) else {
             return false
         }
@@ -162,12 +141,6 @@ nonisolated extension AXStatusItemMatch {
     ) -> Bool {
         let containerID = Self.explicitStableIdentifier(in: container, namespace: namespace)
         let leafID = Self.explicitStableIdentifier(in: leaf, namespace: namespace)
-        if containerID.hasInternalConflict || leafID.hasInternalConflict {
-            return true
-        }
-        if let cID = containerID.id, let lID = leafID.id, cID != lID {
-            return true
-        }
         if isGenericItem {
             let leafTitles = resolvedLabelTitles(for: leaf)
             return !MenuBarItemTag.isGenericItemTitle(leafTitles.resolved)

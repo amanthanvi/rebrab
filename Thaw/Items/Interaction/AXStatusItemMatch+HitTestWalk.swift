@@ -192,21 +192,11 @@ nonisolated extension AXStatusItemMatch {
         reader: HitTestTreeReader<Node>,
         budget: WalkBudget
     ) -> (located: (container: Node, enclosingBar: Node?)?, failure: WalkFailure?) {
-        if let failure = budget.prepare(container, using: reader) { return (nil, failure) }
-        let parentRead = reader.parent(container)
-        guard !budget.isExpired else { return (nil, .timedOut) }
-        guard case let .value(parent) = parentRead else {
-            if case let .error(status) = parentRead { return (nil, .axError(status)) }
-            return ((container, nil), nil)
+        switch stepToParentBar(from: container, reader: reader, budget: budget) {
+        case let .found(container, enclosingBar): ((container, enclosingBar), nil)
+        case .advance, .stop: ((container, nil), nil)
+        case let .failed(failure): (nil, failure)
         }
-        if let failure = budget.prepare(parent, using: reader) { return (nil, failure) }
-        let parentRoleRead = reader.role(parent)
-        guard !budget.isExpired else { return (nil, .timedOut) }
-        if case let .error(status) = parentRoleRead { return (nil, .axError(status)) }
-        if case let .value(role) = parentRoleRead, role == kAXMenuBarRole {
-            return ((container, parent), nil)
-        }
-        return ((container, nil), nil)
     }
 
     static func readSameOwnerBarChildren<Node>(
@@ -298,9 +288,6 @@ nonisolated extension AXStatusItemMatch {
         guard case let .success(sameOwner) = filtered else {
             if case let .failure(result) = filtered { return result }
             return .unreadable(detached: detached)
-        }
-        if sameOwner.isEmpty {
-            return BarChildrenReadResult(labels: [], containerBarIndex: nil, usedDetachedFallback: detached, failure: nil)
         }
         let containerBarIndex = sameOwner.firstIndex { reader.isEqual($0, container) }
         var extracted: [AXRawElementLabels] = []

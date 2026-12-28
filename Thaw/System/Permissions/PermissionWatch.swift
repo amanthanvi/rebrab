@@ -85,7 +85,7 @@ final class PermissionWatch {
     @ObservationIgnored var accessibilityRead: ((_ trusted: Bool, _ changed: Bool) -> Void)?
     @ObservationIgnored private var lastPreflight: Bool?
     /// Independent Accessibility baseline so a direct refresh of the permissions state cannot swallow a watch transition (Sol SF2).
-    @ObservationIgnored private var lastObservedAccessibility: Bool?
+    @ObservationIgnored private var lastObservedAccessibility: Bool
     @ObservationIgnored private var confirming: Task<Void, Never>?
     @ObservationIgnored private var subscribers: [UUID: AsyncStream<Transition>.Continuation] = [:]
     @ObservationIgnored private var sinks: Set<AnyCancellable> = []
@@ -142,9 +142,6 @@ final class PermissionWatch {
     /// Starts the triggers. Once; the app's only (never the settings process's).
     func start(_ triggers: Triggers = .live) {
         guard tick == nil else { return }
-        if lastObservedAccessibility == nil {
-            lastObservedAccessibility = permissions?.accessibility.hasPermission
-        }
         tick = triggers.gate.repeating(
             every: triggers.interval,
             tolerance: triggers.interval / 5,
@@ -189,7 +186,7 @@ final class PermissionWatch {
 
     private func readAccessibility(_ accessibility: Permission, cause: String) {
         let trusted = read.accessibility()
-        let previous = lastObservedAccessibility ?? accessibility.hasPermission
+        let previous = lastObservedAccessibility
         lastObservedAccessibility = trusted
         guard trusted != previous else {
             if accessibility.hasPermission != trusted {

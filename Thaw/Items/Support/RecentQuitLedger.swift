@@ -28,8 +28,6 @@ nonisolated struct RecentQuitLedger: Equatable, Sendable {
 
     let capacity: Int
     private(set) var sequence: UInt64 = 0
-    private(set) var oldestRetainedSequence: UInt64 = 0
-    private var hasEvicted = false
     private var events: [Event] = []
 
     init(capacity: Int = 128) {
@@ -52,7 +50,7 @@ nonisolated struct RecentQuitLedger: Equatable, Sendable {
         guard !items.isEmpty, baseSequence < sequence else { return false }
         // Ring overflow: at least one event strictly after `baseSequence` was evicted,
         // so fail closed and let a fresh scan re-read liveness.
-        if hasEvicted, oldestRetainedSequence > 0, baseSequence < oldestRetainedSequence - 1 {
+        if let first = events.first, baseSequence < first.sequence - 1 {
             return true
         }
         let departed = departedSets(since: baseSequence)
@@ -89,10 +87,6 @@ nonisolated struct RecentQuitLedger: Equatable, Sendable {
         events.append(Event(sequence: sequence, kind: kind, pid: pid, bundleIdentifier: bundleIdentifier))
         if events.count > capacity {
             events.removeFirst(events.count - capacity)
-            hasEvicted = true
-            oldestRetainedSequence = events.first?.sequence ?? sequence
-        } else if !hasEvicted, events.count == 1 {
-            oldestRetainedSequence = sequence
         }
     }
 }

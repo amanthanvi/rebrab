@@ -17,26 +17,24 @@ extension GroupFolders {
     /// members' apps. Refused while a swap is on or under way.
     ///
     /// The members are the group's own, found live by canonical identifier, together with any live item given.
-    /// - Parameter completion: called with what it returns, the folder's own group, and the other folders its edit
-    ///   dissolved, once the folder setting has changed: at once, or, when putting items back needs a locked section
-    ///   opened, once that's granted. Never called for a refusal, a cancel, or a group it can't resolve. A folder is
-    ///   always a user group: an automatic group's Folder on makes it one first (`userGroupID`), so its id isn't the
-    ///   origin's (#301). Folder off dissolves only its own folder and changes no group, so it passes none (#360).
-    /// - Returns: for Folder on, the live members and their apps' items, which it moves to Hidden; for Folder off, the
-    ///   live members. Empty when refused or unresolved, and for a Folder on that waits for its authorization.
+    /// - Parameter completion: called with the live members (for Folder on, their apps' items too, which it moves to
+    ///   Hidden), the folder's own group, and the other folders its edit dissolved, once the folder setting has changed:
+    ///   at once, or, when putting items back needs a locked section opened, once that's granted. Never called for a
+    ///   refusal, a cancel, or a group it can't resolve. A folder is always a user group: an automatic group's Folder on
+    ///   makes it one first (`userGroupID`), so its id isn't the origin's (#301). Folder off dissolves only its own
+    ///   folder and changes no group, so it passes none (#360).
     /// - Parameter declined: called instead of completion, once, when the setting won't change: a refusal, a cancel, or a
     ///   group it can't resolve (#353).
-    @discardableResult
     func setFolder(
         _ isFolder: Bool,
         for origin: MenuBarItemGroupOrigin,
         members: [MenuBarItem],
         completion: (([MenuBarItem], UUID, [DissolvedFolder]) -> Void)? = nil,
         declined: (() -> Void)? = nil
-    ) -> [MenuBarItem] {
+    ) {
         guard canWrite, let appState, !refusesDuringSwap(appState) else {
             declined?()
-            return []
+            return
         }
         let groupManager = appState.itemGroupManager
         guard isFolder else {
@@ -44,12 +42,13 @@ extension GroupFolders {
                   let group = groupManager.groupSet.group(id: id)
             else {
                 declined?()
-                return []
+                return
             }
-            return turnOff(id, group: group, given: members, completion: completion.map { done in { done($0, id, []) } }, declined: declined)
+            turnOff(id, group: group, given: members, completion: completion.map { done in { done($0, id, []) } }, declined: declined)
+            return
         }
         // Folder on is one transaction: refused before its first write, or done whole (GroupFolders+Transaction).
-        return turnOn(origin, members: members, completion: completion, declined: declined)
+        turnOn(origin, members: members, appState: appState, completion: completion, declined: declined)
     }
 
     /// Folder on's group edit on manager: the group origin names, made a user group if it's automatic, with every item
