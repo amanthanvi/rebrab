@@ -14,7 +14,7 @@ import Testing
 /// Screen Recording turned off while the app runs (ONB-016): a ticket refuses once the preflight that read true reads
 /// false, but never for a grant only the probe established; only the person's refusal (userDeclined) marks the grant
 /// lost from a failed capture; a revocation retires every stream through one entry point.
-@Suite("Screen Recording revocation", .serialized)
+@Suite("Screen Recording revocation", .serialized, OwnPreflightSeen())
 struct ScreenRecordingRevocationTests {
     private final class Box: @unchecked Sendable {
         let value = OSAllocatedUnfairLock(initialState: true)
@@ -32,8 +32,6 @@ struct ScreenRecordingRevocationTests {
 
     @Test("A preflight seen true and now false refuses tickets, and an earlier ticket stops admitting its capture")
     func seenTrueThenFalseRefuses() async throws {
-        ScreenCapture.forgetPreflightSeenForTesting()
-        defer { ScreenCapture.forgetPreflightSeenForTesting() }
         let preflight = Box()
         // The app's watcher reads the preflight while the grant holds, which notes it true.
         let readTrue = ScreenCapture.$preflightOverride.withValue({ preflight.current }, operation: { ScreenCapture.preflightScreenRecording() })
@@ -52,8 +50,6 @@ struct ScreenRecordingRevocationTests {
 
     @Test("A grant the probe established while the preflight still lags it is never refused")
     func lagIsNotRevocation() async {
-        ScreenCapture.forgetPreflightSeenForTesting()
-        defer { ScreenCapture.forgetPreflightSeenForTesting() }
         let preflight = Box()
         preflight.set(false)
         #expect(await ticket(preflight: preflight) != nil)
@@ -112,5 +108,14 @@ struct ScreenRecordingRevocationTests {
         #expect(ScreenCapture.hasCachedScreenRecordingPermission == false)
         ScreenCapture.adoptCachedScreenRecordingPermission(true)
         #expect(ScreenCapture.hasCachedScreenRecordingPermission)
+    }
+}
+
+/// Gives each test its own preflightSeenTrue, unset, so the tests that run beside it don't see a revocation.
+private struct OwnPreflightSeen: SuiteTrait, TestTrait, TestScoping {
+    let isRecursive = true
+
+    func provideScope(for _: Test, testCase _: Test.Case?, performing test: @concurrent @Sendable () async throws -> Void) async throws {
+        try await ScreenCapture.$preflightSeenTrue.withValue(OSAllocatedUnfairLock(initialState: false)) { try await test() }
     }
 }

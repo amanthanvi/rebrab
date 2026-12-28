@@ -11,6 +11,20 @@ import MenuBarModel
 import ThawCapture
 import ThawModuleKit
 
+/// The Screen Recording grant, read live for a sample. Once it's given, macOS checks the app's signature again at every
+/// read, which takes about 12 ms, so it's read off the main thread: one at a time, and never for a sample already stopped.
+actor TriggerIconGrant {
+    private let read: @Sendable () -> Bool
+
+    init(read: @escaping @Sendable () -> Bool = { ScreenCapture.checkPermissions(logs: false) }) {
+        self.read = read
+    }
+
+    func isGranted() -> Bool {
+        !Task.isCancelled && read()
+    }
+}
+
 /// Read only the requested, currently drawn items. A cache hit could be a disk thumbnail,
 /// so each sample needs a fresh crop and the same layout and display checks as the cache.
 /// Sampling never opens a section or prompts for permission.
@@ -19,7 +33,7 @@ enum TriggerIconReader {
     static func read(_ ids: [String]) async -> [Data?] {
         let missing = [Data?](repeating: nil, count: ids.count)
         guard let app = ProfileSwitchAnnouncer.triggerMenuBar?.appState,
-              let display = app.itemManager.itemDisplayID, mayRead(app, display: display) else { return missing }
+              let display = app.itemManager.itemDisplayID, await mayRead(app, display: display) else { return missing }
         let selected = targets(ids, in: app)
         guard !selected.isEmpty else { return missing }
         let cache = app.imageCache
@@ -44,7 +58,7 @@ enum TriggerIconReader {
             geometryOwners: owners,
             seatsOnDrawnBar: true
         )
-        guard !Task.isCancelled, start.duration(to: .now) <= .seconds(5), mayRead(app, display: display),
+        guard !Task.isCancelled, await mayRead(app, display: display), start.duration(to: .now) <= .seconds(5),
               cache.publicationRejection(of: admission, appState: app, ignoreRecentMove: false) == nil else { return missing }
         let current = targets(ids, in: app)
         return ids.map { id in
@@ -53,12 +67,26 @@ enum TriggerIconReader {
         }
     }
 
-    private static func mayRead(_ app: AppState, display: CGDirectDisplayID) -> Bool {
-        !Task.isCancelled && app.moduleHost.isEnabled(.triggers) && !app.menuBarManager.isZenModeActive
-            && app.isPermissionGranted(.accessibility) && app.isPermissionGranted(.screenRecording)
-            && !app.imageCache.skipCaptureWhileScreenLocked("trigger icon")
-            && CGDisplayIsAsleep(display) == 0 && ScreenCapture.checkPermissions(logs: false)
-            && MenuBarItemImageCache.isMenuBarOnScreen(displayID: display)
+    private static let grant = TriggerIconGrant()
+
+    private static func mayRead(_ app: AppState, display: CGDirectDisplayID) async -> Bool {
+        await mayRead(
+            grant: grant,
+            isWanted: {
+                !Task.isCancelled && app.moduleHost.isEnabled(.triggers) && !app.menuBarManager.isZenModeActive
+                    && app.isPermissionGranted(.accessibility) && app.isPermissionGranted(.screenRecording)
+                    && !app.imageCache.skipCaptureWhileScreenLocked("trigger icon")
+                    && CGDisplayIsAsleep(display) == 0
+            },
+            isBarOnScreen: { MenuBarItemImageCache.isMenuBarOnScreen(displayID: display) }
+        )
+    }
+
+    /// Asks isWanted again after the grant's read. While it's out, the rule can change, which cancels this sample, or be
+    /// switched off, and the app can go into Zen; the late answer is then dropped.
+    static func mayRead(grant: TriggerIconGrant, isWanted: () -> Bool, isBarOnScreen: () -> Bool) async -> Bool {
+        guard isWanted(), await grant.isGranted(), isWanted() else { return false }
+        return isBarOnScreen()
     }
 
     private static func targets(_ ids: [String], in app: AppState) -> [String: MenuBarItem] {
