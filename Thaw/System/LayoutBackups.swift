@@ -121,11 +121,15 @@ nonisolated enum LayoutBackups {
         return "\(date)-\(time)-\(String(format: "%03d", (parts.nanosecond ?? 0) / 1_000_000))"
     }
 
-    /// The valid backups in folder, newest first (load).
-    static func list(in folder: URL = directory()) -> [Entry] {
+    /// The valid backups, newest first. A save only needs to read files in its own ring.
+    static func list(in folder: URL = directory(), ring: Ring? = nil) -> [Entry] {
         let files = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? []
-        return files.filter { Ring.of(fileName: $0.lastPathComponent) != nil }
-            .compactMap { url in load(url, in: folder).map { Entry(url: url, backup: $0) } }
+        return files
+            .compactMap { url -> Entry? in
+                guard let fileRing = Ring.of(fileName: url.lastPathComponent), ring == nil || ring == fileRing,
+                      let backup = load(url, in: folder) else { return nil }
+                return Entry(url: url, backup: backup)
+            }
             // created is stored to the second; the file name, stamped to the millisecond, breaks ties.
             .sorted { ($0.backup.created, $0.url.lastPathComponent) > ($1.backup.created, $1.url.lastPathComponent) }
     }
