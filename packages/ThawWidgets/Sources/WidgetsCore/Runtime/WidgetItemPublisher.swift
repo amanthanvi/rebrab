@@ -190,12 +190,7 @@ final class WidgetItemPublisher: NSObject, WidgetItemPublishing {
         let colored = hasColor(parts)
         let content = WidgetItemContent(parts: parts)
             .environment(\.colorScheme, colored && darkMenuBar ? .dark : .light)
-        let renderer = ImageRenderer(content: content)
-        renderer.scale = 2
-        renderer.isOpaque = false
-        let image = renderer.nsImage ?? NSImage()
-        image.isTemplate = !colored
-        return image
+        return MenuBarPicture.image(of: content, isTemplate: !colored)
     }
 }
 
