@@ -56,6 +56,9 @@ final class MenuBarItemFailureLedger {
     /// Items whose preferred-position write MenuBarAgent ignored. Kept for this session only.
     var ignoredPreferredWrites = IgnoredPreferredWrites()
 
+    /// What this session's clicks on each item showed.
+    var clicks = ClickMemory()
+
     /// Require two same-kind failures per session; a lone timeout may be event-semaphore contention, not a hung owner.
     /// Provisional failures are not persisted or counted across kinds.
     private var provisionalMarks = Set<String>()

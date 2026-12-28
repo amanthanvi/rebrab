@@ -9,21 +9,18 @@ import CoreGraphics
 import Foundation
 
 /// App updates can change responses, so learned methods are version-specific.
-nonisolated struct OpenMethodIdentity: Equatable {
+nonisolated struct OpenMethodIdentity: Hashable {
     let key: String
     let appVersion: String
 }
 
-/// The concealed-click method that last opened each item, kept in defaults.
+/// The method that last opened each item from a plain left click, kept in defaults.
 ///
-/// The real click moves the pointer, so it is learned only when it was needed for two opens of
-/// the item in a row: a menu that opened from a press but wasn't seen, or one closed right away,
-/// can't send the item to it.
+/// The real click moves the pointer, so one after a learned press replaces it only when it was needed for two opens
+/// in a row: a bar that couldn't take the press for a moment can't send the item to the click for good. For an item
+/// whose app lists a menu it isn't stored at all (`rememberClick`), since a press should open that.
 nonisolated struct LearnedOpenMethods {
     static let defaultsKey = "MenuBarItemManager.learnedOpenMethods"
-    static var standard: LearnedOpenMethods {
-        LearnedOpenMethods(defaults: .standard)
-    }
 
     let defaults: UserDefaults
 

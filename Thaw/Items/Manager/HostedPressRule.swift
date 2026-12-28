@@ -137,8 +137,10 @@ enum ConcealedPress {
     /// Replaces `Bridging.activeMenuBarDisplayID` in unit tests so both concealed-click display lookups
     /// read one controlled fixture instead of the live host display.
     @TaskLocal static var activeMenuBarDisplayID: (@Sendable () -> CGDirectDisplayID)?
-    /// Replaces `LearnedOpenMethods.standard` with a scratch defaults suite in unit tests.
+    /// Replaces the manager's store for `learnedOpenMethods` with a scratch defaults suite in unit tests.
     @TaskLocal static var learnedOpenMethodsSuiteName: String?
+    /// Whether an item's app is an Electron app; nil looks in the running app's bundle. Tests set it.
+    @TaskLocal static var isElectron: (@Sendable (MenuBarItem) -> Bool)?
     /// Skips `waitForUserToPauseInput()` in headless tests driving `click(...)`.
     @TaskLocal static var skipInputPause = false
 }

@@ -162,6 +162,28 @@ nonisolated enum MenuBarAXQueries {
 
     // MARK: Presses
 
+    #if DEBUG
+    /// Stands in for `statusItemsHaveMenus` in tests, which never read a live app.
+    @TaskLocal static var statusItemsHaveMenusOverride: (@Sendable (pid_t) -> Bool)?
+    #endif
+
+    /// Whether every status item in pid's own bar shows a menu before anyone opens it. AppKit lists the menu of an item
+    /// that has one as its child; an item that runs an action, such as a toggle, lists none. All of an app's items must
+    /// agree, so a sibling's menu never stands for this item's.
+    @concurrent
+    static func statusItemsHaveMenus(pid: pid_t) async -> Bool {
+        #if DEBUG
+        if let override = statusItemsHaveMenusOverride { return override(pid) }
+        if MenuBarItemManager.isRunningInTestHost { return false }
+        #endif
+        guard pid > 0, !AXPrimitives.isOwnProcess(pid), let bar = AXPrimitives.extrasMenuBar(pid: pid) else { return false }
+        let items = AXPrimitives.children(of: bar)
+        return !items.isEmpty && items.allSatisfy { item in
+            AXUIElementSetMessagingTimeout(item, AXPrimitives.defaultMessagingTimeout)
+            return AXPrimitives.children(of: item).contains { AXPrimitives.role(of: $0) == kAXMenuRole }
+        }
+    }
+
     /// Presses one of pid's own status items via the bounded in-process executor with
     /// positive identity and a synchronized commit check right before `AXUIElementPerformAction`.
     /// Never routes through `MenuBarAXSubprocess.client`.
@@ -247,6 +269,8 @@ nonisolated enum MenuBarAXQueries {
     }
 
     private static func hasPressableStatusItem(pid: pid_t) -> Bool {
+        // AppKit answers a read of Rebrab's own bar on the calling thread, which isn't safe off the main one.
+        if AXPrimitives.isOwnProcess(pid) { return true }
         if let bar = AXPrimitives.extrasMenuBar(pid: pid), !AXPrimitives.children(of: bar).isEmpty {
             return true
         }

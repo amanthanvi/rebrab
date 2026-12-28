@@ -115,8 +115,8 @@ extension MenuBarItemManager {
         )
     }
 
-    /// Clicks an already-visible, drawn, non-folded item at its frame, stopping immediately
-    /// on terminal refusal or uncertain dispatch without falling through to a synthetic click.
+    /// Clicks an already-visible, drawn, non-folded item at its frame. Its owner is reached once: a terminal refusal, an
+    /// uncertain dispatch or a delivered press ends the click.
     func clickVisibleItemAtFrame(
         _ item: MenuBarItem,
         with mouseButton: CGMouseButton,
@@ -131,11 +131,10 @@ extension MenuBarItemManager {
         // An accessibility press opens on the active display. A different bar needs a
         // real click at the mirrored seat, with the usual positive identity checks.
         if otherDisplay == nil, mouseButton == .left, ClickAttemptPolicy.mayPress(modifiers: modifiers), isElectronItem(item) {
-            let pressOutcome = await pressItemViaAccessibilityOutcome(item, authorization: authorization, priorSiblings: priorSiblings)
-            switch pressOutcome {
-            case .delivered:
+            switch await pressVisibleElectronItem(item, authorization: authorization, priorSiblings: priorSiblings) {
+            case let .delivered(reacted):
                 MenuBarItemManager.diagLog.info("clickConcealedItem: opened a visible item via AX press")
-                return .completed(reactionObserved: false)
+                return .completed(reactionObserved: reacted)
             case .refused(.identityUnverified):
                 return handleVisibleIdentityUnverified(
                     for: item,
@@ -143,25 +142,25 @@ extension MenuBarItemManager {
                     controller: controller,
                     trigger: trigger
                 )
-            case .refused, .uncertain:
+            case .uncertain:
+                // The app may still act on it, so a caller must not take this for a failure and press again.
+                return .completed(reactionObserved: false)
+            case .refused:
                 return .activationFailed
-            case .notDispatched:
+            case .notDispatched, nil:
                 guard authorization.isStillAuthorized else { return .activationFailed }
             }
         }
         do {
-            if otherDisplay != nil { barSettling.note(.thawPressFlipsDisplay) }
-            let reaction = try await ClickAim.$barDisplay.withValue(otherDisplay) {
-                try await click(
-                    item: item,
-                    with: mouseButton,
-                    pressFirst: otherDisplay == nil,
-                    modifiers: modifiers,
-                    priorSiblings: priorSiblings,
-                    authorization: authorization
-                )
-            }
-            return .completed(reactionObserved: reaction.didReact)
+            let reacted = try await deliverVisibleClick(
+                item,
+                with: mouseButton,
+                on: otherDisplay,
+                modifiers: modifiers,
+                authorization: authorization,
+                priorSiblings: priorSiblings
+            )
+            return .completed(reactionObserved: reacted)
         } catch EventError.identityUnverified {
             return handleVisibleIdentityUnverified(
                 for: item,
@@ -224,7 +223,11 @@ extension MenuBarItemManager {
                 keptManualReveal: &keptManualReveal,
                 trigger: trigger
             )
-        case .refused, .notDispatched, .uncertain:
+        case .uncertain:
+            // The app may still close it, so a caller must not take this for a failure and press again.
+            menusOpenedByClick[key] = opened
+            return .completed(reactionObserved: false)
+        case .refused, .notDispatched:
             menusOpenedByClick[key] = opened
             return .activationFailed
         }
@@ -247,20 +250,13 @@ extension MenuBarItemManager {
         )
     }
 
-    /// Direct AX hit-test press rung used by `click(...)`, stopping immediately on terminal
-    /// refusal before `hidEventManager.stopAll()` or synthetic click attempts run.
+    /// Direct AX hit-test press used by `click(...)`. Nil means the press reached no owner, so a click may follow.
+    /// A terminal refusal throws, which stops the click.
     func runDirectPressRung(
         item: MenuBarItem,
-        pressFirst: Bool,
-        mouseButton: CGMouseButton,
-        modifiers: ItemClickModifiers,
-        requireObservedReaction: Bool,
         priorSiblings: SiblingIdentityContext? = nil,
         authorization: PressAuthorization
-    ) async throws -> ClickReactionVerifier.Reaction? {
-        guard ClickAttemptPolicy.pressesFirst(pressFirst, button: mouseButton, modifiers: modifiers) else {
-            return nil
-        }
+    ) async throws -> DeliveredClick? {
         if let reason = authorization.refusalReason() {
             throw reason == .identityUnverified ? EventError.identityUnverified(item) : EventError.authorizationRevoked
         }
@@ -273,21 +269,14 @@ extension MenuBarItemManager {
         )
         switch direct {
         case let .opened(reaction):
-            let outcome = ClickAttemptPolicy.pressOutcome(
-                didReact: reaction.didReact,
-                requireObservedReaction: requireObservedReaction
-            )
-            if outcome != .postRealClick {
-                MenuBarItemManager.diagLog.debug("Pressed the item without synthesizing events: \(outcome == .opened ? "opened" : "accepted without a reaction")")
-                if outcome == .opened {
-                    failureLedger.recordSuccess(for: item)
-                }
-                return reaction
+            MenuBarItemManager.diagLog.debug("Pressed the item without synthesizing events; reacted=\(reaction.didReact)")
+            if reaction.didReact {
+                failureLedger.recordSuccess(for: item)
             }
-            MenuBarItemManager.diagLog.debug(
-                "The item took the press but was not seen reacting; posting a real click"
-            )
-            return nil
+            return DeliveredClick(method: .pressInPlace, reaction: reaction)
+        case .unseen:
+            MenuBarItemManager.diagLog.debug("The item took the press and showed nothing; not following it with a click")
+            return DeliveredClick(method: .pressInPlace, reaction: .unobserved)
         case .refused(.identityUnverified):
             throw EventError.identityUnverified(item)
         case .refused:

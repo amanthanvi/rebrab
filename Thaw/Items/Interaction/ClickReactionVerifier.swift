@@ -71,8 +71,8 @@ nonisolated enum ClickReactionVerifier {
     /// only elapses when nothing happens, and bounds a wedged owner.
     private static let budget = Duration.milliseconds(250)
 
-    /// The extra wait an in-place press gets before it counts as a miss: some
-    /// apps build their menu slowly, and falling back would open it twice.
+    /// The extra wait before a press or click counts as unseen: some apps build
+    /// their menu slowly, and an unseen one can send the next click the other way.
     static let lateBudget = Duration.milliseconds(600)
 
     /// How often to look while waiting.
@@ -85,6 +85,11 @@ nonisolated enum ClickReactionVerifier {
     private static let boundsEpsilon: CGFloat = 1
 
     // MARK: Observing
+
+    #if DEBUG
+    /// Stands in for the window server's answer in tests, at the end of one wait.
+    @TaskLocal static var reactionOverride: (@Sendable () -> Reaction)?
+    #endif
 
     /// Captures the state a reaction will be measured against.
     ///
@@ -105,6 +110,9 @@ nonisolated enum ClickReactionVerifier {
     /// Call after the click is posted and the cursor restored, so the caller's
     /// own overlay work has settled and the signal is the owner's.
     static func verify(against snapshot: Snapshot, budget: Duration = budget) async -> Reaction {
+        #if DEBUG
+        if let override = reactionOverride { return override() }
+        #endif
         let deadline = ContinuousClock.now.advanced(by: budget)
         while true {
             if let reaction = observe(snapshot) {

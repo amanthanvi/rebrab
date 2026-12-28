@@ -24,10 +24,6 @@ enum InPlaceMenuOpener {
             match: match,
             authorization: authorization
         )
-        guard case .delivered = dispatch else {
-            return dispatch
-        }
-        let reaction = await ClickReactionVerifier.verifyAllowingLateOpen(against: snapshot)
-        return .delivered(reactionObserved: reaction.didReact)
+        return await dispatch.watching(snapshot)
     }
 }

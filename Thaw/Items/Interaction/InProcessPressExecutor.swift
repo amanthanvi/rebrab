@@ -256,6 +256,7 @@ nonisolated enum InProcessPressExecutor {
         switch result {
         case .pressed: .delivered(reactionObserved: false)
         case .notPressed: .notDispatched
+        case .uncertain: .uncertain
         case .refused: .refused(authorization.refusalReason() ?? .authorizationRevoked)
         }
     }

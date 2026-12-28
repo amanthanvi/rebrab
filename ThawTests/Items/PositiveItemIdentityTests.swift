@@ -641,6 +641,10 @@ struct PositiveItemIdentityTests {
             // 1. Direct AX press path (ThawBarItemView.performClick -> clickVisibleItemAtFrame -> click -> DirectPresser.press).
             //    Uses live AXStatusItemMatch.matchesHitTestElement via inspectElement (no replacement matcher).
             let (directState, _) = try makeVisibleTileWorld(items: [a2, a1])
+            // A press opened A2 before, so the press runs before any click.
+            directState.itemManager.learnedOpenMethods.record(
+                .pressInPlace, for: directState.itemManager.openMethodIdentity(for: a2), clickedWith: .left
+            )
             let directPresses = OSAllocatedUnfairLock(initialState: 0)
             let directNotices = OSAllocatedUnfairLock<[String]>(initialState: [])
             let liveChildrenLabels = freshItems.map { AXRawElementLabels(title: $0.title) }
@@ -717,6 +721,10 @@ struct PositiveItemIdentityTests {
 
             // 3. Fallback path (direct press returns .unavailable/.notOpened -> click falls back to synthetic verifiedClickAim).
             let (fallbackState, _) = try makeVisibleTileWorld(items: [a2, a1])
+            // A press opened A2 before, so the press runs before any click.
+            fallbackState.itemManager.learnedOpenMethods.record(
+                .pressInPlace, for: fallbackState.itemManager.openMethodIdentity(for: a2), clickedWith: .left
+            )
             let fallbackNotices = OSAllocatedUnfairLock<[String]>(initialState: [])
             let fallbackHooks = MenuBarItemDirectPresser.DirectPressHooks(
                 isTrusted: { true },
