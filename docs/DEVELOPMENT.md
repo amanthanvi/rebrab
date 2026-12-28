@@ -355,15 +355,19 @@ configuration. A row count helps spot changes to what the query matched.
 ## Permission read benchmark
 
 The permission watch reads Accessibility and Screen Recording every 10 seconds, and every capture ticket checks the Screen
-Recording preflight. `PermissionReadBenchmarkTests` times both reads and fails when either goes over budget. It is opt-in.
+Recording preflight. `PermissionReadBenchmarkTests` times both reads and fails when one goes over its budget. It is opt-in.
 Add `TEST_RUNNER_REBRAB_PERMISSION_BENCH=1` to a headless test run, and pass
 `-only-testing:ThawTests/PermissionReadBenchmarkTests`. It prints lines that start with `permission-bench`.
 
-- **A tick's two reads:** 1 ms median. Over that, the reads move off the main actor.
-- **One capture's four ticket checks:** 0.5 ms median, timed in bursts 10 ms apart. Over that, the preflight is cached for
-  at most a second.
+- **A tick's Accessibility read:** 1 ms median, on the main actor. The Screen Recording read has no budget: once it's
+  granted, macOS checks the app's signature again at every read, 6 to 13 ms measured. While the grant is steady, the watch
+  reads it off the main actor.
+- **One capture's four ticket checks:** 0.5 ms median, timed in bursts 10 ms apart. Only a run without the grant meets that.
+  Once it's granted, each check is such a read, and a capture's four took 45 ms or more. This is a known, open cost: nothing
+  caches the preflight. A cache would have to stop captures at once when the grant is revoked, and a plain one-second one
+  doesn't.
 
-A `CODE_SIGNING_ALLOWED=NO` run isn't trusted, so it times the untrusted path and gives a lower bound.
+A `CODE_SIGNING_ALLOWED=NO` run has neither grant, so it times the ungranted path, a few microseconds, and gives a lower bound.
 
 ## Menu bar resolution benchmark
 
