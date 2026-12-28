@@ -19,7 +19,7 @@ final class IslandUnit {
     var machine: TrayMachine {
         didSet {
             // The HUDs' admission counts .opening as open, which changes no IslandState (S10).
-            if machine.phase != oldValue.phase { controller.trayPhaseChanged() }
+            if machine.phase != oldValue.phase { controller.onTrayPhaseChange?() }
         }
     }
 
@@ -138,9 +138,6 @@ final class IslandUnit {
             return true
         }
         guard let panel, panel.isVisible else { return false }
-        if panel.childWindows?.contains(where: { $0.isVisible && $0.frame.contains(location) }) == true {
-            return true
-        }
         return panel.hostingView.bodyContains(panel.convertPoint(fromScreen: location), slack: 1)
     }
 

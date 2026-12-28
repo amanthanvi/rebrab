@@ -67,7 +67,7 @@ final class ActiveSpaceWatcher {
             forName: ActiveSpaceReport.reportNotificationName(hostBundleIdentifier: host), object: nil, queue: .main
         ) { note in
             let report = ActiveSpaceReport(userInfo: note.userInfo)
-            MainActor.assumeIsolated { onReport(report.map(Self.reading)) }
+            MainActor.assumeIsolated { onReport(report) }
         }))
         for name in [NSWorkspace.didLaunchApplicationNotification, NSWorkspace.didTerminateApplicationNotification] {
             observers.append((workspaceCenter, workspaceCenter.addObserver(forName: name, object: nil, queue: .main) { [weak self] note in
@@ -130,12 +130,5 @@ final class ActiveSpaceWatcher {
         runningApplications?.stop()
         runningApplications = nil
         send(ThawCommands.unwatchSpaces())
-    }
-
-    /// The report as the conditions read it: each display's desktop numbers and the one it shows.
-    static func reading(of report: ActiveSpaceReport) -> SpacesReading {
-        SpacesReading(displays: report.displays.map {
-            SpacesReading.Display(id: $0.id, name: $0.name, desktops: $0.desktops, currentDesktop: $0.currentDesktop)
-        })
     }
 }

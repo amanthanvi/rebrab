@@ -6,6 +6,7 @@
 //  Licensed under the GNU GPLv3
 
 import Foundation
+import IOKit.ps
 
 /// The Mac's internal battery, read from IOKit power sources (S10 plan §9).
 struct MacPowerState: Sendable, Equatable {
@@ -26,17 +27,6 @@ struct MacPowerState: Sendable, Equatable {
 /// Parses one power source's description dictionary (`IOPSGetPowerSourceDescription`). Pure, so it is
 /// tested from captured dictionaries.
 enum MacPowerParser {
-    // The public IOPSKeys.h keys.
-    static let typeKey = "Type"
-    static let internalBattery = "InternalBattery"
-    static let presentKey = "Is Present"
-    static let currentCapacityKey = "Current Capacity"
-    static let maxCapacityKey = "Max Capacity"
-    static let stateKey = "Power Source State"
-    static let acPower = "AC Power"
-    static let batteryPower = "Battery Power"
-    static let chargingKey = "Is Charging"
-    static let chargedKey = "Is Charged"
     // "Charged to N%" isn't shown: the key some code reads for Optimized Charging isn't in the
     // public IOPSKeys.h, so it isn't read here. It waits for sanitized macOS 27.2 captures showing
     // which public fields identify Optimized Charging and a set limit; until then such a charge
@@ -48,17 +38,17 @@ enum MacPowerParser {
     }
 
     static func parse(_ source: [String: Any]) -> MacPowerState? {
-        guard source[typeKey] as? String == internalBattery,
-              (source[presentKey] as? Bool) ?? true,
-              let power = source[stateKey] as? String, power == acPower || power == batteryPower,
-              let current = capacity(source[currentCapacityKey]),
-              let maximum = capacity(source[maxCapacityKey]), maximum > 0, current <= maximum
+        guard source[kIOPSTypeKey] as? String == kIOPSInternalBatteryType,
+              (source[kIOPSIsPresentKey] as? Bool) ?? true,
+              let power = source[kIOPSPowerSourceStateKey] as? String, power == kIOPSACPowerValue || power == kIOPSBatteryPowerValue,
+              let current = capacity(source[kIOPSCurrentCapacityKey]),
+              let maximum = capacity(source[kIOPSMaxCapacityKey]), maximum > 0, current <= maximum
         else { return nil }
         let level = Int((Double(current) / Double(maximum) * 100).rounded())
-        let pluggedIn = power == acPower
-        let charging = pluggedIn && source[chargingKey] as? Bool == true
+        let pluggedIn = power == kIOPSACPowerValue
+        let charging = pluggedIn && source[kIOPSIsChargingKey] as? Bool == true
         // Only the affirmative flag: a capacity that rounds to 100% with the flags missing isn't enough.
-        let charged: MacPowerState.Charged? = pluggedIn && !charging && (source[chargedKey] as? Bool) == true ? .full : nil
+        let charged: MacPowerState.Charged? = pluggedIn && !charging && (source[kIOPSIsChargedKey] as? Bool) == true ? .full : nil
         return MacPowerState(level: level, isPluggedIn: pluggedIn, isCharging: charging, charged: charged)
     }
 

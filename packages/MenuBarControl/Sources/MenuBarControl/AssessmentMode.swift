@@ -1,28 +1,15 @@
 import Foundation
 import ObjectiveC
+import os
 
 /// Apple's nine system items that an assessment-mode allow-list can keep (MenuBarClientCore's
 /// MBSystemItemIdentifier raw values). Every other Apple item (Focus, Live Activities, …) is hidden while
 /// assessment mode is active.
-public enum AssessmentSystemItem: Int, Sendable, CaseIterable, CustomStringConvertible {
+public enum AssessmentSystemItem: Int, Sendable, CaseIterable {
     case battery = 0, bluetooth, clock, displays, keyboard, volume, wifi, screenMirroring, controlCenter
 
-    public var description: String {
-        switch self {
-        case .battery: "battery"
-        case .bluetooth: "bluetooth"
-        case .clock: "clock"
-        case .displays: "displays"
-        case .keyboard: "keyboard"
-        case .volume: "volume"
-        case .wifi: "wifi"
-        case .screenMirroring: "screenMirroring"
-        case .controlCenter: "controlCenter"
-        }
-    }
-
     public init?(name: String) {
-        guard let match = Self.allCases.first(where: { $0.description.lowercased() == name.lowercased() }) else { return nil }
+        guard let match = Self.allCases.first(where: { String(describing: $0).lowercased() == name.lowercased() }) else { return nil }
         self = match
     }
 }
@@ -118,23 +105,32 @@ public final class AssessmentModeController {
                   begin: (@escaping (NSError?) -> Void) -> Void) async throws {
         generation += 1
         let mine = generation
-        let box = AssertionBox(assertion)
+        // Carried into a completion block that may run on any thread.
+        nonisolated(unsafe) let carried = assertion
         let assertionID = ObjectIdentifier(assertion)
         inFlightAssertions[assertionID] = assertion
         defer { inFlightAssertions.removeValue(forKey: assertionID) }
         let error: String? = try await withCheckedThrowingContinuation { continuation in
-            let once = Once()
+            let claimed = OSAllocatedUnfairLock(initialState: false)
+            // True for the first caller only, from any thread.
+            let claim: @Sendable () -> Bool = {
+                claimed.withLock { claimed in
+                    if claimed { return false }
+                    claimed = true
+                    return true
+                }
+            }
             begin { error in
-                if once.claim() {
+                if claim() {
                     continuation.resume(returning: error.map { "\($0.domain) \($0.code): \($0.localizedDescription)" })
                 } else {
                     // Completed after the timeout gave up on it: it must not stay active.
-                    Self.invalidate(box.assertion)
+                    Self.invalidate(carried)
                 }
             }
             DispatchQueue.main.asyncAfter(deadline: .now() + timeout) {
-                if once.claim() {
-                    Self.invalidate(box.assertion)
+                if claim() {
+                    Self.invalidate(carried)
                     continuation.resume(throwing: AssessmentError.timedOut)
                 }
             }
@@ -171,25 +167,5 @@ public final class AssessmentModeController {
         let selector = NSSelectorFromString(invalidateSelector)
         guard let imp = type(of: assertion).instanceMethod(for: selector) else { return }
         unsafeBitCast(imp, to: InvalidateFunction.self)(assertion, selector)
-    }
-}
-
-/// Carries an assertion into a completion block that may run on any thread.
-final class AssertionBox: @unchecked Sendable {
-    let assertion: NSObject
-    init(_ assertion: NSObject) { self.assertion = assertion }
-}
-
-/// A flag that can be claimed once, from any thread.
-final class Once: @unchecked Sendable {
-    private let lock = NSLock()
-    private var claimed = false
-
-    func claim() -> Bool {
-        lock.withLock {
-            if claimed { return false }
-            claimed = true
-            return true
-        }
     }
 }

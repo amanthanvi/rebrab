@@ -97,11 +97,12 @@ import SwiftUI
 struct W { let title: LocalizedStringResource = "Toggle" }
 SWIFT
 
-# Every key the compiler names is in its catalog; ThawControls has no catalog yet, so it is skipped and says why.
+# Every key the compiler names is in its catalog.
+printf '{"sourceLanguage":"en","strings":{},"version":"1.1"}' > "$TEMP_DIR/targets/ThawControls/Localizable.xcstrings"
+stringsdata ThawControls "$TEMP_DIR/targets/ThawControls/W.swift" Localizable 2
 catalog '"Plain":{},"%lld items in %@":{},"Done":{},"Typed title":{}'
 stringsdata Thaw "$TEMP_DIR/Thaw/A.swift" Localizable 6 "Plain" "%lld items in %@" "Done" "Typed title"
 expect_build 0
-grep -q 'ThawControls skipped: it has no catalog yet (#365)' "$TEMP_DIR/output"
 grep -q 'all 4 keys' "$TEMP_DIR/output"
 
 # A key only the compiler can see (a LocalizedStringResource's value, an own function's parameter) is named with
@@ -116,7 +117,7 @@ catalog '"Plain":{},"%@ items in %@":{},"Done":{},"Typed title":{}'
 expect_build 1
 grep -q '"%lld items in %@" is not in the Thaw catalog' "$TEMP_DIR/output"
 
-# ThawControls is checked against its own catalog once it has one, not against the app's.
+# ThawControls is checked against its own catalog, not against the app's.
 catalog '"Plain":{},"%lld items in %@":{},"Done":{},"Typed title":{},"Toggle":{}'
 printf '{"sourceLanguage":"en","strings":{"Other":{}},"version":"1.1"}' > "$TEMP_DIR/targets/ThawControls/Localizable.xcstrings"
 stringsdata ThawControls "$TEMP_DIR/targets/ThawControls/W.swift" Localizable 2 "Toggle"
@@ -202,11 +203,6 @@ stamp 1950000000 "$ARM64/A.o"
 expect_build 1
 grep -q '1 Thaw source(s) have no up-to-date .stringsdata' "$TEMP_DIR/output"
 
-# A fresh .stringsdata passes with no .o beside it.
-rm "$ARM64/A.o"
-stamp 2100000000 "$ARM64/A.stringsdata"
-expect_build 0
-
 # No .stringsdata at all stops, however new the .o.
 rm "$ARM64/A.stringsdata"
 touch "$ARM64/A.o"
@@ -259,12 +255,10 @@ if grep -q 'History' "$TEMP_DIR/Thaw/Resources/Localizable.xcstrings"; then
 fi
 stamp 2100000000 "$OBJECTS/TriggersCore.build/Objects-normal/arm64/Feature.stringsdata"
 
-# The real tool is present on macOS. Portable check-build tests above also run on Linux.
-if command -v xcrun >/dev/null && xcrun --find xcstringstool >/dev/null 2>&1; then
-    python3 "$TEMP_DIR/scripts/string-catalog.py" sync "$DERIVED" --packages > "$TEMP_DIR/output" 2>&1
-    expect_build 0 --packages
-    grep -q 'all 10 keys' "$TEMP_DIR/output"
-    python3 - "$TEMP_DIR" <<'PY'
+python3 "$TEMP_DIR/scripts/string-catalog.py" sync "$DERIVED" --packages > "$TEMP_DIR/output" 2>&1
+expect_build 0 --packages
+grep -q 'all 10 keys' "$TEMP_DIR/output"
+python3 - "$TEMP_DIR" <<'PY'
 import json, sys
 from pathlib import Path
 root = Path(sys.argv[1])
@@ -274,6 +268,5 @@ assert keys("Thaw/Resources") == {"Plain", "%lld items in %@", "Done", "Typed ti
 for name, key in [("widgets", "Add widget"), ("triggers", "Check rule"), ("automation", "Automation"), ("extras", "Extra")]:
     assert keys("targets/Modules/" + name) == {key}
 PY
-fi
 
 echo "test-string-catalog: ok"

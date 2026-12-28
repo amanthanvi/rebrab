@@ -4,8 +4,6 @@ Copyright (C) 2026 Rebrab contributors. SPDX-License-Identifier: GPL-3.0-only
 
 import json
 import re
-import sys
-from pathlib import Path
 from xml.etree import ElementTree as ET
 
 import numpy as np
@@ -139,23 +137,8 @@ def build(dest):
         fascia = fascia.difference(slot)
     shapes["fascia"] = emit(fascia)
     shapes["squircle"] = emit(rounded(-0.5, -0.5, 1, 1, 0.285))
-    shapes["corner"] = emit(rounded(-0.5, -0.5, 1, 1, 0.165))
-    shapes["pointer"] = emit(
-        Polygon(
-            [
-                (0, 0),
-                (0.029, -1),
-                (0.273, -0.749),
-                (0.463, -1.186),
-                (0.66, -1.101),
-                (0.47, -0.666),
-                (0.83, -0.666),
-            ]
-        ),
-        0.02,
-    )
-    for t in ["B", "option", "Rebrab"]:
-        shapes["type_" + t] = emit(font_geometry(t, 615 if len(t) > 1 and t[0].isupper() else 475))
+    for t in ["B", "option"]:
+        shapes["type_" + t] = emit(font_geometry(t, 475))
     shapes["option"] = emit(
         unary_union(
             [
@@ -174,7 +157,3 @@ def build(dest):
         sum(len(p["xy"]) for a in shapes.values() for p in a),
         "contour vertices",
     )
-
-
-if __name__ == "__main__":
-    build(Path(sys.argv[1]))

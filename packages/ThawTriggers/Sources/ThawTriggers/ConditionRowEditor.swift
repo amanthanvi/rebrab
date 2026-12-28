@@ -35,9 +35,7 @@ struct ConditionRowEditor: View {
             if row.isNested {
                 Text(row.condition.summary())
                     .accessibilityLabel("Combined condition: \(row.condition.summary())")
-                Text("This combination can't be edited here. Remove it to start again.")
-                    .font(ThawType.caption)
-                    .foregroundStyle(ThawInk.supporting)
+                Note("This combination can't be edited here. Remove it to start again.")
             } else {
                 Picker("Condition", selection: kind) {
                     ForEach(ConditionKind.allCases) { kind in
@@ -78,9 +76,9 @@ struct ConditionRowEditor: View {
         case .display:
             DisplayEditor(value: $row.condition.payload({ if case let .display(c) = $0 { c } else { nil } }, Condition.display, default: .init()))
         case .appRunning:
-            AppEditor(value: $row.condition.payload({ if case let .appRunning(c) = $0 { c } else { nil } }, Condition.appRunning, default: .init()), title: "App to watch for")
+            AppEditor(value: $row.condition.payload({ if case let .appRunning(c) = $0 { c } else { nil } }, Condition.appRunning, default: .init()))
         case .appFrontmost:
-            AppEditor(value: $row.condition.payload({ if case let .appFrontmost(c) = $0 { c } else { nil } }, Condition.appFrontmost, default: .init()), title: "App to watch for")
+            AppEditor(value: $row.condition.payload({ if case let .appFrontmost(c) = $0 { c } else { nil } }, Condition.appFrontmost, default: .init()))
         case .focus:
             FocusEditor(value: $row.condition.payload({ if case let .focus(c) = $0 { c } else { nil } }, Condition.focus, default: .init()))
         case .script:
@@ -198,9 +196,7 @@ private struct ScheduleEditor: View {
                 .font(ThawType.caption)
                 .foregroundStyle(.orange)
         } else if value.startMinute > value.endMinute {
-            Text("This window runs past midnight and belongs to the day it starts on.")
-                .font(ThawType.caption)
-                .foregroundStyle(ThawInk.supporting)
+            Note("This window runs past midnight and belongs to the day it starts on.")
         }
         HStack(spacing: ThawSpacing.tight) {
             let calendar = Calendar.current
@@ -244,9 +240,7 @@ private struct DateRangeEditor: View {
     var body: some View {
         optionalDate(\.start, "From")
         optionalDate(\.end, "Until")
-        Text("Both days are included. Leave one off to keep it open.")
-            .font(ThawType.caption)
-            .foregroundStyle(ThawInk.supporting)
+        Note("Both days are included. Leave one off to keep it open.")
     }
 }
 
@@ -287,12 +281,11 @@ private struct DisplayEditor: View {
 
 private struct AppEditor: View {
     @Binding var value: AppCondition
-    let title: LocalizedStringKey
     @State private var isChoosing = false
     @State private var errorMessage: String?
 
     var body: some View {
-        ControlRow(title: title) {
+        ControlRow(title: "App to watch for") {
             Text(value.name.isEmpty ? String(localized: "None") : value.name)
                 .foregroundStyle(ThawInk.supporting)
             Button("Choose App") { isChoosing = true }
@@ -322,9 +315,7 @@ private struct FocusEditor: View {
             Text("No Focus is on").tag(false)
         }
         .accessibilityLabel("Focus condition")
-        Text("macOS tells Rebrab only whether some Focus is on, not which one.")
-            .font(ThawType.caption)
-            .foregroundStyle(ThawInk.supporting)
+        Note("macOS tells Rebrab only whether some Focus is on, not which one.")
     }
 }
 
@@ -347,9 +338,7 @@ private struct ScriptEditor: View {
             Text("Paused. Choose the script again, then save the trigger.")
                 .font(ThawType.caption).foregroundStyle(.orange)
         }
-        Text("Choose an executable or AppleScript file up to 32 MiB. Choose it again if it changes or Triggers restarts. Script bundles aren’t supported.")
-            .font(ThawType.caption)
-            .foregroundStyle(ThawInk.supporting)
+        Note("Choose an executable or AppleScript file up to 32 MiB. Choose it again if it changes or Triggers restarts. Script bundles aren’t supported.")
         Stepper(value: $value.intervalSeconds, in: ScriptCondition.intervalRange, step: 5) {
             Text("Run every \(Int(value.intervalSeconds)) seconds")
         }
@@ -360,8 +349,6 @@ private struct ScriptEditor: View {
         }
         .accessibilityLabel("Seconds before the script is stopped")
         .accessibilityValue("\(Int(value.timeoutSeconds)) seconds")
-        Text("The condition holds when the script prints 1, yes or true as its first line. Output past 64 KiB counts as a failure. The script runs with the same Location, Focus and Bluetooth access as this module, so anything it starts can read them too.")
-            .font(ThawType.caption)
-            .foregroundStyle(ThawInk.supporting)
+        Note("The condition holds when the script prints 1, yes or true as its first line. Output past 64 KiB counts as a failure. The script runs with the same Location, Focus and Bluetooth access as this module, so anything it starts can read them too.")
     }
 }

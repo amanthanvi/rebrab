@@ -16,10 +16,6 @@ final class PowerWatcher {
     private var source: CFRunLoopSource?
     private var onChange: (@MainActor () -> Void)?
 
-    var isRunning: Bool {
-        source != nil
-    }
-
     func start(onChange: @escaping @MainActor () -> Void) {
         guard source == nil else { return }
         self.onChange = onChange

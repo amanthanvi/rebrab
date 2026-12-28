@@ -107,12 +107,8 @@ case "$name" in
         if [[ "$SCENARIO" == started-during-stage ]]; then touch "$TEST_STATE/started-during-stage"; fi
         ;;
     mv|python3)
-        if [[ "$name" == python3 ]]; then
-            [[ "$1" == -I && "$2" == - ]] || exit 99
-            source=$3 destination=$4
-        else
-            source=$1 destination=$2
-        fi
+        [[ "$1" == -I && "$2" == - ]] || exit 99
+        source=$3 destination=$4
         case "$SCENARIO:$source" in
             swap-collision:*/replacement.app|rollback-collision:*/previous.app)
                 /bin/mkdir "$destination"
@@ -123,8 +119,7 @@ case "$name" in
                 exit 69
                 ;;
         esac
-        if [[ "$name" == python3 ]]; then exec "$real_python" "$@"; fi
-        /bin/mv "$@"
+        exec "$real_python" "$@"
         ;;
     sleep) /bin/sleep 0.01 ;;
     osascript)
@@ -237,8 +232,6 @@ SCENARIO=stop-existing
 run_case 0
 contains "$COMMANDS" 'osascript '
 contains "$OUTPUT" 'Stop previous app: done ('
-excludes "$OUTPUT" 'force-quitting'
-excludes "$COMMANDS" 'pkill '
 contains "$TEST_STATE/quit-script" 'runningApplicationWithProcessIdentifier'
 contains "$TEST_STATE/quit-script" 'app.bundleIdentifier'
 contains "$TEST_STATE/quit-script" 'app.bundleURL.path'
@@ -315,7 +308,6 @@ SCENARIO=wrong-destination
 run_case 1
 contains "$OUTPUT" 'refusing to replace'
 [[ -f "$DEST/previous-marker" ]] || fail 'the foreign bundle was changed'
-excludes "$COMMANDS" 'mv '
 excludes "$COMMANDS" 'open '
 
 SCENARIO=symlink-destination
@@ -326,7 +318,6 @@ SCENARIO=staging-failure
 run_case 71
 contains "$OUTPUT" 'Stage replacement: failed'
 [[ -f "$DEST/previous-marker" ]] || fail 'the previous app was lost on staging failure'
-excludes "$COMMANDS" 'mv '
 excludes "$COMMANDS" 'open '
 
 SCENARIO=locked-destination

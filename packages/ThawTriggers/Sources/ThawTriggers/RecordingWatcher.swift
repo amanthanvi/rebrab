@@ -23,7 +23,7 @@ final class RecordingWatcher {
     func start(onChange: @escaping @MainActor () -> Void) {
         guard self.onChange == nil else { return }
         self.onChange = onChange
-        var audio = Self.audioAddress(kAudioHardwarePropertyProcessObjectList)
+        var audio = AudioOutputWatcher.address(kAudioHardwarePropertyProcessObjectList)
         let audioBlock: AudioObjectPropertyListenerBlock = { [weak self] _, _ in
             MainActor.assumeIsolated { self?.audioChanged() }
         }
@@ -42,11 +42,11 @@ final class RecordingWatcher {
     func stop() {
         guard onChange != nil else { return }
         onChange = nil
-        var audio = Self.audioAddress(kAudioHardwarePropertyProcessObjectList)
+        var audio = AudioOutputWatcher.address(kAudioHardwarePropertyProcessObjectList)
         if let systemAudioListener {
             AudioObjectRemovePropertyListenerBlock(AudioObjectID(kAudioObjectSystemObject), &audio, .main, systemAudioListener)
         }
-        var running = Self.audioAddress(kAudioProcessPropertyIsRunningInput)
+        var running = AudioOutputWatcher.address(kAudioProcessPropertyIsRunningInput)
         for (object, block) in audioListeners {
             AudioObjectRemovePropertyListenerBlock(object, &running, .main, block)
         }
@@ -69,8 +69,8 @@ final class RecordingWatcher {
     /// The list of processes using audio changed, or one of them started or stopped listening: each process
     /// that is new gets its own listener, and the ones that left lose theirs.
     private func audioChanged(notify: Bool = true) {
-        let processes = Set(Self.audioProcesses())
-        var running = Self.audioAddress(kAudioProcessPropertyIsRunningInput)
+        let processes = Set(AudioOutputWatcher.systemObjects(kAudioHardwarePropertyProcessObjectList))
+        var running = AudioOutputWatcher.address(kAudioProcessPropertyIsRunningInput)
         for object in processes where audioListeners[object] == nil {
             let block: AudioObjectPropertyListenerBlock = { [weak self] _, _ in
                 MainActor.assumeIsolated { self?.onChange?() }
@@ -105,8 +105,8 @@ final class RecordingWatcher {
     // MARK: Reading
 
     static func isMicrophoneInUse() -> Bool {
-        audioProcesses().contains { object in
-            var address = audioAddress(kAudioProcessPropertyIsRunningInput)
+        AudioOutputWatcher.systemObjects(kAudioHardwarePropertyProcessObjectList).contains { object in
+            var address = AudioOutputWatcher.address(kAudioProcessPropertyIsRunningInput)
             var value: UInt32 = 0
             var size = UInt32(MemoryLayout<UInt32>.size)
             return AudioObjectGetPropertyData(object, &address, 0, nil, &size, &value) == noErr && value != 0
@@ -122,16 +122,6 @@ final class RecordingWatcher {
         }
     }
 
-    private static func audioProcesses() -> [AudioObjectID] {
-        var address = audioAddress(kAudioHardwarePropertyProcessObjectList)
-        var size: UInt32 = 0
-        let system = AudioObjectID(kAudioObjectSystemObject)
-        guard AudioObjectGetPropertyDataSize(system, &address, 0, nil, &size) == noErr, size > 0 else { return [] }
-        var objects = [AudioObjectID](repeating: 0, count: Int(size) / MemoryLayout<AudioObjectID>.size)
-        guard AudioObjectGetPropertyData(system, &address, 0, nil, &size, &objects) == noErr else { return [] }
-        return objects
-    }
-
     private static func cameraDevices() -> [CMIOObjectID] {
         var address = cameraAddress(UInt32(kCMIOHardwarePropertyDevices))
         var size: UInt32 = 0
@@ -141,10 +131,6 @@ final class RecordingWatcher {
         var used: UInt32 = 0
         guard CMIOObjectGetPropertyData(system, &address, 0, nil, size, &used, &devices) == noErr else { return [] }
         return devices
-    }
-
-    private static func audioAddress(_ selector: AudioObjectPropertySelector) -> AudioObjectPropertyAddress {
-        AudioObjectPropertyAddress(mSelector: selector, mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
     }
 
     private static func cameraAddress(_ selector: CMIOObjectPropertySelector) -> CMIOObjectPropertyAddress {

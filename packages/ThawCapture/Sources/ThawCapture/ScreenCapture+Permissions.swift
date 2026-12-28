@@ -43,12 +43,8 @@ public extension ScreenCapture {
     }
 
     @discardableResult
-    static func recomputeCachedScreenRecordingPermission(logs: Bool = true) -> Bool {
-        let result = checkPermissions(logs: logs)
-        guard logs else {
-            cachedPermissionResult.withLock { $0 = result }
-            return result
-        }
+    static func recomputeCachedScreenRecordingPermission() -> Bool {
+        let result = checkPermissions()
         diagLog.debug("recomputeCachedScreenRecordingPermission: computed fresh result = \(result) (wasCached=\(cachedPermissionResult.withLock { $0 != nil }))")
         cachedPermissionResult.withLock { $0 = result }
         return result

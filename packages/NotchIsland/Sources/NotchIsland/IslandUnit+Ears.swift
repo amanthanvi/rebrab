@@ -65,7 +65,7 @@ extension IslandUnit {
         // Recorded before the re-read, which may take the ear away (and reset this) at once.
         pointerInLeftEar = inEar
         if entered {
-            controller.leftEarEntered(self)
+            controller.onMenuFrameRecheck?(screen.screen)
         }
         // A re-read may have taken the ear away. Below the bar, moving
         // into the preview itself must not switch it to the other activity.

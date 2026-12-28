@@ -11,21 +11,14 @@ import Foundation
 /// events and the time, so each decision is tested without a calendar.
 public struct AgendaMoment: Equatable, Sendable {
     /// Timed events that have started and not ended, the one that started latest first.
-    public var current: [AgendaEvent]
+    public var current: [AgendaEvent] = []
     /// The first timed event that starts after the moment.
     public var next: AgendaEvent?
     /// How long there is before the next event: from the moment, or from when the current meetings end, whichever is
     /// later, until it starts. Nil without a next event. Zero when it is back to back, or overlaps.
     public var freeBeforeNext: TimeInterval?
     /// All-day events that cover the moment, which are listed apart from the timed ones.
-    public var allDay: [AgendaEvent]
-
-    public init(current: [AgendaEvent] = [], next: AgendaEvent? = nil, freeBeforeNext: TimeInterval? = nil, allDay: [AgendaEvent] = []) {
-        self.current = current
-        self.next = next
-        self.freeBeforeNext = freeBeforeNext
-        self.allDay = allDay
-    }
+    public var allDay: [AgendaEvent] = []
 
     /// The meeting the current-meeting view is about: the latest one to have started.
     public var headline: AgendaEvent? {

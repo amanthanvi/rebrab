@@ -37,7 +37,6 @@ public final class HUDModule: NotchModule {
 
     private let verification: HUDVerification
     private let makeVolumeSystem: @MainActor () -> any AudioOutputSystem
-    private var context: NotchModuleContext?
     private var settings: HUDSettings?
     private(set) var controller: HUDController?
     /// What the controller makes; tests stand in for the system here.
@@ -63,7 +62,6 @@ public final class HUDModule: NotchModule {
     }
 
     public func start(context: NotchModuleContext) throws {
-        self.context = context
         let settings = HUDSettings(defaults: context.defaults)
         self.settings = settings
         startDevices(context)
@@ -86,14 +84,12 @@ public final class HUDModule: NotchModule {
         controller?.stop()
         controller = nil
         settings = nil
-        context = nil
     }
 
     // For the device parts' extension.
     var devicesSources: DeviceSources { makeDevices }
     var currentDeviceSettings: DeviceSettings? { deviceSettings }
     var currentDevices: DevicesController? { devices }
-    var currentContext: NotchModuleContext? { context }
 
     func setDevices(_ controller: DevicesController, settings: DeviceSettings) {
         devices = controller

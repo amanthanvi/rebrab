@@ -95,7 +95,6 @@ users.
   - **An older signed build that predates C ignores it.** Accessibility's record is keyed by identifier and team, so
     that build still holds the permission and honours the raw list. So C works only if it lands before the first
     Developer ID Release is distributed: now or never.
-  - The council's two reviewers (Opus F4–F8, DeepSeek F10–F13) found these.
 - **B: the list itself in the keychain.** Rejected, for the same deletion and replacement questions.
 - **Allow `activate-item`, `list-items` and `move-item` only from Developer ID, Mac App Store or Apple signers.**
   Rejected. Once Menu Bar Access is held in memory, a forged entry reaches neither route whoever signed it. The rule

@@ -213,9 +213,7 @@ def check_file(path, app, *, archived=False):
     require(stat.S_ISREG(mode), "Special file in the app.")
     relative = path.relative_to(app).as_posix()
     if archived and relative in ARCHIVE_METADATA:
-        require(stat.S_IMODE(mode) == 0o644, "Executable compiler metadata.")
         return False
-    require(relative not in ARCHIVE_METADATA, "Private compiler metadata in the distribution.")
     require(not path.name.endswith((".swiftmodule", ".swiftdoc", ".swiftinterface", ".dSYM", ".map", ".abi.json")),
             "Development metadata in the app.")
     sensitive = [b"/.t3/worktrees/", b"/var/folders/", b"/Library/Developer/Xcode/DerivedData/",

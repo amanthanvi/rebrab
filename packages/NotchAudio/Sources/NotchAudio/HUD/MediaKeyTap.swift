@@ -35,7 +35,6 @@ final class MediaKeyTap: HUDTapping, @unchecked Sendable {
     private let lock = NSLock()
     private var port: CFMachPort?
     private var runLoop: CFRunLoop?
-    private var thread: Thread?
     /// Set by `stop()`, so a thread still making the tap doesn't adopt it.
     private var stopped = false
 
@@ -90,7 +89,6 @@ final class MediaKeyTap: HUDTapping, @unchecked Sendable {
         }
         thread.name = "com.amanthanvi.rebrab.notch.hud-tap"
         thread.qualityOfService = .userInteractive
-        lock.withLock { self.thread = thread }
         thread.start()
     }
 
@@ -101,7 +99,6 @@ final class MediaKeyTap: HUDTapping, @unchecked Sendable {
             defer {
                 self.port = nil
                 self.runLoop = nil
-                self.thread = nil
             }
             return (self.port, self.runLoop)
         }
@@ -117,10 +114,6 @@ final class MediaKeyTap: HUDTapping, @unchecked Sendable {
     func reenable() {
         guard let port = lock.withLock({ self.port }) else { return }
         CGEvent.tapEnable(tap: port, enable: true)
-    }
-
-    var isRunning: Bool {
-        lock.withLock { port != nil }
     }
 
     fileprivate func handle(type: CGEventType, event: CGEvent) -> Unmanaged<CGEvent>? {

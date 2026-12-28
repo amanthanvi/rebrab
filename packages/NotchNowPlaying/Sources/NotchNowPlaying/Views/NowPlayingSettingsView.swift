@@ -17,38 +17,26 @@ struct NowPlayingSettingsView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Toggle("Hide while paused", isOn: Binding(
-                get: { controller.hidesWhilePaused },
-                set: {
-                    controller.hidesWhilePaused = $0
-                    save(.hidesWhilePaused, $0)
-                }
-            ))
-            Toggle("Show the track when it changes", isOn: Binding(
-                get: { controller.showsTrackBanner },
-                set: {
-                    controller.showsTrackBanner = $0
-                    save(.showsTrackBanner, $0)
-                }
-            ))
-            Toggle("Tint from the artwork", isOn: Binding(
-                get: { controller.tintsFromArtwork },
-                set: {
-                    controller.tintsFromArtwork = $0
-                    save(.tintsFromArtwork, $0)
-                }
-            ))
-            Toggle("Vivid colours", isOn: Binding(
-                get: { controller.usesVividColors },
-                set: {
-                    controller.usesVividColors = $0
-                    save(.usesVividColors, $0)
-                }
-            ))
-            .disabled(!controller.tintsFromArtwork)
-            .padding(.leading, 12)
+            toggle("Hide while paused", .hidesWhilePaused, \.hidesWhilePaused)
+            toggle("Show the track when it changes", .showsTrackBanner, \.showsTrackBanner)
+            toggle("Tint from the artwork", .tintsFromArtwork, \.tintsFromArtwork)
+            toggle("Vivid colours", .usesVividColors, \.usesVividColors)
+                .disabled(!controller.tintsFromArtwork)
+                .padding(.leading, 12)
             NowPlayingVisualizerSettings(controller: controller, saveChoice: saveChoice)
         }
+    }
+
+    private func toggle(
+        _ title: LocalizedStringKey, _ setting: NowPlayingSetting, _ keyPath: ReferenceWritableKeyPath<NowPlayingController, Bool>
+    ) -> some View {
+        Toggle(title, isOn: Binding(
+            get: { controller[keyPath: keyPath] },
+            set: {
+                controller[keyPath: keyPath] = $0
+                save(setting, $0)
+            }
+        ))
     }
 }
 

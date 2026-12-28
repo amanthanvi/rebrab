@@ -10,8 +10,7 @@ import CoreGraphics
 /// Menu-bar section behavior, as policy the manager asks for rather than
 /// branches on.
 ///
-/// Rebrab implements it with the unavailable stub until its own section
-/// controller lands (ADR 0014). The protocol keeps that policy out of the
+/// The protocol keeps that policy out of the
 /// manager and the app independent of any one implementation.
 public protocol MenuBarBackend: Sendable {
     @MainActor

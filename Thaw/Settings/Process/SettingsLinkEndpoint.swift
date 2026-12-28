@@ -9,7 +9,6 @@
 import Combine
 import Foundation
 import os
-import Synchronization
 
 /// One end of the pipe between the app and its settings process. It also tells the other end
 /// when this process writes settings, except while it reads the other end's.
@@ -42,11 +41,7 @@ final class SettingsLinkEndpoint {
     private var unreadLine = Data()
     private var discardingOversizedLine = false
     private var defaultsObserver: AnyCancellable?
-    private nonisolated final class ReloadState: Sendable {
-        let active = Mutex(false)
-    }
-
-    private let reloadState = ReloadState()
+    private let reloadState = OSAllocatedUnfairLock(initialState: false)
     private var isClosed = false
     private(set) var isSendingClosed = false
     private var isInputFinished = false
@@ -133,7 +128,7 @@ final class SettingsLinkEndpoint {
         // thread without suspending, so only a main-thread write during it is the reload's own; a write another thread
         // makes during the reload is still sent to the other end.
         defaultsObserver = NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification)
-            .filter { @Sendable [reloadState] _ in !(Thread.isMainThread && reloadState.active.withLock { $0 }) }
+            .filter { @Sendable [reloadState] _ in !(Thread.isMainThread && reloadState.withLock { $0 }) }
             .receive(on: DispatchQueue.main)
             .debounce(for: .milliseconds(200), scheduler: DispatchQueue.main)
             .sink { [weak self] _ in self?.send(.settingsChanged) }
@@ -266,12 +261,12 @@ final class SettingsLinkEndpoint {
 
     /// Runs body without telling the other end about the settings it writes.
     func reloading<Value>(_ body: () -> Value) -> Value {
-        let wasReloading = reloadState.active.withLock { active in
+        let wasReloading = reloadState.withLock { active in
             let previous = active
             active = true
             return previous
         }
-        defer { reloadState.active.withLock { $0 = wasReloading } }
+        defer { reloadState.withLock { $0 = wasReloading } }
         return body()
     }
 

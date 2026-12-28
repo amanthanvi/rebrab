@@ -69,10 +69,6 @@ public struct NotchDefaults {
         store.object(forKey: key(name)) as? Bool ?? value
     }
 
-    public func double(forKey name: String, default value: Double = 0) -> Double {
-        store.object(forKey: key(name)) as? Double ?? value
-    }
-
     public func string(forKey name: String) -> String? {
         store.string(forKey: key(name))
     }

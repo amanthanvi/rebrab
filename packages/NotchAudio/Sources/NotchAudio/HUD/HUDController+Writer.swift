@@ -8,6 +8,7 @@
 import AppKit
 import Foundation
 import NotchCoreUI
+import os
 
 extension HUDController {
     // MARK: The writer's host
@@ -16,7 +17,7 @@ extension HUDController {
         let probeRef = probeRef
         let live = onMainWhileLive()
         return {
-            probeRef.probe?.invalidate()
+            probeRef.withLock { $0 }?.invalidate()
             live {
                 $0.systemLevels.cancel()
                 $0.calibration.cancelAudit()
@@ -179,7 +180,7 @@ extension HUDController {
             (NSWorkspace.shared.notificationCenter, NSWorkspace.didWakeNotification),
             (NSWorkspace.shared.notificationCenter, NSWorkspace.sessionDidResignActiveNotification),
             (appNotifications, AccessibilityTrustSignal.lost),
-            (systemNotifications, AccessibilityTrustSignal.systemListChanged),
+            (parts.systemNotifications, AccessibilityTrustSignal.systemListChanged),
         ]
         return pairs.map { center, name in
             let settles = name == AccessibilityTrustSignal.systemListChanged

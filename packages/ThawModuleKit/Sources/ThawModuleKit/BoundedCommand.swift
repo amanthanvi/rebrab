@@ -234,8 +234,6 @@ public enum BoundedCommand {
         posix_spawn_file_actions_addopen(&actions, STDIN_FILENO, "/dev/null", O_RDONLY, 0)
         posix_spawn_file_actions_adddup2(&actions, standardOutput, STDOUT_FILENO)
         posix_spawn_file_actions_addopen(&actions, STDERR_FILENO, "/dev/null", O_WRONLY, 0)
-        // With the descriptor above the standard three (makePipe) this is never the program's own stdout.
-        if standardOutput != STDOUT_FILENO { posix_spawn_file_actions_addclose(&actions, standardOutput) }
         var defaults = sigset_t()
         sigfillset(&defaults)
         var mask = sigset_t()

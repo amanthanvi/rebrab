@@ -124,7 +124,7 @@ public enum UnnamedItems {
     public static func locationsNeedingMapping(in table: PositionTable) -> Set<String> {
         var locations = Set<String>()
         for rawKey in table.raw.keys {
-            if let location = ItemKey.statusLocation(of: rawKey) {
+            if let location = ItemKey(rawKey).location {
                 locations.insert(location)
             }
         }

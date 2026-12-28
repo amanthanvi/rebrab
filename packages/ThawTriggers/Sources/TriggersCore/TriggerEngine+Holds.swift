@@ -82,15 +82,12 @@ extension TriggerPause {
 
     private func selectHolds(at now: UInt64) -> TriggerHoldSnapshot? {
         do {
-            let selection = try TriggerHoldSnapshot.select(
+            return try TriggerHoldSnapshot.select(
                 contributions.values.flatMap { holds in holds.map { $0.key.descriptor($0.value) } },
                 retaining: TriggerHoldSnapshot(retained.map { $0.key.descriptor($0.value) }),
                 at: now
-            )
-            omitted = selection.omitted.map(TriggerHoldKey.init)
-            return selection.snapshot
+            ).snapshot
         } catch {
-            omitted = Set(contributions.values.flatMap(\.keys)).sorted()
             return nil
         }
     }

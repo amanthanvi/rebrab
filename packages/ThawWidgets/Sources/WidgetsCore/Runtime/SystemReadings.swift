@@ -7,6 +7,7 @@
 
 import Darwin
 import Foundation
+import MenuBarModel
 
 /// Where the engine gets the system's readings: the real system in the app, a stand-in in tests.
 @MainActor
@@ -65,7 +66,7 @@ final class SystemReadings: ReadingsProviding {
         }
         if needs.contains(.wifi) {
             readings.wifiIsOn = DebugOverrides.wifiPower(defaults) ?? wifiSource.isPoweredOn()
-            readings.wifiStrength = wifiSource.rssi().map { (Double($0 + 100) / 70).clampedToUnit }
+            readings.wifiStrength = wifiSource.rssi().map { (Double($0 + 100) / 70).clamped(to: 0 ... 1) }
         }
         if needs.contains(.audio) {
             refreshAudio()
@@ -84,15 +85,8 @@ final class SystemReadings: ReadingsProviding {
     var isReadingGPU: Bool { gpuTask != nil }
 
     func stop() {
-        audioTask?.cancel()
-        audioTask = nil
-        // A counter read after a long gap would be averaged over the gap, and an old value isn't news.
-        previousCPU = nil
-        previousNetwork = nil
-        lastCPU = nil
-        lastNetwork = nil
-        _ = gpuUsage(needed: false)
-        audioOutput = nil
+        // Needing nothing reads nothing, cancels what is in flight and forgets every last sample.
+        _ = read(needs: [], now: .distantPast)
     }
 
     /// The driver may take time to answer. One read serves every widget on the next beat.
@@ -142,8 +136,7 @@ final class SystemReadings: ReadingsProviding {
     private func refreshAudio() {
         guard audioTask == nil else { return }
         audioTask = Task { [weak self] in
-            let read = Task.detached { AudioOutputSource.defaultOutput() }
-            let output = await withTaskCancellationHandler { await read.value } onCancel: { read.cancel() }
+            let output = await Task.detached { AudioOutputSource.defaultOutput() }.value
             guard !Task.isCancelled, let self else { return }
             audioOutput = output
             audioTask = nil
@@ -188,12 +181,6 @@ final class SystemReadings: ReadingsProviding {
             pageSize: UInt64(sysconf(_SC_PAGESIZE)),
             physicalMemory: ProcessInfo.processInfo.physicalMemory
         )
-    }
-}
-
-private extension Double {
-    var clampedToUnit: Double {
-        isFinite ? min(max(self, 0), 1) : 0
     }
 }
 

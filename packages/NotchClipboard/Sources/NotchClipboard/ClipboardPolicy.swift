@@ -82,14 +82,12 @@ struct ClipboardSettings: Codable, Sendable, Equatable {
         }
     }
 
-    /// Only old schema-1 files may omit deleteAfterDrag. A present null or
-    /// unknown key must never silently change the policy.
+    /// A null, missing or unknown key must never silently change the policy.
     static func decode(_ data: Data) throws -> Self {
-        guard data.count <= 64 * 1024, var object = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+        guard data.count <= 64 * 1024, let object = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
             throw ClipboardFailure.invalid
         }
         let fields = ["schema", "privacy", "recording", "disclosure", "retentionHours", "itemLimit", "deleteAfterDrag", "richText", "images", "files", "ignoredApps"]
-        if object["deleteAfterDrag"] == nil { object["deleteAfterDrag"] = false }
         guard Set(object.keys) == Set(fields) else { throw ClipboardFailure.invalid }
         let value = try JSONDecoder().decode(Self.self, from: JSONSerialization.data(withJSONObject: object))
         guard value.valid else { throw ClipboardFailure.invalid }

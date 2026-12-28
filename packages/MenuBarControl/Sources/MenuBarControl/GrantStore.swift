@@ -150,12 +150,11 @@ public struct GrantStore: Sendable {
         fileURL.deletingLastPathComponent().appendingPathComponent("grants.lock")
     }
 
-    /// Test hooks for deterministic stale-refresh, concurrent-install, and FDA fast-path tests.
+    /// Test hooks for deterministic stale-refresh and concurrent-install tests.
     package var onBeforeActiveInstallForTesting: (@Sendable () -> Void)?
     package var onBeforeStaleSaveForTesting: (@Sendable () -> Void)?
     package var onAfterAsyncStaleRefreshForTesting: (@Sendable () -> Void)?
     package var forceStaleForTesting = false
-    package var hasFullDiskAccessForTesting: (@Sendable () -> Bool)?
     package var startAccessingScopeForTesting: (@Sendable (URL) -> Bool)?
     package var stopAccessingScopeForTesting: (@Sendable (URL) -> Void)?
 
@@ -190,7 +189,7 @@ public struct GrantStore: Sendable {
     }
 
     private func effectiveFullDiskAccess() -> Bool {
-        hasFullDiskAccessForTesting?() ?? fullDiskAccessCheck?() ?? Self.hasFullDiskAccess
+        fullDiskAccessCheck?() ?? Self.hasFullDiskAccess
     }
 
     private static func fileStamp(at path: String) -> FileStamp? {
@@ -325,18 +324,6 @@ public struct GrantStore: Sendable {
         // Release security-scoped resources outside the leaf Mutex closure (while still inside grants.lock).
         for scope in scopes {
             scope.stop(scope.url)
-        }
-    }
-
-    private func invalidateCachedState(_ targets: [GrantTarget], bumpTargetRevision: Bool = true) {
-        Self.cache.withLock { state in
-            for target in targets {
-                let key = activeKey(target)
-                if bumpTargetRevision {
-                    state.targetRevision[key, default: 0] &+= 1
-                }
-                state.nonActive.removeValue(forKey: key)
-            }
         }
     }
 
@@ -638,7 +625,11 @@ public struct GrantStore: Sendable {
             var all = try loadBookmarksFromDisk() ?? [:]
             all[target.rawValue] = data
             try saveBookmarksLocked(all)
-            invalidateCachedState([target])
+            Self.cache.withLock { state in
+                let key = activeKey(target)
+                state.targetRevision[key, default: 0] &+= 1
+                state.nonActive.removeValue(forKey: key)
+            }
         }
     }
 

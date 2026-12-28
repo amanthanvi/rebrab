@@ -274,7 +274,6 @@ public enum AnchoredTeam {
 
     /// This process's own signature, read from its running code once that code checks out, so a file
     /// swapped in on disk after launch can't make a signed module read as one with no team.
-    /// - Parameter isValid: the running code's own check; tests pass one to see it is asked.
     public static func ofThisProcess() -> OwnSigning {
         ofThisProcess(isValid: { SecCodeCheckValidity($0, [], nil) == errSecSuccess })
     }

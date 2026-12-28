@@ -197,7 +197,8 @@ struct ModuleHostAddressTests {
             )
         )
         link.send(URL(string: "rebrab://one")!)
-        #expect(!link.isHostRunning())
+        link.send(URL(string: "rebrab://one")!)
+        link.waitForPendingSends()
         #expect(log.opened.isEmpty)
         #expect(log.checks == 2, "A refusal isn't kept")
         log.sign("TEAM123456")
@@ -207,7 +208,6 @@ struct ModuleHostAddressTests {
         link.waitForPendingSends()
         #expect(log.opened == ["two", "three", "four"])
         #expect(log.checks == 3, "A host that checked out is kept for that process")
-        #expect(link.isHostRunning())
     }
 
     /// The module's own signature as a fake system reads it, behind a lock.
@@ -238,7 +238,8 @@ struct ModuleHostAddressTests {
             )
         )
         link.send(URL(string: "rebrab://one")!)
-        #expect(!link.isHostRunning())
+        link.send(URL(string: "rebrab://one")!)
+        link.waitForPendingSends()
         #expect(own.reads == 2, "An unverified signature is read again at the next send")
         #expect(log.opened.isEmpty)
         #expect(log.checks == 0, "A module that can't vouch for itself checks no host")
@@ -251,8 +252,6 @@ struct ModuleHostAddressTests {
         link.waitForPendingSends()
         #expect(log.opened == ["two", "three"])
         #expect(own.reads == 3, "A signature that checked out is read once")
-        #expect(link.isHostRunning())
-        #expect(own.reads == 3)
     }
 
     @Test("A process's start time reads for this process and not for one that doesn't exist")

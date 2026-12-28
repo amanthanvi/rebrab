@@ -99,13 +99,6 @@ public struct TriggerHoldSnapshot: Codable, Equatable, Sendable {
         guard try JSONEncoder().encode(self).count <= Self.maximumBytes else { throw InvalidHoldSnapshot.oversized }
     }
 
-    /// For a standalone array, check the raw bytes as well as the canonical size checked inside a frame.
-    public init(canonicalJSON data: Data) throws {
-        guard data.count <= Self.maximumBytes else { throw InvalidHoldSnapshot.oversized }
-        self = try JSONDecoder().decode(Self.self, from: data)
-        guard try JSONEncoder().encode(self) == data else { throw InvalidHoldSnapshot.malformed }
-    }
-
     public func encode(to encoder: Encoder) throws {
         var rows = encoder.unkeyedContainer()
         for hold in holds { try rows.encode(hold.row) }

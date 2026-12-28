@@ -7,7 +7,6 @@ public enum ControlError: Error, Equatable, CustomStringConvertible {
     case ambiguous(ItemKey, [Ambiguity])
     case notDrawn(String)
     case unconfirmed(String)
-    case partial([String])
 
     public var description: String {
         switch self {
@@ -15,7 +14,6 @@ public enum ControlError: Error, Equatable, CustomStringConvertible {
         case .ambiguous(let key, let reasons): "\(key) is ambiguous: \(reasons.map(\.description).joined(separator: "; "))"
         case .notDrawn(let what): "\(what) is not drawn on the bar"
         case .unconfirmed(let detail): "written but not confirmed on the bar: \(detail)"
-        case .partial(let failures): failures.joined(separator: "; ")
         }
     }
 }

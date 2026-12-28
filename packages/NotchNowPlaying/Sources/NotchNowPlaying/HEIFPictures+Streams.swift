@@ -27,18 +27,8 @@ struct HEIFBits {
         bit += count
     }
 
-    /// HEVC's ue(v).
+    /// HEVC's ue(v), which AV1's uvlc() writes the same way.
     mutating func unsignedExpGolomb() throws -> Int {
-        var zeros = 0
-        while try read(1) == 0 {
-            zeros += 1
-            guard zeros < 32 else { throw HEIFUnreadable() }
-        }
-        return try (1 << zeros) - 1 + read(zeros)
-    }
-
-    /// AV1's uvlc().
-    mutating func uvlc() throws -> Int {
         var zeros = 0
         while try read(1) == 0 {
             zeros += 1
@@ -59,22 +49,14 @@ struct AV1Size {
 extension HEIFFile {
     // MARK: Canvases
 
-    /// A grid's output size: version, flags, rows and columns less one, then the size in 16
-    /// or, with flag 1, 32 bits.
-    func gridCanvas(_ data: [UInt8]) throws -> (Int, Int) {
+    /// A grid's or overlay's output size: version, flags, the bytes to skip, then the size in 16
+    /// or, with flag 1, 32 bits. A grid skips 2 bytes, its rows and columns less one, and an
+    /// overlay 8, its four 16-bit fill values.
+    func derivedCanvas(_ data: [UInt8], skipping count: Int) throws -> (Int, Int) {
         var reader = HEIFBytes(data, 0 ..< data.count)
         guard try reader.u8() == 0 else { throw HEIFUnreadable() }
         let wide = try reader.u8() & 1 == 1
-        try reader.skip(2)
-        return wide ? try (reader.u32(), reader.u32()) : try (reader.u16(), reader.u16())
-    }
-
-    /// An overlay's canvas: version, flags, four 16-bit fill values, then the size.
-    func overlayCanvas(_ data: [UInt8]) throws -> (Int, Int) {
-        var reader = HEIFBytes(data, 0 ..< data.count)
-        guard try reader.u8() == 0 else { throw HEIFUnreadable() }
-        let wide = try reader.u8() & 1 == 1
-        try reader.skip(8)
+        try reader.skip(count)
         return wide ? try (reader.u32(), reader.u32()) : try (reader.u16(), reader.u16())
     }
 
@@ -244,7 +226,7 @@ extension HEIFFile {
             if try bits.read(1) == 1 {
                 try bits.skip(64)
                 if try bits.read(1) == 1 {
-                    _ = try bits.uvlc()
+                    _ = try bits.unsignedExpGolomb()
                 }
                 decoderModel = try bits.read(1) == 1
                 if decoderModel {

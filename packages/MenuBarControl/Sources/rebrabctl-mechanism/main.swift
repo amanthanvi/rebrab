@@ -17,7 +17,6 @@ usage: rebrabctl-mechanism <command> [options]
   present <key|bundleID> [--hold seconds] reveal a hidden app's item, AX-press it, wait for its menu to close, hide again
   assess on [--allow ids] [--allow-running] [--except ids] [--system names|all|none]
   assess off                              release assessment mode (also shows Standard-hidden apps)
-  moves "<key> before|after <key>"...     several moves in one process
   restore [--tracked-only] [--force]      put the bar back to how it was before Rebrab first changed it,
                                           undoing later moves (trackedApplications first; the journal is cleared
                                           once AX confirms); --force also replays trackedApplications entries
@@ -49,11 +48,9 @@ func run(_ argv: [String]) throws {
     case "assess": try Commands.assess(controller, try Arguments(rest, valued: ["allow", "except", "system"]))
     case "restore": try Commands.restore(controller, try Arguments(rest, valued: ["baseline"]))
     case "journal": try Commands.journal(controller, try Arguments(rest, valued: []))
-    case "moves": try Commands.moves(controller, try Arguments(rest, valued: []))
     case "forget": try Commands.forget(controller, try Arguments(rest, valued: ["app"]))
     case "_hold": Holder.run()
     case "_dump": try Commands.dump(controller, try Arguments(rest, valued: []))
-    case "_watch": try Commands.watch(controller, try Arguments(rest, valued: ["seconds", "hidden"]))
     case "help", "--help", "-h": print(usage)
     default: throw CLIError.usage("unknown command \(command)\n\n\(usage)")
     }

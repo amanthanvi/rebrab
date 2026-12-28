@@ -23,11 +23,6 @@ extension IslandController {
         }
     }
 
-    /// The pointer entered a drawn left ear: the menus may have grown under it since the last read.
-    func leftEarEntered(_ unit: IslandUnit) {
-        onMenuFrameRecheck?(unit.screen.screen)
-    }
-
     func publishSurfacesIfChanged() {
         let latest = surfaces
         guard latest != lastSurfaces else { return }
@@ -115,13 +110,5 @@ extension IslandController {
         leftEarClickTask = nil
         leftEarClickMonitors.forEach(NSEvent.removeMonitor)
         leftEarClickMonitors.removeAll()
-    }
-
-    func panelWillShow(orderIn: UUID, drawing modules: [ModuleID]) {
-        onPanelWillShow?(orderIn, modules)
-    }
-
-    func panelDidShow(orderIn: UUID) {
-        onPanelDidShow?(orderIn)
     }
 }

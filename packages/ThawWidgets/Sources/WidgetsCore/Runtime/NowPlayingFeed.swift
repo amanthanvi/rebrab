@@ -142,7 +142,7 @@ final class NowPlayingFeed {
         guard new != fields else { return }
         fields = new
         if new.isEmpty {
-            stopReading()
+            stop()
             stopWatchingProcesses()
         } else {
             observeHost()
@@ -236,10 +236,6 @@ final class NowPlayingFeed {
 
     /// Stops the source and every read, as when the items are hidden. The watch stays: a hide is not a step going away.
     func stop() {
-        stopReading()
-    }
-
-    private func stopReading() {
         cancelTrailing?()
         cancelTrailing = nil
         reader?.stop()

@@ -13,7 +13,6 @@ import Foundation
 public enum ModuleEventSocketPath {
     /// macOS `sockaddr_un.sun_path` holds 104 bytes including the trailing NUL terminator.
     public static let maxSunPathLength = 104
-    public static let maxSunPathUTF8Bytes = maxSunPathLength - 1
 
     public struct Resolution: Equatable, Sendable {
         public let parentDirectory: URL
@@ -21,10 +20,6 @@ public enum ModuleEventSocketPath {
         public let socketName: String
         public let socketPath: String
         public let isFallback: Bool
-
-        public var directoryURL: URL {
-            parentDirectory.appending(path: leafName, directoryHint: .isDirectory)
-        }
     }
 
     public static func socketFileName(for pid: pid_t) -> String {
@@ -137,16 +132,14 @@ public final class ModuleEventDirectory: @unchecked Sendable {
     public let directoryPath: String
     public let socketName: String
     public let socketPath: String
-    public let isFallback: Bool
     private var boundIdentity: SocketIdentity?
     private var isClosed = false
 
-    private init(dirFD: Int32, directoryPath: String, socketName: String, socketPath: String, isFallback: Bool) {
+    private init(dirFD: Int32, directoryPath: String, socketName: String, socketPath: String) {
         self.dirFD = dirFD
         self.directoryPath = directoryPath
         self.socketName = socketName
         self.socketPath = socketPath
-        self.isFallback = isFallback
     }
 
     deinit {
@@ -220,8 +213,7 @@ public final class ModuleEventDirectory: @unchecked Sendable {
             dirFD: dirFD,
             directoryPath: trimmed,
             socketName: resolution.socketName,
-            socketPath: canonicalSocketPath,
-            isFallback: resolution.isFallback
+            socketPath: canonicalSocketPath
         )
     }
 

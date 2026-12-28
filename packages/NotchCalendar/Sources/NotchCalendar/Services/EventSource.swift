@@ -8,6 +8,7 @@
 import AppKit
 import EventKit
 import Foundation
+import os
 
 /// Where the agenda's events come from, so tests can stand in for EventKit. Reading is only done once access is granted:
 /// nothing here asks for it.
@@ -69,11 +70,12 @@ public final class EventKitSource: CalendarEventSource {
         // without running.
         nonisolated(unsafe) let readStore = store
         nonisolated(unsafe) let readPredicate = predicate
-        let cancelled = ReadCancellation()
+        // Set from the cancellation handler and read on the read queue.
+        let cancelled = OSAllocatedUnfairLock(initialState: false)
         return await withTaskCancellationHandler {
             await withCheckedContinuation { (continuation: CheckedContinuation<[AgendaEvent], Never>) in
                 readQueue.async {
-                    guard !cancelled.isCancelled else {
+                    guard !cancelled.withLock({ $0 }) else {
                         continuation.resume(returning: [])
                         return
                     }
@@ -82,7 +84,7 @@ public final class EventKitSource: CalendarEventSource {
                 }
             }
         } onCancel: {
-            cancelled.cancel()
+            cancelled.withLock { $0 = true }
         }
     }
 
@@ -135,25 +137,6 @@ public final class EventKitSource: CalendarEventSource {
     /// told apart. A calendar with no source, or a source with no title, has none.
     nonisolated static func account(of calendar: EKCalendar) -> String {
         calendar.source?.title ?? ""
-    }
-}
-
-/// Set from a task's cancellation handler and read on the read queue, so a read that was cancelled while it waited its turn
-/// doesn't run.
-private final class ReadCancellation: @unchecked Sendable {
-    private let lock = NSLock()
-    private var cancelled = false
-
-    var isCancelled: Bool {
-        lock.lock()
-        defer { lock.unlock() }
-        return cancelled
-    }
-
-    func cancel() {
-        lock.lock()
-        cancelled = true
-        lock.unlock()
     }
 }
 

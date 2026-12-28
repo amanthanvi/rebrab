@@ -34,26 +34,8 @@ public extension NowPlayingController {
         }
     }
 
-    func togglePlayPause() async {
-        await transport(isPlaying ? .pause : .play, pressedFor: currentPress)
-    }
-
-    func nextTrack() async {
-        await transport(.nextTrack, pressedFor: currentPress)
-    }
-
-    func previousTrack() async {
-        await transport(.previousTrack, pressedFor: currentPress)
-    }
-
     var currentPress: NowPlayingPress {
         NowPlayingPress(route: route, player: scriptedPlayer, instance: scriptedInstance, session: commandSession)
-    }
-
-    /// A deliberate immediate seek captures what is playing at entry.
-    func seek(to seconds: TimeInterval) async {
-        guard let target = currentSeekTarget else { return }
-        await seek(to: seconds, for: target)
     }
 }
 

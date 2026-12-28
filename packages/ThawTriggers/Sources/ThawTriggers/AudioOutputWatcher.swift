@@ -44,13 +44,18 @@ final class AudioOutputWatcher {
 
     /// The devices sound can go to, for the editor to offer.
     static func outputDevices() -> [AudioOutputReading] {
-        var address = address(kAudioHardwarePropertyDevices)
+        systemObjects(kAudioHardwarePropertyDevices).filter(hasOutput).compactMap(reading)
+    }
+
+    /// The objects in one of the system object's lists, or none when it can't be read.
+    static func systemObjects(_ selector: AudioObjectPropertySelector) -> [AudioObjectID] {
+        var address = address(selector)
         var size: UInt32 = 0
         let system = AudioObjectID(kAudioObjectSystemObject)
         guard AudioObjectGetPropertyDataSize(system, &address, 0, nil, &size) == noErr, size > 0 else { return [] }
-        var devices = [AudioObjectID](repeating: 0, count: Int(size) / MemoryLayout<AudioObjectID>.size)
-        guard AudioObjectGetPropertyData(system, &address, 0, nil, &size, &devices) == noErr else { return [] }
-        return devices.filter(hasOutput).compactMap(reading)
+        var objects = [AudioObjectID](repeating: 0, count: Int(size) / MemoryLayout<AudioObjectID>.size)
+        guard AudioObjectGetPropertyData(system, &address, 0, nil, &size, &objects) == noErr else { return [] }
+        return objects
     }
 
     private static func hasOutput(_ device: AudioObjectID) -> Bool {
@@ -79,7 +84,7 @@ final class AudioOutputWatcher {
         return status == noErr ? value as String? : nil
     }
 
-    private static func address(_ selector: AudioObjectPropertySelector) -> AudioObjectPropertyAddress {
+    static func address(_ selector: AudioObjectPropertySelector) -> AudioObjectPropertyAddress {
         AudioObjectPropertyAddress(mSelector: selector, mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
     }
 }

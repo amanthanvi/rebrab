@@ -72,27 +72,11 @@ public enum ItemKey: Hashable, Sendable, Comparable, CustomStringConvertible {
 
     public var isPositionallyNamed: Bool { unnamedIndex != nil }
 
-    /// Extracts `<location>` from a raw `status:<location>::<name>` key without allocating `<name>`.
-    static func statusLocation(of raw: String) -> String? {
-        guard raw.hasPrefix(Self.statusPrefix) else { return nil }
-        let rest = raw.dropFirst(Self.statusPrefix.count)
-        guard let range = rest.range(of: Self.separator), range.lowerBound != rest.startIndex else { return nil }
-        return String(rest[..<range.lowerBound])
-    }
-
     /// Some executable names do not round-trip as locations. A final colon becomes part
     /// of the delimiter and a leading combining mark can attach to the prefix itself.
     static func statusPrefix(for location: String) -> String? {
         let prefix = statusPrefix + location + separator
-        return statusLocation(of: prefix) == location ? prefix : nil
-    }
-
-    /// Whether a raw key is a `status:<location>::Item-<N>` positional key for `location`.
-    static func isPositionalRawKey(_ raw: String, prefix: String) -> Bool {
-        guard raw.hasPrefix(prefix) else { return false }
-        let name = raw.dropFirst(prefix.count)
-        guard name.hasPrefix("Item-") else { return false }
-        return Int(name.dropFirst("Item-".count)) != nil
+        return ItemKey(prefix).location == location ? prefix : nil
     }
 }
 

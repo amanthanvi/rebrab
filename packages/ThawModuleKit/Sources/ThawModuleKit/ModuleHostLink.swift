@@ -72,11 +72,6 @@ public final class ModuleHostLink: @unchecked Sendable {
         }
     }
 
-    /// Whether a host this module may send to is running. It waits for requests already asked for.
-    public func isHostRunning() -> Bool {
-        queue.sync { resolveHost() != nil }
-    }
-
     /// Waits until every request asked for so far has been handed to the system, as a module quits.
     public func waitForPendingSends() {
         queue.sync {}

@@ -22,6 +22,29 @@ public struct ThawItem: Decodable, Equatable, Sendable {
     }
 }
 
+/// What every answer in a callback URL carries, around the command's own data.
+struct ThawReplyEnvelope<Payload: Decodable>: Decodable {
+    let operation: String
+    let requestId: String?
+    let status: String
+    let error: String?
+    let details: String?
+    let data: Payload?
+
+    /// Nil when the URL isn't an answer to operation.
+    init?(fromCallback url: URL, operation: String) {
+        guard url.host == operation,
+              let json = URLComponents(url: url, resolvingAgainstBaseURL: false)?
+                  .queryItems?.first(where: { $0.name == "data" })?.value,
+              let envelope = try? JSONDecoder().decode(Self.self, from: Data(json.utf8)),
+              envelope.operation == operation
+        else {
+            return nil
+        }
+        self = envelope
+    }
+}
+
 /// Reads Thaw's answer to rebrab://list-items.
 public enum ThawItemList {
     public enum Failure: Error, Equatable, Sendable {
@@ -37,23 +60,9 @@ public enum ThawItemList {
         let items: [ThawItem]
     }
 
-    private struct Envelope: Decodable {
-        let operation: String
-        let requestId: String?
-        let status: String
-        let error: String?
-        let details: String?
-        let data: Payload?
-    }
-
     /// The reply in a callback URL, or nil when the URL isn't one.
     public static func reply(fromCallback url: URL) -> Reply? {
-        guard url.host == "list-items",
-              let json = URLComponents(url: url, resolvingAgainstBaseURL: false)?
-                  .queryItems?.first(where: { $0.name == "data" })?.value,
-              let envelope = try? JSONDecoder().decode(Envelope.self, from: Data(json.utf8)),
-              envelope.operation == "list-items"
-        else {
+        guard let envelope = ThawReplyEnvelope<Payload>(fromCallback: url, operation: "list-items") else {
             return nil
         }
         if envelope.status == "success", let items = envelope.data?.items {

@@ -19,7 +19,7 @@ public struct CalendarServices {
     public var activityID: @MainActor (String) -> ActivityID
     public var clock: @MainActor () -> Date
     /// Runs the action once at the date, and returns a closure that cancels it. There is only ever one set at a time.
-    public var fireAt: @MainActor (Date, @escaping @MainActor () -> Void) -> () -> Void
+    public var fireAt: @MainActor (Date, @escaping @MainActor () -> Void) -> () -> Void = CalendarServices.realFireAt
     /// Opens a Join link. Only ever given a link that passed `CalendarJoinURL`.
     public var openLink: @MainActor (URL) -> Void
     /// Opens Calendar's page in System Settings.
@@ -27,39 +27,9 @@ public struct CalendarServices {
     /// Whether the module has started once before, kept in the module's own defaults. Its first start stands in for the person
     /// switching it on (a start at launch can't otherwise be told from a switch-on): only that first start asks by itself.
     /// After it, a start that finds the status undecided waits for the person to press Ask, so nothing prompts at launch.
-    public var hasAskedForAccess: @MainActor () -> Bool
-    public var recordAskedForAccess: @MainActor () -> Void
+    public var hasAskedForAccess: @MainActor () -> Bool = { false }
+    public var recordAskedForAccess: @MainActor () -> Void = { /* Tests keep nothing. */ }
     public var log: @MainActor (NotchLogLevel, String) -> Void
-
-    public init(
-        source: any CalendarEventSource,
-        permissionStatus: @escaping @MainActor (NotchPermission) -> NotchPermissionStatus,
-        requestPermission: @escaping @MainActor (NotchPermission) async -> Bool,
-        publish: @escaping @MainActor (Activity) -> Void,
-        end: @escaping @MainActor (String) -> Void,
-        activityID: @escaping @MainActor (String) -> ActivityID,
-        clock: @escaping @MainActor () -> Date,
-        fireAt: @escaping @MainActor (Date, @escaping @MainActor () -> Void) -> () -> Void = CalendarServices.realFireAt,
-        openLink: @escaping @MainActor (URL) -> Void,
-        openSystemSettings: @escaping @MainActor () -> Void,
-        hasAskedForAccess: @escaping @MainActor () -> Bool = { false },
-        recordAskedForAccess: @escaping @MainActor () -> Void = { /* Tests keep nothing. */ },
-        log: @escaping @MainActor (NotchLogLevel, String) -> Void
-    ) {
-        self.source = source
-        self.permissionStatus = permissionStatus
-        self.requestPermission = requestPermission
-        self.publish = publish
-        self.end = end
-        self.activityID = activityID
-        self.clock = clock
-        self.fireAt = fireAt
-        self.openLink = openLink
-        self.openSystemSettings = openSystemSettings
-        self.hasAskedForAccess = hasAskedForAccess
-        self.recordAskedForAccess = recordAskedForAccess
-        self.log = log
-    }
 
     /// One sleeping task, so the module has a single timer and nothing wakes it in between.
     public static let realFireAt: @MainActor (Date, @escaping @MainActor () -> Void) -> () -> Void = { date, action in

@@ -10,7 +10,6 @@ import Carbon
 import CoreGraphics
 import KeyboardLight
 import NotchCoreUI
-import Observation
 
 /// Parts confirmed by S10's live checks, independent of the current session's route approvals.
 public struct HUDVerification: Sendable, Equatable {
@@ -34,7 +33,7 @@ struct HUDControllerParts {
         return (0 ... 1).contains(value) ? value : nil
     }
 
-    var loadBrightness: () -> DisplayBrightness? = DisplayBrightness.load
+    var loadBrightness: () -> DisplayBrightness? = { DisplayBrightness.shared }
     var secureInput: @Sendable () -> Bool = { IsSecureEventInputEnabled() }
     var makeTap: (HUDTapCore, @escaping @Sendable () -> ContinuousClock.Instant, @escaping @Sendable (MediaKeyTap.Disable) -> Void) -> any HUDTapping = {
         MediaKeyTap(core: $0, now: $1, onDisable: $2)
@@ -53,20 +52,6 @@ struct HUDControllerParts {
     /// Where macOS's Accessibility list change is heard (AccessibilityTrustSignal.systemListChanged). Tests pass a
     /// private center, so none posts a real distributed notification.
     var systemNotifications: NotificationCenter = DistributedNotificationCenter.default()
-}
-
-/// The probe, for the tap's thread.
-final class HUDProbeRef: @unchecked Sendable {
-    private let lock = NSLock()
-    private var stored: HUDBrightnessProbe?
-
-    var probe: HUDBrightnessProbe? {
-        lock.withLock { stored }
-    }
-
-    func set(_ probe: HUDBrightnessProbe?) {
-        lock.withLock { stored = probe }
-    }
 }
 
 /// The tap core, for the writer, which is made before it. It holds the core weakly, so the core,

@@ -27,7 +27,6 @@ public final class WeatherModule: NotchModule {
 
     private let makeSource: @MainActor (NotchModuleContext) -> any WeatherDataSource
     private let makeLocation: @MainActor () -> any WeatherLocationSource
-    private var context: NotchModuleContext?
     private var observers: [(center: NotificationCenter, token: any NSObjectProtocol)] = []
     private var stopNetworkWatch: (() -> Void)?
 
@@ -51,7 +50,6 @@ public final class WeatherModule: NotchModule {
     }
 
     public func start(context: NotchModuleContext) throws {
-        self.context = context
         var source = makeSource(context)
         var settings = WeatherSettings(reading: context.defaults)
         #if DEBUG
@@ -93,7 +91,6 @@ public final class WeatherModule: NotchModule {
         stopNetworkWatch = nil
         controller?.stop()
         controller = nil
-        context = nil
     }
 
     // MARK: Views

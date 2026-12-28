@@ -941,8 +941,6 @@ def check(dest):
 if __name__ == "__main__":
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--out", type=Path, default=ROOT)
-    ap.add_argument("--check", action="store_true", help="Check existing files only")
     args = ap.parse_args()
-    if not args.check:
-        render(args.out)
+    render(args.out)
     check(args.out)

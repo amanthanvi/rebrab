@@ -5,7 +5,6 @@
 //  Copyright (C) 2026 Rebrab contributors
 //  Licensed under the GNU GPLv3
 
-import CoreAudio
 import CoreGraphics
 import Foundation
 import NotchCoreUI

@@ -54,7 +54,7 @@ struct DeviceConditionEditor: View {
     }
 }
 
-private struct Note: View {
+struct Note: View {
     let text: LocalizedStringKey
 
     init(_ text: LocalizedStringKey) {

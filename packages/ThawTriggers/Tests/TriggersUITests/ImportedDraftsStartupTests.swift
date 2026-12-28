@@ -30,7 +30,7 @@ struct ImportedDraftsStartupTests {
     func observeThenAdoptThenStart() throws {
         let lines = try launchBody()
         let made = try index(of: "self.manager = manager", in: lines)
-        let observed = try index(of: "observeImportedDrafts()", in: lines)
+        let observed = try index(of: "observeImportedDrafts(hostBundleIdentifier:", in: lines)
         let adopted = try index(of: "adoptImportedDrafts(from:", in: lines)
         let started = try index(of: "manager.start(", in: lines)
         #expect(made < observed, "The ping's handler reads self.manager")

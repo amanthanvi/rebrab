@@ -140,18 +140,14 @@ def coat(name, col, m=0.0, r=0.4, c=0.0, cr=0.12, grain=0, emit=0):
 
 
 def materials():
-    global titanium, oxide, ceramic, lacquer, black, glass, silver, rim, hot, graphite, dark, letter
+    global titanium, oxide, lacquer, black, rim, hot, graphite, letter
     titanium = coat("Satin titanium", "c3c3c6", 0.97, 0.216, 0.08, 0.145, 0.17)
-    silver = coat("Brushed silver", "d3d5d9", 0.95, 0.264, 0.22, 0.125, 0.085)
-    ceramic = coat("Enamel", "d8d8d7", 0.28, 0.29, 0.4, 0.15, 0.018)
     oxide = coat("Orange anodized", "fc4605", 0.67, 0.255, 0.20, 0.15, 0.09)
     lacquer = coat("Signal", "ff3d02", 0.29, 0.244, 0.51, 0.1, 0.05, 0.24)
     hot = coat("Amber lens", "ff3002", 0.07, 0.19, 0.49, 0.082, 0, 1.55)
     rim = coat("Nickel", "cbcace", 1, 0.087, 0.24, 0.092, 0.022)
     graphite = coat("Anodized graphite", "34373e", 0.9, 0.295, 0.2, 0.17, 0.3)
-    glass = coat("Black crystal", "0a0b0e", 0.47, 0.125, 0.6, 0.078)
     black = coat("Ebonite", "121316", 0.39, 0.366, 0.25, 0.21, 0.12)
-    dark = coat("Studio", "101015", 0.07, 0.456, 0, 0, 0.1)
     letter = coat("Inlay", "ede9e1", 0.12, 0.38, 0.25, 0.16, 0, 0.36)
 
 
@@ -163,13 +159,11 @@ def block(name, data, parent=None):
     return obj
 
 
-def finish(name, verts, faces, mat, edge=0, segments=8, parent=None, glint=None):
+def finish(name, verts, faces, mat, edge=0, segments=8, parent=None):
     mesh = bpy.data.meshes.new(name)
     mesh.from_pydata(verts, [], faces)
     mesh.update()
     mesh.materials.append(mat)
-    if glint:
-        mesh.materials.append(glint)
     obj = block(name, mesh, parent)
     for p in mesh.polygons:
         p.use_smooth = True
@@ -181,8 +175,6 @@ def finish(name, verts, faces, mat, edge=0, segments=8, parent=None, glint=None)
         b.angle_limit = 0.55
         b.use_clamp_overlap = False
         b.harden_normals = True
-        if glint:
-            b.material = 1
     w = obj.modifiers.new("Planar normals", "WEIGHTED_NORMAL")
     w.keep_sharp = True
     w.weight = 45
@@ -270,11 +262,11 @@ def solid(name, size, depth, mat, edge, loc=(0, 0, 0), parent=None, glint=None, 
     return obj
 
 
-def box(name, loc, dim, mat, edge=0.02, parent=None, glint=None, steps=8):
+def box(name, loc, dim, mat, edge=0.02, parent=None, steps=8):
     w, h, d = [v * 0.5 for v in dim]
     vs = [(x, y, z) for z in [-d, d] for x, y in [(-w, -h), (w, -h), (w, h), (-w, h)]]
     fs = [(3, 2, 1, 0), (4, 5, 6, 7)] + [(i, (i + 1) % 4, (i + 1) % 4 + 4, i + 4) for i in range(4)]
-    o = finish(name, vs, fs, mat, edge, steps, parent, glint)
+    o = finish(name, vs, fs, mat, edge, steps, parent)
     o.location = loc
     return o
 
@@ -1032,10 +1024,7 @@ def cli():
     p.add_argument("--tall", action="store_true")
     p.add_argument("--scene", default="opening", choices=("opening", "keys", "finale"))
     p.add_argument("--save-only", action="store_true", help="Write the animated Blender set without rendering")
-    p.add_argument("--beats")
-    p.add_argument("--frames")
     p.add_argument("--take", default="plates")
-    p.add_argument("--shutter", type=float, default=0.43)
     p.add_argument("--resume", action="store_true")
     return p.parse_args(sys.argv[sys.argv.index("--") + 1 :])
 
@@ -1081,16 +1070,9 @@ def run(a):
     }[a.scene]
     frames = PLATES[a.scene]
     start, stop = frames[0], frames[-1]
-    if a.beats:
-        frames = sorted({frame_no(float(b)) for b in a.beats.split(",")})
-    if a.frames:
-        part = [int(i) for i in a.frames.split(":")]
-        frames = range(*part) if len(part) > 1 else part
-    if not frames or min(frames) < start or max(frames) > stop:
-        raise ValueError("Frame outside requested shot")
     build()
-    sc.render.use_motion_blur = a.shutter > 0
-    sc.render.motion_blur_shutter = max(0.01, a.shutter)
+    sc.render.use_motion_blur = True
+    sc.render.motion_blur_shutter = 0.43
     sc.render.motion_blur_position = "CENTER"
     sc.frame_start = start
     sc.frame_end = stop

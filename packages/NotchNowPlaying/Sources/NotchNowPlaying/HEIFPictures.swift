@@ -152,7 +152,7 @@ struct HEIFFile {
                 return try coded(type: type, declared: declared, properties: own, data: data(of: items.locations[id], itemData: items.data))
             case "grid", "iovl":
                 let data = try data(of: items.locations[id], itemData: items.data)
-                let canvas = try type == "grid" ? gridCanvas(data) : overlayCanvas(data)
+                let canvas = try derivedCanvas(data, skipping: type == "grid" ? 2 : 8)
                 return .canvas(max(declared.0, canvas.0), max(declared.1, canvas.1))
             default:
                 // Derived from coded items already counted, at the size declared.

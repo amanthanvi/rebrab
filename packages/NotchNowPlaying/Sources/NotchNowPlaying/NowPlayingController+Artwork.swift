@@ -45,7 +45,7 @@ extension NowPlayingController {
         artworkDecode = Task { [weak self] in
             while let next = self?.takeWaitingArtwork() {
                 let (image, declared) = await Task.detached(priority: .utility) {
-                    let image = Self.thumbnail(next.data, maxPixels: Self.artworkPixels).map(SendableImage.init)
+                    let image = Self.thumbnail(next.data, maxPixels: Self.artworkPixels)
                     return (image, image == nil ? Self.declaredSize(next.data) : nil)
                 }.value
                 guard let self else { return }
@@ -54,7 +54,7 @@ extension NowPlayingController {
                     services.log(.debug, declared.map { "artwork not shown: \($0.width)x\($0.height) px" } ?? "artwork not shown: unreadable")
                 }
                 if artworkShownID == next.id {
-                    playerArtwork = image.map { NSImage(cgImage: $0.image, size: NSSize(width: $0.image.width, height: $0.image.height)) }
+                    playerArtwork = image.map { NSImage(cgImage: $0, size: NSSize(width: $0.width, height: $0.height)) }
                 }
             }
             self?.artworkDecode = nil

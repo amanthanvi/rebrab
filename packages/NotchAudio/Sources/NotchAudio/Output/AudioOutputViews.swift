@@ -63,8 +63,6 @@ struct AudioOutputTrayView: View {
         .foregroundStyle(.white)
     }
 
-    /// The outputs to choose from, as a menu, which works from the nonactivating panel without
-    /// activating Rebrab.
     private var outputMenu: some View {
         Menu {
             ForEach(controller.outputs) { device in

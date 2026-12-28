@@ -19,8 +19,6 @@ let output = FileHandle.standardOutput
 let writeLock = NSLock()
 let writerFailed = Atomic<Bool>(false)
 
-// Set the system-wide AX messaging timeout once at helper launch so hit-tests stay bounded
-// at 0.25 s without mutating global timeout state per call.
 AXPrimitives.configureSystemWideMessagingTimeout(AXPrimitives.defaultMessagingTimeout)
 
 let scheduler = AXLaneScheduler(

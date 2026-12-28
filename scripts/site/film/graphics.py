@@ -16,7 +16,6 @@ from timing import PITCH, SITE, SIZE, clamp, dims, mix
 WHITE = "fdfcfb"
 FLAME = "ff5017"
 SAMPLE = skia.SamplingOptions(skia.FilterMode.kLinear)
-CUBIC = skia.SamplingOptions(skia.CubicResampler.Mitchell())
 
 
 def color(code, alpha=1):
@@ -110,7 +109,7 @@ def read_image(path):
 
 
 class Stage:
-    def __init__(self, job, tall, side, take, proxies=False):
+    def __init__(self, job, tall, side, take):
         self.w, self.h = dims(tall)
         self.tall = tall
         self.scale = side / 1920
@@ -120,15 +119,12 @@ class Stage:
         self.c = self.surface.getCanvas()
         self.paths = icon_paths(json.loads((job / "shapes.json").read_text()))
         self.directory = take / ("vertical" if tall else "wide")
-        self.sources = {}
-        self.proxies = proxies
         self.canvas = rect(0, 0, self.w, self.h)
         self.c.scale(self.scale, self.scale)
         wall = Image.open(job / "ember.png").convert("RGB")
         self.ember = texture(wall)
         thumb = wall.resize((1024, 704), Image.Resampling.LANCZOS)
         self.frost = texture(thumb.filter(ImageFilter.GaussianBlur(13.2)))
-        self.defocus = texture(thumb.filter(ImageFilter.GaussianBlur(37)))
         self.cursor = skia.Path()
         self.cursor.addPoly(
             [(0, 0), (0, 61), (15.4, 45.45), (26.31, 71.16), (38.54, 65.81), (27.37, 40), (49.6, 40)], True
@@ -192,23 +188,17 @@ class Stage:
         self.c.drawPath(self.cursor, paint("080809", alpha))
         self.pop()
 
-    def image(self, img, x, y, w, h, alpha=1, cubic=False):
+    def image(self, img, x, y, w, h, alpha=1):
         if alpha <= 0:
             return
-        self.c.drawImageRect(img, rect(x, y, w, h), CUBIC if cubic else SAMPLE, paint("ffffff", alpha))
+        self.c.drawImageRect(img, rect(x, y, w, h), SAMPLE, paint("ffffff", alpha))
 
     def plate(self, name, n):
-        directory = self.directory / name
-        path = directory / f"{n:04d}.png"
-        if self.proxies and not path.is_file():
-            if name not in self.sources:
-                self.sources[name] = [int(a.stem) for a in directory.glob("*.png")]
-            index = min(self.sources[name], key=lambda i: abs(i - n))
-            path = directory / f"{index:04d}.png"
+        path = self.directory / name / f"{n:04d}.png"
         if not path.exists():
             raise FileNotFoundError(f"Missing {name} frame {n}")
         image = read_image(path)
-        if not self.proxies and (image.width() != self.width or image.height() != self.height):
+        if image.width() != self.width or image.height() != self.height:
             raise ValueError("The plate and stage sizes differ")
         return image
 

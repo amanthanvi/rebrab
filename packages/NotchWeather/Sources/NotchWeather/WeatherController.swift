@@ -146,15 +146,10 @@ public final class WeatherController {
                 let report = try await source.forecast(for: place.coordinate, now: now)
                 guard !Task.isCancelled else { return }
                 self?.received(report, for: place)
-            } catch is CancellationError {
-                // Cancelled by a refresh, a place change or a stop: nothing to say. A cancellation nobody asked for is a failure.
-                if !Task.isCancelled { self?.failed(.unreachable, for: place) }
-            } catch let failure as WeatherFailure {
-                guard !Task.isCancelled else { return }
-                self?.failed(failure, for: place)
             } catch {
+                // Cancelled by a refresh, a place change or a stop: nothing to say. A cancellation nobody asked for is a failure.
                 guard !Task.isCancelled else { return }
-                self?.failed(.unreachable, for: place)
+                self?.failed((error as? WeatherFailure) ?? .unreachable, for: place)
             }
         }
     }

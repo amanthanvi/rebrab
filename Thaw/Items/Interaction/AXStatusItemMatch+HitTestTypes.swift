@@ -25,30 +25,12 @@ nonisolated extension AXStatusItemMatch {
         let containerLabels: AXRawElementLabels
         let leafLabels: AXRawElementLabels?
         let barChildrenLabels: [AXRawElementLabels]?
-        let containerBarIndex: Int?
-        let usedDetachedFallback: Bool
-        let failure: WalkFailure?
+        var containerBarIndex: Int?
+        var usedDetachedFallback = false
+        var failure: WalkFailure?
 
         var timedOut: Bool { failure == .timedOut }
         var hasFailure: Bool { failure != nil }
-
-        init(
-            isConfirmedContainer: Bool,
-            containerLabels: AXRawElementLabels,
-            leafLabels: AXRawElementLabels?,
-            barChildrenLabels: [AXRawElementLabels]?,
-            containerBarIndex: Int? = nil,
-            usedDetachedFallback: Bool = false,
-            failure: WalkFailure? = nil
-        ) {
-            self.isConfirmedContainer = isConfirmedContainer
-            self.containerLabels = containerLabels
-            self.leafLabels = leafLabels
-            self.barChildrenLabels = barChildrenLabels
-            self.containerBarIndex = containerBarIndex
-            self.usedDetachedFallback = usedDetachedFallback
-            self.failure = failure
-        }
 
         static let timedOutFailure = HitTestInspection(
             isConfirmedContainer: false,
@@ -100,15 +82,15 @@ nonisolated extension AXStatusItemMatch {
         static func live(now: @escaping () -> ContinuousClock.Instant = { .now }) -> HitTestTreeReader<AXUIElement> {
             HitTestTreeReader<AXUIElement>(
                 isEqual: { CFEqual($0, $1) },
-                role: { AXPrimitives.roleResult(of: $0) },
-                parent: { AXPrimitives.parentResult(of: $0) },
+                role: { AXPrimitives.stringAttributeResult($0, kAXRoleAttribute) },
+                parent: { AXPrimitives.elementAttributeResult($0, kAXParentAttribute) },
                 pid: { AXPrimitives.pidResult(of: $0) },
                 children: { AXPrimitives.childrenResult(of: $0) },
                 axFrame: { AXPrimitives.axFrameAttributeResult(of: $0) },
                 position: { AXPrimitives.positionAttributeResult(of: $0) },
                 size: { AXPrimitives.sizeAttributeResult(of: $0) },
                 applicationElement: { AXUIElementCreateApplication($0) },
-                extrasBar: { AXPrimitives.extrasMenuBarAttributeResult(of: $0) },
+                extrasBar: { AXPrimitives.elementAttributeResult($0, kAXExtrasMenuBarAttribute) },
                 extractLabels: { element, timeout, deadline in
                     AXRawElementLabels.extractStrict(
                         from: element,

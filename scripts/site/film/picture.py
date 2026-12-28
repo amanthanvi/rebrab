@@ -14,7 +14,7 @@ from graphics import Stage
 from lockup import ending
 from PIL import Image
 from search import find
-from timing import FRAMES, frame_no, music, s
+from timing import FRAMES, music, s
 
 
 def one(a, t, n):
@@ -110,9 +110,9 @@ def exposure(stage, n, count=None):
     return to_srgb[total]
 
 
-def setup(job, tall, side, take, proxies):
+def setup(job, tall, side, take):
     global stage
-    stage = Stage(job, tall, side, take, proxies)
+    stage = Stage(job, tall, side, take)
 
 
 def write_frame(spec):
@@ -128,10 +128,10 @@ def write_frame(spec):
     return n
 
 
-def compose(job, out, tall, side, take, frames, workers=1, proxies=False, instant=False):
+def compose(job, out, tall, side, take, frames, workers=1, instant=False):
     out.mkdir(parents=True, exist_ok=True)
     start = time.monotonic()
-    stage_args = (job, tall, side, take, proxies)
+    stage_args = (job, tall, side, take)
     specs = [(n, out, instant) for n in frames]
     if not specs:
         return
@@ -153,9 +153,7 @@ def cli():
     p.add_argument("--take", type=Path)
     p.add_argument("--out", type=Path, required=True)
     p.add_argument("--tall", action="store_true")
-    p.add_argument("--proxies", action="store_true")
     p.add_argument("--side", type=int, default=1152)
-    p.add_argument("--beats")
     p.add_argument("--frames")
     p.add_argument("--instant", action="store_true", help="Use the center sample only")
     p.add_argument("--workers", type=int, default=1)
@@ -165,8 +163,6 @@ def cli():
 def main():
     opts = cli()
     frames = range(FRAMES)
-    if opts.beats:
-        frames = [frame_no(float(b)) for b in opts.beats.split(",")]
     if opts.frames:
         frames = range(*[int(x) for x in opts.frames.split(":")])
     compose(
@@ -177,7 +173,6 @@ def main():
         opts.take or opts.job / "plates",
         dict.fromkeys(frames),
         opts.workers,
-        opts.proxies,
         opts.instant,
     )
 

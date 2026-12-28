@@ -6,6 +6,7 @@
 //  Licensed under the GNU GPLv3
 
 import Foundation
+import ThawModuleKit
 
 /// The desktop a display shows is, or is not, a chosen one. A Space's ID changes at every login, so a desktop is
 /// told apart by its display and its number there, as Mission Control counts them: Desktop 3 on the Studio Display.
@@ -38,29 +39,9 @@ public struct SpaceCondition: Codable, Equatable, Sendable {
 }
 
 /// The desktops Rebrab last reported, display by display.
-public struct SpacesReading: Equatable, Sendable {
-    public struct Display: Equatable, Identifiable, Sendable {
-        public var id: String
-        public var name: String
-        /// The numbers of its desktops, in order.
-        public var desktops: [Int]
-        /// The number of the desktop it shows now, or nil while it shows a full screen Space.
-        public var currentDesktop: Int?
+public typealias SpacesReading = ActiveSpaceReport
 
-        public init(id: String, name: String, desktops: [Int], currentDesktop: Int?) {
-            self.id = id
-            self.name = name
-            self.desktops = desktops
-            self.currentDesktop = currentDesktop
-        }
-    }
-
-    public var displays: [Display]
-
-    public init(displays: [Display]) {
-        self.displays = displays
-    }
-
+extension SpacesReading {
     /// Every desktop that can be chosen, as a condition for it.
     public var choices: [SpaceCondition] {
         displays.flatMap { display in

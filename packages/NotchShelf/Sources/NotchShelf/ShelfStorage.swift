@@ -89,11 +89,6 @@ public struct ShelfStorage: Sendable {
 
     /// A file's SHA-256 in hex, read in 1 MiB pieces so a large file isn't held in memory; nil
     /// when it can't be read.
-    public static func contentHash(of url: URL) -> String? {
-        guard let handle = try? FileHandle(forReadingFrom: url) else { return nil }
-        return contentHash(reading: handle)
-    }
-
     static func contentHash(reading handle: FileHandle) -> String? {
         defer { try? handle.close() }
         var hasher = SHA256()

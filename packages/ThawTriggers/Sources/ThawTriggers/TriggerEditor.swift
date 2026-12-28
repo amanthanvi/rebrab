@@ -134,7 +134,8 @@ struct TriggerEditor: View {
                         .accessibilityLabel("Clear the chosen app")
                 }
             }
-            ChosenItemsDisclosure(startsExpanded: ChosenItemsList.startsExpanded(chosenCount: draft.items.count)) {
+            // Open when the trigger already shows chosen items, so they're in view.
+            ChosenItemsDisclosure(startsExpanded: !draft.items.isEmpty) {
                 let choices = TriggerItemChoices(itemSource.items, including: draft.items)
                 if let problem = itemSource.problem {
                     Text(problem).foregroundStyle(.orange)
@@ -185,8 +186,8 @@ struct TriggerEditor: View {
         )
     }
 
-    private var profileChoices: [(id: UUID, name: String)] {
-        var choices = profileSource.profiles.map { (id: $0.id, name: $0.name) }
+    private var profileChoices: [TriggersManager.ProfileChoice] {
+        var choices = profileSource.profiles.map { TriggersManager.ProfileChoice(id: $0.id, name: $0.name) }
         if let chosen = draft.profile, !choices.contains(where: { $0.id == chosen.id }) {
             choices.append(chosen)
         }

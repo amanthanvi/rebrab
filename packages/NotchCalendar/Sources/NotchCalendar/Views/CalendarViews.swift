@@ -141,7 +141,7 @@ struct CalendarTrayView: View {
 
     @ViewBuilder private func content(now: Date) -> some View {
         if let state = controller.emptyState(at: now) {
-            CalendarStateMessage(state: state, openSystemSettings: { controller.openSystemSettings() }, ask: { controller.askForAccess() }, isAsking: controller.isAsking)
+            CalendarStateMessage(state: state, controller: controller)
                 .foregroundStyle(.white)
         } else {
             CalendarAgendaView(controller: controller, now: now)
@@ -200,9 +200,7 @@ struct CalendarScrubber: View {
 /// What the page says when it has nothing to list, with a button to System Settings after a decline.
 struct CalendarStateMessage: View {
     let state: CalendarEmptyState
-    let openSystemSettings: () -> Void
-    var ask: () -> Void = { /* Only the waiting state offers it. */ }
-    var isAsking = false
+    let controller: CalendarController
 
     var body: some View {
         VStack(spacing: 8) {
@@ -210,13 +208,13 @@ struct CalendarStateMessage: View {
             Text(state.title).font(.headline)
             Text(state.detail).font(.caption).foregroundStyle(.secondary).multilineTextAlignment(.center)
             if state.offersSystemSettings {
-                Button("Open System Settings", action: openSystemSettings)
+                Button("Open System Settings", action: controller.openSystemSettings)
                     .controlSize(.small)
             }
             if state.offersAsk {
-                Button("Ask for access", action: ask)
+                Button("Ask for access", action: controller.askForAccess)
                     .controlSize(.small)
-                    .disabled(isAsking)
+                    .disabled(controller.isAsking)
             }
         }
         .frame(maxWidth: .infinity)
@@ -241,18 +239,10 @@ struct CalendarSettingsView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             if let state = controller.access.emptyState {
-                CalendarStateMessage(
-                    state: state,
-                    openSystemSettings: { controller.openSystemSettings() },
-                    ask: { controller.askForAccess() },
-                    isAsking: controller.isAsking
-                )
+                CalendarStateMessage(state: state, controller: controller)
                 Divider()
             }
-            Toggle("Show every calendar", isOn: Binding(
-                get: { controller.settings.showsAllCalendars },
-                set: { value in controller.update(.showsAllCalendars) { $0.showsAllCalendars = value } }
-            ))
+            toggle("Show every calendar", .showsAllCalendars, \.showsAllCalendars)
             if !controller.settings.showsAllCalendars {
                 ForEach(controller.calendars) { calendar in
                     Toggle(isOn: Binding(
@@ -274,23 +264,11 @@ struct CalendarSettingsView: View {
                     .padding(.leading, 16)
                 }
             }
-            Toggle("Draw events in their calendar's colour", isOn: Binding(
-                get: { controller.settings.showsCalendarColors },
-                set: { value in controller.update(.showsCalendarColors) { $0.showsCalendarColors = value } }
-            ))
-            Toggle("Show the meeting in progress and the time left", isOn: Binding(
-                get: { controller.settings.showsCurrentMeeting },
-                set: { value in controller.update(.showsCurrentMeeting) { $0.showsCurrentMeeting = value } }
-            ))
-            Toggle("Show progress through it", isOn: Binding(
-                get: { controller.settings.showsMeetingProgress },
-                set: { value in controller.update(.showsMeetingProgress) { $0.showsMeetingProgress = value } }
-            ))
-            .disabled(!controller.settings.showsCurrentMeeting)
-            Toggle("Warn before an event starts", isOn: Binding(
-                get: { controller.settings.warnsBeforeEvents },
-                set: { value in controller.update(.warnsBeforeEvents) { $0.warnsBeforeEvents = value } }
-            ))
+            toggle("Draw events in their calendar's colour", .showsCalendarColors, \.showsCalendarColors)
+            toggle("Show the meeting in progress and the time left", .showsCurrentMeeting, \.showsCurrentMeeting)
+            toggle("Show progress through it", .showsMeetingProgress, \.showsMeetingProgress)
+                .disabled(!controller.settings.showsCurrentMeeting)
+            toggle("Warn before an event starts", .warnsBeforeEvents, \.warnsBeforeEvents)
             Picker("Warn this long before", selection: Binding(
                 get: { controller.settings.warningLeadMinutes },
                 set: { value in controller.update(.warningLeadMinutes) { $0.warningLeadMinutes = MeetingWarning.validLead(value) } }
@@ -314,5 +292,12 @@ struct CalendarSettingsView: View {
         }
         // The access may have changed in System Settings since: a revocation clears what is shown, a late Allow starts reading.
         .onAppear { controller.refreshAccess() }
+    }
+
+    private func toggle(_ title: LocalizedStringKey, _ setting: CalendarSetting, _ keyPath: WritableKeyPath<CalendarSettings, Bool>) -> some View {
+        Toggle(title, isOn: Binding(
+            get: { controller.settings[keyPath: keyPath] },
+            set: { value in controller.update(setting) { $0[keyPath: keyPath] = value } }
+        ))
     }
 }

@@ -93,15 +93,6 @@ extension Condition {
         }
     }
 
-    /// Whether a Wi-Fi reading is part of the condition.
-    public var usesWiFi: Bool {
-        switch self {
-        case .wifi: true
-        case let .all(parts), let .any(parts): parts.contains(where: \.usesWiFi)
-        default: false
-        }
-    }
-
     /// The sources that have to run for this condition to be answered.
     public var sources: Set<TriggerSourceKind> {
         switch self {

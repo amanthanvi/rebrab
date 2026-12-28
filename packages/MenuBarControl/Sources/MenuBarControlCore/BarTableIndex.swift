@@ -137,9 +137,7 @@ struct BarTableIndex: Sendable {
 
         modules.sort { $0.value != $1.value ? $0.value < $1.value : $0.key > $1.key }
         for location in byLocDescending.keys {
-            if let count = byLocDescending[location]?.count, count > 1 {
-                byLocDescending[location]?.sort { $0.value != $1.value ? $0.value > $1.value : $0.key < $1.key }
-            }
+            byLocDescending[location]?.sort { $0.value != $1.value ? $0.value > $1.value : $0.key < $1.key }
         }
 
         moduleEntriesAscending = modules
@@ -158,33 +156,7 @@ struct BarTableIndex: Sendable {
         if item.item.kind == .systemItem {
             return moduleEntriesAscending
         }
-        let locations = item.locations
-        if locations.isEmpty { return [] }
-        if locations.count == 1 {
-            guard let desc = descendingByLocation[locations[0]] else { return [] }
-            return desc.count <= 1 ? desc : Array(desc.reversed())
-        }
-        var firstMatch: [Entry]?
-        var combined: [Entry] = []
-        var hasMultiple = false
-        for location in locations {
-            guard let bucket = descendingByLocation[location], !bucket.isEmpty else { continue }
-            if hasMultiple {
-                combined.append(contentsOf: bucket)
-            } else if let existing = firstMatch {
-                combined.reserveCapacity(existing.count + bucket.count)
-                combined.append(contentsOf: existing)
-                combined.append(contentsOf: bucket)
-                hasMultiple = true
-            } else {
-                firstMatch = bucket
-            }
-        }
-        if hasMultiple {
-            combined.sort { $0.value != $1.value ? $0.value < $1.value : $0.key > $1.key }
-            return combined
-        }
-        guard let single = firstMatch else { return [] }
-        return single.count <= 1 ? single : Array(single.reversed())
+        return item.locations.flatMap { descendingByLocation[$0] ?? [] }
+            .sorted { $0.value != $1.value ? $0.value < $1.value : $0.key > $1.key }
     }
 }

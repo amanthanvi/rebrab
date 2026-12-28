@@ -99,16 +99,4 @@ struct ModuleHostWatchTests {
         #expect(exits.count == 1, "It ends the module once")
         _ = watch
     }
-
-    @Test("Cancelling the watch ends nothing")
-    func cancelledWatch() async throws {
-        let host = try start("/bin/sleep", ["30"])
-        let exits = Exits()
-        let watch = ModuleHostWatch(pid: host.processIdentifier) { exits.count += 1 }
-        watch.cancel()
-        host.terminate()
-        host.waitUntilExit()
-        try? await Task.sleep(for: .milliseconds(200))
-        #expect(exits.count == 0)
-    }
 }

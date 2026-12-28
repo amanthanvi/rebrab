@@ -83,11 +83,6 @@ enum State {
         return FileManager.default.homeDirectoryForCurrentUser
             .appendingPathComponent("Library/Application Support/Rebrab/rebrabctl-mechanism", isDirectory: true)
     }
-
-    static func ensureDirectory() throws {
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
-    }
-
 }
 
 // MARK: - Process identity

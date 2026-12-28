@@ -69,7 +69,6 @@ extension NowPlayingController {
         guard !isRunning else { return }
         isRunning = true
         setTrack(fixture.track)
-        guard NowPlayingFixture.nextChange(of: fixture, after: Date()) != nil else { return }
         Task { [weak self] in
             while true {
                 guard let next = NowPlayingFixture.nextChange(of: fixture, after: Date()) else { return }

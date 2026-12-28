@@ -29,9 +29,7 @@ public final class ProfileSwitchRunner {
     private var lastAcceptedPostTask: Task<Void, Never>?
     /// Bounded LRU of accepted `.willApply` switchIDs (oldest first).
     private var acceptedSwitchIDs: [UUID] = []
-    /// Bounded LRU of `.didApply` switchIDs already executed (oldest first).
-    private var completedDidApplySwitchIDs: [UUID] = []
-    /// The switchID currently in flight; superseded switches ignore late `.didApply`.
+    /// The switchID awaiting its `.didApply`; superseded and duplicate `.didApply` are ignored.
     private var activeSwitchID: UUID?
     private var triggerHooks: [UUID: Task<Void, Never>] = [:]
 
@@ -105,12 +103,8 @@ public final class ProfileSwitchRunner {
             currentSwitchPreTask = nil
             return .some(lastAcceptedPostTask)
         case .didApply:
-            guard activeSwitchID == event.switchID,
-                  acceptedSwitchIDs.contains(event.switchID),
-                  !completedDidApplySwitchIDs.contains(event.switchID)
-            else { return nil }
-            record(&completedDidApplySwitchIDs, id: event.switchID)
-            // Opus B-2: once `.didApply` is accepted, this switch is complete so its pre-hook must not be cancelled by a later `.willApply`.
+            guard activeSwitchID == event.switchID else { return nil }
+            activeSwitchID = nil
             cancellablePreTasks = []
             return .some(currentSwitchPreTask ?? lastAcceptedPostTask)
         }

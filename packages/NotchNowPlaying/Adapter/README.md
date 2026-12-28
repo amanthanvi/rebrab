@@ -30,13 +30,9 @@ macOS 15.4 and later give MediaRemote only to entitled clients
     -- <framework>/Resources/mediaremote-adapter.pl <framework> stream
   ```
 
-  The two switches stop libperl reading `/Library/Perl/5.34/PrependToPath` and
-  `AppendToPath`. `-f` skips `sitecustomize.pl`. The `BEGIN` block keeps only `@INC` entries
-  that are exactly `/System/Library/Perl/[Extras/]<version>[/darwin-thread-multi-2level]`, so
-  nothing from `/Library/Perl`, `/Network/Library/Perl`, `PERL5LIB` or a path climbing out
-  through `..` loads, and the script must be a readable file. Before each launch the module
-  checks the framework's signature against the app's own team and these exact arguments,
-  and `/usr/bin/perl` against Apple's `com.apple.perl` (ADR 0016 §4).
+  [AdapterProcess.swift](../Sources/NotchNowPlaying/Adapter/AdapterProcess.swift) says why each
+  part is there. [AdapterCodeCheck.swift](../Sources/NotchNowPlaying/Adapter/AdapterCodeCheck.swift)
+  checks the command and both signatures before each launch (ADR 0016 §4).
 
 To update: fetch the new tag, copy the same files over, reapply the stdin change, rewrite
 `UPSTREAM` from `git ls-tree` at the new commit and `git hash-object` of each modified file,

@@ -10,20 +10,6 @@ import SwiftUI
 import ThawUI
 import TriggersCore
 
-private struct Note: View {
-    let text: LocalizedStringKey
-
-    init(_ text: LocalizedStringKey) {
-        self.text = text
-    }
-
-    var body: some View {
-        Text(text)
-            .font(ThawType.caption)
-            .foregroundStyle(ThawInk.supporting)
-    }
-}
-
 extension EnvironmentValues {
     /// Where the editor lists Bluetooth devices from. Nil until the module's window supplies the live source, and
     /// the editor then uses an inert one that sees no devices.
@@ -166,27 +152,15 @@ struct BluetoothEditor: View {
         manager.environment.permission(.bluetooth)
     }
 
-    private var devices: [HashedBluetoothDevice] {
-        list.devices
-    }
-
-    private var keyID: String? {
-        list.keyID
-    }
-
-    private var keyBlocked: Bool {
-        list.keyBlocked
-    }
-
     /// The saved device was hashed by a key that has since been replaced, so it can no longer be matched.
     private var isStale: Bool {
-        !value.addressHash.isEmpty && keyID != nil && keyID != value.keyID
+        !value.addressHash.isEmpty && list.keyID != nil && list.keyID != value.keyID
     }
 
     private var choices: [HashedBluetoothDevice] {
         let saved = HashedBluetoothDevice(addressHash: value.addressHash, keyID: value.keyID, name: value.name)
         let chosen = value.addressHash.isEmpty || isStale ? [] : [saved]
-        return devices + chosen.filter { chosen in !devices.contains { $0.addressHash == chosen.addressHash } }
+        return list.devices + chosen.filter { chosen in !list.devices.contains { $0.addressHash == chosen.addressHash } }
     }
 
     private var hasChoice: Bool {
@@ -260,13 +234,13 @@ struct BluetoothEditor: View {
             }
             Note("Without access Rebrab can't list your devices or tell whether one is connected, so this reads Can't tell yet. macOS asks when you press the button, when you save the trigger while triggers are switched on, or when you switch them on.")
         } else if permission.isGranted {
-            if keyBlocked {
+            if list.keyBlocked {
                 Text("Rebrab can't read its key because macOS would have to ask, and Rebrab doesn't let it. Either your login keychain is locked, or Rebrab was re-signed since it made the key. Unlock your login keychain and press Refresh Devices first. Only if that doesn't help, reset the key, which makes saved Bluetooth triggers ask you to choose their device again.")
                     .font(ThawType.caption)
                     .foregroundStyle(.orange)
                 Button("Reset Bluetooth Key", role: .destructive) { isConfirmingReset = true }
                     .accessibilityLabel("Delete Rebrab's key for recognising Bluetooth devices and make a new one")
-            } else if keyID == nil {
+            } else if list.keyID == nil {
                 Text("Rebrab can't read its key from your keychain, so devices can't be listed.")
                     .font(ThawType.caption)
                     .foregroundStyle(.orange)

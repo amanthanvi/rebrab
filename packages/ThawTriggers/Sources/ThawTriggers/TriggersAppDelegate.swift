@@ -55,7 +55,7 @@ final class TriggersAppDelegate: NSObject, NSApplicationDelegate {
         self.sources = sources
         sources.maySampleScripts = { [weak self] in self?.hasLiveEpoch == true }
         // Listening starts before the first look at the key, so a ping that lands in between isn't missed.
-        observeImportedDrafts()
+        observeImportedDrafts(hostBundleIdentifier: hostBundleIdentifier)
         manager.adoptImportedDrafts(from: hostDefaults)
         wireRequests()
         manager.start(
@@ -198,7 +198,6 @@ extension TriggersAppDelegate {
 
     /// Connects to Rebrab's authenticated local socket for active-profile snapshots, switch updates,
     /// and host-quitting notices. Suspends profile switching on bare EOF until reconnect delivers a fresh snapshot.
-    /// Exposed internally so tests can exercise the real delegate wiring directly (Sol M8 / Opus S-C).
     @discardableResult
     func wireHostIntegration(
         manager: TriggersManager,
@@ -286,10 +285,6 @@ extension TriggersAppDelegate {
 
     /// An import wrote drafts. The ping carries nothing and anyone can post it, so all it does is look at the key again,
     /// where each draft is checked and comes in switched off.
-    private func observeImportedDrafts() {
-        observeImportedDrafts(hostBundleIdentifier: hostBundleIdentifier)
-    }
-
     func observeImportedDrafts(hostBundleIdentifier host: String?) {
         guard let host else { return }
         let observer = ImportedTriggerDraftsPing.observe(hostBundleIdentifier: host) { [weak self] in

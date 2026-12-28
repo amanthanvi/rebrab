@@ -21,9 +21,6 @@ import Foundation
 /// is found in the ⌃ layer, where the key types a control character that names its letter. ⌥ is left out of every
 /// lookup: an option layer types symbols, and apps match ⌥ shortcuts by the key's character without it.
 ///
-/// A ⌃ or ⌥ shortcut without ⌘ or ⇧ whose key types its character only with ⇧ (a digit on AZERTY) is found, but
-/// `needsShift` says posting it as written would type another character; the action refuses it and offers the ⇧ form.
-///
 /// Known ambiguity: on Dvorak – QWERTY ⌘, ⌃O is matched on the plain Dvorak layer (the key that types O there),
 /// the way Terminal reads the typed character; a menu that matches key equivalents by the ⌘ layer's character may
 /// read it differently. Pure over the tables, so the lookup is tested with tables read from real layouts.
@@ -33,12 +30,6 @@ struct KeyboardLayoutTable: Equatable, Sendable {
         var command = false
         var shift = false
         var control = false
-
-        init(command: Bool, shift: Bool, control: Bool = false) {
-            self.command = command
-            self.shift = shift
-            self.control = control
-        }
 
         /// The Carbon modifier state to translate a key with, shifted down a byte as `UCKeyTranslate` takes it.
         var carbonState: UInt32 {
@@ -79,7 +70,6 @@ struct KeyboardLayoutTable: Equatable, Sendable {
                 ?? keys(typing: wanted, in: Layer(command: true, shift: true)).min()
         }
         if let plain = keys(typing: wanted, in: Layer(command: false, shift: false)).min() { return plain }
-        // The key the ⌘ layer types it on is the key, wherever the other layers put it.
         if let command = keys(typing: wanted, in: Layer(command: true, shift: false)).min() { return command }
         var candidates = keys(typing: wanted, in: Layer(command: false, shift: true))
         if modifiers.contains(.control) {
@@ -114,12 +104,8 @@ struct KeyboardLayoutTable: Equatable, Sendable {
         Set(layers[layer]?.filter { $0.value == character }.keys.map(\.self) ?? [])
     }
 
-    private func typesWithCommand(_ code: CGKeyCode, _ character: String) -> Bool {
-        layers[Layer(command: true, shift: false)]?[code] == character
-    }
-
     private func typesPlainlyOrWithCommand(_ code: CGKeyCode, _ character: String) -> Bool {
-        layers[Layer(command: false, shift: false)]?[code] == character || typesWithCommand(code, character)
+        layers[Layer(command: false, shift: false)]?[code] == character || layers[Layer(command: true, shift: false)]?[code] == character
     }
 
     /// Whether the key's ⌘ layer types a Latin letter or digit other than `character`; where the ⌘ layer types none, whether its
