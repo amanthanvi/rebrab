@@ -206,6 +206,8 @@ A Release test run does the full setup and needs the menu bar session lock.
 
 The same flag keeps a hosted test's status items off the Mac's menu bar. A test that builds a control item, a spacer, a group folder or the Reduced Mode item gets a real `NSStatusItem`, but in a bar of the app's own ([OwnStatusBar](../Thaw/System/OwnStatusBar.swift)). MenuBarAgent still hosts the item as a scene, but its window is never on screen and the run adds nothing to the saved layout in `com.apple.MenuBar`. The app's one status-item scene, the uninserted `MenuBarExtra` in `WindowActionBridge`, isn't launched in a preview run at all (`AppScenes`). `OwnStatusBarTests` fails if any other code in `Thaw/` makes or removes a status item on `NSStatusBar.system`. A test that needs its item drawn on the real bar is `.requiresDrawing`, runs without the flag, and needs the menu bar session lock.
 
+The Thaw scheme doesn't collect code coverage: nothing in the repo reads it, and instrumenting every target makes test builds larger and slower. For a coverage report, add `-enableCodeCoverage YES`; that build recompiles everything once.
+
 Pass `-parallel-testing-enabled NO` to a local hosted run. The Thaw scheme marks ThawTests `parallelizable`, so `xcodebuild` otherwise asks LaunchServices for an extra Rebrab Test worker for each suite named with `-only-testing:`. They start with launchd as their parent, so they look like another task's test host, and exit within about 2 s as unused XCTest workers (not through the single-instance rule, which a test host skips) while every test runs in the first host. With the option, a run of 10 suites makes 1 launch instead of 11, runs the same 98 tests, and takes 42 s instead of 51.
 
 ### Tests don't draw on the desktop
