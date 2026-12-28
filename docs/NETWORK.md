@@ -112,7 +112,7 @@ HTTPS to the two hosts below, times out after 10 seconds and caps responses at 5
 | Destination | What goes there | When |
 |---|---|---|
 | `geocoding-api.open-meteo.com/v1/search` | Up to 80 characters of your city search, requesting up to eight results in English | When you press Search or Return, at most once a second |
-| `api.open-meteo.com/v1/forecast` | Latitude and longitude rounded to two decimal places, requested readings including sea-level pressure, 10 days, 48 hours, automatic time zone and Unix timestamps | At startup and every 30 minutes, on a place change or refresh, when enabled, and on waking if stale or the last request failed |
+| `api.open-meteo.com/v1/forecast` | Latitude and longitude rounded to two decimal places, requested readings including sea-level pressure, 10 days, 48 hours, automatic time zone and Unix timestamps | At startup and every 30 minutes, on a place change or refresh, when enabled, on waking if stale or the last request failed, and once when the Mac gets a network back after a failed request |
 
 **Use my location** takes a one-time [Location](PERMISSIONS.md#notch-suite) reading.
 You can search for a city instead. Even rounded coordinates can identify your neighborhood.
@@ -120,6 +120,16 @@ Rebrab saves the selected places locally and converts units on your Mac. Failed 
 retry after 5, 10, 20 and then 30 minutes, with one earlier retry after a wake. Rebrab
 derives rain, snow and ice alerts locally from the forecast. For official warnings,
 consult your local weather authority.
+
+If the Mac had no network and gets one back while Weather waits for a retry, Weather
+makes one extra request five seconds later, or a minute after its last request if that
+is later. If the network goes again first, the extra request waits for its next return.
+A refresh or place change made while it waits takes its place. The retries keep their
+times. Weather skips the extra request if a retry is due less than a minute after it, and
+makes no other until a forecast arrives, the Mac wakes or Weather restarts. macOS tells
+Rebrab when the network goes or returns. Weather listens for that only after a failed
+request, until a forecast arrives, and never with its network switch off. Listening sends
+nothing.
 
 Weather data for both features comes from [Open-Meteo](https://open-meteo.com/) under
 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The free service has

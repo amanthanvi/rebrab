@@ -57,10 +57,13 @@ struct NetworkAccessInventoryTests {
         "packages/ThawWidgets/Sources/WidgetsCore/Actions/WidgetNetwork.swift",
     ]
 
-    /// Passive route observation, documented separately from outbound requests.
+    /// Passive route observation, documented separately from outbound requests: each is a `ConnectionReader` in the
+    /// Privacy pane's Local connection status. Change the two together.
     /// Allow only this token; adding a network client to the sampler still fails.
     private static let localPathMonitors: Set<String> = [
         "packages/ThawWidgets/Sources/WidgetsCore/StatusIconLiveSampler.swift",
+        // Tells Weather, after a failed read, that the Mac lost its network or has one again.
+        "Thaw/Notch/NotchNetworkRoute.swift",
     ]
 
     private static var repositoryRoot: URL {

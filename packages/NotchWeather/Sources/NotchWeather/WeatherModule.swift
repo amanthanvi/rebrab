@@ -13,7 +13,8 @@ import SwiftUI
 /// rain, snow and ice alerts. Location is asked for only when the person picks "Use my location" (ADR 0016 §3).
 ///
 /// Creating the module reads nothing and requests nothing. Started, it makes no request while Rebrab's network switch for
-/// Weather is off, refreshes every 30 minutes and on wake, and sets one timer.
+/// Weather is off, refreshes every 30 minutes and on wake, and sets one timer. Only while a read has failed does it listen for the
+/// Mac losing its network or getting one back.
 @MainActor
 public final class WeatherModule: NotchModule {
     public static let moduleID: ModuleID = "weather"
@@ -74,6 +75,7 @@ public final class WeatherModule: NotchModule {
             end: { context.end(key: $0) },
             activityID: { context.activityID($0) },
             clock: { context.now },
+            observeNetworkRoute: { context.observeNetworkRoute($0) },
             log: { context.log($0, $1) }
         )
         let defaults = context.defaults

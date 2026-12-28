@@ -51,6 +51,8 @@ final class NotchSuiteController {
     @ObservationIgnored var permissionStatus: (NotchPermission) -> NotchPermissionStatus = { _ in .unknown }
     /// Asks for a permission; replaced by the app's permission code.
     @ObservationIgnored var requestPermission: (NotchPermission) async -> Bool = { _ in false }
+    /// Reports the Mac losing its network and getting one back, for a module that listens; tests replace it.
+    @ObservationIgnored var observeNetworkRoute: (@escaping @MainActor (Bool) -> Void) -> () -> Void = { NotchNetworkRoute.observe(handler: $0) }
 
     @ObservationIgnored weak var appState: AppState?
     @ObservationIgnored var island: IslandController?

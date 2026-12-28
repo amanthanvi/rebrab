@@ -101,6 +101,22 @@ struct ContextRecorderTests {
         #expect(recorder.networkWatchers == 0)
     }
 
+    @Test("A module can listen for the Mac losing its network and getting one back through its context, and stop listening")
+    func listensForTheNetworkRoute() throws {
+        let recorder = try ContextRecorder(module: "weather")
+        defer { recorder.tearDown() }
+        var told: [Bool] = []
+        let stop = recorder.context.observeNetworkRoute { told.append($0) }
+        #expect(recorder.routeWatchers == 1)
+        recorder.networkRouteChanged(hasNetwork: false)
+        recorder.networkRouteChanged(hasNetwork: true)
+        #expect(told == [false, true])
+        stop()
+        recorder.networkRouteChanged(hasNetwork: false)
+        #expect(told == [false, true])
+        #expect(recorder.routeWatchers == 0)
+    }
+
     @Test("A context made without a watcher has one that does nothing")
     func defaultWatcherIsInert() {
         let context = NotchModuleContext(
@@ -109,5 +125,7 @@ struct ContextRecorderTests {
         )
         let stop = context.observeNetwork { Issue.record("never called") }
         stop()
+        let stopRoute = context.observeNetworkRoute { _ in Issue.record("never called") }
+        stopRoute()
     }
 }

@@ -19,6 +19,11 @@ struct WeatherServices {
     var end: @MainActor (String) -> Void
     var activityID: @MainActor (String) -> ActivityID
     var clock: @MainActor () -> Date
+    /// The clock `fireAfter` sleeps on, which nobody can set. Waits and spacings are measured on it.
+    var instant: @MainActor () -> ContinuousClock.Instant = { .now }
+    /// Calls the handler with whether the Mac has a network each time that changes, until the closure it returns is called. It
+    /// sends nothing.
+    var observeNetworkRoute: @MainActor (@escaping @MainActor (Bool) -> Void) -> () -> Void
     /// Runs the action once after the delay and returns a closure that cancels it. There is only ever one set at a time.
     var fireAfter: @MainActor (TimeInterval, @escaping @MainActor () -> Void) -> () -> Void = WeatherServices.realFireAfter
     /// Waits that long (a city search held for its spacing). Cancelling the task that waits ends it with `CancellationError`.

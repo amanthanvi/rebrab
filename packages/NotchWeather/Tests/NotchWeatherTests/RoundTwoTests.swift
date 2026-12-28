@@ -71,7 +71,7 @@ struct RoundTwoTests {
         let controller = recorder.controller(source: source, timer: timer)
         controller.start()
         await eventually { controller.status == .ready }
-        recorder.clock = now0.addingTimeInterval(-3600)
+        recorder.changeClock(by: -3600)
         controller.refreshByRequest()
         #expect(timer.delays.last.map { $0 <= WeatherController.manualRefreshSpacing } == true, "\(timer.delays)")
     }

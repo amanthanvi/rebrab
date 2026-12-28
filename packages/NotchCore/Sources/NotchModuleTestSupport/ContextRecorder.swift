@@ -49,6 +49,7 @@ public final class ContextRecorder {
     /// How many times the module asked to open or close the tray on its own page.
     public private(set) var ownPageToggles = 0
     private var networkHandlers: [UUID: @MainActor () -> Void] = [:]
+    private var routeHandlers: [UUID: @MainActor (Bool) -> Void] = [:]
     public private(set) var logs: [LogLine] = []
     /// Every call marker the module set and cleared.
     public let markers = NotchMarkerLog()
@@ -94,6 +95,11 @@ public final class ContextRecorder {
                 self.networkHandlers[id] = handler
                 return { self.networkHandlers[id] = nil }
             },
+            networkRoute: { handler in
+                let id = UUID()
+                self.routeHandlers[id] = handler
+                return { self.routeHandlers[id] = nil }
+            },
             now: { self.now },
             log: { self.logs.append(LogLine(level: $0, message: $1)) },
             toggleOwnPage: { self.ownPageToggles += 1 },
@@ -111,6 +117,14 @@ public final class ContextRecorder {
 
     /// How many watchers of the network switch are live.
     public var networkWatchers: Int { networkHandlers.count }
+
+    /// Tells whoever listens that this Mac lost its network, or has one again.
+    public func networkRouteChanged(hasNetwork: Bool) {
+        for handler in routeHandlers.values { handler(hasNetwork) }
+    }
+
+    /// How many listeners for the Mac's network route are live.
+    public var routeWatchers: Int { routeHandlers.count }
 
     /// Removes the scratch defaults suite.
     public func tearDown() {

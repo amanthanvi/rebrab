@@ -174,8 +174,36 @@ final class Recorder {
     private var permissionWaiting: CheckedContinuation<Void, Never>?
     private(set) var requests: [NotchPermission] = []
     var clock = now0
+    /// How far the wall clock has been changed, as macOS or a person corrects it. Time itself doesn't move.
+    private var clockChange: TimeInterval = 0
+    private let origin = ContinuousClock.now
+    /// The seconds that have passed since `now0`, whatever the wall clock says.
+    var elapsed: TimeInterval {
+        get { clock.timeIntervalSince(now0) - clockChange }
+        set { clock = now0.addingTimeInterval(newValue + clockChange) }
+    }
+
+    func changeClock(by seconds: TimeInterval) {
+        clock += seconds
+        clockChange += seconds
+    }
+
     /// The waits a search asked for (they end at once, so no test sleeps).
     private(set) var waits: [TimeInterval] = []
+    private var routeHandlers: [UUID: @MainActor (Bool) -> Void] = [:]
+    /// How many times the controller began to listen for the Mac's network.
+    private(set) var routeWatchesBegun = 0
+
+    /// How many of those are still listening.
+    var routeWatches: Int { routeHandlers.count }
+
+    func networkReturned() {
+        for handler in routeHandlers.values { handler(true) }
+    }
+
+    func networkLost() {
+        for handler in routeHandlers.values { handler(false) }
+    }
 
     func releasePermission() {
         permissionWaiting?.resume()
@@ -206,6 +234,13 @@ final class Recorder {
             end: { [self] in ended.append($0) },
             activityID: { ActivityID(module: "weather", key: $0) },
             clock: { [self] in clock },
+            instant: { [self] in origin.advanced(by: .seconds(elapsed)) },
+            observeNetworkRoute: { [self] handler in
+                let id = UUID()
+                routeHandlers[id] = handler
+                routeWatchesBegun += 1
+                return { MainActor.assumeIsolated { self.routeHandlers[id] = nil } }
+            },
             fireAfter: { delay, action in timer.set(delay, action) },
             wait: { [self] in waits.append($0) },
             log: { _, _ in /* Not checked. */ }
