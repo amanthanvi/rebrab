@@ -56,6 +56,16 @@ public struct TableJournal: Codable, Sendable, Equatable {
     public init() {}
 
     public var isEmpty: Bool { touched.isEmpty }
+
+    /// Keeps each entry's first write, which holds what the key was before Rebrab moved it, and its two latest. Two,
+    /// because closing a temporary position removes the latest one (finishTemporaryPosition) and the entry must then
+    /// end with the write before it. Nothing reads the others, and every load decodes the whole file, so without this
+    /// each move takes longer than the last.
+    mutating func trimHistory() {
+        for (key, entry) in touched where entry.writes.count > 3 {
+            touched[key]?.writes = entry.writes.prefix(1) + entry.writes.suffix(2)
+        }
+    }
 }
 
 /// One trackedApplications Boolean Rebrab changed: previous and written values, compared exactly.
@@ -135,9 +145,11 @@ public struct Journal: Codable, Sendable, Equatable {
 
     /// Records one table write. Call before the write reaches the container, with the table as read
     /// immediately before it; the first call keeps that table as the snapshot. A key not in the snapshot, the
-    /// first time Rebrab moves it, records its nearest snapshot predecessor (among snapshot keys only).
+    /// first time Rebrab moves it, records its nearest snapshot predecessor (among snapshot keys only). Every entry's
+    /// history is trimmed first, so a key holds at most four writes.
     public mutating func recordTableWrite(before snapshot: PositionTable, changes: [PositionChange], writer: String? = nil, at: Date = Date()) {
         if table.original == nil { table.original = snapshot.raw }
+        table.trimHistory()
         let original = table.original ?? [:]
         let touched = Set(table.touched.keys).union(changes.map(\.key.rawValue))
         for change in changes {
@@ -155,8 +167,7 @@ public struct Journal: Codable, Sendable, Equatable {
                 }
                 table.touched[raw] = entry
             }
-            // A later edit owns this item. Keep the value history for Restore Original
-            // Layout, but drop the superseded presentation's copy of the table.
+            // A later edit owns this item. Drop the superseded presentation's copy of the table.
             if let last = table.touched[raw]?.writes.indices.last, table.touched[raw]?.writes[last].placement != nil {
                 table.touched[raw]?.writes[last].placement = nil
             }
