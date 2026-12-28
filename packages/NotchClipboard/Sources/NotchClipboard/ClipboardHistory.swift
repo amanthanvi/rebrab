@@ -40,6 +40,7 @@ final class ClipboardHistory {
     @ObservationIgnored var pendingRestore: PasteRestore?
     var restoreWarning = false
     private var expiry: Date?
+    @ObservationIgnored private var refreshRevision: UInt = 0
     private var timer: Task<Void, Never>?
     private var activeRead: Task<Void, Never>?
     private var backfill: Task<Void, Never>?
@@ -292,16 +293,28 @@ extension ClipboardHistory {
             guard let previous = request.previous, let current = result.baseline, current >= 0, current != previous,
                   let clip = result.clip else { return }
             let now = context.now
-            try await Task.detached(priority: .utility) { [store, settings] in
+            let revision = refreshRevision
+            let nextExpiry = try await Task.detached(priority: .utility) { [store, settings] in
                 try store.record(clip, app: result.app, now: now, settings: settings, permit: permit)
             }.value
-            if permit.current { process() }
+            if permit.current { didRecord(nextExpiry: nextExpiry, revision: revision) }
         } catch {
             if permit.current {
                 baseline = nil
                 report(error)
             }
         }
+    }
+
+    private func didRecord(nextExpiry: Date?, revision: UInt) {
+        // An edit can refresh history while the write is in flight. Never replace its deadline
+        // with one from an older transaction, or skip a refresh needed by the browser or OCR.
+        guard revision == refreshRevision, browser.owner == nil, !settings.images,
+              let nextExpiry, nextExpiry > context.now else {
+            process()
+            return
+        }
+        if available { expiry = nextExpiry }
     }
 
     private func completePoll(_ permit: ClipboardGate.Permit) {
@@ -316,6 +329,7 @@ extension ClipboardHistory {
     /// Only a visible browser keeps the decrypted index between operations.
     func process(after edit: ClipBrowser.Edit? = nil) {
         guard available else { return }
+        refreshRevision &+= 1
         do {
             let permit = gate.issue()
             let rows = try store.rows(now: context.now, settings: settings, permit: permit)

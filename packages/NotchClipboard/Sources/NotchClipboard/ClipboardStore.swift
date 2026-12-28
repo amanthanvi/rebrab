@@ -129,10 +129,12 @@ struct ClipboardStore: Sendable {
         }
     }
 
-    func record(_ clip: Clip, app: String?, now: Date, settings: ClipboardSettings, permit: ClipboardGate.Permit) throws {
+    /// Returns the next expiry when recording alone can set it. A missing date calls for a full refresh.
+    @discardableResult
+    func record(_ clip: Clip, app: String?, now: Date, settings: ClipboardSettings, permit: ClipboardGate.Permit) throws -> Date? {
         guard clip.valid else { throw ClipboardFailure.invalid }
         let encoded = try PropertyListEncoder().encode(clip)
-        try transact(permit: permit, create: true) { db in
+        return try transact(permit: permit, create: true) { db in
             var row = ClipRow(clip: clip, encoded: encoded, app: app, now: now, settings: settings)
             var rows = try db.load()
             if let duplicate = rows.firstIndex(where: { $0.digest == row.digest }) {
@@ -140,7 +142,11 @@ struct ClipboardStore: Sendable {
                 try db.remove(rows.remove(at: duplicate).id)
             }
             try db.insert(row, encoded: encoded)
-            try prune(db, rows: rows + [row], now: now, settings: settings)
+            let retained = try prune(db, rows: rows + [row], now: now, settings: settings)
+            // Only rows() reconciles an earlier retention policy, even for pinned copies.
+            let lifetime = TimeInterval(settings.retentionHours) * 3600
+            guard retained.allSatisfy({ $0.expires == $0.captured.addingTimeInterval(lifetime) }) else { return nil }
+            return retained.lazy.filter { !$0.pinned }.map(\.expires).min()
         }
     }
 
