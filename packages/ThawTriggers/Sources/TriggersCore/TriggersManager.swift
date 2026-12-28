@@ -54,6 +54,7 @@ public final class TriggersManager {
     @ObservationIgnored var engine: TriggerEngine?
     @ObservationIgnored private var sources: (any TriggerSources)?
     @ObservationIgnored private var needs = SourceNeeds()
+    @ObservationIgnored var clockLook = ClockLook()
     @ObservationIgnored private var wantsItems: (() -> Void)?
     @ObservationIgnored private var activeAppTriggers: Set<UUID> = []
     @ObservationIgnored var previewKinds: Set<TriggerSourceKind> = []
@@ -132,6 +133,7 @@ public final class TriggersManager {
         sources?.configure(SourceNeeds())
         sources = nil
         needs = SourceNeeds()
+        clockLook.forget()
         previewKinds = []
         statuses = [:]
         events = []
@@ -171,6 +173,7 @@ public final class TriggersManager {
 
     func stopSampling() {
         sources?.report = nil
+        clockLook.forget()
         if needs != SourceNeeds() {
             needs = SourceNeeds()
             sources?.configure(needs)
@@ -197,7 +200,8 @@ public final class TriggersManager {
         } else {
             engine.update(environment)
         }
-        reconfigureSources()
+        // A reading changes no trigger, so only the clock can change what they need.
+        if !clockLook.stillHolds(in: engine.environment) { reconfigureSources() }
     }
 
     func engineChanged() {
@@ -233,9 +237,7 @@ public final class TriggersManager {
         let wanted = SourceNeeds(
             kinds: localSources(enabled.reduce(into: previewKinds) { $0.formUnion($1.condition.sources) }),
             scripts: enabled.flatMap { $0.condition.scripts },
-            nextClockChange: enabled
-                .compactMap { $0.condition.nextClockChange(after: engine.environment.now, calendar: engine.environment.calendar) }
-                .min()
+            nextClockChange: clockLook.search(enabled, in: engine.environment)
         )
         guard wanted != needs else { return }
         needs = wanted
