@@ -2,9 +2,25 @@ name: CI
 
 on:
   pull_request:
+    # A change to documents or the site alone can't break the build, so it doesn't start the macOS runners. The files
+    # listed again are the ones a macOS step reads: one script test, and the change log the app bundles.
+    paths:
+      - "**"
+      - "!docs/**"
+      - "docs/MENUBAR_CONTROL_BOUNDARY.md"
+      - "!site/**"
+      - "!*.md"
+      - "CHANGELOG.md"
   push:
     branches:
       - main
+    paths: # the same list
+      - "**"
+      - "!docs/**"
+      - "docs/MENUBAR_CONTROL_BOUNDARY.md"
+      - "!site/**"
+      - "!*.md"
+      - "CHANGELOG.md"
   workflow_dispatch:
 
 permissions:
@@ -19,40 +35,6 @@ defaults:
     shell: bash
 
 jobs:
-  license:
-    name: License
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    steps:
-      - name: Check out source
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      - name: Check license
-        run: ./scripts/check-license.sh
-
-      - name: Test the license gate
-        run: bash scripts/tests/test-license-gate.sh
-
-      - name: Check the release website
-        run: |
-          python3 scripts/check-site.py --stage-worker "$RUNNER_TEMP/rebrab-site"
-          node --test scripts/site/worker.test.mjs
-
-      - name: Check notices and test the release tools
-        run: |
-          python3 scripts/check-bundled-notices.py
-          python3 scripts/check-localizations.py
-          python3 scripts/tests/test-localizations.py
-          python3 scripts/tests/test-bundled-notices.py
-          python3 scripts/tests/test-xcode-annotations.py
-          sh scripts/tests/test-package-selection.sh
-          python3 -B -m unittest discover -s scripts/release -p "test_*.py"
-
-      - name: Check the vendored MediaRemote adapter against its pin
-        run: sh scripts/check-mediaremote-adapter.sh --upstream
-
   build-and-test:
     name: ${{ matrix.name }}
     runs-on: xcode-27

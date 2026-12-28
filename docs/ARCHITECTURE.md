@@ -257,7 +257,7 @@ backdrop requests return no image, never an in-process SkyLight fallback.
 ## Build and release
 
 - Use Xcode to edit the project. `scripts/devrun.sh` builds, installs and launches Rebrab Dev from `/Applications`. It also stops an existing Rebrab Dev. Follow the live menu bar rules in [Development](DEVELOPMENT.md#build).
-- `.github/workflows/ci.yml` runs the license, vendored MediaRemote adapter pin, SwiftLint, build identity and string catalog checks, app unit tests and package tests.
+- `.github/workflows/ci.yml` runs the SwiftLint, build identity and string catalog checks, app unit tests and package tests, except for changes to documents and `site/` alone. `.github/workflows/license.yml` runs the license, website, notices, release tool and vendored MediaRemote adapter pin checks on every change.
 - [Release packaging](RELEASING.md) produces a Developer ID-signed, notarized disk image and source archives. Automatic checks are opt-in. Installation requires the user to replace the app.
 - The source of record is [amanthanvi/rebrab](https://github.com/amanthanvi/rebrab).
 
