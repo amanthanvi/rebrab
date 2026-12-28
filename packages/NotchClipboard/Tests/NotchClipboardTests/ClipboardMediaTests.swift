@@ -50,7 +50,7 @@ struct ClipboardMediaTests {
         #expect(try request.read(board).clip == nil)
     }
 
-    @Test func onDeviceImageAndRecognizedTextBackfill() throws {
+    @Test func onDeviceImageAndRecognizedTextBackfill() async throws {
         let fixture = Fixture()
         defer { fixture.remove() }
         let context = try #require(CGContext(
@@ -76,7 +76,7 @@ struct ClipboardMediaTests {
         #expect(try clip.export().first?["public.png"] != nil)
         if case let .image(bytes) = clip {
             #expect(ClipboardImage.preview(bytes, edge: 96)?.width == 96)
-            #expect(try ClipboardImage.recognize(bytes).isEmpty)
+            #expect(try await VisionQueue.run { try ClipboardImage.recognize(bytes) }.isEmpty)
         }
         let store = fixture.store
         let permit = fixture.gate.issue()
@@ -90,7 +90,7 @@ struct ClipboardMediaTests {
         #expect(try store.item(row.id, now: .now, permit: permit) == clip)
     }
 
-    @Test func recognizesRenderedWordsOnDevice() throws {
+    @Test func recognizesRenderedWordsOnDevice() async throws {
         let context = try #require(CGContext(
             data: nil, width: 960, height: 192, bitsPerComponent: 8, bytesPerRow: 0,
             space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
@@ -110,8 +110,10 @@ struct ClipboardMediaTests {
         let encoded = try #require(ClipboardImage.encode(png as Data))
         let gate = ClipboardGate { true }
         let permit = gate.issue()
-        #expect(try ClipboardImage.recognize(encoded, permit: permit).localizedCaseInsensitiveContains("garden"))
-        #expect(try ClipboardImage.read(image, software: true).localizedCaseInsensitiveContains("garden"))
+        let accurate = try await VisionQueue.run { try ClipboardImage.recognize(encoded, permit: permit) }
+        #expect(accurate.localizedCaseInsensitiveContains("garden"))
+        let software = try await VisionQueue.run { try ClipboardImage.read(image, software: true) }
+        #expect(software.localizedCaseInsensitiveContains("garden"))
         gate.invalidate()
         #expect(throws: ClipboardFailure.revoked) { try ClipboardImage.recognize(encoded, permit: permit) }
         #expect(throws: ClipboardFailure.invalid) { try ClipboardImage.recognize(Data()) }

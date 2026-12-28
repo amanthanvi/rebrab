@@ -18,7 +18,12 @@ enum ClipboardImage {
         guard data.count <= 32 * 1024 * 1024, let raster = preview(data, edge: 4096) else { return nil }
         let bytes = NSMutableData()
         guard let output = CGImageDestinationCreateWithData(bytes, UTType.heic.identifier as CFString, 1, nil) else { return nil }
-        let options = [kCGImageDestinationLossyCompressionQuality: 0.85] as CFDictionary
+        // For icon(ofStored:). It is made from the same pixels, sits inside
+        // the encrypted item and counts towards its size limits.
+        let options = [
+            kCGImageDestinationLossyCompressionQuality: 0.85,
+            kCGImageDestinationEmbedThumbnail: true,
+        ] as CFDictionary
         CGImageDestinationAddImage(output, raster, options)
         guard CGImageDestinationFinalize(output), bytes.length <= Clip.imageLimit else { return nil }
         return bytes as Data
@@ -34,6 +39,27 @@ enum ClipboardImage {
         ] as CFDictionary
         return CGImageSourceCreateThumbnailAtIndex(source, 0, options)
     }
+
+    /// The picture a history row shows. Only pass pictures encode(_:) made:
+    /// a thumbnail embedded by anyone else can show something other than
+    /// its picture. Anything encode(_:) wouldn't write is decoded in full.
+    static func icon(ofStored data: Data) -> CGImage? {
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil), CGImageSourceGetCount(source) == 1,
+              CGImageSourceGetType(source) as String? == UTType.heic.identifier,
+              let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+              // An embedded thumbnail draws see-through pixels black.
+              properties[kCGImagePropertyHasAlpha] as? Bool != true
+        else { return preview(data, edge: iconEdge) }
+        // Items stored before thumbnails were embedded decode in full.
+        let options = [
+            kCGImageSourceCreateThumbnailFromImageIfAbsent: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceThumbnailMaxPixelSize: iconEdge,
+        ] as CFDictionary
+        return CGImageSourceCreateThumbnailAtIndex(source, 0, options)
+    }
+
+    private static let iconEdge = 96
 
     /// An empty result marks an image as processed. A failed request must
     /// stay retryable, so only return an empty string after a successful scan.
