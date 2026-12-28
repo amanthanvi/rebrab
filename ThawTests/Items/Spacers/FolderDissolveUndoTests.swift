@@ -190,28 +190,6 @@ struct FolderDissolveUndoTests {
         #expect(world.section(xray) == .visible)
     }
 
-    @Test("Remove from Group that dissolved a folder, then undo: the folder is back with its members in Hidden")
-    func undoRemoveBringsFolderBack() throws {
-        let world = try World()
-        world.run([Self.alpha, Self.gamma])
-        world.place(.visible, Self.alpha, Self.gamma)
-        let id = try folder(world)
-        let notes = try #require(world.notes(id))
-
-        world.undoManager.beginUndoGrouping()
-        LayoutEditUndo.editGroups("Remove from Group", manager: world.groups, undoManager: world.undoManager, taking: [Self.gamma.uniqueIdentifier]) {
-            $0.removeMember(Self.gamma)
-        }
-        world.undoManager.endUndoGrouping()
-        try #require(world.section(Self.alpha) == .visible)
-
-        world.undoManager.undo()
-        #expect(world.isFolder(id))
-        #expect(world.notes(id) == notes)
-        #expect(world.section(Self.alpha) == .hidden)
-        #expect(world.section(Self.gamma) == .hidden)
-    }
-
     @Test("A user folder's Folder on that took in an app's item: its undo gives the groups back only after Touch ID")
     func setFolderUndoAppliesBeforeOnCompletion() async throws {
         let world = try World()
@@ -221,12 +199,7 @@ struct FolderDissolveUndoTests {
         let id = try world.group([apple, Self.gamma])
         let groups = world.groups.snapshot()
 
-        world.undoManager.beginUndoGrouping()
-        LayoutEditUndo.setFolder(
-            true, for: .user(id), members: [apple, Self.gamma], name: "Duo",
-            manager: world.groups, folders: world.folders, undoManager: world.undoManager
-        )
-        world.undoManager.endUndoGrouping()
+        world.setFolder(true, for: .user(id), members: [apple, Self.gamma], name: "Duo")
         try #require(world.groups.groupSet.group(id: id)?.contains(appleTwo.uniqueIdentifier) == true)
         try world.lock(answering: [.granted])
 

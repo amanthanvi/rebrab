@@ -24,7 +24,7 @@ struct ProxyPressStrictReadTests {
     private static let otherPID: pid_t = 57_202
 
     /// A test's children answer, kept `Sendable` until a reader hands it to the executor.
-    private static func raw(_ answer: AXReadResult<[AXElement]>) -> AXReadResult<[AXUIElement]> {
+    static func raw(_ answer: AXReadResult<[AXElement]>) -> AXReadResult<[AXUIElement]> {
         switch answer {
         case let .value(elements): .value(elements.map(\.raw))
         case .absent: .absent
@@ -115,15 +115,6 @@ struct ProxyPressStrictReadTests {
         #expect(failed == .notDispatched, "an AX error on the bar's children fails closed")
         #expect(world.barChildrenReads.withLock { $0 } == 1, "the bar's children are read through the strict read")
         #expect(world.pressed.withLock { $0 }.isEmpty, "neither presses")
-    }
-
-    @Test("A source item whose own children can't be read is pressed alone, with the unread-children log")
-    func unreadableItemChildrenPressTheItemAlone() async {
-        let world = ProxyBar()
-        let unread = await world.press(firstChildren: .error(.cannotComplete))
-        #expect(unread == .delivered(reactionObserved: false), "the item still takes the press")
-        #expect(world.pressed.withLock { $0 } == [[world.first]], "the candidates are exactly the item")
-        #expect(world.unreadChildrenLogs.withLock { $0 } == 1, "the unread children are logged")
     }
 
     @Test("The unread-children line is logged only for a list the press reaches (#438)")

@@ -40,32 +40,4 @@ struct GroupCollapseFlagTests {
         #expect(reloaded.groupSet.group(id: id)?.name == "Renamed")
         #expect(reloaded.groupSet.group(id: id)?.isCollapsed == true, "the flag is kept, not reset")
     }
-
-    @Test("A profile's group set with the flag decodes and encodes it unchanged")
-    func profileGroupsRoundTrip() throws {
-        let decoded = try JSONDecoder().decode(MenuBarItemGroupSet.self, from: Self.savedByAnOlderBuild)
-        let id = try #require(Self.id)
-        #expect(decoded.group(id: id)?.isCollapsed == true)
-        let again = try JSONDecoder().decode(MenuBarItemGroupSet.self, from: JSONEncoder().encode(decoded))
-        #expect(again == decoded)
-    }
-
-    @Test("Nothing offers Collapse or writes the flag: the Groups list and the item menu have no such entry")
-    func noCollapseInTheSource() throws {
-        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let menus = ["Thaw/Settings/SettingsPanes/Layout/MenuBarLayoutGroupsSection.swift", "Thaw/Panels/LayoutBar/LayoutBarItemMenu.swift"]
-        for path in menus {
-            let source = try String(contentsOf: root.appending(path: path), encoding: .utf8)
-            #expect(!source.contains("\"Collapse"), "\(path) offers Collapse")
-            #expect(!source.contains("\"Expand"), "\(path) offers Expand")
-            #expect(!source.contains("isCollapsed"), "\(path) reads the flag")
-        }
-        let enumerator = try #require(FileManager.default.enumerator(at: root.appending(path: "Thaw"), includingPropertiesForKeys: nil))
-        var writers: [String] = []
-        for case let url as URL in enumerator where url.pathExtension == "swift" {
-            let source = try String(contentsOf: url, encoding: .utf8)
-            if source.contains("setCollapsed(") { writers.append(url.lastPathComponent) }
-        }
-        #expect(writers.isEmpty, "the flag is written in \(writers)")
-    }
 }

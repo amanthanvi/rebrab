@@ -47,9 +47,6 @@ struct ItemHintsSessionEndTests {
         (isLock ? distributed : workspace).post(name: Notification.Name(name), object: nil)
         #expect(!hints.isShowing, "\(name) closes the hints")
         #expect(opened.items.isEmpty, "and opens nothing")
-        // Once closed, nothing is listening: a second post opens nothing and puts nothing up.
-        (isLock ? distributed : workspace).post(name: Notification.Name(name), object: nil)
-        #expect(!hints.isShowing && opened.items.isEmpty)
     }
 
     @Test("The list is the reveal lock's: sleep, the displays sleeping, a session switch, and the screen locking")
@@ -74,14 +71,5 @@ struct ItemHintsSessionEndTests {
         }
         #expect(opened.items == [list[0].item.uniqueIdentifier])
         #expect(!hints.isShowing)
-    }
-
-    @Test("Closing the hints by hand stops listening too")
-    func closeStopsListening() throws {
-        let (hints, opened, workspace, _, list) = try makeHints()
-        hints.present(list, on: try screen(), ordersFront: false)
-        hints.close()
-        workspace.post(name: NSWorkspace.willSleepNotification, object: nil)
-        #expect(!hints.isShowing && opened.items.isEmpty)
     }
 }

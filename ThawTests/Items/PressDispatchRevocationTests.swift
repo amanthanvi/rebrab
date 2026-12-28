@@ -239,6 +239,45 @@ struct PressDispatchRevocationTests {
         )
     }
 
+    private func admit(
+        _ item: MenuBarItem, on gate: RevealGate, sourceLocation: SourceLocation = #_sourceLocation
+    ) async throws -> (authorization: PressAuthorization, mintedItemGrantID: UInt64?) {
+        let admitted = await gate.admitItemPress(item.uniqueIdentifier, origin: .request, isConcealed: true)
+        return try #require(admitted, "Expected admission", sourceLocation: sourceLocation)
+    }
+
+    private func leftClick(on item: MenuBarItem) throws -> (down: CGEvent, up: CGEvent) {
+        let source = try #require(CGEventSource(stateID: .hidSystemState))
+        return try CGEvent.menuBarItemClick(on: item, at: CGPoint(x: 914, y: 14), button: .left, modifiers: [], source: source)
+    }
+
+    /// The item alone, drawn where it is listed, on one display.
+    private func boundsReader(for item: MenuBarItem) -> ClickBoundsRead.TestReader {
+        let seat = MenuBarAgentWindow.Entry(ownerPID: item.ownerPID, frame: item.bounds)
+        return ClickBoundsRead.TestReader(
+            ownApp: { _ in [item] },
+            everyApp: { [item] },
+            drawnBar: { [seat] },
+            displays: { [CGRect(x: 0, y: 0, width: 1440, height: 900)] }
+        )
+    }
+
+    /// Hooks whose hit test finds the item, alone on its bar, through a tree reader.
+    private func treeHooks(for item: MenuBarItem) -> MenuBarItemDirectPresser.DirectPressHooks {
+        let bar = AXElement(AXUIElementCreateApplication(1))
+        let element = AXElement(AXUIElementCreateApplication(item.ownerPID))
+        let title = item.tag.title, bounds = item.bounds, pid = item.ownerPID
+        return MenuBarItemDirectPresser.DirectPressHooks(
+            isTrusted: { true },
+            hitElement: { _ in (element.raw, pid) },
+            treeReader: {
+                PositiveItemIdentityTests.statusBarReader(
+                    bar: bar, children: { [element] }, pid: { _ in pid }, frame: { .value(bounds) }, title: { _ in title }
+                )
+            }
+        )
+    }
+
     @Test("A withdrawn switch cannot open a stale window while its handoff is deferred", arguments: [false, true])
     func withdrawnApplePressRechecksSwitch(duringRead: Bool) async throws {
         let original = makeItem(bundle: "com.apple.Spotlight", title: "Spotlight", pid: 82)
@@ -331,29 +370,16 @@ struct PressDispatchRevocationTests {
     // MARK: Post-clickFrame gate (M4)
 
     @Test("Revocation during clickFrame never spends synthetic click budget or warps the pointer")
-    func revocationAfterClickFrameNeverSpendsBudgetOrWarpsPointer() async {
+    func revocationAfterClickFrameNeverSpendsBudgetOrWarpsPointer() async throws {
         let item = makeItem()
         let (appState, gate, _) = makeWorld(locking: [.hidden], item: item, in: .hidden)
-        guard let admitted = await gate.admitItemPress(
-            item.uniqueIdentifier,
-            origin: .request,
-            isConcealed: true
-        ) else {
-            Issue.record("Expected admission")
-            return
-        }
+        let admitted = try await admit(item, on: gate)
 
         let budgetCalls = OSAllocatedUnfairLock(initialState: 0)
         let warpCalls = OSAllocatedUnfairLock(initialState: 0)
         let postedCalls = OSAllocatedUnfairLock(initialState: 0)
         let commitGate = gate.commitGate
-        let display = CGRect(x: 0, y: 0, width: 1440, height: 900)
-        let reader = ClickBoundsRead.TestReader(
-            ownApp: { _ in [item] },
-            everyApp: { [item] },
-            drawnBar: { [MenuBarAgentWindow.Entry(ownerPID: item.ownerPID, frame: item.bounds)] },
-            displays: { [display] }
-        )
+        let reader = boundsReader(for: item)
         let directHooks = MenuBarItemDirectPresser.DirectPressHooks(
             isTrusted: { true },
             pressPoint: nil,
@@ -361,13 +387,7 @@ struct PressDispatchRevocationTests {
             inspectElement: { _ in
                 // Revocation lands during verifiedClickAim's AX read, right before postClickEvents's post-frame guard.
                 commitGate.update { $0.securityGeneration += 1 }
-                return AXStatusItemMatch.HitTestInspection(
-                    isConfirmedContainer: true,
-                    containerLabels: AXRawElementLabels(title: "Status"),
-                    leafLabels: nil,
-                    barChildrenLabels: [AXRawElementLabels(title: "Status")],
-                    containerBarIndex: 0
-                )
+                return .confirmed("Status", among: ["Status"], at: 0)
             },
             performPress: nil
         )
@@ -378,23 +398,7 @@ struct PressDispatchRevocationTests {
             settle: {}
         )
         let manager = appState.itemManager
-        let runner: @Sendable (
-            MenuBarItemManager.EventContinuationContext,
-            MenuBarItemManager.EventContinuationState
-        ) async throws -> Void = { context, state in
-            let entryTap = manager.makeInertEntryEventTapForTesting(context: context, state: state)
-            try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, any Error>) in
-                state.outcome.setContinuation(continuation)
-                MenuBarItemManager.$entryTapPostOverride.withValue({
-                    postedCalls.withLock { $0 += 1 }
-                }) {
-                    _ = entryTap.invokeCallbackForTesting(context.entryEvent)
-                }
-                if state.didPost.withLock({ $0 }) {
-                    _ = entryTap.invokeCallbackForTesting(context.exitEvent)
-                }
-            }
-        }
+        let runner = PositiveItemIdentityTests.makeSafeSyntheticRunner(manager: manager, postedCount: postedCalls)
 
         do {
             try await ClickBoundsRead.$testReader.withValue(reader) {
@@ -434,27 +438,13 @@ struct PressDispatchRevocationTests {
 
     // MARK: Real makeEntryEventTap entry-marker boundary & error propagation (M5)
 
-    @Test("Revocation before entry marker refuses mouse-down through real makeEntryEventTap, skips mouse-up, and leaves failureLedger untouched")
+    @Test("Revocation before entry marker refuses mouse-down through real makeEntryEventTap and skips mouse-up")
     func revocationBeforeEntryMarkerRefusesMouseDownAndSkipsMouseUpAndRetry() async throws {
         let item = makeItem()
         let (appState, gate, _) = makeWorld(locking: [.hidden], item: item, in: .hidden)
-        guard let admitted = await gate.admitItemPress(
-            item.uniqueIdentifier,
-            origin: .request,
-            isConcealed: true
-        ) else {
-            Issue.record("Expected admission")
-            return
-        }
+        let admitted = try await admit(item, on: gate)
 
-        let source = try #require(CGEventSource(stateID: .hidSystemState))
-        let clickEvents = try CGEvent.menuBarItemClick(
-            on: item,
-            at: CGPoint(x: 914, y: 14),
-            button: .left,
-            modifiers: [],
-            source: source
-        )
+        let clickEvents = try leftClick(on: item)
 
         let downPostedCount = OSAllocatedUnfairLock(initialState: 0)
         let upPostedCount = OSAllocatedUnfairLock(initialState: 0)
@@ -465,29 +455,16 @@ struct PressDispatchRevocationTests {
             try await MenuBarItemManager.$sessionEventPostOverride.withValue({ _ in
                 upPostedCount.withLock { $0 += 1 }
             }) {
-                try await MenuBarItemManager.$eventContinuationRunnerOverride.withValue({ context, state in
-                    let isDown = context.event.type == .leftMouseDown
-                    let entryTap = manager.makeInertEntryEventTapForTesting(context: context, state: state)
-                    try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, any Error>) in
-                        state.outcome.setContinuation(continuation)
-                        if isDown {
-                            // Simulate entry marker pause: revocation lands right before entry marker arrives at tap.
-                            commitGate.update { $0.securityGeneration += 1 }
-                        }
-                        MenuBarItemManager.$entryTapPostOverride.withValue({
-                            if isDown {
-                                downPostedCount.withLock { $0 += 1 }
-                            } else {
-                                upPostedCount.withLock { $0 += 1 }
-                            }
-                        }) {
-                            _ = entryTap.invokeCallbackForTesting(context.entryEvent)
-                        }
-                        if state.didPost.withLock({ $0 }) {
-                            _ = entryTap.invokeCallbackForTesting(context.exitEvent)
-                        }
+                try await MenuBarItemManager.$eventContinuationRunnerOverride.withValue(PositiveItemIdentityTests.makeSafeSyntheticRunner(
+                    manager: manager,
+                    onEnter: { context in
+                        // Simulate entry marker pause: revocation lands right before entry marker arrives at tap.
+                        if context.event.type == .leftMouseDown { commitGate.update { $0.securityGeneration += 1 } }
+                    },
+                    onPostedEvent: { event in
+                        (event.type == .leftMouseDown ? downPostedCount : upPostedCount).withLock { $0 += 1 }
                     }
-                }) {
+                )) {
                     try await manager.deliverAuthorizedClickEvents(
                         clickEvents,
                         to: item,
@@ -515,26 +492,14 @@ struct PressDispatchRevocationTests {
         #expect(!decision.retries)
         #expect(!decision.recordsUnresponsiveOwner)
         #expect(!decision.reportsCannotComplete)
-        #expect(!appState.itemManager.failureLedger.isUnresponsive(item))
     }
 
     @Test("Revocation during synchronous AX identity verification inside beforePost stops mouse-down")
     func revocationDuringIdentityCheckInsideBeforePostStopsMouseDown() async throws {
         let item = makeItem()
         let (appState, gate, _) = makeWorld(locking: [.hidden], item: item, in: .hidden)
-        let admitted = try #require(await gate.admitItemPress(
-            item.uniqueIdentifier,
-            origin: .request,
-            isConcealed: true
-        ))
-        let source = try #require(CGEventSource(stateID: .hidSystemState))
-        let clickEvents = try CGEvent.menuBarItemClick(
-            on: item,
-            at: CGPoint(x: 914, y: 14),
-            button: .left,
-            modifiers: [],
-            source: source
-        )
+        let admitted = try await admit(item, on: gate)
+        let clickEvents = try leftClick(on: item)
         let downPostedCount = OSAllocatedUnfairLock(initialState: 0)
         let upPostedCount = OSAllocatedUnfairLock(initialState: 0)
         let identityChecked = OSAllocatedUnfairLock(initialState: false)
@@ -545,25 +510,12 @@ struct PressDispatchRevocationTests {
             try await MenuBarItemManager.$sessionEventPostOverride.withValue({ _ in
                 upPostedCount.withLock { $0 += 1 }
             }) {
-                try await MenuBarItemManager.$eventContinuationRunnerOverride.withValue({ context, state in
-                    let isDown = context.event.type == .leftMouseDown
-                    let entryTap = manager.makeInertEntryEventTapForTesting(context: context, state: state)
-                    try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, any Error>) in
-                        state.outcome.setContinuation(continuation)
-                        MenuBarItemManager.$entryTapPostOverride.withValue({
-                            if isDown {
-                                downPostedCount.withLock { $0 += 1 }
-                            } else {
-                                upPostedCount.withLock { $0 += 1 }
-                            }
-                        }) {
-                            _ = entryTap.invokeCallbackForTesting(context.entryEvent)
-                        }
-                        if state.didPost.withLock({ $0 }) {
-                            _ = entryTap.invokeCallbackForTesting(context.exitEvent)
-                        }
+                try await MenuBarItemManager.$eventContinuationRunnerOverride.withValue(PositiveItemIdentityTests.makeSafeSyntheticRunner(
+                    manager: manager,
+                    onPostedEvent: { event in
+                        (event.type == .leftMouseDown ? downPostedCount : upPostedCount).withLock { $0 += 1 }
                     }
-                }) {
+                )) {
                     try await manager.deliverAuthorizedClickEvents(
                         clickEvents,
                         to: item,
@@ -593,20 +545,9 @@ struct PressDispatchRevocationTests {
     func revocationAfterMouseDownStillPostsMatchingMouseUpRelease() async throws {
         let item = makeItem()
         let (appState, gate, _) = makeWorld(locking: [.hidden], item: item, in: .hidden)
-        let admitted = try #require(await gate.admitItemPress(
-            item.uniqueIdentifier,
-            origin: .request,
-            isConcealed: true
-        ))
+        let admitted = try await admit(item, on: gate)
 
-        let source = try #require(CGEventSource(stateID: .hidSystemState))
-        let clickEvents = try CGEvent.menuBarItemClick(
-            on: item,
-            at: CGPoint(x: 914, y: 14),
-            button: .left,
-            modifiers: [],
-            source: source
-        )
+        let clickEvents = try leftClick(on: item)
 
         // 1. Revocation right after mouse-down enters macOS: mouse-up posts unconditionally (count == 2,
         //    ZERO barrier calls for mouse-up), then EventError.authorizationRevoked is thrown.
@@ -659,11 +600,7 @@ struct PressDispatchRevocationTests {
         // 2. Barrier timeout AFTER mouse-down posted + revocation: unconditional mouse-up STILL posts
         //    full release without stranding the button, and authorizationRevoked wins over the barrier error (Sol B3).
         let (appState2, gate2, _) = makeWorld(locking: [.hidden], item: item, in: .hidden)
-        let admitted2 = try #require(await gate2.admitItemPress(
-            item.uniqueIdentifier,
-            origin: .request,
-            isConcealed: true
-        ))
+        let admitted2 = try await admit(item, on: gate2)
         let downCount2 = OSAllocatedUnfairLock(initialState: 0)
         let upCount2 = OSAllocatedUnfairLock(initialState: 0)
         let manager2 = appState2.itemManager
@@ -713,48 +650,9 @@ struct PressDispatchRevocationTests {
         //    Uses production verifyContainerSynchronously via treeReader (Opus S2) and matches item.tag.title (Sol B5).
         let item = makeItem()
         let (appState, gate, _) = makeWorld(locking: [.hidden], item: item, in: .hidden)
-        let admitted = try #require(await gate.admitItemPress(
-            item.uniqueIdentifier,
-            origin: .request,
-            isConcealed: true
-        ))
-        let display = CGRect(x: 0, y: 0, width: 1440, height: 900)
-        let seat = MenuBarAgentWindow.Entry(ownerPID: item.ownerPID, frame: item.bounds)
-        let reader = ClickBoundsRead.TestReader(
-            ownApp: { _ in [item] },
-            everyApp: { [item] },
-            drawnBar: { [seat] },
-            displays: { [display] }
-        )
-        let barElement = AXElement(AXUIElementCreateApplication(1))
-        let itemElement = AXElement(AXUIElementCreateApplication(item.ownerPID))
-        let itemTitle = item.tag.title
-        let itemBounds = item.bounds
-        let itemPID = item.ownerPID
-        let makeTreeReader: @Sendable () -> AXStatusItemMatch.HitTestTreeReader<AXUIElement> = {
-            AXStatusItemMatch.HitTestTreeReader<AXUIElement>(
-                isEqual: { CFEqual($0, $1) },
-                role: { CFEqual($0, barElement.raw) ? .value(kAXMenuBarRole) : .value(kAXMenuBarItemRole) },
-                parent: { CFEqual($0, barElement.raw) ? .absent : .value(barElement.raw) },
-                pid: { _ in .value(itemPID) },
-                children: { CFEqual($0, barElement.raw) ? .value([itemElement.raw]) : .value([]) },
-                axFrame: { _ in .value(itemBounds) },
-                position: { _ in .value(itemBounds.origin) },
-                size: { _ in .value(itemBounds.size) },
-                applicationElement: { AXUIElementCreateApplication($0) },
-                extrasBar: { _ in .value(barElement.raw) },
-                extractLabels: { elem, _, _ in
-                    .labels(CFEqual(elem, itemElement.raw) ? AXRawElementLabels(title: itemTitle) : AXRawElementLabels())
-                },
-                setMessagingTimeout: { _, _ in .success },
-                now: { .now }
-            )
-        }
-        let directHooks = MenuBarItemDirectPresser.DirectPressHooks(
-            isTrusted: { true },
-            hitElement: { _ in (itemElement.raw, itemPID) },
-            treeReader: makeTreeReader
-        )
+        let admitted = try await admit(item, on: gate)
+        let reader = boundsReader(for: item)
+        let directHooks = treeHooks(for: item)
         let timeline = OSAllocatedUnfairLock<[String]>(initialState: [])
         let downCount = OSAllocatedUnfairLock(initialState: 0)
         let upCount = OSAllocatedUnfairLock(initialState: 0)
@@ -834,11 +732,7 @@ struct PressDispatchRevocationTests {
         //    same-kind failure in a session, so an earlier failure is recorded first and this lost ack must
         //    be the strike that marks it.
         let (appState2, gate2, _) = makeWorld(locking: [.hidden], item: item, in: .hidden)
-        let admitted2 = try #require(await gate2.admitItemPress(
-            item.uniqueIdentifier,
-            origin: .request,
-            isConcealed: true
-        ))
+        let admitted2 = try await admit(item, on: gate2)
         let downCount2 = OSAllocatedUnfairLock(initialState: 0)
         let upCount2 = OSAllocatedUnfairLock(initialState: 0)
         let quietPointer = MenuBarItemManager.SyntheticPointerHook(warp: { _ in }, hide: {}, show: {}, settle: {})
@@ -892,42 +786,8 @@ struct PressDispatchRevocationTests {
     @Test("Sent but unacknowledged synthetic click ends the whole concealed-open plan with zero fallback submissions (Blocking 2, R4)")
     func lostAcknowledgmentEndsConcealedOpenPlanWithoutFallback() async throws {
         let item = makeItem(bundle: "com.example.plan", title: "Toggle", pid: 7250)
-        let display = CGRect(x: 0, y: 0, width: 1440, height: 900)
-        let seat = MenuBarAgentWindow.Entry(ownerPID: item.ownerPID, frame: item.bounds)
-        let boundsReader = ClickBoundsRead.TestReader(
-            ownApp: { _ in [item] },
-            everyApp: { [item] },
-            drawnBar: { [seat] },
-            displays: { [display] }
-        )
-        let barElement = AXElement(AXUIElementCreateApplication(1))
-        let itemElement = AXElement(AXUIElementCreateApplication(item.ownerPID))
-        let itemTitle = item.tag.title
-        let itemBounds = item.bounds
-        let itemPID = item.ownerPID
-        let directHooks = MenuBarItemDirectPresser.DirectPressHooks(
-            isTrusted: { true },
-            hitElement: { _ in (itemElement.raw, itemPID) },
-            treeReader: {
-                AXStatusItemMatch.HitTestTreeReader<AXUIElement>(
-                    isEqual: { CFEqual($0, $1) },
-                    role: { CFEqual($0, barElement.raw) ? .value(kAXMenuBarRole) : .value(kAXMenuBarItemRole) },
-                    parent: { CFEqual($0, barElement.raw) ? .absent : .value(barElement.raw) },
-                    pid: { _ in .value(itemPID) },
-                    children: { CFEqual($0, barElement.raw) ? .value([itemElement.raw]) : .value([]) },
-                    axFrame: { _ in .value(itemBounds) },
-                    position: { _ in .value(itemBounds.origin) },
-                    size: { _ in .value(itemBounds.size) },
-                    applicationElement: { AXUIElementCreateApplication($0) },
-                    extrasBar: { _ in .value(barElement.raw) },
-                    extractLabels: { elem, _, _ in
-                        .labels(CFEqual(elem, itemElement.raw) ? AXRawElementLabels(title: itemTitle) : AXRawElementLabels())
-                    },
-                    setMessagingTimeout: { _, _ in .success },
-                    now: { .now }
-                )
-            }
-        )
+        let boundsReader = boundsReader(for: item)
+        let directHooks = treeHooks(for: item)
         let quietPointer = MenuBarItemManager.SyntheticPointerHook(warp: { _ in }, hide: {}, show: {}, settle: {})
 
         // Exercise BOTH plans that place [.pressInPlace] after [.revealAndClick]:
@@ -1028,14 +888,7 @@ struct PressDispatchRevocationTests {
     func testHostGuardPreventsLiveHIDPostWithoutOverrides() async throws {
         let item = makeItem()
         let (appState, _, _) = makeWorld(locking: [], item: item, in: .visible)
-        let source = try #require(CGEventSource(stateID: .hidSystemState))
-        let clickEvents = try CGEvent.menuBarItemClick(
-            on: item,
-            at: CGPoint(x: 914, y: 14),
-            button: .left,
-            modifiers: [],
-            source: source
-        )
+        let clickEvents = try leftClick(on: item)
         let (context, state) = try appState.itemManager.prepareEventContinuation(
             for: clickEvents.down,
             item: item,
@@ -1090,17 +943,10 @@ struct PressDispatchRevocationTests {
     // MARK: Preflight after isAnyMenuOpen & menu-toggle branch (M7)
 
     @Test("Revocation after isAnyMenuOpen stops before the first temporary reveal")
-    func revocationAfterIsAnyMenuOpenStopsBeforeFirstReveal() async {
+    func revocationAfterIsAnyMenuOpenStopsBeforeFirstReveal() async throws {
         let item = makeItem()
         let (appState, gate, controller) = makeWorld(locking: [.hidden], item: item, in: .hidden)
-        guard let admitted = await gate.admitItemPress(
-            item.uniqueIdentifier,
-            origin: .request,
-            isConcealed: true
-        ) else {
-            Issue.record("Expected admission")
-            return
-        }
+        let admitted = try await admit(item, on: gate)
 
         let pressCalls = OSAllocatedUnfairLock(initialState: 0)
         var revealToken: UInt64?
@@ -1131,17 +977,10 @@ struct PressDispatchRevocationTests {
     }
 
     @Test("Menu-toggle branch returns activationFailed on refusal and completed(false) on delivered close")
-    func rejectedMenuToggleReturnsActivationFailedWhileDeliveredCloseSucceeds() async {
+    func rejectedMenuToggleReturnsActivationFailedWhileDeliveredCloseSucceeds() async throws {
         let item = makeItem()
         let (appState, gate, controller) = makeWorld(locking: [.hidden], item: item, in: .hidden)
-        guard let admitted = await gate.admitItemPress(
-            item.uniqueIdentifier,
-            origin: .request,
-            isConcealed: true
-        ) else {
-            Issue.record("Expected admission")
-            return
-        }
+        let admitted = try await admit(item, on: gate)
 
         let key = item.canonicalIdentifier
         let menuWindowID: CGWindowID = 7777

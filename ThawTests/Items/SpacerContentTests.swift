@@ -117,30 +117,19 @@ struct SpacerContentTests {
     }
 
     /// The pixels the image draws with any alpha, in a bitmap of its own size.
-    /// Pixels drawn in a colour, not a grey: an emoji's.
-    private static func colouredPixels(_ image: NSImage) throws -> Int {
-        let width = Int(image.size.width), height = Int(image.size.height)
-        let rep = try #require(NSBitmapImageRep(
-            bitmapDataPlanes: nil, pixelsWide: width, pixelsHigh: height, bitsPerSample: 8, samplesPerPixel: 4,
-            hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0
-        ))
-        NSGraphicsContext.saveGraphicsState()
-        NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
-        image.draw(in: CGRect(x: 0, y: 0, width: width, height: height))
-        NSGraphicsContext.restoreGraphicsState()
-        var count = 0
-        for x in 0 ..< width {
-            for y in 0 ..< height {
-                guard let c = rep.colorAt(x: x, y: y), c.alphaComponent > 0.5 else { continue }
-                if max(c.redComponent, c.greenComponent, c.blueComponent) - min(c.redComponent, c.greenComponent, c.blueComponent) > 0.2 {
-                    count += 1
-                }
-            }
-        }
-        return count
+    private static func inkedPixels(_ image: NSImage) throws -> Int {
+        try pixels(image) { $0.alphaComponent > 0.05 }
     }
 
-    private static func inkedPixels(_ image: NSImage) throws -> Int {
+    /// Pixels drawn in a colour, not a grey: an emoji's.
+    private static func colouredPixels(_ image: NSImage) throws -> Int {
+        try pixels(image) { c in
+            c.alphaComponent > 0.5
+                && max(c.redComponent, c.greenComponent, c.blueComponent) - min(c.redComponent, c.greenComponent, c.blueComponent) > 0.2
+        }
+    }
+
+    private static func pixels(_ image: NSImage, where matches: (NSColor) -> Bool) throws -> Int {
         let width = Int(image.size.width), height = Int(image.size.height)
         let rep = try #require(NSBitmapImageRep(
             bitmapDataPlanes: nil, pixelsWide: width, pixelsHigh: height, bitsPerSample: 8, samplesPerPixel: 4,
@@ -152,7 +141,7 @@ struct SpacerContentTests {
         NSGraphicsContext.restoreGraphicsState()
         var count = 0
         for x in 0 ..< width {
-            for y in 0 ..< height where (rep.colorAt(x: x, y: y)?.alphaComponent ?? 0) > 0.05 {
+            for y in 0 ..< height where rep.colorAt(x: x, y: y).map(matches) == true {
                 count += 1
             }
         }

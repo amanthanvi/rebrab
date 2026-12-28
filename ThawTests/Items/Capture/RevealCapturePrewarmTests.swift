@@ -34,6 +34,7 @@ struct RevealCapturePrewarmTests {
         var retakeLedger: GlyphRetakeLedger?
         /// What the host's list left out, as a host's prewarm answers (#499).
         var leftOut = false
+        var hasLockedSections = false
 
         var forgotten: [Set<MenuBarItemTag>] = []
         var captured: [(items: [MenuBarItemTag], displayID: CGDirectDisplayID)] = []
@@ -64,6 +65,7 @@ struct RevealCapturePrewarmTests {
                 },
                 save: { self.saves += 1 },
                 retakeLedger: retakeLedger,
+                hasLockedSections: { self.hasLockedSections },
                 hasLeftOutItems: { self.leftOut }
             )
         }
@@ -404,13 +406,16 @@ struct RevealCapturePrewarmTests {
         world.images[good.tag] = try Self.glyph(pixelWidth: 40, inset: 6)
         world.images[clipped.tag] = try Self.glyph(pixelWidth: 40)
         world.newPictures = [clipped.tag]
+        world.hasLockedSections = true
 
         await world.run([.hidden])
         #expect(world.captured.isEmpty, "An icon that draws to its edge must not be revealed on every open")
 
         let result = await world.prewarm().captureHiddenItems(retakingAll: false)
         #expect(world.captured.map(\.items) == [[clipped.tag]])
-        #expect(result?.tallied == HiddenItemCaptureResult(captured: 1, total: 1, missing: [], kept: 1))
+        var expected = HiddenItemCaptureResult(captured: 1, total: 1, missing: [], kept: 1)
+        expected.hasLockedSections = true
+        #expect(result?.tallied == expected, "the result says a section was locked")
     }
 
     @Test("Capture Hidden Items reports nothing when no capture can run")

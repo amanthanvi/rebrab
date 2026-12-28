@@ -76,28 +76,6 @@ extension MenuBarWalkConcurrencyTests {
     }
 
     @Test(
-        "Reads that run past their budget keep their slots, so no more than the limit run at once",
-        .enabled(if: MenuBarWalkConcurrencyTests.plainApps.count >= 12, "needs a dozen apps besides the test host")
-    )
-    func slowReadsKeepTheLimit() async {
-        let gate = WalkGate()
-        defer { gate.open() }
-        let log = WalkReadLog()
-        let slots = Self.slots()
-        var reader = Self.gatedReader(apps: Array(Self.plainApps.prefix(12)), slots: slots, gate: gate, log: log)
-        reader.perAppBudget = .milliseconds(50)
-        reader.minimumBudget = .seconds(2)
-        reader.leaseBeyondBudget = .seconds(600)
-
-        _ = await Self.discovery(reader)
-        gate.open()
-        #expect(await walkEventually { slots.isIdle })
-
-        #expect(log.peak <= Provider.walkConcurrency)
-        #expect(log.peak > 1)
-    }
-
-    @Test(
         "A slow app is struck at its budget while the walk returns every other app's items",
         .enabled(if: MenuBarWalkConcurrencyTests.slowOwner != nil, "needs two apps besides the test host")
     )

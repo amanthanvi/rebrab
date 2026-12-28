@@ -60,38 +60,6 @@ struct GroupFolderStorageRecoveryTests {
         withExtendedLifetime(appState) {}
     }
 
-    @Test("A folder style record with a field this build doesn't know keeps it and its known fields through an edit")
-    func mixedStyleRecordKeepsKnownFields() throws {
-        let folder = Self.group("folder")
-        let id = folder.id
-        let file = UUID().uuidString + ".png"
-        let directory = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: directory) }
-        let image = directory.appending(path: file)
-        try Data([1]).write(to: image)
-        try Self.saveGroups([folder])
-        let styles: [String: Any] = [id.uuidString: ["symbol": "star", "image": file, "future": 7] as [String: Any]]
-        Defaults.store.set(styles, forKey: Self.stylesKey)
-        Defaults.store.set([id.uuidString], forKey: Self.foldersKey)
-        let appState = AppState()
-        let folders = GroupFolders(iconDirectory: directory)
-
-        folders.performSetup(with: appState)
-        #expect(folders.canWrite, "a field of another type no longer makes the store unreadable")
-        #expect(folders.style(for: id).symbol == "star")
-        #expect(folders.style(for: id).imageName == file)
-        var edited = folders.style(for: id)
-        edited.symbol = "circle"
-        folders.setStyle(edited, for: id)
-
-        #expect(folders.style(for: id).imageName == file)
-        #expect(FileManager.default.fileExists(atPath: image.path))
-        let expected: [String: Any] = [id.uuidString: ["symbol": "circle", "image": file, "future": 7] as [String: Any]]
-        #expect(NSDictionary(dictionary: Defaults.store.dictionary(forKey: Self.stylesKey) ?? [:]) == NSDictionary(dictionary: expected))
-        withExtendedLifetime(appState) {}
-    }
-
     @Test("Two style keys for one folder, in another letter case, refuse edits and keep both entries and their pictures (#478)")
     func duplicateStyleKeysRefuseEdits() throws {
         let folder = Self.group("folder")

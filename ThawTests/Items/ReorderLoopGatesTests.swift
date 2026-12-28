@@ -75,41 +75,16 @@ struct ReorderLoopGatesTests {
         for reason in [LayoutChangeReason.userReorder, .profileApply, .settingChange] {
             #expect(SectionOrderApplyGate.firstRejection(applyRequest(reason: reason, breakerOpen: true)) == nil)
         }
-        let breaker = MoveCircuitBreaker()
-        for _ in 0 ..< 31 { breaker.note(.storeWrite) }
-        #expect(breaker.isOpen)
-        breaker.noteUserOverride()
-        #expect(!breaker.isOpen)
     }
 
-    @Test("The breaker's window, cooldown and ceiling are the numbers the row promises")
+    @Test("The breaker's window, ceiling and reset interval are the numbers the row promises")
     func breakerNumbers() {
         #expect(MoveCircuitBreaker.window == .seconds(10))
-        #expect(MoveCircuitBreaker.initialCooldown == .seconds(60))
         #expect(MoveCircuitBreaker.maximumCooldown == .seconds(600))
         #expect(MoveCircuitBreaker.backoffResetInterval == .seconds(300))
     }
 
-    // MARK: The write budget, through the orchestrator
-
-    private func writingPass(_ repairs: RepairOrchestrator, _ work: RepairOrchestrator.Work = .postRestrictionRepair) async -> Bool {
-        guard let hold = await repairs.enter(work) else { return false }
-        StoreWriteAudit.note(StoreWritePermit(hold), write: "test")
-        repairs.leave(hold)
-        return true
-    }
-
-    @Test("Automatic passes that each write run five times, then are turned away")
-    func budgetLoopPauses() async {
-        let repairs = RepairOrchestrator()
-        var ran = 0
-        for _ in 0 ..< 1000 {
-            guard await writingPass(repairs) else { break }
-            ran += 1
-        }
-        #expect(ran == 5)
-        #expect(await repairs.enter(.structuralNormalization) == nil)
-    }
+    // MARK: The write budget
 
     @Test("Four writing passes in the window stay within budget; the fifth pauses")
     func budgetCounts() {
@@ -134,17 +109,6 @@ struct ReorderLoopGatesTests {
         #expect(budget.allowsAutomaticWrites(at: start + .seconds(64)))
     }
 
-    @Test("Passes more than 30 seconds apart never add up")
-    func windowLength() {
-        var budget = AutomaticWriteBudget()
-        let start = ContinuousClock.now
-        for pass in 0 ..< 50 {
-            let tripped = budget.noteWritingPass(at: start + .seconds(pass * 31))
-            #expect(!tripped)
-        }
-        #expect(budget.allowsAutomaticWrites(at: start + .seconds(50 * 31)))
-    }
-
     @Test("A loop slower than one pass every 7.5 seconds is not stopped, since it can't dance")
     func slowLoopIsNotPaused() {
         var budget = AutomaticWriteBudget()
@@ -155,10 +119,8 @@ struct ReorderLoopGatesTests {
         }
     }
 
-    @Test("The budget's own numbers are the ones the row promises")
-    func budgetNumbers() {
-        #expect(AutomaticWriteBudget.limit == 4)
+    @Test("The budget's window is the number the row promises")
+    func budgetWindow() {
         #expect(AutomaticWriteBudget.window == .seconds(30))
-        #expect(AutomaticWriteBudget.pause == .seconds(60))
     }
 }

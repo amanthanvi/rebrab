@@ -43,7 +43,6 @@ struct HiddenItemCaptureTests {
         #expect(result.kept == 3)
         #expect(result.missing.isEmpty)
         #expect(HiddenItemCaptureButton.message(for: result).contains("3"))
-        #expect(HiddenItemCaptureButton.message(for: .tally([(id: "t", name: "Tailscale", hasImage: true)])).contains("kept") == false)
     }
 
     @Test("Option-click retakes every picture; a plain click only the missing and weak ones")

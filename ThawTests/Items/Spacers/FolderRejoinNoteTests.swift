@@ -35,19 +35,6 @@ struct FolderRejoinNoteTests {
     private static let apple = World.item("Apple", "A1")
     private static let appleTwo = World.item("Apple", "A2")
 
-    /// items, from before, made a folder: in Hidden now.
-    private func folder(_ world: World, _ items: [MenuBarItem], before: MenuBarSectionName = .visible) throws -> UUID {
-        for item in items {
-            world.place(before, item)
-        }
-        let id = try world.group(items)
-        world.folder(id, true)
-        for item in items {
-            try #require(world.section(item) == .hidden)
-        }
-        return id
-    }
-
     /// The base: G = {A, X, Y}, A from aBefore, X and Y from Visible.
     private func base(_ world: World, aBefore: MenuBarSectionName = .visible) throws -> UUID {
         world.place(aBefore, Self.alpha)
@@ -56,13 +43,6 @@ struct FolderRejoinNoteTests {
         world.folder(id, true)
         try #require(world.section(Self.alpha) == .hidden)
         return id
-    }
-
-    /// Layout's Add to, as the selection, the item menu, the item editor and the Groups tab's drop run it.
-    private func add(_ world: World, _ items: [MenuBarItem], to target: UUID, in section: [MenuBarItem]) throws {
-        let grouping = LayoutSelectionGrouping(items: items, sectionItems: section, manager: world.groups, undoManager: world.undoManager, folders: world.folders, screen: .open)
-        let resolved = try #require(grouping.joinableGroups.first { $0.origin == .user(target) })
-        grouping.add(to: resolved)
     }
 
     /// Layout's Remove from Group, as the item menu runs it.
@@ -78,35 +58,25 @@ struct FolderRejoinNoteTests {
 
     // MARK: The rejoin
 
-    @Test("The issue's case: removed, then added again, A gets a fresh note, and Folder off leaves it in Hidden")
-    func rejoin() throws {
+    @Test("The issue's case: removed, then added again, moved out and back in between or not, A gets a fresh note, and Folder off leaves it in Hidden",
+          arguments: [false, true])
+    func rejoin(movedOutAndBack: Bool) throws {
         let world = try World()
         world.run([Self.alpha, Self.xray, Self.yankee])
         let id = try base(world)
         remove(world, Self.alpha)
         try #require(note(world, id, Self.alpha) == Note(before: .visible, placed: .hidden), "a removal keeps the note")
+        if movedOutAndBack {
+            world.place(.visible, Self.alpha)
+            world.place(.hidden, Self.alpha)
+        }
 
-        try add(world, [Self.alpha], to: id, in: [Self.alpha, Self.xray, Self.yankee])
+        try world.add([Self.alpha], to: id, in: [Self.alpha, Self.xray, Self.yankee])
         #expect(note(world, id, Self.alpha) == Note(before: .hidden, placed: .hidden))
         world.folder(id, false)
         #expect(world.section(Self.alpha) == .hidden, "where the user had it at the rejoin")
         #expect(world.section(Self.xray) == .visible)
         #expect(world.section(Self.yankee) == .visible)
-    }
-
-    @Test("Moved out and back between the removal and the Add (Hidden, Visible, Hidden): still a fresh note")
-    func rejoinAfterOutAndBack() throws {
-        let world = try World()
-        world.run([Self.alpha, Self.xray, Self.yankee])
-        let id = try base(world)
-        remove(world, Self.alpha)
-        world.place(.visible, Self.alpha)
-        world.place(.hidden, Self.alpha)
-
-        try add(world, [Self.alpha], to: id, in: [Self.alpha, Self.xray, Self.yankee])
-        #expect(note(world, id, Self.alpha) == Note(before: .hidden, placed: .hidden))
-        world.folder(id, false)
-        #expect(world.section(Self.alpha) == .hidden, "the stale note would have sent it to Visible")
     }
 
     @Test("The undo of Remove from Group continues the membership: the note stays, and Folder off sends A to Visible")
@@ -134,13 +104,13 @@ struct FolderRejoinNoteTests {
         remove(world, Self.alpha)
         world.place(.visible, Self.alpha)
         // F = {A, Z, W} keeps members when A goes (route's direct branch); F = {A, Z} dissolves (grant).
-        let source = try folder(world, dissolvingF ? [Self.alpha, Self.zulu] : [Self.alpha, Self.zulu, Self.whiskey])
+        let source = try world.folder(dissolvingF ? [Self.alpha, Self.zulu] : [Self.alpha, Self.zulu, Self.whiskey])
         try #require(note(world, source, Self.alpha) == Note(before: .visible, placed: .hidden))
         if dissolvingF {
             try world.lock(answering: [.granted])
         }
 
-        try add(world, [Self.alpha], to: id, in: [Self.alpha, Self.xray, Self.yankee, Self.zulu, Self.whiskey])
+        try world.add([Self.alpha], to: id, in: [Self.alpha, Self.xray, Self.yankee, Self.zulu, Self.whiskey])
         await world.settle { world.groups.groupSet.group(id: id)?.contains(Self.alpha.uniqueIdentifier) == true }
         await world.settle()
         #expect(world.isFolder(source) == !dissolvingF)
@@ -160,7 +130,7 @@ struct FolderRejoinNoteTests {
         // The user moves A, and G's other members, to Always Hidden: A is no longer where F placed it.
         world.place(.alwaysHidden, Self.alpha, Self.xray, Self.yankee)
 
-        try add(world, [Self.alpha], to: id, in: [Self.alpha, Self.xray, Self.yankee])
+        try world.add([Self.alpha], to: id, in: [Self.alpha, Self.xray, Self.yankee])
         #expect(world.isFolder(source), "F keeps Z and W")
         #expect(note(world, id, Self.alpha) == Note(before: .alwaysHidden, placed: .alwaysHidden))
         world.folder(id, false)
@@ -173,11 +143,11 @@ struct FolderRejoinNoteTests {
     /// from Visible. Hidden is locked, with the dialog held until released.
     private func lockedSiblingSetup(_ world: World) throws -> (target: UUID, other: UUID) {
         world.run([Self.appleTwo, Self.xray, Self.yankee])
-        let target = try folder(world, [Self.appleTwo, Self.xray, Self.yankee])
+        let target = try world.folder([Self.appleTwo, Self.xray, Self.yankee])
         remove(world, Self.appleTwo)
         try #require(note(world, target, Self.appleTwo) == Note(before: .visible, placed: .hidden))
         world.run([Self.apple, Self.appleTwo, Self.xray, Self.yankee, Self.charlie])
-        let other = try folder(world, [Self.apple, Self.charlie])
+        let other = try world.folder([Self.apple, Self.charlie])
         try world.lock(answering: [])
         world.script.holdsDialog = true
         return (target, other)
@@ -190,7 +160,7 @@ struct FolderRejoinNoteTests {
         let world = try World()
         let (target, other) = try lockedSiblingSetup(world)
 
-        try add(world, [Self.appleTwo], to: target, in: Self.lockedSection)
+        try world.add([Self.appleTwo], to: target, in: Self.lockedSection)
         await world.settle { world.script.asked >= 1 }
         try #require(world.script.asked == 1, "taking A1 dissolves H, which asks")
         #expect(note(world, target, Self.appleTwo) == Note(before: .visible, placed: .hidden), "nothing changes while it asks")
@@ -214,7 +184,7 @@ struct FolderRejoinNoteTests {
         UngroupUndo.ungroup(.user(other), name: "Duo", manager: world.groups, undoManager: world.undoManager)
         await world.settle { world.script.asked >= 1 }
 
-        try add(world, [Self.appleTwo], to: target, in: Self.lockedSection)
+        try world.add([Self.appleTwo], to: target, in: Self.lockedSection)
         await world.settle()
         try #require(world.script.asked == 1, "one dialog answers both")
         world.script.release(.granted)
@@ -235,11 +205,11 @@ struct FolderRejoinNoteTests {
         let pea = World.item("Papa", "P"), queue = World.item("Quebec", "Q")
         let one = World.item("Hotel", "H1"), two = World.item("India", "H2")
         world.run([pea, queue, one, two, Self.xray, Self.yankee, Self.zulu, Self.whiskey])
-        let first = try folder(world, [pea, Self.xray, Self.yankee])
-        let second = try folder(world, [queue, Self.zulu, Self.whiskey])
+        let first = try world.folder([pea, Self.xray, Self.yankee])
+        let second = try world.folder([queue, Self.zulu, Self.whiskey])
         remove(world, pea)
         remove(world, queue)
-        let other = try folder(world, [one, two])
+        let other = try world.folder([one, two])
         let stalePea = note(world, first, pea), staleQueue = note(world, second, queue)
         try #require(stalePea != nil && staleQueue != nil)
         try world.lock(answering: [])
@@ -281,7 +251,7 @@ struct FolderRejoinNoteTests {
         let world = try World()
         let pea = World.item("Papa", "P"), queue = World.item("Quebec", "Q")
         world.run([Self.alpha, Self.bravo, pea, queue])
-        let id = try folder(world, [Self.alpha, Self.bravo])
+        let id = try world.folder([Self.alpha, Self.bravo])
         // P and Q join with no note, as after a profile or before notes were kept.
         world.place(.hidden, pea, queue)
         world.groups.add(pea, to: id)
@@ -290,7 +260,7 @@ struct FolderRejoinNoteTests {
         remove(world, Self.bravo)
         try #require(Set(world.notes(id).map { Array($0.keys) } ?? []) == [Self.alpha.canonicalIdentifier, Self.bravo.canonicalIdentifier])
 
-        try add(world, [Self.alpha, Self.bravo], to: id, in: [Self.alpha, Self.bravo, pea, queue])
+        try world.add([Self.alpha, Self.bravo], to: id, in: [Self.alpha, Self.bravo, pea, queue])
         #expect(world.notes(id) == [
             Self.alpha.canonicalIdentifier: Note(before: .hidden, placed: .hidden),
             Self.bravo.canonicalIdentifier: Note(before: .hidden, placed: .hidden),
@@ -316,7 +286,7 @@ struct FolderRejoinNoteTests {
         world.place(.hidden, joining)
         world.place(.alwaysHidden, inAlwaysHidden)
         world.place(.visible, inVisible)
-        try add(world, [joining], to: id, in: [xray, Self.bravo, joining])
+        try world.add([joining], to: id, in: [xray, Self.bravo, joining])
         #expect(world.section(inAlwaysHidden) == .hidden)
         #expect(world.section(inVisible) == .hidden)
         #expect(note(world, id, xray) == Note(before: .visible, placed: .hidden), "the first note wins")
@@ -371,7 +341,7 @@ struct FolderRejoinNoteTests {
         world.run([Self.alpha, Self.xray, Self.yankee])
         let id = try base(world, aBefore: aBefore)
         remove(world, Self.alpha)
-        try add(world, [Self.alpha], to: id, in: [Self.alpha, Self.xray, Self.yankee])
+        try world.add([Self.alpha], to: id, in: [Self.alpha, Self.xray, Self.yankee])
         world.undoManager.undo()
         try #require(world.groups.groupSet.group(id: id)?.contains(Self.alpha.uniqueIdentifier) == false)
         world.undoManager.undo()

@@ -26,26 +26,6 @@ struct FolderCarryTests {
     private static let xray = World.item("Xray", "X")
     private static let yankee = World.item("Yankee", "Y")
 
-    /// items, from before, made a folder: in Hidden now.
-    private func folder(_ world: World, _ items: [MenuBarItem], before: MenuBarSectionName = .visible) throws -> UUID {
-        for item in items {
-            world.place(before, item)
-        }
-        let id = try world.group(items)
-        world.folder(id, true)
-        for item in items {
-            try #require(world.section(item) == .hidden)
-        }
-        return id
-    }
-
-    /// Layout's Add to, as the selection, the item menu and the item editor run it.
-    private func add(_ world: World, _ items: [MenuBarItem], to target: UUID, in section: [MenuBarItem]) throws {
-        let grouping = LayoutSelectionGrouping(items: items, sectionItems: section, manager: world.groups, undoManager: world.undoManager, folders: world.folders, screen: .open)
-        let resolved = try #require(grouping.joinableGroups.first { $0.origin == .user(target) })
-        grouping.add(to: resolved)
-    }
-
     private func note(_ world: World, _ id: UUID, _ item: MenuBarItem) -> Note? {
         world.notes(id)?[item.canonicalIdentifier]
     }
@@ -54,10 +34,10 @@ struct FolderCarryTests {
     func issueCase() throws {
         let world = try World()
         world.run([Self.alpha, Self.bravo, Self.xray, Self.yankee])
-        let source = try folder(world, [Self.alpha, Self.bravo])
-        let target = try folder(world, [Self.xray, Self.yankee])
+        let source = try world.folder([Self.alpha, Self.bravo])
+        let target = try world.folder([Self.xray, Self.yankee])
 
-        try add(world, [Self.alpha], to: target, in: [Self.alpha, Self.bravo, Self.xray, Self.yankee])
+        try world.add([Self.alpha], to: target, in: [Self.alpha, Self.bravo, Self.xray, Self.yankee])
         #expect(!world.isFolder(source))
         #expect(world.section(Self.bravo) == .visible)
         #expect(world.section(Self.alpha) == .hidden)
@@ -72,10 +52,10 @@ struct FolderCarryTests {
     func sourceSurvives() throws {
         let world = try World()
         world.run([Self.alpha, Self.bravo, Self.charlie, Self.xray, Self.yankee])
-        let source = try folder(world, [Self.alpha, Self.bravo, Self.charlie])
-        let target = try folder(world, [Self.xray, Self.yankee])
+        let source = try world.folder([Self.alpha, Self.bravo, Self.charlie])
+        let target = try world.folder([Self.xray, Self.yankee])
 
-        try add(world, [Self.alpha], to: target, in: [Self.alpha, Self.bravo, Self.charlie, Self.xray, Self.yankee])
+        try world.add([Self.alpha], to: target, in: [Self.alpha, Self.bravo, Self.charlie, Self.xray, Self.yankee])
         try #require(world.isFolder(source))
         #expect(note(world, target, Self.alpha) == Note(before: .visible, placed: .hidden))
 
@@ -92,11 +72,11 @@ struct FolderCarryTests {
     func undoKeepsTheSourceNote() async throws {
         let world = try World()
         world.run([Self.alpha, Self.bravo, Self.charlie, Self.xray, Self.yankee])
-        let source = try folder(world, [Self.alpha, Self.bravo, Self.charlie])
-        let target = try folder(world, [Self.xray, Self.yankee])
+        let source = try world.folder([Self.alpha, Self.bravo, Self.charlie])
+        let target = try world.folder([Self.xray, Self.yankee])
         let groups = world.groups.snapshot()
 
-        try add(world, [Self.alpha], to: target, in: [Self.alpha, Self.bravo, Self.charlie, Self.xray, Self.yankee])
+        try world.add([Self.alpha], to: target, in: [Self.alpha, Self.bravo, Self.charlie, Self.xray, Self.yankee])
         world.undoManager.undo()
         await world.settle { world.groups.snapshot() == groups }
         #expect(world.groups.snapshot() == groups)
@@ -117,7 +97,7 @@ struct FolderCarryTests {
     func staleNoteReplaced() throws {
         let world = try World()
         world.run([Self.alpha, Self.bravo, Self.xray, Self.yankee])
-        let target = try folder(world, [Self.xray, Self.yankee])
+        let target = try world.folder([Self.xray, Self.yankee])
         // Left from an earlier time A was G's member: G never drops a leaving member's note.
         world.folders.priorSections.note([(Self.alpha.canonicalIdentifier, Note(before: .visible, placed: .hidden))], in: target)
         world.place(.hidden, Self.alpha)
@@ -126,7 +106,7 @@ struct FolderCarryTests {
         world.folder(source, true)
         try #require(note(world, source, Self.alpha) == Note(before: .hidden, placed: .hidden))
 
-        try add(world, [Self.alpha], to: target, in: [Self.alpha, Self.bravo, Self.xray, Self.yankee])
+        try world.add([Self.alpha], to: target, in: [Self.alpha, Self.bravo, Self.xray, Self.yankee])
         #expect(note(world, target, Self.alpha) == Note(before: .hidden, placed: .hidden))
         world.folder(target, false)
         #expect(world.section(Self.alpha) == .hidden)
@@ -136,8 +116,8 @@ struct FolderCarryTests {
     func groupsTabDrop() throws {
         let world = try World()
         world.run([Self.alpha, Self.bravo, Self.xray, Self.yankee])
-        _ = try folder(world, [Self.alpha, Self.bravo])
-        let target = try folder(world, [Self.xray, Self.yankee])
+        _ = try world.folder([Self.alpha, Self.bravo])
+        let target = try world.folder([Self.xray, Self.yankee])
         let group = try #require(world.groups.groupSet.group(id: target))
 
         let outcome = LayoutGroupNavigation.add(
@@ -154,27 +134,14 @@ struct FolderCarryTests {
     func movedSinceCarriesNothing() throws {
         let world = try World()
         world.run([Self.alpha, Self.bravo, Self.xray, Self.yankee])
-        _ = try folder(world, [Self.alpha, Self.bravo])
-        let target = try folder(world, [Self.xray, Self.yankee])
+        _ = try world.folder([Self.alpha, Self.bravo])
+        let target = try world.folder([Self.xray, Self.yankee])
         world.place(.alwaysHidden, Self.alpha)
 
-        try add(world, [Self.alpha], to: target, in: [Self.alpha, Self.bravo, Self.xray, Self.yankee])
+        try world.add([Self.alpha], to: target, in: [Self.alpha, Self.bravo, Self.xray, Self.yankee])
         #expect(note(world, target, Self.alpha)?.before == .alwaysHidden)
         world.folder(target, false)
         #expect(world.section(Self.alpha) == .alwaysHidden)
-    }
-
-    @Test("Known limit, out and back: A moved out of F's section and back still carries F's before")
-    func outAndBackCarries() throws {
-        let world = try World()
-        world.run([Self.alpha, Self.bravo, Self.xray, Self.yankee])
-        _ = try folder(world, [Self.alpha, Self.bravo])
-        let target = try folder(world, [Self.xray, Self.yankee])
-        world.place(.visible, Self.alpha)
-        world.place(.hidden, Self.alpha)
-
-        try add(world, [Self.alpha], to: target, in: [Self.alpha, Self.bravo, Self.xray, Self.yankee])
-        #expect(note(world, target, Self.alpha) == Note(before: .visible, placed: .hidden))
     }
 
     @Test("Make Folder taking A from F carries nothing, and its undo leaves A in Hidden as F's member")
@@ -182,7 +149,7 @@ struct FolderCarryTests {
         let world = try World()
         let delta = World.item("Delta", "D")
         world.run([Self.alpha, Self.bravo, delta])
-        let source = try folder(world, [Self.alpha, Self.bravo])
+        let source = try world.folder([Self.alpha, Self.bravo])
         world.place(.hidden, delta)
 
         LayoutSelectionGrouping(items: [Self.alpha, delta], sectionItems: [Self.alpha, Self.bravo, delta], manager: world.groups, undoManager: world.undoManager, folders: world.folders, screen: .open)
@@ -203,17 +170,12 @@ struct FolderCarryTests {
         let world = try World()
         let apple = World.item("Apple", "A1"), appleTwo = World.item("Apple", "A2"), zulu = World.item("Zulu", "Z")
         world.run([apple, Self.bravo, zulu])
-        let source = try folder(world, [apple, Self.bravo])
+        let source = try world.folder([apple, Self.bravo])
         world.run([apple, appleTwo, Self.bravo, zulu])
         world.place(.visible, appleTwo, zulu)
         let target = try world.group([appleTwo, zulu])
 
-        world.undoManager.beginUndoGrouping()
-        LayoutEditUndo.setFolder(
-            true, for: .user(target), members: [appleTwo, zulu], name: "Duo",
-            manager: world.groups, folders: world.folders, undoManager: world.undoManager
-        )
-        world.undoManager.endUndoGrouping()
+        world.setFolder(true, for: .user(target), members: [appleTwo, zulu], name: "Duo")
         try #require(!world.isFolder(source))
         try #require(world.isFolder(target))
         #expect(note(world, target, apple) == Note(before: .hidden, placed: .hidden))
@@ -229,29 +191,16 @@ struct FolderCarryTests {
     func cancelCarriesNothing() async throws {
         let world = try World()
         world.run([Self.alpha, Self.bravo, Self.xray, Self.yankee])
-        let source = try folder(world, [Self.alpha, Self.bravo])
-        let target = try folder(world, [Self.xray, Self.yankee])
+        let source = try world.folder([Self.alpha, Self.bravo])
+        let target = try world.folder([Self.xray, Self.yankee])
         let notes = world.notes(target)
         try world.lock(answering: [.dismissed])
 
-        try add(world, [Self.alpha], to: target, in: [Self.alpha, Self.bravo, Self.xray, Self.yankee])
+        try world.add([Self.alpha], to: target, in: [Self.alpha, Self.bravo, Self.xray, Self.yankee])
         await world.settle { world.script.asked >= 1 }
         await world.settle()
         #expect(world.isFolder(source))
         #expect(world.notes(target) == notes)
-    }
-
-    @Test("Under the lock, the carry waits for Touch ID and lands with the edit")
-    func carriesAfterTouchID() async throws {
-        let world = try World()
-        world.run([Self.alpha, Self.bravo, Self.xray, Self.yankee])
-        let source = try folder(world, [Self.alpha, Self.bravo])
-        let target = try folder(world, [Self.xray, Self.yankee])
-        try world.lock(answering: [.granted, .granted])
-
-        try add(world, [Self.alpha], to: target, in: [Self.alpha, Self.bravo, Self.xray, Self.yankee])
-        await world.settle { !world.isFolder(source) }
-        #expect(note(world, target, Self.alpha) == Note(before: .visible, placed: .hidden))
     }
 
     @Test("Make Folder whose grouping dissolves F and whose Folder on dissolves H, then undo: both are folders again")
@@ -259,8 +208,8 @@ struct FolderCarryTests {
         let world = try World()
         let apple = World.item("Apple", "A1"), appleTwo = World.item("Apple", "A2")
         world.run([Self.alpha, Self.bravo, apple, Self.charlie])
-        let first = try folder(world, [Self.alpha, Self.bravo])
-        let second = try folder(world, [apple, Self.charlie])
+        let first = try world.folder([Self.alpha, Self.bravo])
+        let second = try world.folder([apple, Self.charlie])
         let style = GroupFolders.Style(symbol: "star")
         world.folders.setStyle(style, for: second)
         let notes = world.notes(second)

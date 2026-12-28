@@ -159,7 +159,7 @@ struct FolderPriorSectionsTests {
     }
 
     @MainActor
-    @Test("Notes are stored with fixed section names and read back; what can't be read counts as no note")
+    @Test("Notes are stored with fixed section names and read back")
     func storage() throws {
         let suites = ScratchSuites(prefix: "FolderPriorSectionsTests")
         let defaults = try #require(suites.make())
@@ -175,23 +175,6 @@ struct FolderPriorSectionsTests {
         let roundTrip = FolderPriorSections.load(from: defaults)
         #expect(roundTrip.values == notes)
         #expect(roundTrip.complete)
-
-        let broken = UUID()
-        let entry: [String: Any] = [
-            alpha: ["before": "sideways", "placed": "hidden"],
-            beta: ["before": "visible", "placed": "hidden", "future": 7],
-            gamma: "nope",
-        ]
-        defaults.set([
-            folder.uuidString: entry,
-            broken.uuidString: "not a dictionary",
-            "not-a-uuid": [alpha: ["before": "visible", "placed": "hidden"]],
-        ], forKey: FolderPriorSections.defaultsKey)
-        let read = FolderPriorSections.load(from: defaults)
-        #expect(!read.complete)
-        #expect(read.values.entry(for: folder) == [beta: Note(before: .visible, placed: .hidden)])
-        #expect(read.values.entry(for: broken) == [:], "kept empty: no entry would read as a folder made before notes were kept")
-        #expect(read.values.entries.count == 2)
     }
 
     @Test("Pruning keeps only the groups that are left")

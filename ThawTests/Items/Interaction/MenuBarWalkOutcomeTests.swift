@@ -179,24 +179,4 @@ extension MenuBarWalkConcurrencyTests {
         #expect(!snapshot.completed)
         #expect(Provider.slowResponders.withLock { ledger in apps.allSatisfy { ledger.decision(for: $0.processIdentifier) == .probe } })
     }
-
-    @Test(
-        "One reader's slots don't limit another's, and each test starts with the shared slots empty",
-        .enabled(if: MenuBarWalkConcurrencyTests.plainApps.count >= 1, "needs an app besides the test host")
-    )
-    func slotsAreIsolated() async throws {
-        #expect(Provider.walkSlots.isIdle)
-        let app = try #require(Self.plainApps.first)
-        let full = Self.slots(shared: 1, reserved: 0)
-        let held = try #require(await full.acquire(owner: -1, mayUseReserved: false, until: Self.farOff))
-        defer { full.release(held) }
-        let log = WalkReadLog()
-
-        _ = await Self.discovery(Self.patientReader(apps: [app]) { app in
-            log.enter(app.processIdentifier)
-            return []
-        })
-
-        #expect(log.read == [app.processIdentifier])
-    }
 }

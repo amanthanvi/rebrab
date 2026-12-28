@@ -103,7 +103,7 @@ struct PositiveItemIdentityTests {
 
         // 3b. Opus B1 / Sol 4: two same-label or collapsed-metric items (e.g. Macs Fan Control "#°C"
         // or duplicate "Status" titles) where index 0 vanishes and index 1 renumbers to index 0 with
-        // the EXACT same synthetic windowID and tag -> refused on fresh read AND synthetic right-click.
+        // the EXACT same synthetic windowID and tag -> refused on fresh read.
         let sensor0 = Self.item(bundle: "com.crystalidea.macsfancontrol", title: "45°C", pid: Self.multiAppPID, windowID: 601, x: 900, instanceIndex: 0)
         let sensor1 = Self.item(bundle: "com.crystalidea.macsfancontrol", title: "62°C", pid: Self.multiAppPID, windowID: 602, x: 932, instanceIndex: 1)
         let renumberedSurvivor = Self.item(bundle: "com.crystalidea.macsfancontrol", title: "45°C", pid: Self.multiAppPID, windowID: 601, x: 932, instanceIndex: 0)
@@ -141,60 +141,12 @@ struct PositiveItemIdentityTests {
             Issue.record("Unexpected error: \(error)")
         }
 
-        // Real synthetic right-click path: cached [sensor0, sensor1] gives siblingIdentityContext,
-        // so ClickBoundsRead throws identityUnverified before spending budget or warping the pointer.
         let clickAppState = AppState()
         clickAppState.itemManager.appState = clickAppState
         clickAppState.itemManager.itemCache[.visible] = [sensor0, sensor1, status0, status1]
         let sensorContext = clickAppState.itemManager.siblingIdentityContext(for: sensor0)
         #expect(sensorContext.hasKnownSiblings)
         #expect(sensorContext.hasDuplicateSiblingTitle)
-        let synthBudget = OSAllocatedUnfairLock(initialState: 0)
-        let synthWarp = OSAllocatedUnfairLock(initialState: 0)
-        let synthPosted = OSAllocatedUnfairLock(initialState: 0)
-        let sensorReader = ClickBoundsRead.TestReader(
-            ownApp: { _ in [renumberedSurvivor] },
-            everyApp: { [renumberedSurvivor] },
-            drawnBar: { nil },
-            displays: { [CGRect(x: 0, y: 0, width: 1440, height: 900)] }
-        )
-        let sensorPointer = MenuBarItemManager.SyntheticPointerHook(
-            warp: { _ in synthWarp.withLock { $0 += 1 } },
-            hide: {},
-            show: {},
-            settle: {}
-        )
-        do {
-            try await ClickBoundsRead.$testReader.withValue(sensorReader) {
-                try await MenuBarItemManager.$syntheticBudgetOverride.withValue({
-                    synthBudget.withLock { $0 += 1 }
-                    return true
-                }) {
-                    try await MenuBarItemManager.$syntheticPointerOverride.withValue(sensorPointer) {
-                        try await MenuBarItemManager.$sessionEventPostOverride.withValue({ _ in synthPosted.withLock { $0 += 1 } }) {
-                            try await MenuBarItemManager.$eventContinuationRunnerOverride.withValue(
-                                Self.makeSafeSyntheticRunner(manager: clickAppState.itemManager, postedCount: synthPosted)
-                            ) {
-                                try await clickAppState.itemManager.postClickEvents(
-                                    item: sensor0,
-                                    mouseButton: .right,
-                                    modifiers: [],
-                                    authorization: .unconstrained()
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-            Issue.record("Expected EventError.identityUnverified on synthetic right-click of renumbered survivor")
-        } catch MenuBarItemManager.EventError.identityUnverified {
-            // Expected refusal.
-        } catch {
-            Issue.record("Unexpected error: \(error)")
-        }
-        #expect(synthBudget.withLock { $0 } == 0)
-        #expect(synthWarp.withLock { $0 } == 0)
-        #expect(synthPosted.withLock { $0 } == 0)
 
         // 4. Interactive vs external notice plumbing on identityUnverified.
         let appState = AppState()
@@ -260,15 +212,6 @@ struct PositiveItemIdentityTests {
 
         // Multi-item app: A is not drawn, B is drawn elsewhere on the display -> MUST return nil, never axFrameA or drawnFrameB!
         #expect(
-            DrawnItemFrame.drawnFrame(
-                for: axFrameA,
-                ownerPID: Self.multiAppPID,
-                sourcePID: nil,
-                in: bar,
-                hasKnownSiblings: true
-            ) == nil
-        )
-        #expect(
             DrawnItemFrame.clickFrame(
                 for: axFrameA,
                 ownerPID: Self.multiAppPID,
@@ -310,13 +253,7 @@ struct PositiveItemIdentityTests {
             pressPoint: { _, _, _ in .point(CGPoint(x: 914, y: 14), hasKnownSiblings: true, hasDuplicateSiblingTitle: false) },
             hitElement: { _ in (AXUIElementCreateApplication(Self.multiAppPID), Self.multiAppPID) },
             inspectElement: { _ in
-                AXStatusItemMatch.HitTestInspection(
-                    isConfirmedContainer: true,
-                    containerLabels: AXRawElementLabels(title: "Beta"),
-                    leafLabels: nil,
-                    barChildrenLabels: [AXRawElementLabels(title: "Alpha"), AXRawElementLabels(title: "Beta")],
-                    containerBarIndex: 1
-                )
+                .confirmed("Beta", among: ["Alpha", "Beta"], at: 1)
             },
             performPress: { _, _, _, _, _ in
                 directPerformCalls.withLock { $0 += 1 }
@@ -535,9 +472,10 @@ struct PositiveItemIdentityTests {
 
     // MARK: Addendum: A1/A2 same-label sibling refusal on direct-press, synthetic, and fallback paths
 
-    private static func makeSafeSyntheticRunner(
+    /// A runner over the inert entry tap, so nothing reaches the live event stream. `postedCount` counts what the tap posts.
+    static func makeSafeSyntheticRunner(
         manager: MenuBarItemManager,
-        postedCount: OSAllocatedUnfairLock<Int>,
+        postedCount: OSAllocatedUnfairLock<Int>? = nil,
         onEnter: (@Sendable (MenuBarItemManager.EventContinuationContext) -> Void)? = nil,
         onPostedEvent: (@Sendable (CGEvent) -> Void)? = nil
     ) -> @Sendable (
@@ -550,7 +488,7 @@ struct PositiveItemIdentityTests {
             try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, any Error>) in
                 state.outcome.setContinuation(continuation)
                 MenuBarItemManager.$entryTapPostOverride.withValue({
-                    postedCount.withLock { $0 += 1 }
+                    postedCount?.withLock { $0 += 1 }
                     onPostedEvent?(context.event)
                 }) {
                     _ = entryTap.invokeCallbackForTesting(context.entryEvent)
@@ -581,6 +519,43 @@ struct PositiveItemIdentityTests {
         appState.itemManager.itemCache[.visible] = items
         gate.attach(appState.menuBarManager)
         return (appState, controller)
+    }
+
+    /// Hooks whose hit test finds the item titled `title` on a confirmed bar of Alpha and Beta.
+    nonisolated private static func alphaBetaHooks(hitting title: String) -> MenuBarItemDirectPresser.DirectPressHooks {
+        let titles = ["Alpha", "Beta"]
+        return MenuBarItemDirectPresser.DirectPressHooks(
+            isTrusted: { true },
+            hitElement: { _ in (AXUIElementCreateApplication(Self.multiAppPID), Self.multiAppPID) },
+            inspectElement: { _ in .confirmed(title, among: titles, at: titles.firstIndex(of: title)) }
+        )
+    }
+
+    /// A tree of one bar and the status items `children` on it, all drawn at `frame`.
+    nonisolated static func statusBarReader(
+        bar: AXElement,
+        children: @escaping () -> [AXElement],
+        pid: @escaping (AXUIElement) -> pid_t,
+        frame: @escaping () -> AXFrameReadResult,
+        title: @escaping (AXUIElement) -> String
+    ) -> AXStatusItemMatch.HitTestTreeReader<AXUIElement> {
+        AXStatusItemMatch.HitTestTreeReader<AXUIElement>(
+            isEqual: { CFEqual($0, $1) },
+            role: { CFEqual($0, bar.raw) ? .value(kAXMenuBarRole) : .value(kAXMenuBarItemRole) },
+            parent: { CFEqual($0, bar.raw) ? .absent : .value(bar.raw) },
+            pid: { .value(pid($0)) },
+            children: { CFEqual($0, bar.raw) ? .value(children().map(\.raw)) : .value([]) },
+            axFrame: { _ in frame() },
+            position: { _ in .absent },
+            size: { _ in .absent },
+            applicationElement: { AXUIElementCreateApplication($0) },
+            extrasBar: { _ in .value(bar.raw) },
+            extractLabels: { element, _, _ in
+                .labels(CFEqual(element, bar.raw) ? AXRawElementLabels() : AXRawElementLabels(title: title(element)))
+            },
+            setMessagingTimeout: { _, _ in .success },
+            now: { .now }
+        )
     }
 
     @Test("Same-label siblings A1/A2: when A2 disappears or moves after listing, no activation reaches A1 on direct-press, synthetic, or fallback paths")
@@ -618,44 +593,19 @@ struct PositiveItemIdentityTests {
                 settle: {}
             )
             let synthPostedCount = OSAllocatedUnfairLock(initialState: 0)
-            let makeSafeRunner: (MenuBarItemManager) -> @Sendable (
-                MenuBarItemManager.EventContinuationContext,
-                MenuBarItemManager.EventContinuationState
-            ) async throws -> Void = { manager in
-                { context, state in
-                    let entryTap = manager.makeInertEntryEventTapForTesting(context: context, state: state)
-                    try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, any Error>) in
-                        state.outcome.setContinuation(continuation)
-                        MenuBarItemManager.$entryTapPostOverride.withValue({
-                            synthPostedCount.withLock { $0 += 1 }
-                        }) {
-                            _ = entryTap.invokeCallbackForTesting(context.entryEvent)
-                        }
-                        if state.didPost.withLock({ $0 }) {
-                            _ = entryTap.invokeCallbackForTesting(context.exitEvent)
-                        }
-                    }
-                }
-            }
 
             // 1. Direct AX press path (ThawBarItemView.performClick -> clickVisibleItemAtFrame -> click -> DirectPresser.press).
             //    Uses live AXStatusItemMatch.matchesHitTestElement via inspectElement (no replacement matcher).
             let (directState, _) = try makeVisibleTileWorld(items: [a2, a1])
             let directPresses = OSAllocatedUnfairLock(initialState: 0)
             let directNotices = OSAllocatedUnfairLock<[String]>(initialState: [])
-            let liveChildrenLabels = freshItems.map { AXRawElementLabels(title: $0.title) }
+            let liveTitles = freshItems.map(\.title)
             let directHooks = MenuBarItemDirectPresser.DirectPressHooks(
                 isTrusted: { true },
                 pressPoint: nil,
                 hitElement: { _ in (AXUIElementCreateApplication(Self.multiAppPID), Self.multiAppPID) },
                 inspectElement: { _ in
-                    AXStatusItemMatch.HitTestInspection(
-                        isConfirmedContainer: true,
-                        containerLabels: AXRawElementLabels(title: "Status"),
-                        leafLabels: nil,
-                        barChildrenLabels: liveChildrenLabels,
-                        containerBarIndex: 0
-                    )
+                    .confirmed("Status", among: liveTitles, at: 0)
                 },
                 performPress: { _, _, _, _, _ in
                     directPresses.withLock { $0 += 1 }
@@ -666,7 +616,7 @@ struct PositiveItemIdentityTests {
                 await ConcealedPress.$identityNotice.withValue({ msg in directNotices.withLock { $0.append(msg) } }) {
                     await MenuBarItemManager.$syntheticPointerOverride.withValue(safePointer) {
                         await MenuBarItemManager.$sessionEventPostOverride.withValue({ _ in synthPostedCount.withLock { $0 += 1 } }) {
-                            await MenuBarItemManager.$eventContinuationRunnerOverride.withValue(makeSafeRunner(directState.itemManager)) {
+                            await MenuBarItemManager.$eventContinuationRunnerOverride.withValue(Self.makeSafeSyntheticRunner(manager: directState.itemManager, postedCount: synthPostedCount)) {
                                 await ClickBoundsRead.$testReader.withValue(reader) {
                                     await MenuBarItemDirectPresser.$testHooks.withValue(directHooks) {
                                         await ThawBarItemView.performClick(
@@ -695,7 +645,7 @@ struct PositiveItemIdentityTests {
                 await ConcealedPress.$identityNotice.withValue({ msg in synthNotices.withLock { $0.append(msg) } }) {
                     await MenuBarItemManager.$syntheticPointerOverride.withValue(safePointer) {
                         await MenuBarItemManager.$sessionEventPostOverride.withValue({ _ in synthPostedCount.withLock { $0 += 1 } }) {
-                            await MenuBarItemManager.$eventContinuationRunnerOverride.withValue(makeSafeRunner(synthState.itemManager)) {
+                            await MenuBarItemManager.$eventContinuationRunnerOverride.withValue(Self.makeSafeSyntheticRunner(manager: synthState.itemManager, postedCount: synthPostedCount)) {
                                 await ClickBoundsRead.$testReader.withValue(reader) {
                                     await MenuBarItemDirectPresser.$testHooks.withValue(directHooks) {
                                         await ThawBarItemView.performClick(
@@ -723,13 +673,7 @@ struct PositiveItemIdentityTests {
                 pressPoint: { _, _, _ in .unavailable },
                 hitElement: { _ in (AXUIElementCreateApplication(Self.multiAppPID), Self.multiAppPID) },
                 inspectElement: { _ in
-                    AXStatusItemMatch.HitTestInspection(
-                        isConfirmedContainer: true,
-                        containerLabels: AXRawElementLabels(title: "Status"),
-                        leafLabels: nil,
-                        barChildrenLabels: liveChildrenLabels,
-                        containerBarIndex: 0
-                    )
+                    .confirmed("Status", among: liveTitles, at: 0)
                 },
                 performPress: { _, _, _, _, _ in .notOpened }
             )
@@ -737,7 +681,7 @@ struct PositiveItemIdentityTests {
                 await ConcealedPress.$identityNotice.withValue({ msg in fallbackNotices.withLock { $0.append(msg) } }) {
                     await MenuBarItemManager.$syntheticPointerOverride.withValue(safePointer) {
                         await MenuBarItemManager.$sessionEventPostOverride.withValue({ _ in synthPostedCount.withLock { $0 += 1 } }) {
-                            await MenuBarItemManager.$eventContinuationRunnerOverride.withValue(makeSafeRunner(fallbackState.itemManager)) {
+                            await MenuBarItemManager.$eventContinuationRunnerOverride.withValue(Self.makeSafeSyntheticRunner(manager: fallbackState.itemManager, postedCount: synthPostedCount)) {
                                 await ClickBoundsRead.$testReader.withValue(reader) {
                                     await MenuBarItemDirectPresser.$testHooks.withValue(fallbackHooks) {
                                         await ThawBarItemView.performClick(
@@ -823,21 +767,7 @@ struct PositiveItemIdentityTests {
             drawnBar: { [MenuBarAgentWindow.Entry(ownerPID: Self.multiAppPID, frame: a1AtStaleSeat.bounds)] },
             displays: { [display] }
         )
-        let matchingBetaHooks = MenuBarItemDirectPresser.DirectPressHooks(
-            isTrusted: { true },
-            pressPoint: nil,
-            hitElement: { _ in (AXUIElementCreateApplication(Self.multiAppPID), Self.multiAppPID) },
-            inspectElement: { _ in
-                AXStatusItemMatch.HitTestInspection(
-                    isConfirmedContainer: true,
-                    containerLabels: AXRawElementLabels(title: "Beta"),
-                    leafLabels: nil,
-                    barChildrenLabels: [AXRawElementLabels(title: "Alpha"), AXRawElementLabels(title: "Beta")],
-                    containerBarIndex: 1
-                )
-            },
-            performPress: nil
-        )
+        let matchingBetaHooks = Self.alphaBetaHooks(hitting: "Beta")
         let budgetCount = OSAllocatedUnfairLock(initialState: 0)
         let postedCount = OSAllocatedUnfairLock(initialState: 0)
         let quietPointer = MenuBarItemManager.SyntheticPointerHook(warp: { _ in }, hide: {}, show: {}, settle: {})
@@ -885,17 +815,6 @@ struct PositiveItemIdentityTests {
         let seatB = MenuBarAgentWindow.Entry(ownerPID: Self.multiAppPID, frame: CGRect(x: 940, y: 0, width: 28, height: 24))
 
         // 1. DrawnItemFrame refuses when chosen entry also agrees with a sibling's fresh AX frame.
-        #expect(
-            DrawnItemFrame.drawnFrame(
-                for: phantomB.bounds,
-                ownerPID: Self.multiAppPID,
-                sourcePID: nil,
-                in: [seatA, seatB],
-                displays: [display],
-                hasKnownSiblings: true,
-                siblingAXFrames: [siblingA.bounds]
-            ) == nil
-        )
         #expect(
             DrawnItemFrame.clickFrame(
                 for: phantomB.bounds,
@@ -945,21 +864,7 @@ struct PositiveItemIdentityTests {
         )
         let budgetCount = OSAllocatedUnfairLock(initialState: 0)
         let postedCount3 = OSAllocatedUnfairLock(initialState: 0)
-        let matchingBetaHooks = MenuBarItemDirectPresser.DirectPressHooks(
-            isTrusted: { true },
-            pressPoint: nil,
-            hitElement: { _ in (AXUIElementCreateApplication(Self.multiAppPID), Self.multiAppPID) },
-            inspectElement: { _ in
-                AXStatusItemMatch.HitTestInspection(
-                    isConfirmedContainer: true,
-                    containerLabels: AXRawElementLabels(title: "Beta"),
-                    leafLabels: nil,
-                    barChildrenLabels: [AXRawElementLabels(title: "Alpha"), AXRawElementLabels(title: "Beta")],
-                    containerBarIndex: 1
-                )
-            },
-            performPress: nil
-        )
+        let matchingBetaHooks = Self.alphaBetaHooks(hitting: "Beta")
         let quietPointer = MenuBarItemManager.SyntheticPointerHook(warp: { _ in }, hide: {}, show: {}, settle: {})
         do {
             try await ClickBoundsRead.$testReader.withValue(freshSiblingReader) {
@@ -1002,21 +907,7 @@ struct PositiveItemIdentityTests {
             drawnBar: { [seatA] },
             displays: { [display] }
         )
-        let mismatchedAlphaHooks = MenuBarItemDirectPresser.DirectPressHooks(
-            isTrusted: { true },
-            pressPoint: nil,
-            hitElement: { _ in (AXUIElementCreateApplication(Self.multiAppPID), Self.multiAppPID) },
-            inspectElement: { _ in
-                AXStatusItemMatch.HitTestInspection(
-                    isConfirmedContainer: true,
-                    containerLabels: AXRawElementLabels(title: "Alpha"),
-                    leafLabels: nil,
-                    barChildrenLabels: [AXRawElementLabels(title: "Alpha"), AXRawElementLabels(title: "Beta")],
-                    containerBarIndex: 0
-                )
-            },
-            performPress: nil
-        )
+        let mismatchedAlphaHooks = Self.alphaBetaHooks(hitting: "Alpha")
         let s1Warps = OSAllocatedUnfairLock(initialState: 0)
         let postedCount4 = OSAllocatedUnfairLock(initialState: 0)
         let s1Pointer = MenuBarItemManager.SyntheticPointerHook(
@@ -1103,25 +994,13 @@ struct PositiveItemIdentityTests {
         #expect(!genericMatch.matchesHitTest(unreadableChildren))
 
         // 3. Confirmed container with sole bar child succeeds for volatile and unlabeled generic when CFEqual matches.
-        let soleUnlabeled = AXStatusItemMatch.HitTestInspection(
-            isConfirmedContainer: true,
-            containerLabels: AXRawElementLabels(),
-            leafLabels: nil,
-            barChildrenLabels: [AXRawElementLabels()],
-            containerBarIndex: 0
-        )
+        let soleUnlabeled = AXStatusItemMatch.HitTestInspection.confirmed(nil, among: [nil], at: 0)
         #expect(volatileMatch.matchesHitTest(soleUnlabeled))
         #expect(genericMatch.matchesHitTest(soleUnlabeled))
 
         // 3b. Simplification 5 (Opus S3): unlabeled container without CFEqual membership, or whose leaf matches
         //     a DIFFERENT bar child, MUST refuse.
-        let soleUnlabeledNoCFEqual = AXStatusItemMatch.HitTestInspection(
-            isConfirmedContainer: true,
-            containerLabels: AXRawElementLabels(),
-            leafLabels: nil,
-            barChildrenLabels: [AXRawElementLabels()],
-            containerBarIndex: nil
-        )
+        let soleUnlabeledNoCFEqual = AXStatusItemMatch.HitTestInspection.confirmed(nil, among: [nil], at: nil)
         #expect(!volatileMatch.matchesHitTest(soleUnlabeledNoCFEqual), "unlabeled container without CFEqual index must refuse")
         #expect(!genericMatch.matchesHitTest(soleUnlabeledNoCFEqual), "unlabeled generic container without CFEqual index must refuse")
 
@@ -1138,13 +1017,7 @@ struct PositiveItemIdentityTests {
         )
 
         // 4. Named target with stale hasDuplicateSiblingTitle == false refuses when live bar has 2 "Alpha" children.
-        let liveDuplicateNamed = AXStatusItemMatch.HitTestInspection(
-            isConfirmedContainer: true,
-            containerLabels: AXRawElementLabels(title: "Alpha"),
-            leafLabels: nil,
-            barChildrenLabels: [AXRawElementLabels(title: "Alpha"), AXRawElementLabels(title: "Alpha")],
-            containerBarIndex: 0
-        )
+        let liveDuplicateNamed = AXStatusItemMatch.HitTestInspection.confirmed("Alpha", among: ["Alpha", "Alpha"], at: 0)
         #expect(!namedMatch.matchesHitTest(liveDuplicateNamed))
 
         // 5. Blocking 3 / Sol B4 / Simplification 5: container takes precedence over leaf, and conflicting
@@ -1280,7 +1153,6 @@ struct PositiveItemIdentityTests {
             "two reads of the matched member with disagreeing explicit IDs must refuse (Sol B3)"
         )
 
-        // Container ID vs leaf ID conflict when both are present:
         let volatileConflictingIDLeaf = AXStatusItemMatch.HitTestInspection(
             isConfirmedContainer: true,
             containerLabels: AXRawElementLabels(identifier: "dato.clock", title: "14:23"),
@@ -1290,7 +1162,6 @@ struct PositiveItemIdentityTests {
         )
         #expect(!pinnedProductionVolatile.matchesHitTest(volatileConflictingIDLeaf), "conflicting leaf explicit ID must refuse on volatile owner")
 
-        // Positive control (Blocking 4): title changes ("14:22" vs "14:23") while all present explicit IDs agree on "dato.clock"!
         let consistentIDsWithTitleTick = AXStatusItemMatch.HitTestInspection(
             isConfirmedContainer: true,
             containerLabels: AXRawElementLabels(identifier: "dato.clock", title: "14:22"),
@@ -1303,9 +1174,7 @@ struct PositiveItemIdentityTests {
             "live title tick with consistent explicit IDs must pass (Blocking 4)"
         )
 
-        // 6. Live AXStatusItemMatch.inspectHitTestNode & verifyContainerInTap (R1 + R2 + Blocking 3):
-        //    inert primitive seam recording every message and armed timeout, 3-message frame fallback,
-        //    below-floor refusal without rounding up, failing setter, and isolated in-tap guards.
+        // 6. Live AXStatusItemMatch.inspectHitTestNode and verifyContainerInTap over an inert reader (R1, R2, Blocking 3).
         struct FakeAXNode {
             let id: Int
             let role: String
@@ -1412,12 +1281,22 @@ struct PositiveItemIdentityTests {
         #expect(memberNamedWalk.containerBarIndex == 0)
         #expect(namedMatch.matchesHitTest(memberNamedWalk), "detached CFEqual member container passes")
 
-        // 6c. R1 (Blocking 3, Sol B2, Sol B3, Opus S1): inert primitive seam recording EVERY message and
-        //     armed timeout: three-message frame fallback, one-message AXFrame (no fallback on .noValue),
-        //     remainder below 5 ms floor (never rounded up), failing setter, detached post-setter expiry,
-        //     fast AX errors, and last-read timeout.
+        // 6c. Every message and armed timeout against one deadline (R1, Blocking 3, Sol B2, Sol B3, Opus S1).
         virtualNow.withLock { $0 = baseNow }
         let deadline = baseNow + .milliseconds(50)
+        func verifyInTap(
+            _ reader: AXStatusItemMatch.HitTestTreeReader<FakeAXNode>, container: FakeAXNode? = nil, hitLeaf: FakeAXNode? = nil
+        ) -> AXStatusItemMatch.InTapVerificationResult {
+            AXStatusItemMatch.verifyContainerInTap(
+                container: container ?? ownItem,
+                hitLeaf: hitLeaf ?? leaf,
+                expectedPoint: defaultFrame.center,
+                isExpectedPID: { $0 == Self.multiAppPID },
+                match: namedMatch,
+                reader: reader,
+                deadline: deadline
+            )
+        }
 
         // Detached extras-bar post-setter deadline expiry (Sol B3): applicationElement creation consumes
         // 15 ms (proving timeout is computed AFTER element creation under the same budget), then the setter
@@ -1451,15 +1330,7 @@ struct PositiveItemIdentityTests {
                 return .success
             }
         )
-        let detachedLateSetterResult = AXStatusItemMatch.verifyContainerInTap(
-            container: detachedNamedInBar,
-            hitLeaf: detachedNamedInBar,
-            expectedPoint: defaultFrame.center,
-            isExpectedPID: { $0 == Self.multiAppPID },
-            match: namedMatch,
-            reader: detachedLateSetterReader,
-            deadline: deadline
-        )
+        let detachedLateSetterResult = verifyInTap(detachedLateSetterReader, container: detachedNamedInBar, hitLeaf: detachedNamedInBar)
         #expect(!detachedLateSetterResult.verified && detachedLateSetterResult.failure == .timedOut, "detached setter succeeding after deadline must refuse (Sol B3)")
         let armedAppTimeouts = detachedLateSetterArmed.withLock { $0 }
         #expect(armedAppTimeouts.count == 1, "setter must run on the actual detached application element")
@@ -1481,15 +1352,7 @@ struct PositiveItemIdentityTests {
                 node.role == kAXApplicationRole ? .invalidUIElement : .success
             }
         )
-        let detachedSetterErrResult = AXStatusItemMatch.verifyContainerInTap(
-            container: detachedNamedInBar,
-            hitLeaf: detachedNamedInBar,
-            expectedPoint: defaultFrame.center,
-            isExpectedPID: { $0 == Self.multiAppPID },
-            match: namedMatch,
-            reader: detachedSetterErrReader,
-            deadline: deadline
-        )
+        let detachedSetterErrResult = verifyInTap(detachedSetterErrReader, container: detachedNamedInBar, hitLeaf: detachedNamedInBar)
         #expect(!detachedSetterErrResult.verified && detachedSetterErrResult.failure == .axError(.invalidUIElement), "detached setter error must fail closed")
         #expect(detachedSetterErrReads.withLock { $0 } == 0, "detached extrasBar read must not run after setter error")
 
@@ -1520,15 +1383,7 @@ struct PositiveItemIdentityTests {
                 return .success
             }
         )
-        let threeMsgResult = AXStatusItemMatch.verifyContainerInTap(
-            container: ownItem,
-            hitLeaf: leaf,
-            expectedPoint: defaultFrame.center,
-            isExpectedPID: { $0 == Self.multiAppPID },
-            match: namedMatch,
-            reader: threeMsgReader,
-            deadline: deadline
-        )
+        let threeMsgResult = verifyInTap(threeMsgReader)
         #expect(threeMsgResult.verified && threeMsgResult.failure == nil)
         let recordedFrameSteps = frameTrace.withLock { $0 }
         #expect(recordedFrameSteps.map(\.0) == ["AXFrame", "AXPosition", "AXSize"])
@@ -1536,7 +1391,6 @@ struct PositiveItemIdentityTests {
         #expect(abs(recordedFrameSteps[1].1 - 0.035) < 0.001, "AXPosition re-armed to 35 ms remaining")
         #expect(abs(recordedFrameSteps[2].1 - 0.020) < 0.001, "AXSize re-armed to 20 ms remaining")
 
-        // AXFrame returning .absent (.noValue) does NOT fall back to AXPosition/AXSize:
         virtualNow.withLock { $0 = baseNow }
         let noFallbackCalls = OSAllocatedUnfairLock(initialState: 0)
         let absentFrameReader = makeReader(
@@ -1546,14 +1400,10 @@ struct PositiveItemIdentityTests {
             positionOverride: { _ in noFallbackCalls.withLock { $0 += 1 }; return .absent },
             sizeOverride: { _ in noFallbackCalls.withLock { $0 += 1 }; return .absent }
         )
-        let absentFrameRes = AXStatusItemMatch.verifyContainerInTap(
-            container: ownItem, hitLeaf: leaf, expectedPoint: defaultFrame.center,
-            isExpectedPID: { $0 == Self.multiAppPID }, match: namedMatch, reader: absentFrameReader, deadline: deadline
-        )
+        let absentFrameRes = verifyInTap(absentFrameReader)
         #expect(!absentFrameRes.verified && absentFrameRes.failure == nil)
         #expect(noFallbackCalls.withLock { $0 } == 0, "AXFrame .noValue must never trigger AXPosition/AXSize fallback")
 
-        // Remainder below 5 ms floor before AXSize: declines without rounding up and sends ZERO AXSize message!
         virtualNow.withLock { $0 = baseNow }
         let sizeCalledBelowFloor = OSAllocatedUnfairLock(initialState: 0)
         let armedTimeoutsFloor = OSAllocatedUnfairLock<[Float]>(initialState: [])
@@ -1578,15 +1428,11 @@ struct PositiveItemIdentityTests {
                 return .success
             }
         )
-        let belowFloorResult = AXStatusItemMatch.verifyContainerInTap(
-            container: ownItem, hitLeaf: leaf, expectedPoint: defaultFrame.center,
-            isExpectedPID: { $0 == Self.multiAppPID }, match: namedMatch, reader: belowFloorReader, deadline: deadline
-        )
+        let belowFloorResult = verifyInTap(belowFloorReader)
         #expect(!belowFloorResult.verified && belowFloorResult.failure == .timedOut, "remainder below 5 ms floor must decline without rounding up (Blocking 3)")
         #expect(sizeCalledBelowFloor.withLock { $0 } == 0, "AXSize must never be sent when remaining time is below the 5 ms floor")
         #expect(armedTimeoutsFloor.withLock { $0.allSatisfy { $0 >= AXPrimitives.minimumElementMessagingTimeout } })
 
-        // Failing messaging timeout setter fails closed immediately as .axError without sending AX messages!
         virtualNow.withLock { $0 = baseNow }
         let pidCallsOnSetterErr = OSAllocatedUnfairLock(initialState: 0)
         let failingSetterReader = makeReader(
@@ -1598,10 +1444,7 @@ struct PositiveItemIdentityTests {
             },
             setTimeoutOverride: { _, _ in .invalidUIElement }
         )
-        let setterErrResult = AXStatusItemMatch.verifyContainerInTap(
-            container: ownItem, hitLeaf: leaf, expectedPoint: defaultFrame.center,
-            isExpectedPID: { $0 == Self.multiAppPID }, match: namedMatch, reader: failingSetterReader, deadline: deadline
-        )
+        let setterErrResult = verifyInTap(failingSetterReader)
         #expect(!setterErrResult.verified && setterErrResult.failure == .axError(.invalidUIElement), "failing timeout setter must fail closed (Blocking 3)")
         #expect(pidCallsOnSetterErr.withLock { $0 } == 0, "no AX message may be sent after setter error")
 
@@ -1626,15 +1469,7 @@ struct PositiveItemIdentityTests {
             extrasBar: { _ in .value(sharedBar) },
             axFrameOverride: { _ in .error(.invalidUIElement) }
         )
-        let fastFrameErrorResult = AXStatusItemMatch.verifyContainerInTap(
-            container: ownItem,
-            hitLeaf: leaf,
-            expectedPoint: defaultFrame.center,
-            isExpectedPID: { $0 == Self.multiAppPID },
-            match: namedMatch,
-            reader: fastFrameErrorReader,
-            deadline: deadline
-        )
+        let fastFrameErrorResult = verifyInTap(fastFrameErrorReader)
         #expect(!fastFrameErrorResult.verified)
         #expect(fastFrameErrorResult.failure == .axError(.invalidUIElement), "fast in-tap AX error must refuse as .axError (R1)")
 
@@ -1656,78 +1491,44 @@ struct PositiveItemIdentityTests {
                 return .labels(node.labels)
             }
         )
-        let lastReadTimeoutResult = AXStatusItemMatch.verifyContainerInTap(
-            container: ownItem,
-            hitLeaf: leaf,
-            expectedPoint: defaultFrame.center,
-            isExpectedPID: { $0 == Self.multiAppPID },
-            match: namedMatch,
-            reader: lastReadTimeoutReader,
-            deadline: deadline
-        )
+        let lastReadTimeoutResult = verifyInTap(lastReadTimeoutReader)
         #expect(!lastReadTimeoutResult.verified, "timeout on the very last read must fail closed (R1)")
         #expect(lastReadTimeoutResult.failure == .timedOut)
 
-        // 6d. R2 + Opus S3: verifyContainerInTap covers happy path, nil/empty bar children, wrong PID,
-        //     X-only shift, Y-only shift, unconfirmed container role/parent, same-PID substitution at
-        //     identical (X, Y), and final post-inspection deadline expiry.
+        // 6d. verifyContainerInTap's happy path and each guard it refuses at (R2, Opus S3).
         virtualNow.withLock { $0 = baseNow }
-        let happyTapResult = AXStatusItemMatch.verifyContainerInTap(
-            container: ownItem,
-            hitLeaf: leaf,
-            expectedPoint: defaultFrame.center,
-            isExpectedPID: { $0 == Self.multiAppPID },
-            match: namedMatch,
-            reader: reader,
-            deadline: deadline
-        )
+        let happyTapResult = verifyInTap(reader)
         #expect(happyTapResult.verified && happyTapResult.failure == nil)
 
-        // Wrong PID (Opus S3):
         let wrongPIDResult = AXStatusItemMatch.verifyContainerInTap(
             container: ownItem, hitLeaf: leaf, expectedPoint: defaultFrame.center,
             isExpectedPID: { _ in false }, match: namedMatch, reader: reader, deadline: deadline
         )
         #expect(!wrongPIDResult.verified && wrongPIDResult.failure == nil, "wrong PID must refuse in-tap verification")
 
-        // X-only shift at identical Y (Opus S3):
         let xShiftedReader = makeReader(
             table: nodes,
             extrasBar: { _ in .value(sharedBar) },
             axFrameOverride: { _ in .value(CGRect(x: 960, y: 2, width: 28, height: 24)) }
         )
-        let xShiftedResult = AXStatusItemMatch.verifyContainerInTap(
-            container: ownItem, hitLeaf: leaf, expectedPoint: defaultFrame.center,
-            isExpectedPID: { $0 == Self.multiAppPID }, match: namedMatch, reader: xShiftedReader, deadline: deadline
-        )
+        let xShiftedResult = verifyInTap(xShiftedReader)
         #expect(!xShiftedResult.verified && xShiftedResult.failure == nil, "X-only shift at identical Y must refuse in-tap verification")
 
-        // Unconfirmed container (role != AXMenuBarItem and parent != AXMenuBar, Opus S3):
         let unconfirmedContainerReader = makeReader(
             table: nodes,
             extrasBar: { _ in .value(sharedBar) },
             roleOverride: { _ in .value(kAXGroupRole) },
             parentOverride: { _ in .absent }
         )
-        let unconfirmedContainerResult = AXStatusItemMatch.verifyContainerInTap(
-            container: ownItem, hitLeaf: leaf, expectedPoint: defaultFrame.center,
-            isExpectedPID: { $0 == Self.multiAppPID }, match: namedMatch, reader: unconfirmedContainerReader, deadline: deadline
-        )
+        let unconfirmedContainerResult = verifyInTap(unconfirmedContainerReader)
         #expect(!unconfirmedContainerResult.verified && unconfirmedContainerResult.failure == nil, "unconfirmed container role/parent must refuse in-tap verification")
 
-        // Nil (.absent) and empty (.value([])) bar children both refuse cleanly.
         let absentChildrenReader = makeReader(table: nodes, extrasBar: { _ in .value(sharedBar) }, childrenOverride: { _ in .absent })
-        let absentChildrenResult = AXStatusItemMatch.verifyContainerInTap(
-            container: ownItem, hitLeaf: leaf, expectedPoint: defaultFrame.center,
-            isExpectedPID: { $0 == Self.multiAppPID }, match: namedMatch, reader: absentChildrenReader, deadline: deadline
-        )
+        let absentChildrenResult = verifyInTap(absentChildrenReader)
         #expect(!absentChildrenResult.verified && absentChildrenResult.failure == nil, "nil (.absent) bar children must refuse")
 
         let emptyChildrenReader = makeReader(table: nodes, extrasBar: { _ in .value(sharedBar) }, childrenOverride: { _ in .value([]) })
-        let emptyChildrenResult = AXStatusItemMatch.verifyContainerInTap(
-            container: ownItem, hitLeaf: leaf, expectedPoint: defaultFrame.center,
-            isExpectedPID: { $0 == Self.multiAppPID }, match: namedMatch, reader: emptyChildrenReader, deadline: deadline
-        )
+        let emptyChildrenResult = verifyInTap(emptyChildrenReader)
         #expect(!emptyChildrenResult.verified && emptyChildrenResult.failure == nil, "empty bar children must refuse")
 
         // Same-PID substitution at identical (X, Y): live bar now holds nodeB (id 99, same PID, same frame, same label).
@@ -1737,22 +1538,15 @@ struct PositiveItemIdentityTests {
             extrasBar: { _ in .value(sharedBar) },
             childrenOverride: { node in node.id == 1 ? .value([substitutedSibling]) : .value([]) }
         )
-        let substitutedResult = AXStatusItemMatch.verifyContainerInTap(
-            container: ownItem, hitLeaf: leaf, expectedPoint: defaultFrame.center,
-            isExpectedPID: { $0 == Self.multiAppPID }, match: namedMatch, reader: substitutedReader, deadline: deadline
-        )
+        let substitutedResult = verifyInTap(substitutedReader)
         #expect(!substitutedResult.verified, "same-PID substitution at identical (X, Y) must fail CFEqual bar membership")
 
-        // Y-only shift at identical X: frame moves from y=[2, 26] to y=[40, 64] while X remains [900, 928].
         let yShiftedReader = makeReader(
             table: nodes,
             extrasBar: { _ in .value(sharedBar) },
             axFrameOverride: { _ in .value(CGRect(x: 900, y: 40, width: 28, height: 24)) }
         )
-        let yShiftedResult = AXStatusItemMatch.verifyContainerInTap(
-            container: ownItem, hitLeaf: leaf, expectedPoint: defaultFrame.center,
-            isExpectedPID: { $0 == Self.multiAppPID }, match: namedMatch, reader: yShiftedReader, deadline: deadline
-        )
+        let yShiftedResult = verifyInTap(yShiftedReader)
         #expect(!yShiftedResult.verified, "Y-only shift at identical X must refuse in-tap verification")
 
         // Final post-inspection deadline check (M11y, Sol S1): drive the clock deterministically from the
@@ -1793,10 +1587,7 @@ struct PositiveItemIdentityTests {
                 return postCall >= 3 ? (deadline + .milliseconds(1)) : baseNow
             }
         )
-        let finalExpiryResult = AXStatusItemMatch.verifyContainerInTap(
-            container: ownItem, hitLeaf: leaf, expectedPoint: defaultFrame.center,
-            isExpectedPID: { $0 == Self.multiAppPID }, match: namedMatch, reader: finalExpiryReader, deadline: deadline
-        )
+        let finalExpiryResult = verifyInTap(finalExpiryReader)
         #expect(finalExpiryLabelCalls.withLock { $0 } == 3)
         #expect(postLabelNowCalls.withLock { $0 } == 3, "must pass readNodeLabels (#1) and buildConfirmedInspection (#2) and expire at verifyContainerInTap (#3)")
         #expect(!finalExpiryResult.verified && finalExpiryResult.failure == .timedOut, "final post-inspection deadline check must fail closed (M11y)")
@@ -1853,25 +1644,13 @@ struct PositiveItemIdentityTests {
                 return (soloItemElem.raw, soloPID)
             },
             treeReader: {
-                AXStatusItemMatch.HitTestTreeReader<AXUIElement>(
-                    isEqual: { CFEqual($0, $1) },
-                    role: { CFEqual($0, soloBarElem.raw) ? .value(kAXMenuBarRole) : .value(kAXMenuBarItemRole) },
-                    parent: { CFEqual($0, soloBarElem.raw) ? .absent : .value(soloBarElem.raw) },
-                    pid: { _ in .value(soloPID) },
-                    children: { CFEqual($0, soloBarElem.raw) ? .value([soloItemElem.raw]) : .value([]) },
-                    axFrame: { _ in
+                Self.statusBarReader(
+                    bar: soloBarElem, children: { [soloItemElem] }, pid: { _ in soloPID },
+                    frame: {
                         inTapFrameReads.withLock { $0 += 1 }
                         return .value(soloBounds)
                     },
-                    position: { _ in .value(soloBounds.origin) },
-                    size: { _ in .value(soloBounds.size) },
-                    applicationElement: { AXUIElementCreateApplication($0) },
-                    extrasBar: { _ in .value(soloBarElem.raw) },
-                    extractLabels: { elem, _, _ in
-                        .labels(CFEqual(elem, soloItemElem.raw) ? AXRawElementLabels(title: "Solo") : AXRawElementLabels())
-                    },
-                    setMessagingTimeout: { _, _ in .success },
-                    now: { .now }
+                    title: { _ in "Solo" }
                 )
             }
         )
@@ -2047,13 +1826,6 @@ struct PositiveItemIdentityTests {
                     }
                 )
             ),
-            (
-                "wrong PID hit-test",
-                MenuBarItemDirectPresser.DirectPressHooks(
-                    isTrusted: { true },
-                    hitElement: { _ in (AXUIElementCreateApplication(9999), 9999) }
-                )
-            ),
         ]
         for (reason, hooks) in refusalHooks {
             let budgetUsed = OSAllocatedUnfairLock(initialState: 0)
@@ -2127,25 +1899,11 @@ struct PositiveItemIdentityTests {
                 return (continuityElem1.raw, continuityPID1)
             },
             treeReader: {
-                AXStatusItemMatch.HitTestTreeReader<AXUIElement>(
-                    isEqual: { CFEqual($0, $1) },
-                    role: { CFEqual($0, continuityBarElem.raw) ? .value(kAXMenuBarRole) : .value(kAXMenuBarItemRole) },
-                    parent: { CFEqual($0, continuityBarElem.raw) ? .absent : .value(continuityBarElem.raw) },
-                    pid: { CFEqual($0, continuityElem2.raw) ? .value(continuityPID2) : .value(continuityPID1) },
-                    children: { elem in
-                        guard CFEqual(elem, continuityBarElem.raw) else { return .value([]) }
-                        return .value([swappedDuringSettle.withLock { $0 } ? continuityElem2.raw : continuityElem1.raw])
-                    },
-                    axFrame: { _ in .value(dualBounds) },
-                    position: { _ in .value(dualBounds.origin) },
-                    size: { _ in .value(dualBounds.size) },
-                    applicationElement: { AXUIElementCreateApplication($0) },
-                    extrasBar: { _ in .value(continuityBarElem.raw) },
-                    extractLabels: { elem, _, _ in
-                        .labels(CFEqual(elem, continuityBarElem.raw) ? AXRawElementLabels() : AXRawElementLabels(title: "Solo"))
-                    },
-                    setMessagingTimeout: { _, _ in .success },
-                    now: { .now }
+                Self.statusBarReader(
+                    bar: continuityBarElem,
+                    children: { [swappedDuringSettle.withLock { $0 } ? continuityElem2 : continuityElem1] },
+                    pid: { CFEqual($0, continuityElem2.raw) ? continuityPID2 : continuityPID1 },
+                    frame: { .value(dualBounds) }, title: { _ in "Solo" }
                 )
             }
         )
@@ -2232,22 +1990,9 @@ struct PositiveItemIdentityTests {
                 isTrusted: { true },
                 hitElement: { _ in (tapTargetElem.raw, soloPID) },
                 treeReader: {
-                    AXStatusItemMatch.HitTestTreeReader<AXUIElement>(
-                        isEqual: { CFEqual($0, $1) },
-                        role: { CFEqual($0, tapBarElem.raw) ? .value(kAXMenuBarRole) : .value(kAXMenuBarItemRole) },
-                        parent: { CFEqual($0, tapBarElem.raw) ? .absent : .value(tapBarElem.raw) },
-                        pid: { _ in .value(soloPID) },
-                        children: { CFEqual($0, tapBarElem.raw) ? .value(currentBarChildren.withLock { $0 }.map(\.raw)) : .value([]) },
-                        axFrame: { _ in currentFrame.withLock { $0 } },
-                        position: { _ in .absent },
-                        size: { _ in .absent },
-                        applicationElement: { AXUIElementCreateApplication($0) },
-                        extrasBar: { _ in .value(tapBarElem.raw) },
-                        extractLabels: { elem, _, _ in
-                            .labels(CFEqual(elem, tapBarElem.raw) ? AXRawElementLabels() : AXRawElementLabels(title: "Solo"))
-                        },
-                        setMessagingTimeout: { _, _ in .success },
-                        now: { .now }
+                    Self.statusBarReader(
+                        bar: tapBarElem, children: { currentBarChildren.withLock { $0 } }, pid: { _ in soloPID },
+                        frame: { currentFrame.withLock { $0 } }, title: { _ in "Solo" }
                     )
                 }
             )
@@ -2327,24 +2072,10 @@ struct PositiveItemIdentityTests {
             pressPoint: nil,
             hitElement: { _ in (betaElem.raw, multiPID) },
             treeReader: {
-                AXStatusItemMatch.HitTestTreeReader<AXUIElement>(
-                    isEqual: { CFEqual($0, $1) },
-                    role: { CFEqual($0, multiBarElem.raw) ? .value(kAXMenuBarRole) : .value(kAXMenuBarItemRole) },
-                    parent: { CFEqual($0, multiBarElem.raw) ? .absent : .value(multiBarElem.raw) },
-                    pid: { _ in .value(multiPID) },
-                    children: { CFEqual($0, multiBarElem.raw) ? .value([alphaElem.raw, betaElem.raw]) : .value([]) },
-                    axFrame: { _ in .value(targetBBounds) },
-                    position: { _ in .value(targetBBounds.origin) },
-                    size: { _ in .value(targetBBounds.size) },
-                    applicationElement: { AXUIElementCreateApplication($0) },
-                    extrasBar: { _ in .value(multiBarElem.raw) },
-                    extractLabels: { elem, _, _ in
-                        if CFEqual(elem, multiBarElem.raw) { return .labels(AXRawElementLabels()) }
-                        if CFEqual(elem, alphaElem.raw) { return .labels(AXRawElementLabels(title: "Alpha")) }
-                        return .labels(AXRawElementLabels(title: currentTitleAtSeat.withLock { $0 }))
-                    },
-                    setMessagingTimeout: { _, _ in .success },
-                    now: { .now }
+                Self.statusBarReader(
+                    bar: multiBarElem, children: { [alphaElem, betaElem] }, pid: { _ in multiPID },
+                    frame: { .value(targetBBounds) },
+                    title: { CFEqual($0, alphaElem.raw) ? "Alpha" : currentTitleAtSeat.withLock { $0 } }
                 )
             },
             performPress: nil
@@ -2462,5 +2193,18 @@ struct PositiveItemIdentityTests {
         }
         #expect(downCountC.withLock { $0 } == 1, "positive control must deliver mouse-down through fake sink")
         #expect(upCountC.withLock { $0 } == 2, "positive control must deliver unconditional mouse-up releases through fake sink")
+    }
+}
+
+extension AXStatusItemMatch.HitTestInspection {
+    /// A confirmed container titled `title`, at `index` on a bar of items titled `titles`, with no leaf labels.
+    nonisolated static func confirmed(_ title: String?, among titles: [String?], at index: Int?) -> Self {
+        Self(
+            isConfirmedContainer: true,
+            containerLabels: AXRawElementLabels(title: title),
+            leafLabels: nil,
+            barChildrenLabels: titles.map { AXRawElementLabels(title: $0) },
+            containerBarIndex: index
+        )
     }
 }

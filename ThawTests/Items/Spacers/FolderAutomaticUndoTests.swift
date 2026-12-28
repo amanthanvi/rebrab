@@ -30,12 +30,7 @@ struct FolderAutomaticUndoTests {
     }
 
     private func showAsFolder(_ world: World) {
-        world.undoManager.beginUndoGrouping()
-        LayoutEditUndo.setFolder(
-            true, for: Self.origin, members: [Self.first, Self.second], name: "Auto",
-            manager: world.groups, folders: world.folders, undoManager: world.undoManager
-        )
-        world.undoManager.endUndoGrouping()
+        world.setFolder(true, for: Self.origin, members: [Self.first, Self.second], name: "Auto")
     }
 
     @Test("Undo puts the items back and the automatic group with them; redo hides them again; undo works again")
@@ -183,12 +178,7 @@ struct FolderAutomaticUndoTests {
         #expect(!world.undoManager.groupsByEvent)
 
         try world.lock(answering: [.granted])
-        world.undoManager.beginUndoGrouping()
-        LayoutEditUndo.setFolder(
-            false, for: .user(id), members: [alpha, gamma], name: "Duo",
-            manager: world.groups, folders: world.folders, undoManager: world.undoManager
-        )
-        world.undoManager.endUndoGrouping()
+        world.setFolder(false, for: .user(id), members: [alpha, gamma], name: "Duo")
         await world.settle { !world.isFolder(id) }
         #expect(world.script.asked == 1)
         #expect(world.section(alpha) == .visible)

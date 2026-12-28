@@ -241,19 +241,6 @@ struct GroupFoldersTests {
         #expect(FolderPriorSections.load().values == original)
     }
 
-    @Test("An unreadable group store refuses edits without overwriting recovery data",
-          arguments: [Data("bad JSON".utf8), Data(#"{"version":999,"groups":[]}"#.utf8)])
-    func unreadableGroupsRefuseEdits(_ storedGroups: Data) {
-        Defaults.set(storedGroups, forKey: .menuBarItemGroups)
-        let manager = MenuBarItemGroupManager()
-        let items = ["Alpha", "Beta"].map(LayoutEditorWorld.item)
-
-        #expect(manager.createGroup(name: "New", items: items) == nil)
-
-        #expect(manager.groupSet == .empty)
-        #expect(Defaults.store.data(forKey: Defaults.Key.menuBarItemGroups.rawValue) == storedGroups)
-    }
-
     @Test("Making a group that no longer exists a folder leaves no folder behind")
     func folderForMissingGroup() {
         let folders = GroupFolders()

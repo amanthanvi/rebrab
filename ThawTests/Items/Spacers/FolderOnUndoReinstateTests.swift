@@ -54,13 +54,7 @@ struct FolderOnUndoReinstateTests {
 
     /// G's Folder on, as Layout and the item editor run it, in one undo group.
     private func folderOn(_ setup: Setup) {
-        let world = setup.world
-        world.undoManager.beginUndoGrouping()
-        LayoutEditUndo.setFolder(
-            true, for: .user(setup.target), members: [Self.appleTwo, Self.zulu], name: "Duo",
-            manager: world.groups, folders: world.folders, undoManager: world.undoManager
-        )
-        world.undoManager.endUndoGrouping()
+        setup.world.setFolder(true, for: .user(setup.target), members: [Self.appleTwo, Self.zulu], name: "Duo")
     }
 
     /// Make Folder on G's selection, as Layout's menus run it.
@@ -130,12 +124,7 @@ struct FolderOnUndoReinstateTests {
         world.place(.visible, first, second)
         let groups = world.groups.snapshot()
 
-        world.undoManager.beginUndoGrouping()
-        LayoutEditUndo.setFolder(
-            true, for: .automatic(first.tag.namespace), members: [first, second], name: "Auto",
-            manager: world.groups, folders: world.folders, undoManager: world.undoManager
-        )
-        world.undoManager.endUndoGrouping()
+        world.setFolder(true, for: .automatic(first.tag.namespace), members: [first, second], name: "Auto")
         try #require(!world.isFolder(other), "the automatic group's Folder on took U3, so H went")
 
         world.undoManager.undo()
@@ -170,13 +159,7 @@ struct FolderOnUndoReinstateTests {
         defer { try? FileManager.default.removeItem(at: icons) }
         let setup = try GroupFolderIcons.$directoryForTesting.withValue(icons) { try setUp(World()) }
         let world = setup.world
-        let source = icons.appending(path: "source.png")
-        let rep = try #require(NSBitmapImageRep(
-            bitmapDataPlanes: nil, pixelsWide: 8, pixelsHigh: 8, bitsPerSample: 8, samplesPerPixel: 4,
-            hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0
-        ))
-        try #require(rep.representation(using: .png, properties: [:])).write(to: source)
-        let name = try GroupFolderIcons.importImage(from: source, into: icons)
+        let name = try World.importPicture(into: icons)
         let style = GroupFolders.Style(imageName: name)
         world.folders.setStyle(style, for: setup.other)
         let file = try #require(GroupFolderIcons.fileURL(forName: name, in: icons))
@@ -271,7 +254,7 @@ struct FolderOnUndoReinstateTests {
         await world.settle { world.groups.groupSet.group(id: setup.other) == nil }
         await world.settle()
         #expect(world.groups.groupSet.group(id: setup.other) == nil, "the Ungroup landed")
-        // One transaction ends folders only by its own answer (02#10), so the limit this pinned is gone.
+        // One transaction ends folders only by its own answer (02#10).
         #expect(!world.isFolder(setup.target))
         #expect(world.groups.groupSet.group(id: setup.target)?.memberIdentifiers == [Self.appleTwo, Self.zulu].map(\.uniqueIdentifier))
         #expect(world.section(Self.appleTwo) == .visible && world.section(Self.zulu) == .visible)
@@ -284,12 +267,7 @@ struct FolderOnUndoReinstateTests {
         world.place(.visible, Self.alpha, Self.zulu)
         let id = try world.group([Self.alpha, Self.zulu])
         let groups = world.groups.snapshot()
-        world.undoManager.beginUndoGrouping()
-        LayoutEditUndo.setFolder(
-            true, for: .user(id), members: [Self.alpha, Self.zulu], name: "Duo",
-            manager: world.groups, folders: world.folders, undoManager: world.undoManager
-        )
-        world.undoManager.endUndoGrouping()
+        world.setFolder(true, for: .user(id), members: [Self.alpha, Self.zulu], name: "Duo")
         try #require(world.isFolder(id))
 
         world.undoManager.undo()

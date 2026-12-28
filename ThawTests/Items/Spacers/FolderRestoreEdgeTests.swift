@@ -178,7 +178,6 @@ struct FolderRestoreEdgeTests {
         #expect(!world.isFolder(other))
         #expect(world.section(bravo) == .visible)
         #expect(world.notes(other) == nil)
-        SwapMemory.clear()
     }
 
     @Test("A reset while the folder is on becomes the folder's notes, so Folder off moves nothing")

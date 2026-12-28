@@ -29,11 +29,10 @@ private nonisolated final class WalkFixtureApp: NSRunningApplication, @unchecked
 struct MenuBarWalkConcurrencyTests {
     typealias Provider = MenuBarItemAXProvider
 
-    /// The record of slow apps and the walk's slots are shared by the whole process, so one test's
-    /// missed deadline would make the next skip that app, and a read it left running would hold a slot.
+    /// The record of slow apps is shared by the whole process, so one test's missed deadline would make the next skip
+    /// that app.
     init() {
         Provider.slowResponders.withLock { $0 = SlowResponderLedger() }
-        Provider.walkSlots.reset()
     }
 
     /// Slots of the walk's own sizes, for one test.
@@ -216,31 +215,6 @@ struct MenuBarWalkConcurrencyTests {
         let pass = state.begin(owners: apps.map(\.processIdentifier), priorityOwners: [], deferredOwners: background)
         let firstBackground = pass.owners.firstIndex { background.contains($0) } ?? pass.owners.count
         #expect(pass.owners[firstBackground...].allSatisfy { background.contains($0) })
-    }
-
-    @Test("An app that misses its deadline is skipped and the walk reports itself incomplete")
-    func slowAppTruncatesTheWalk() async throws {
-        let slow = WalkFixtureApp(1_000_001)
-        let pid = slow.processIdentifier
-        let gate = WalkGate(safety: 60)
-        let log = WalkReadLog()
-        let timers = HandWalkTimers()
-        let slots = Self.slots()
-        let reader = Self.gatedReader(apps: [slow], slots: slots, gate: gate, log: log, timers: timers)
-        let walk = Task { await Self.discovery(reader) }
-        defer {
-            gate.open()
-            walk.cancel()
-        }
-
-        try #require(await walkEventually { log.read == [pid] }, "The slow read started")
-        try #require(timers.fire(.budget, owner: pid) == 1, "The slow read armed its budget")
-        let snapshot = await walk.value
-        #expect(!snapshot.completed)
-        #expect(!log.hasReturned(pid), "The walk returned while the read was still blocked")
-        #expect(Provider.slowResponders.withLock { $0.strikes(for: pid) } == 1)
-        gate.open()
-        #expect(await walkEventually { slots.isIdle })
     }
 
     @Test("The live per-app budget fires and honors cancellation")

@@ -72,21 +72,6 @@ struct ThawBarVisibleOriginPressTests {
         )
     }
 
-    private static func safeRunner(manager: MenuBarItemManager, posted: OSAllocatedUnfairLock<Int>) -> @Sendable (
-        MenuBarItemManager.EventContinuationContext, MenuBarItemManager.EventContinuationState
-    ) async throws -> Void {
-        { context, state in
-            let entryTap = manager.makeInertEntryEventTapForTesting(context: context, state: state)
-            try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, any Error>) in
-                state.outcome.setContinuation(continuation)
-                MenuBarItemManager.$entryTapPostOverride.withValue({ posted.withLock { $0 += 1 } }) {
-                    _ = entryTap.invokeCallbackForTesting(context.entryEvent)
-                }
-                if state.didPost.withLock({ $0 }) { _ = entryTap.invokeCallbackForTesting(context.exitEvent) }
-            }
-        }
-    }
-
     private struct Press {
         var outcome: MenuBarItemActivationOutcome
         var presses: Int
@@ -140,7 +125,7 @@ struct ThawBarVisibleOriginPressTests {
             await ConcealedPress.$identityNotice.withValue({ msg in notices.withLock { $0.append(msg) } }) {
                 await MenuBarItemManager.$syntheticPointerOverride.withValue(quiet) {
                     await MenuBarItemManager.$sessionEventPostOverride.withValue({ _ in posted.withLock { $0 += 1 } }) {
-                        await MenuBarItemManager.$eventContinuationRunnerOverride.withValue(Self.safeRunner(manager: state.itemManager, posted: posted)) {
+                        await MenuBarItemManager.$eventContinuationRunnerOverride.withValue(PositiveItemIdentityTests.makeSafeSyntheticRunner(manager: state.itemManager, postedCount: posted)) {
                             await ClickBoundsRead.$testReader.withValue(reader) {
                                 await MenuBarItemDirectPresser.$testHooks.withValue(hooks) {
                                     await ThawBarItemView.performClick(

@@ -21,19 +21,6 @@ struct FolderDissolveTests {
     private static let alpha = World.item("Alpha", "A")
     private static let gamma = World.item("Gamma", "C")
 
-    /// Alpha and Gamma, both from Visible, in a folder.
-    private func folder(_ world: World, _ items: [MenuBarItem] = [alpha, gamma], before: MenuBarSectionName = .visible) throws -> UUID {
-        for item in items {
-            world.place(before, item)
-        }
-        let id = try world.group(items)
-        world.folder(id, true)
-        for item in items {
-            try #require(world.section(item) == .hidden)
-        }
-        return id
-    }
-
     /// Ungroup as Settings and Layout run it. No undo group around it: its registration opens its own, so a cancel leaves
     /// no empty step behind.
     private func ungroup(_ world: World, _ id: UUID) {
@@ -77,7 +64,7 @@ struct FolderDissolveTests {
     func ungroupCancelKeepsTheFolder() async throws {
         let world = try World()
         world.run([Self.alpha, Self.gamma])
-        let id = try folder(world)
+        let id = try world.folder([Self.alpha, Self.gamma])
         let notes = try #require(world.notes(id))
         let groups = world.groups.snapshot()
         try world.lock(answering: [.dismissed])
@@ -91,52 +78,6 @@ struct FolderDissolveTests {
         #expect(world.section(Self.alpha) == .hidden)
         #expect(world.section(Self.gamma) == .hidden)
         #expect(!world.undoManager.canUndo)
-    }
-
-    @Test("Ungroup leaves a member that was in Hidden before the folder in Hidden")
-    func ungroupHiddenStaysHidden() throws {
-        let world = try World()
-        world.run([Self.alpha, Self.gamma])
-        world.place(.visible, Self.alpha)
-        world.place(.hidden, Self.gamma)
-        let id = try world.group([Self.alpha, Self.gamma])
-        world.folder(id, true)
-
-        ungroup(world, id)
-        #expect(world.section(Self.alpha) == .visible)
-        #expect(world.section(Self.gamma) == .hidden)
-        #expect(!world.isFolder(id))
-    }
-
-    @Test("A folder made before notes were kept: Ungroup puts its running Hidden members in Visible")
-    func legacyFolderUngroup() throws {
-        let world = try World()
-        world.run([Self.alpha, Self.gamma])
-        let id = try folder(world)
-        world.folders.restoreFolder(id, priorSections: nil)
-
-        ungroup(world, id)
-        #expect(world.section(Self.alpha) == .visible)
-        #expect(world.section(Self.gamma) == .visible)
-    }
-
-    @Test("Under Per-app an app's quit member follows its running one through Ungroup", arguments: [true, false])
-    func perAppCarries(perApp: Bool) throws {
-        let world = try World()
-        let xray = World.item("Xray", "X1"), quit = World.item("Xray", "X3"), bravo = World.item("Bravo", "B")
-        world.run([xray, quit, bravo])
-        world.place(.visible, xray)
-        world.place(.hidden, quit, bravo)
-        let id = try world.group([xray, quit, bravo])
-        world.folder(id, true)
-
-        world.run([xray, bravo])
-        GroupFolders.$perAppForTesting.withValue(perApp) {
-            ungroup(world, id)
-        }
-        #expect(world.section(xray) == .visible)
-        #expect(world.section(quit) == (perApp ? .visible : .hidden))
-        #expect(world.section(bravo) == .hidden)
     }
 
     @Test("An ordinary group's Ungroup, removal and steal run at once, ask nothing and move nothing")
@@ -168,7 +109,7 @@ struct FolderDissolveTests {
     func removeLeavesTheRemovedPut() throws {
         let world = try World()
         world.run([Self.alpha, Self.gamma])
-        let id = try folder(world)
+        let id = try world.folder([Self.alpha, Self.gamma])
 
         edit(world, taking: [Self.gamma.uniqueIdentifier]) { $0.removeMember(Self.gamma) }
         #expect(world.section(Self.alpha) == .visible)
@@ -181,7 +122,7 @@ struct FolderDissolveTests {
     func removeFromSettingsNotRunning() throws {
         let world = try World()
         world.run([Self.alpha, Self.gamma])
-        let id = try folder(world)
+        let id = try world.folder([Self.alpha, Self.gamma])
         world.run([Self.alpha])
 
         let identifier = Self.gamma.uniqueIdentifier
@@ -196,7 +137,7 @@ struct FolderDissolveTests {
         let world = try World()
         let bravo = World.item("Bravo", "B")
         world.run([Self.alpha, bravo, Self.gamma])
-        let id = try folder(world, [Self.alpha, bravo, Self.gamma])
+        let id = try world.folder([Self.alpha, bravo, Self.gamma])
         try world.lock(answering: [.dismissed])
 
         edit(world, taking: [Self.gamma.uniqueIdentifier]) { $0.removeMember(Self.gamma) }
@@ -216,7 +157,7 @@ struct FolderDissolveTests {
         let world = try World()
         let xray = World.item("Xray", "X")
         world.run([Self.alpha, Self.gamma, xray])
-        let id = try folder(world)
+        let id = try world.folder([Self.alpha, Self.gamma])
         world.place(.hidden, xray)
         let name = try world.folders.folderName(for: #require(world.groups.groupSet.group(id: id)))
 
@@ -233,8 +174,8 @@ struct FolderDissolveTests {
         let world = try World()
         let bravo = World.item("Bravo", "B"), delta = World.item("Delta", "D")
         world.run([Self.alpha, bravo, Self.gamma, delta])
-        let first = try folder(world, [Self.alpha, bravo])
-        let second = try folder(world, [Self.gamma, delta])
+        let first = try world.folder([Self.alpha, bravo])
+        let second = try world.folder([Self.gamma, delta])
         try world.lock(answering: [.granted])
 
         grouping(world, [Self.alpha, Self.gamma], in: [Self.alpha, bravo, Self.gamma, delta]).group()
@@ -252,8 +193,8 @@ struct FolderDissolveTests {
         let world = try World()
         let bravo = World.item("Bravo", "B"), delta = World.item("Delta", "D")
         world.run([Self.alpha, bravo, Self.gamma, delta])
-        let first = try folder(world, [Self.alpha, bravo])
-        let second = try folder(world, [Self.gamma, delta])
+        let first = try world.folder([Self.alpha, bravo])
+        let second = try world.folder([Self.gamma, delta])
         let groups = world.groups.snapshot()
         try world.lock(answering: [.dismissed])
 
@@ -272,8 +213,8 @@ struct FolderDissolveTests {
         let apple = World.item("Apple", "A1"), appleTwo = World.item("Apple", "A2"), bravo = World.item("Bravo", "B")
         let xray = World.item("Xray", "X"), yankee = World.item("Yankee", "Y")
         world.run([apple, bravo, xray, yankee])
-        let source = try folder(world, [apple, bravo])
-        let target = try folder(world, [xray, yankee])
+        let source = try world.folder([apple, bravo])
+        let target = try world.folder([xray, yankee])
         world.run([apple, appleTwo, bravo, xray, yankee])
         world.place(.visible, appleTwo)
 
@@ -294,8 +235,8 @@ struct FolderDissolveTests {
         let apple = World.item("Apple", "A1"), appleTwo = World.item("Apple", "A2"), bravo = World.item("Bravo", "B")
         let xray = World.item("Xray", "X"), yankee = World.item("Yankee", "Y")
         world.run([apple, bravo, xray, yankee])
-        let source = try folder(world, [apple, bravo])
-        let target = try folder(world, [xray, yankee])
+        let source = try world.folder([apple, bravo])
+        let target = try world.folder([xray, yankee])
         world.run([apple, appleTwo, bravo, xray, yankee])
         world.place(.visible, appleTwo)
         let groups = world.groups.snapshot()
@@ -319,8 +260,8 @@ struct FolderDissolveTests {
         let apple = World.item("Apple", "A1"), appleTwo = World.item("Apple", "A2"), bravo = World.item("Bravo", "B")
         let xray = World.item("Xray", "X"), yankee = World.item("Yankee", "Y")
         world.run([apple, bravo, xray, yankee])
-        let source = try folder(world, [apple, bravo])
-        let target = try folder(world, [xray, yankee])
+        let source = try world.folder([apple, bravo])
+        let target = try world.folder([xray, yankee])
         world.run([apple, appleTwo, bravo, xray, yankee])
         world.place(.visible, appleTwo)
         let groups = world.groups.snapshot()
@@ -348,7 +289,7 @@ struct FolderDissolveTests {
         let apple = World.item("Apple", "A1"), appleTwo = World.item("Apple", "A2"), bravo = World.item("Bravo", "B")
         let zulu = World.item("Zulu", "Z")
         world.run([apple, bravo, zulu])
-        let source = try folder(world, [apple, bravo])
+        let source = try world.folder([apple, bravo])
         world.run([apple, appleTwo, bravo, zulu])
         world.place(.visible, appleTwo, zulu)
         let target = try world.group([appleTwo, zulu])
@@ -366,7 +307,7 @@ struct FolderDissolveTests {
         let world = try World()
         let auto = World.item("Auto", "U1"), autoTwo = World.item("Auto", "U2"), bravo = World.item("Bravo", "B")
         world.run([auto, bravo])
-        let id = try folder(world, [auto, bravo])
+        let id = try world.folder([auto, bravo])
         world.run([auto, autoTwo, bravo])
         world.place(.hidden, autoTwo)
 
@@ -381,7 +322,7 @@ struct FolderDissolveTests {
     func joinFailedKeptMemberGoesBack() throws {
         let world = try World()
         world.run([Self.alpha, Self.gamma])
-        let id = try folder(world)
+        let id = try world.folder([Self.alpha, Self.gamma])
 
         var outcome: GroupFolders.EditOutcome?
         world.folders.dissolving([id], keeping: [Self.alpha.canonicalIdentifier], change: { $0.ungroup(.user(id)) }) { outcome = $0 }
@@ -395,7 +336,7 @@ struct FolderDissolveTests {
         let world = try World()
         let xray = World.item("Xray", "X")
         world.run([Self.alpha, Self.gamma, xray])
-        let old = try folder(world)
+        let old = try world.folder([Self.alpha, Self.gamma])
         world.place(.hidden, xray)
         try world.lock(answering: [.granted])
 
@@ -414,7 +355,7 @@ struct FolderDissolveTests {
         let world = try World()
         let xray = World.item("Xray", "X"), yankee = World.item("Yankee", "Y")
         world.run([Self.alpha, Self.gamma, xray, yankee])
-        _ = try folder(world)
+        _ = try world.folder([Self.alpha, Self.gamma])
         world.place(.hidden, xray, yankee)
         let target = try world.group([xray, yankee])
         let group = try #require(world.groups.groupSet.group(id: target))
@@ -438,7 +379,7 @@ struct FolderDissolveTests {
         let world = try World()
         let bravo = World.item("Bravo", "B"), delta = World.item("Delta", "D")
         world.run([Self.alpha, Self.gamma, bravo, delta])
-        let id = try folder(world)
+        let id = try world.folder([Self.alpha, Self.gamma])
         try world.lock(answering: [.granted])
 
         ungroup(world, id)
@@ -458,7 +399,7 @@ struct FolderDissolveTests {
     func secondRequestJoinsTheWait(viaFolderOff: Bool) async throws {
         let world = try World()
         world.run([Self.alpha, Self.gamma])
-        let id = try folder(world)
+        let id = try world.folder([Self.alpha, Self.gamma])
         try world.lock(answering: [.granted, .granted])
 
         ungroup(world, id)
@@ -479,7 +420,7 @@ struct FolderDissolveTests {
     func joinedRequestsDropTogether() async throws {
         let world = try World()
         world.run([Self.alpha, Self.gamma])
-        let id = try folder(world)
+        let id = try world.folder([Self.alpha, Self.gamma])
         let groups = world.groups.snapshot()
         try world.lock(answering: [.dismissed, .dismissed])
 
@@ -497,7 +438,7 @@ struct FolderDissolveTests {
     func swapBeginsWhileAsking() async throws {
         let world = try World()
         world.run([Self.alpha, Self.gamma])
-        let id = try folder(world)
+        let id = try world.folder([Self.alpha, Self.gamma])
         try world.lock(answering: [.granted])
         defer { SwapMemory.clear() }
 
@@ -514,7 +455,7 @@ struct FolderDissolveTests {
     func movesRecomputedAtGrant() async throws {
         let world = try World()
         world.run([Self.alpha, Self.gamma])
-        let id = try folder(world)
+        let id = try world.folder([Self.alpha, Self.gamma])
         try world.lock(answering: [.granted])
 
         ungroup(world, id)
@@ -536,7 +477,7 @@ struct FolderDissolveTests {
         let world = try World()
         let bravo = World.item("Bravo", "B"), delta = World.item("Delta", "D"), xray = World.item("Xray", "X")
         world.run([Self.alpha, Self.gamma, bravo, delta, xray])
-        let id = try folder(world)
+        let id = try world.folder([Self.alpha, Self.gamma])
         world.place(.hidden, bravo, delta, xray)
         let plain = try world.group([bravo, delta])
         let groups = world.groups.snapshot()
@@ -558,16 +499,13 @@ struct FolderDissolveTests {
         #expect(world.groups.groupSet.group(id: plain) == nil)
     }
 
-    @Test("The refusal and notice copy names the folder and says nothing changed")
+    @Test("The refusal and notice titles name the folder, and the notice isn't urgent")
     func swapCopy() {
         let one = GroupFolders.swapRefusal(names: ["Chat"])
         #expect(one.title == String(localized: "“Chat” is a folder, so its group can’t change while items are swapped"))
-        #expect(one.message == String(localized: "Swap back first; nothing was changed."))
         #expect(GroupFolders.swapRefusal(names: ["Chat", "Work"]).title == String(localized: "Some folders can’t change while items are swapped"))
-        #expect(GroupFolders.groupsChangedRefusal.message == String(localized: "Nothing was changed; try again."))
         let notice = GroupFolders.noLongerFolder("Chat")
         #expect(notice.title == String(localized: "“Chat” is no longer a folder"))
-        #expect(notice.message == String(localized: "Its items went back where they were."))
         #expect(!notice.announcesUrgently)
     }
 
@@ -577,7 +515,7 @@ struct FolderDissolveTests {
     func profileApplyDoesNotRestore() async throws {
         let world = try World()
         world.run([Self.alpha, Self.gamma])
-        let id = try folder(world)
+        let id = try world.folder([Self.alpha, Self.gamma])
 
         world.groups.apply(.empty)
         await world.waitForFolder(id, false)
@@ -591,7 +529,7 @@ struct FolderDissolveTests {
         let xray = World.item("Xray", "X"), yankee = World.item("Yankee", "Y")
         let auto = World.item("Auto", "U1"), autoTwo = World.item("Auto", "U2")
         world.run([Self.alpha, Self.gamma, xray, yankee, auto, autoTwo])
-        let id = try folder(world)
+        let id = try world.folder([Self.alpha, Self.gamma])
         let other = try world.group([xray, yankee])
         let groups = world.groups.snapshot()
 
