@@ -154,9 +154,7 @@ struct ThawBarListingView<ItemView: View>: View {
         }
         .environment(\.isScrollEnabled, isHorizontalScrollEnabled)
         .defaultScrollAnchor(.trailing)
-        // With both parts the bar opens on Hidden's last tile, so Hidden reads as it does without the Visible part. Once per
-        // presentation, when the first two-part listing is ready: the Visible part can arrive after the first render, and the
-        // hosting graph is reused, so a reopen starts again (`presentationID`).
+        // With both parts the bar opens on Hidden's last tile, so Hidden reads as it does without the Visible part.
         .onAppear { anchorIfReady(proxy) }
         .onChange(of: AnchorKey(hasDivider: hasDivider, lastHidden: listing.hidden.last?.uniqueIdentifier, presentation: presentationID)) {
             anchorIfReady(proxy)

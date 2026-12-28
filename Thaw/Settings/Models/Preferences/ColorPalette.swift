@@ -210,32 +210,28 @@ nonisolated extension [ColorPalette] {
         return palette.id
     }
 
-    /// Adds a color to a palette unless it is full or already holds the same color.
-    /// Returns whether the palette changed.
-    @discardableResult
-    mutating func add(_ color: SavedColor, toPalette paletteID: UUID) -> Bool {
-        guard let index = firstIndex(where: { $0.id == paletteID }),
-              self[index].colors.count < Self.maximumColorsPerPalette,
-              !self[index].colors.contains(where: { $0.hasSameValue(as: color) })
-        else { return false }
-        self[index].colors.append(color)
-        return true
-    }
-
-    mutating func remove(colorID: UUID, fromPalette paletteID: UUID) {
-        guard let index = firstIndex(where: { $0.id == paletteID }) else { return }
-        self[index].colors.removeAll { $0.id == colorID }
-    }
-
     mutating func removePalette(_ paletteID: UUID) {
         removeAll { $0.id == paletteID }
     }
+}
 
-    /// Renames a palette. A blank name keeps the old one.
-    mutating func rename(_ paletteID: UUID, to name: String) {
+nonisolated extension ColorPalette {
+    /// Adds a color unless the palette is full or already holds the same color.
+    /// Returns whether the palette changed.
+    @discardableResult
+    mutating func add(_ color: SavedColor) -> Bool {
+        guard colors.count < [ColorPalette].maximumColorsPerPalette,
+              !colors.contains(where: { $0.hasSameValue(as: color) })
+        else { return false }
+        colors.append(color)
+        return true
+    }
+
+    /// Renames the palette. A blank name keeps the old one.
+    mutating func rename(to name: String) {
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty, let index = firstIndex(where: { $0.id == paletteID }) else { return }
-        self[index].name = trimmed
+        guard !trimmed.isEmpty else { return }
+        self.name = trimmed
     }
 }
 

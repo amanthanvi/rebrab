@@ -55,11 +55,6 @@ struct ThawPermissionsView: View {
         permissions.contains(where: \.awaitingPromptAnswer) || dialogUp
     }
 
-    /// Only the access screen finishes by itself; the welcome waits for its Continue.
-    static func finishesByItself(_ mode: Mode) -> Bool {
-        mode == .recovery
-    }
-
     /// What Continue reads first, in both modes: the preflight only. The async probe can raise a Screen Recording prompt
     /// this page never mentioned; it stays behind the Screen Recording row's own Grant.
     static func prepareToContinue(_ permissions: AppPermissions) -> Bool {
@@ -109,7 +104,7 @@ struct ThawPermissionsView: View {
             permissions.refreshPermissionsState()
         }
         .onChange(of: autoFinishInputs, initial: true) { _, inputs in
-            guard Self.finishesByItself(mode), let onGranted else { return }
+            guard let onGranted else { return }
             autoFinish.note(
                 inputs,
                 refresh: {

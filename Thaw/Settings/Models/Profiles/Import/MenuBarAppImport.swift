@@ -39,26 +39,10 @@ nonisolated struct MenuBarAppImport {
     /// The position in bundle.entries of the profile the other app had in use, when it has presets.
     var selectedProfileIndex: Int?
     /// Whether the source set the menu bar layout. When it did not, the profiles carry Rebrab's own layout, and the preview says so.
-    var setsLayout: Bool
+    var setsLayout = true
     var report: Bartender7ImportReport
     /// The triggers the source had that Rebrab can make, switched off, for the Triggers module to take in once the profiles are added.
-    var triggerDrafts: [Bartender7TriggerDraft]
-
-    init(
-        source: MenuBarAppImportSource,
-        bundle: ProfileExportBundle,
-        selectedProfileIndex: Int? = nil,
-        setsLayout: Bool = true,
-        report: Bartender7ImportReport,
-        triggerDrafts: [Bartender7TriggerDraft] = []
-    ) {
-        self.source = source
-        self.bundle = bundle
-        self.selectedProfileIndex = selectedProfileIndex
-        self.setsLayout = setsLayout
-        self.report = report
-        self.triggerDrafts = triggerDrafts
-    }
+    var triggerDrafts: [Bartender7TriggerDraft] = []
 
     /// Onboarding can import before the first launch decision. A matching binding would
     /// apply the new layout as soon as access is granted and take over an existing binding.
@@ -134,7 +118,6 @@ nonisolated enum MenuBarAppImportFiles {
 
     /// A property list's top-level dictionary, from XML or binary.
     static func propertyList(_ data: Data) throws -> [String: Any] {
-        guard data.count <= maxBytes else { throw MenuBarAppImportError.tooLarge }
         guard let domain = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any] else {
             throw MenuBarAppImportError.unreadable
         }
@@ -143,7 +126,6 @@ nonisolated enum MenuBarAppImportFiles {
 
     /// A JSON document's top-level object.
     static func jsonObject(_ data: Data) throws -> [String: Any] {
-        guard data.count <= maxBytes else { throw MenuBarAppImportError.tooLarge }
         guard let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
             throw MenuBarAppImportError.unreadable
         }

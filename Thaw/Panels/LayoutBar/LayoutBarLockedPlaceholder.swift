@@ -27,9 +27,6 @@ struct LayoutBarLockedPlaceholder: View {
                 .foregroundStyle(ThawInk.supporting)
             Spacer()
             Button("Unlock…") {
-                #if DEBUG
-                if presentationID == nil { assertionFailure("LayoutBarLockedPlaceholder mounted without revealLockPresentationID") }
-                #endif
                 Task { await Self.unlock(sections ?? [section], gate: gate, presentationID: presentationID) }
             }
             .buttonStyle(.settingsGlass)

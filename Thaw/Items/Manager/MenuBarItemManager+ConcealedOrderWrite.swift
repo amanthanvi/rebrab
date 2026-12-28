@@ -195,7 +195,7 @@ extension MenuBarItemManager {
               let installation = rulesControllerInstallation
         else { return skip(String(localized: "the order can’t be written now")) }
         guard OverflowOrderPolicy.isConcealed(section, revealed: controller.revealedSection) else {
-            LayoutApplyReport.current?.noteExclusion(.presentationOrRevealHold, scope: .section(section))
+            LayoutApplyReport.current?.noteExclusion(.presentationOrRevealLock, section: section)
             return skip(String(localized: "the section is shown"))
         }
         guard !refuseMenuBarMutationWhileScreenLocked("concealed order write") else {
@@ -203,7 +203,7 @@ extension MenuBarItemManager {
         }
         let plan = deriveConcealedOrderPlan(for: section, explicitOrder: order, on: controller)
         guard plan.desiredOrder.count > 1 else {
-            LayoutApplyReport.current?.noteExclusion(.tooFewComparableItems, scope: .section(section))
+            LayoutApplyReport.current?.noteExclusion(.tooFewComparableItems, section: section)
             return skip(String(localized: "its section has nothing else to order it against"))
         }
         // No writer with no token (ArrivalPlacement, ProfileApply, Organize) and no whole new layout's commit (a swap,

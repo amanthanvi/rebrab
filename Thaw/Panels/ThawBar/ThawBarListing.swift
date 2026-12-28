@@ -87,11 +87,9 @@ nonisolated enum ThawBarVisiblePart {
         if named.contains(where: { isWithheld(answer: presence.answers[$0], missingIsUnknown: !isSettingsProcess) }) { return true }
         if presence.answers.values.contains(.unknown) { return true }
         return presence.displayIDs.contains { display in
-            isWithheld(
-                pending: presence.isListingPending(on: display),
-                unknown: presence.isListingUnknown(on: display),
-                unnamed: presence.hasUnnamedFolds(on: display)
-            )
+            presence.isListingPending(on: display)
+                || presence.isListingUnknown(on: display)
+                || presence.hasUnnamedFolds(on: display)
         }
     }
 
@@ -99,10 +97,5 @@ nonisolated enum ThawBarVisiblePart {
     /// is the settings process. "No overflow" is an answer.
     nonisolated static func isWithheld(answer: NativeOverflow.State?, missingIsUnknown: Bool) -> Bool {
         answer.map { $0 == .unknown } ?? missingIsUnknown
-    }
-
-    /// The rule on its own: any one of the three listing answers withholds the part.
-    nonisolated static func isWithheld(pending: Bool, unknown: Bool, unnamed: Bool) -> Bool {
-        pending || unknown || unnamed
     }
 }

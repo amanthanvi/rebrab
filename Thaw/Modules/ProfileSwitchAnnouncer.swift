@@ -153,10 +153,7 @@ enum ProfileSwitchAnnouncer {
 
     static func disconnect(module role: ModuleIdentifier) {
         eventServer?.disconnect(module: role)
-        if role == .scripts {
-            backlog.moduleStopped()
-        }
-        if role == .triggers { closeTriggers() }
+        peerDidDisconnect(role)
     }
 
     static func stopEventServer() {
@@ -164,10 +161,6 @@ enum ProfileSwitchAnnouncer {
         eventServer?.stop()
         eventServer = nil
         backlog.moduleStopped()
-    }
-
-    static var isScriptsListening: Bool {
-        backlog.isListening
     }
 
     static func setScriptsEnabled(_ enabled: Bool) {
@@ -185,19 +178,7 @@ enum ProfileSwitchAnnouncer {
         case .scripts:
             scriptsListening(at: now)
         case .triggers:
-            let snapshot = readActiveProfile?() ?? ActiveProfileSnapshot(id: nil, name: nil)
-            let rev = activeRevision
-            let token = activeOwnershipToken
-            sendTo(.triggers) { sequence in
-                .activeProfileChanged(
-                    sequence: sequence,
-                    revision: rev,
-                    activeProfileID: snapshot.id,
-                    activeProfileName: snapshot.name,
-                    ownershipToken: token,
-                    origin: .snapshot
-                )
-            }
+            sendActiveProfile(readActiveProfile?() ?? ActiveProfileSnapshot(id: nil, name: nil), origin: .snapshot)
         case .widgets:
             break
         }
@@ -263,6 +244,10 @@ enum ProfileSwitchAnnouncer {
         activeRevision += 1
         activeOwnershipToken = UUID()
         triggerOwner = TriggerProfileOwner(previous: triggerOwner, activeID: profile.id, token: activeOwnershipToken, origin: origin)
+        sendActiveProfile(profile, origin: origin)
+    }
+
+    private static func sendActiveProfile(_ profile: ActiveProfileSnapshot, origin: ActiveProfileOrigin) {
         let rev = activeRevision
         let token = activeOwnershipToken
         sendTo(.triggers) { sequence in

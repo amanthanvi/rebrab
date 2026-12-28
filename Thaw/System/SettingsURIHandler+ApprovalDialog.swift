@@ -66,7 +66,7 @@ extension SettingsURIHandler {
     /// by its exact bundle ID **and** a built-in trusted signature (this app's team), runs them, and everyone else is
     /// turned away with no dialog and no whitelist, whatever the Settings URI switch says. Every other route keeps its
     /// order: a request is turned away **before** the sender is asked anything when `refusal` gives a reason; the four
-    /// that press or read other apps' menu bar items go to `admitDeputy`, where the list counts for nothing (#159); and
+    /// that press or read other apps' menu bar items go to `admitDeputyForDispatch`, where the list counts for nothing (#159); and
     /// for the rest an approved sender runs it, and anyone else is asked, through the gate.
     /// - Parameters:
     ///   - builtInTrust: the signature check, `isBuiltInTrustedSender` in the app and a stand-in in a test.

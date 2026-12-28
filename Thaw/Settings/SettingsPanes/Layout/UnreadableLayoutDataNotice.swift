@@ -31,7 +31,7 @@ struct UnreadableLayoutDataNotice: View {
                             .fixedSize(horizontal: false, vertical: true)
                     }
                 } else if let copy {
-                    copied(copy)
+                    Self.copied(copy)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -60,7 +60,7 @@ struct UnreadableLayoutDataNotice: View {
         }
     }
 
-    private func copied(_ url: URL) -> some View {
+    static func copied(_ url: URL) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: ThawSpacing.compact) {
             Text("Set aside. The copy is in the SetAside folder in ~/Library/Application Support/Rebrab.")
                 .font(ThawType.footnote)

@@ -229,14 +229,7 @@ final class HeldSectionReveals {
     }
 
     func release(for sender: String) {
-        guard holders.remove(sender) != nil, holders.isEmpty else { return }
-        waitsBehindPanel = false
-        givesNextReturnAway = false
-        if ownsPresentation {
-            conceal()
-        }
-        // Room comes back only if the user's reveal is still in force and every gate passes (#132 round 1, item 4).
-        Self.heldDidChange()
+        if withdraw(senders: [sender]) { concealIfUnheld() }
     }
 
     /// Lets go of what one sender held, as when it quits.
@@ -268,6 +261,7 @@ final class HeldSectionReveals {
         if ownsPresentation {
             conceal()
         }
+        // Room comes back only if the user's reveal is still in force and every gate passes (#132 round 1, item 4).
         Self.heldDidChange()
     }
 }

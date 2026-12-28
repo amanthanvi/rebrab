@@ -109,9 +109,7 @@ final class LayoutDragSessionRegistry {
         return index
     }
 
-    /// Whether a drag from source may carry session's token. Another process can read a bar's token off the system drag
-    /// pasteboard, so a target that sees the source takes it only from the bar that made it. The list's is this
-    /// process's alone. A target that can't see the source (the list) takes either: a known limit.
+    /// Whether a drag from source may carry session's token. A target that can't see the source (the list) takes any: a known limit.
     private static func carries(_ session: Session, from source: Source) -> Bool {
         guard session.fromBar, case let .seen(source) = source else { return true }
         guard let producer = session.producer, let source else { return false }

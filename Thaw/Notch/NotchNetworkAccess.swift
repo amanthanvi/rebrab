@@ -36,29 +36,10 @@ nonisolated enum NotchNetworkAccess {
     /// another process.
     @MainActor
     static func observe(store: UserDefaults = Defaults.store, handler: @escaping @MainActor @Sendable () -> Void) -> () -> Void {
-        let watch = SwitchObservation(store: store, handler: handler)
-        // Called from the main actor, like the module's stop.
-        return { MainActor.assumeIsolated { watch.stop() } }
-    }
-
-    /// Holds the defaults object and its key-value observation for as long as the watch runs.
-    @MainActor
-    private final class SwitchObservation {
-        private var store: UserDefaults?
-        private var observation: NSKeyValueObservation?
-
-        init(store: UserDefaults, handler: @escaping @MainActor @Sendable () -> Void) {
-            self.store = store
-            observation = store.observe(\.notchNetworkModules, options: []) { _, _ in
-                Task { @MainActor in handler() }
-            }
+        let observation = store.observe(\.notchNetworkModules, options: []) { _, _ in
+            Task { @MainActor in handler() }
         }
-
-        func stop() {
-            observation?.invalidate()
-            observation = nil
-            store = nil
-        }
+        return { withExtendedLifetime(store) { observation.invalidate() } }
     }
 
     static func setAllowed(_ allowed: Bool, for module: ModuleID, store: UserDefaults = Defaults.store) {

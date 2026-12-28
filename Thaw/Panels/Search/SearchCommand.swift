@@ -168,7 +168,6 @@ extension SearchCommand {
         )
     }
 
-    /// One row per command the running notch modules offer, the same commands as Rebrab's menu.
     /// "Show Notch Tour", while the suite runs.
     static func notchTourCommands(suiteRuns: Bool) -> [SearchCommand] {
         guard suiteRuns else { return [] }

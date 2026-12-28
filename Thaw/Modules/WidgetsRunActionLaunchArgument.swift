@@ -19,25 +19,21 @@ nonisolated enum WidgetsRunActionLaunchArgument {
 
     private static let passed = OSAllocatedUnfairLock(initialState: false)
 
-    /// The arguments to hand the module: the flag and its value on the Widgets module's first start, and nothing for any
-    /// other module, after the first start, without the flag, or in a Release build.
-    static func arguments(forWidgetsModule isWidgets: Bool, hostArguments: [String], alreadyPassed: Bool) -> [String] {
+    /// What to pass when starting the module at `url`: the flag and its value for the Widgets module, at most once for each
+    /// run of this app, and nothing for any other module, without the flag, or in a Release build.
+    static func forLaunch(of url: URL, hostArguments: [String] = ProcessInfo.processInfo.arguments) -> [String] {
         #if DEBUG
-            guard isWidgets, !alreadyPassed, let value = TestingLaunchOptions.value(after: name, in: hostArguments) else { return [] }
-            return [name, value]
+            let identifier = Bundle(url: url)?.infoDictionary?[ModuleManifest.identifierKey] as? String
+            guard identifier == ModuleIdentifier.widgets.rawValue,
+                  let value = TestingLaunchOptions.value(after: name, in: hostArguments)
+            else { return [] }
+            return passed.withLock { alreadyPassed in
+                guard !alreadyPassed else { return [] }
+                alreadyPassed = true
+                return [name, value]
+            }
         #else
             return []
         #endif
-    }
-
-    /// What to pass when starting the module at `url`, giving the value out at most once for each run of this app.
-    static func forLaunch(of url: URL, hostArguments: [String] = ProcessInfo.processInfo.arguments) -> [String] {
-        let identifier = Bundle(url: url)?.infoDictionary?[ModuleManifest.identifierKey] as? String
-        guard identifier == ModuleIdentifier.widgets.rawValue else { return [] }
-        return passed.withLock { alreadyPassed in
-            let result = arguments(forWidgetsModule: true, hostArguments: hostArguments, alreadyPassed: alreadyPassed)
-            if !result.isEmpty { alreadyPassed = true }
-            return result
-        }
     }
 }

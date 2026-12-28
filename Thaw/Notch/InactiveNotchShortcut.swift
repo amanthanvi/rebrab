@@ -72,7 +72,7 @@ struct SavedNotchShortcut: Equatable {
     /// Don't erase a binding that was replaced or went live while the button was on screen.
     @MainActor
     func clear(in suite: NotchSuiteController, store: HotkeyBindingStore = .notch) -> Bool {
-        guard suite.hotkey(forKey: key) == nil, store.rawBindings()[key] == encoded else { return false }
+        guard suite.hotkeys[key] == nil, store.rawBindings()[key] == encoded else { return false }
         do {
             try store.set(nil, for: key)
             return store.rawBindings()[key] == nil

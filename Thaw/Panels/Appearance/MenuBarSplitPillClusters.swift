@@ -84,15 +84,14 @@ nonisolated extension MenuBarSplitPillGeometry {
     ///   - dividers: The spacers' frames, in the same coordinates.
     static func clusterBounds(
         of trailing: CGRect,
-        dividers: [CGRect],
-        minimumWidth: CGFloat = minimumClusterWidth
+        dividers: [CGRect]
     ) -> [CGRect] {
         guard trailing != .zero else { return [] }
         var pieces = [CGRect]()
         var cursor = trailing.minX
         func close(at edge: CGFloat) {
             let right = min(edge, trailing.maxX)
-            if right - cursor >= minimumWidth {
+            if right - cursor >= minimumClusterWidth {
                 pieces.append(CGRect(x: cursor, y: trailing.minY, width: right - cursor, height: trailing.height))
             }
         }

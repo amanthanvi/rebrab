@@ -299,7 +299,7 @@ extension ProfileApplication {
         let report = LayoutApplyReport(recheckAdmission: {
             guard coordinator.ownsEffects(request), manager.place() == before.place else { return .layoutRefused }
             if let refusal = readinessRefusal(unreadable: .barUnreadableInLane) { return refusal }
-            guard before.spacers == appState.spacerManager.spacers else { return .layoutRefused }
+            guard before.fields.spacers == appState.spacerManager.spacers else { return .layoutRefused }
             recovery.checkBeforeCommit(in: self)
             appState.menuBarManager.stopSwap()
             ProfileArrangementRequest.applyPreferences(profile, to: appState)

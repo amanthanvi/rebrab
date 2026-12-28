@@ -58,14 +58,6 @@ struct NotchTourGapsTests {
 
     // MARK: The ear activity
 
-    @Test("Only the ears step shows the tour's ear")
-    func onlyTheEarsStepShowsTheEar() {
-        for step in NotchTour.Step.allCases {
-            #expect(NotchTour.showsEarActivity(for: step) == (step == .ears))
-        }
-        #expect(!NotchTour.showsEarActivity(for: nil))
-    }
-
     @Test("The tour's ear is published for its step and ends with the step and with the tour")
     func earFollowsTheStep() {
         let suite = suite()

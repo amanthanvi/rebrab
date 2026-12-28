@@ -286,15 +286,6 @@ enum MenuBarShapePathBuilder {
             return shapePath(in: fallbackRect, caps: info.outerEndCaps, screen: screen)
         }
 
-        guard trailingPieces.count > 1 else {
-            return pillPairPath(
-                leading: leadingPathBounds,
-                trailing: trailingPathBounds,
-                leadingCaps: info.leading,
-                trailingCaps: info.trailing,
-                screen: screen
-            )
-        }
         let path = NSBezierPath()
         path.append(shapePath(in: leadingPathBounds, caps: info.leading, screen: screen))
         path.append(trailingPath())

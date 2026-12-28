@@ -32,22 +32,10 @@ struct ProfileImportResult: Codable, Equatable {
 }
 
 extension ProfileManager {
-    /// Imports the profiles in a file, read no further than the cap.
-    @discardableResult
-    func importProfile(from url: URL) throws -> ProfileImportResult {
-        try requireWritableManifest()
-        return try importChecked(ProfileImportPolicy.read(url))
-    }
-
     /// Imports the profiles in a file's contents: what the page hands over, in the app or from the settings process.
     @discardableResult
     func importProfile(fromContents data: Data) throws -> ProfileImportResult {
         try requireWritableManifest()
-        return try importChecked(data)
-    }
-
-    /// Profiles are staged in memory and published once, so the hotkey rebuild and the manifest write run once per file.
-    private func importChecked(_ data: Data) throws -> ProfileImportResult {
         guard data.count <= ProfileImportPolicy.maxBytes else { throw ProfileImportPolicy.ImportError.tooLarge }
         try ProfileImportPolicy.checkFormat(data)
         let bundle = try decoder.decode(ProfileExportBundle.self, from: data)
@@ -57,6 +45,7 @@ extension ProfileManager {
             LayoutBackups.makeBefore(.beforeImport, appState: appState)
         }
 
+        // Profiles are staged in memory and published once, so the hotkey rebuild and the manifest write run once per file.
         var staged = profiles
         var result = ProfileImportResult(profileIDs: [])
         for entry in bundle.entries {

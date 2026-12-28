@@ -126,7 +126,7 @@ final class ControlCommandObserver {
     static func dispatch(
         _ rawName: String,
         appState: AppState? = LiveApp.appState,
-        perform: ((HotkeyAction, AppState) -> Void)? = nil,
+        perform: (HotkeyAction, AppState) -> Void = { $0.perform(appState: $1) },
         showHUD: @escaping @MainActor (String, LocalizedStringResource) -> Void = { RebrabHUD.show(symbol: $0, text: $1) }
     ) {
         guard
@@ -143,11 +143,7 @@ final class ControlCommandObserver {
         switch command {
         case .toggleZen:
             // HotkeyAction shows its own zen HUD, so every entry path gets one capsule, not two.
-            if let perform {
-                perform(command.action, appState)
-            } else {
-                command.action.perform(appState: appState)
-            }
+            perform(command.action, appState)
         case .toggleHidden:
             dispatchToggleHidden(appState: appState, showHUD: showHUD)
         }
@@ -165,7 +161,6 @@ final class ControlCommandObserver {
             return
         }
         guard let section = appState.menuBarManager.section(withName: .hidden) else {
-            HotkeyAction.toggleHiddenSection.performToggleHiddenSection(appState: appState, onResolved: nil)
             return
         }
 

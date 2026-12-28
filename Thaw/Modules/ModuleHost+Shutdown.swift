@@ -50,14 +50,7 @@ extension ModuleHost {
             reduceRunningExit(identifier: identifier, record: &record, running: running)
         case let .stopping(stopping):
             guard stopping.instance.identity == identity else { return }
-            stopping.retryTask?.cancel()
-            completeOwnedExit(
-                identifier: identifier,
-                instance: stopping.instance,
-                exitOutcome: stopping.exitOutcome,
-                reason: stopping.reason,
-                pendingStart: stopping.pendingStart
-            )
+            finishStoppingAsExited(identifier: identifier, stopping: stopping)
         case let .stopUnresolved(unresolved):
             guard unresolved.instance.identity == identity else { return }
             completeOwnedExit(
@@ -223,7 +216,6 @@ extension ModuleHost {
                 stopping.phase = .automatic(deadline: environment.monotonicNow())
                 // Amendment 4: route shutdown through the same quit accounting (send only if `quitSentAt == nil`).
                 if stopping.quitSentAt == nil,
-                   stopping.instance.process.liveness() == .alive,
                    stopping.instance.process.requestTermination()
                 {
                     stopping.quitSentAt = environment.now()
@@ -233,7 +225,6 @@ extension ModuleHost {
             case let .stopUnresolved(unresolved):
                 var nextQuitSentAt = unresolved.quitSentAt
                 if nextQuitSentAt == nil,
-                   unresolved.instance.process.liveness() == .alive,
                    unresolved.instance.process.requestTermination()
                 {
                     nextQuitSentAt = environment.now()
@@ -260,15 +251,6 @@ extension ModuleHost {
     func armExitWatch(for instance: OwnedInstance) {
         let identity = instance.identity
         guard exitWatches[identity] == nil else { return }
-        guard instance.process.hasOwnedAttribution,
-              instance.process.identity == identity,
-              instance.process.matchesOwner(canonicalURL: instance.canonicalURL, identifier: instance.identifier)
-        else {
-            Self.reportOwnershipInvariantViolation(
-                "Refused armExitWatch for unowned or owner-mismatched process pid=\(instance.process.pid)"
-            )
-            return
-        }
         let token = UUID()
         let stop = environment.watchExit(instance.process) { [weak self] in
             guard let self, self.exitWatches[identity]?.token == token else { return }

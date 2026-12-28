@@ -61,14 +61,10 @@ final class ThawBarKeyboardFocus {
     /// Starts keyboard use for a new panel open. Keeps `awaitingInitialItems` true
     /// until the first non-empty list populates or the user interacts, so reusing the
     /// hosting view across opens highlights the new open's first item.
-    func begin(initialItemIDs: [String]? = nil) {
+    func begin() {
         isActive = true
         pendingActivation = nil
         awaitingInitialItems = true
-        if let initialItemIDs {
-            itemIDs = initialItemIDs
-            spacerIDs = []
-        }
         focusedID = itemIDs.first { !spacerIDs.contains($0) }
     }
 
@@ -83,10 +79,7 @@ final class ThawBarKeyboardFocus {
 
     /// Ends keyboard use and clears stale item IDs so the next open starts fresh.
     func end() {
-        isActive = false
-        focusedID = nil
-        pendingActivation = nil
-        awaitingInitialItems = false
+        endSession()
         itemIDs = []
         spacerIDs = []
     }

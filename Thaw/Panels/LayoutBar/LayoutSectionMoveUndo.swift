@@ -219,12 +219,11 @@ extension LayoutBarKeyboard {
         landed: (@MainActor () -> Void)? = nil
     ) {
         guard let item = appState.itemManager.itemForLayoutUndo(withTag: tag) else { return }
-        let inverts = undoManager != nil
         let inverse: @MainActor () -> Void = { [weak undoManager] in
             performSectionMove(tag: tag, from: target, to: source, appState: appState, undoManager: undoManager, marker: marker?.inverse)
         }
         var pending: DeferredInverse?
-        if inverts, let undoManager, undoManager.isUndoing || undoManager.isRedoing {
+        if let undoManager, undoManager.isUndoing || undoManager.isRedoing {
             let deferred = DeferredInverse(undoManager, actionName: LayoutSectionMoveUndo.actionName(moving: item, appState: appState))
             deferred.fillAtOnce(unless: MenuBarSearchItemActions.asksBeforeMoving(item, to: target, appState: appState), inverse)
             pending = deferred
@@ -238,7 +237,7 @@ extension LayoutBarKeyboard {
             marker?.apply(to: appState)
             if let pending {
                 pending.fill(inverse)
-            } else if inverts, let undoManager {
+            } else if let undoManager {
                 LayoutEditUndo.grouped(undoManager) {
                     undoManager.registerUndo(withTarget: appState) { _ in inverse() }
                     undoManager.setActionName(LayoutSectionMoveUndo.actionName(moving: item, appState: appState))

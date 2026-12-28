@@ -162,10 +162,6 @@ extension ApprovalsSettingsLink {
         return outcome
     }
 
-    static func editInApp(_ change: Edit, gate: SettingsURIApprovalGate = .shared, deputyGrants: SettingsURIDeputyGrants) throws -> Outcome {
-        try editInApp(change, context: Context(gate: gate, deputyGrants: deputyGrants))
-    }
-
     /// Before the first write: ends Menu Bar Access on the store admission uses when the plan revokes, and withdraws
     /// ordinary dialogs. Whether the clear took; false when it didn't, so nothing may be written.
     private static func revokeAndFence(_ plan: Plan, context: Context) -> (SettingsURIDeputyGrants.ClearReceipt?, Bool) {
@@ -195,7 +191,7 @@ extension ApprovalsSettingsLink {
         }
     }
 
-    private static func encoded(_ outcome: Outcome) throws -> Data {
+    static func encoded(_ outcome: Outcome) throws -> Data {
         guard let data = SettingsLinkPayload.encode(outcome) else { throw SettingsRequestError.unreadable }
         return data
     }
@@ -257,7 +253,7 @@ extension ApprovalsSettingsLink {
     }
 
     private static func added(_ bundleID: String, signingID: String, pin: Pin, to current: StoredApprovals) throws -> StoredApprovals {
-        guard validIdentifier(bundleID), validIdentifier(signingID), pin.isValid else { throw EditError.invalid }
+        guard acceptsLiteralRemoval(bundleID), acceptsLiteralRemoval(signingID), pin.isValid else { throw EditError.invalid }
         guard !cannotBeApproved(bundleID), !cannotBeApproved(signingID) else { throw EditError.unapprovable }
         guard !current.members.contains(bundleID) else { throw EditError.alreadyAllowed }
         var next = current
@@ -302,18 +298,12 @@ extension ApprovalsSettingsLink {
     }
 
     private static func checkedCommitPayload(_ snapshot: Snapshot, maximumLineBytes: Int) throws -> Data {
-        guard let success = SettingsLinkPayload.encode(Outcome.committed(snapshot)) else {
-            throw SettingsRequestError.unreadable
-        }
+        let success = try encoded(.committed(snapshot))
         guard !SettingsLinkBudget.exceeds(payloadBytes: success.count, limit: maximumLineBytes) else { throw EditError.snapshotTooLarge }
         // UUIDs have a fixed encoded width, so a placeholder measures the actual reply envelope.
         let reply = SettingsLinkMessage.reply(id: UUID(), payload: success, failure: nil)
         guard SettingsLinkMessage.fits(reply.line, maximumLineBytes: maximumLineBytes) else { throw EditError.snapshotTooLarge }
         return success
-    }
-
-    private static func validIdentifier(_ identifier: String) -> Bool {
-        acceptsLiteralRemoval(identifier)
     }
 
     private static func cannotBeApproved(_ identifier: String) -> Bool {

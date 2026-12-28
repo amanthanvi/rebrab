@@ -35,19 +35,6 @@ nonisolated enum Bartender7Source {
         }
     }
 
-    /// The installed Bartender's preferences, read through CFPreferences so
-    /// unsaved changes Bartender has not flushed to disk are included.
-    static func installedDomain() -> [String: Any]? {
-        for domain in domains {
-            let values = CFPreferencesCopyMultiple(nil, domain as CFString, kCFPreferencesCurrentUser, kCFPreferencesAnyHost)
-            // A domain left by another app under the same name, or a stub, is skipped.
-            if let values = values as? [String: Any], Bartender7Importer.isBartenderDomain(values) {
-                return values
-            }
-        }
-        return nil
-    }
-
     /// The bundle identifiers of installed apps that Bartender's older item
     /// names could start with, for the importer's knownBundleIDs.
     /// The import UI must pass this into Bartender7Importer.Environment.knownBundleIDs.

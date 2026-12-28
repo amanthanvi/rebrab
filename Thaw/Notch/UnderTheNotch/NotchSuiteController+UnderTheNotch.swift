@@ -51,18 +51,13 @@ extension NotchSuiteController {
         )
     }
 
-    /// The main display, whose bar the bar read covers.
-    func mainDisplayID() -> CGDirectDisplayID {
-        underTheNotch.mainDisplayID()
-    }
-
     // MARK: Reading
 
     /// What the page shows now. Read in the page's body, so the presence, the reveal lock (both locks and their grants)
     /// and the items it reads redraw an open page.
     func underTheNotchContent(displayID: CGDirectDisplayID?, read: UnderTheNotchRules.PageRead) -> UnderTheNotchRules.Content {
         guard let appState else { return .cantRead }
-        return UnderTheNotchRules.content(Self.underTheNotchInputs(appState: appState, displayID: displayID, mainDisplayID: mainDisplayID(), read: read))
+        return UnderTheNotchRules.content(Self.underTheNotchInputs(appState: appState, displayID: displayID, mainDisplayID: underTheNotch.mainDisplayID(), read: read))
     }
 
     /// The page's inputs, read from the app. Once the page's own read has ended, the main display's matches, unnamed
@@ -118,7 +113,7 @@ extension NotchSuiteController {
         let presence = appState.nativeOverflowPresence
         presence.refreshAnswers(displays: underTheNotch.displays(), controller: appState.menuBarManager.sectionController)
         let items = appState.itemManager.managedItems(for: .visible).filter { !$0.isControlItem }
-        let main = mainDisplayID()
+        let main = underTheNotch.mainDisplayID()
         if let covered = underTheNotch.covering, covered != main { presence.stopCovering(covered) }
         underTheNotch.covering = main
         return .asked(presence.listNow(covering: main, items: items, store: store))
@@ -142,7 +137,7 @@ extension NotchSuiteController {
     /// Whether a row offers Move to Hidden now.
     func underTheNotchOffersMove(_ item: MenuBarItem) -> Bool {
         guard let appState else { return false }
-        return UnderTheNotchRules.offersMove(Self.underTheNotchMoveFacts(for: item, appState: appState, mainDisplayID: mainDisplayID()))
+        return UnderTheNotchRules.offersMove(Self.underTheNotchMoveFacts(for: item, appState: appState, mainDisplayID: underTheNotch.mainDisplayID()))
     }
 
     /// What decides a row's Move to Hidden, read from the app.
@@ -168,7 +163,7 @@ extension NotchSuiteController {
             return false
         }
         defer { underTheNotch.moving.remove(item.canonicalIdentifier) }
-        return await Self.moveUnderTheNotchItemToHidden(item, appState: appState, mainDisplayID: mainDisplayID(), move: move)
+        return await Self.moveUnderTheNotchItemToHidden(item, appState: appState, mainDisplayID: underTheNotch.mainDisplayID(), move: move)
     }
 
     /// Moves the row's item to Hidden, if the move hides it alone. Every condition is checked again on a fresh read,
@@ -212,12 +207,7 @@ extension NotchSuiteController {
 
     /// Whether the system menu bar is drawn on a display (not auto-hidden or slid away); nil when it can't be told.
     /// Tests set it.
-    static var underTheNotchBarDrawn: (CGDirectDisplayID) -> Bool? = { screen($0)?.isSystemMenuBarDrawn() }
-
-    /// The screen of a display, if it's connected.
-    static func screen(_ displayID: CGDirectDisplayID) -> NSScreen? {
-        NSScreen.screens.first { $0.displayID == displayID }
-    }
+    static var underTheNotchBarDrawn: (CGDirectDisplayID) -> Bool? = { NSScreen.screen(for: $0)?.isSystemMenuBarDrawn() }
 
     // MARK: Safe mode (plan §6)
 
@@ -271,7 +261,7 @@ extension NotchSuiteController {
         let offered = settings.showsUnderTheNotch && registry.underTheNotch
         defer { underTheNotch.wasOffered = offered }
         guard underTheNotch.wasOffered, !offered, let island else { return }
-        let main = mainDisplayID()
+        let main = underTheNotch.mainDisplayID()
         // By the main display's own Island screen: a nil screen would close every display's tray.
         guard island.openPage(on: main) == UnderTheNotchRules.pageID,
               let screen = island.screens().first(where: { $0.displayID == main })?.screen

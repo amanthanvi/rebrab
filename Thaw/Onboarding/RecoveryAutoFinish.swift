@@ -28,8 +28,6 @@ nonisolated struct RecoveryAutoFinish: Equatable, Sendable {
     private(set) var acknowledged = false
     private var retryCount = 0
 
-    var finished: Bool { inFlight || acknowledged }
-
     init(sawMissing: Bool = false) {
         self.sawMissing = sawMissing
     }

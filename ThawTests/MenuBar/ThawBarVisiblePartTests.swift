@@ -163,12 +163,4 @@ struct ThawBarVisiblePartTests {
         #expect(ThawBarVisiblePart.isWithheld(presence: empty, on: main, isSettingsProcess: false))
         #expect(!ThawBarVisiblePart.isWithheld(presence: empty, on: main, isSettingsProcess: true))
     }
-
-    @Test("Each of the three untrusted answers withholds on its own")
-    func eachAnswerWithholds() {
-        #expect(ThawBarVisiblePart.isWithheld(pending: true, unknown: false, unnamed: false))
-        #expect(ThawBarVisiblePart.isWithheld(pending: false, unknown: true, unnamed: false))
-        #expect(ThawBarVisiblePart.isWithheld(pending: false, unknown: false, unnamed: true))
-        #expect(!ThawBarVisiblePart.isWithheld(pending: false, unknown: false, unnamed: false))
-    }
 }

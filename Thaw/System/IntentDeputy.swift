@@ -81,14 +81,11 @@ enum IntentDeputy {
     /// The stop when the session locked or left the console while the dialog was up.
     static let sessionChangedWhileAsking = "the Mac locked or another user came to it while asking"
 
-    /// The reason logged when a session check ends the intents' held yes.
-    static let sessionLost = "an App Intents run found the Mac locked or another user at it"
-
     /// One session check. A session found locked or away from the console ends the intents' held yes then and there, so
     /// a yes can't be used again if the session comes back before the relock's clear does: the next run has to ask.
     static func stillEligible(_ session: Session, grants: SettingsURIDeputyGrants) -> Bool {
         if session.canAsk { return true }
-        grants.retireIntents(because: sessionLost)
+        grants.retireIntents()
         return false
     }
 

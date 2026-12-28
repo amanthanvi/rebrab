@@ -80,15 +80,11 @@ struct ProfilePageRunner {
     }
 
     func dismissApplyNotice(_ attemptID: UUID) {
-        Task {
-            do {
-                if let remote {
-                    let _: Bool = try await remote.request(ProfilesLink.dismissApplyNotice, attemptID)
-                } else {
-                    await performer.profileManager.applyCoordinator.dismissNotice(for: attemptID)
-                }
-            } catch {
-                errorMessage.wrappedValue = error.localizedDescription
+        Self.attempt(errorMessage) {
+            if let remote {
+                let _: Bool = try await remote.request(ProfilesLink.dismissApplyNotice, attemptID)
+            } else {
+                await performer.profileManager.applyCoordinator.dismissNotice(for: attemptID)
             }
         }
     }

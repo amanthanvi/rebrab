@@ -332,13 +332,11 @@ final class UnnamedItemRefusalRelay {
     init(
         feedback: LayoutBarFeedbackCenter,
         center: NotificationCenter = .default,
-        revealGate: (@MainActor () -> RevealGate?)? = nil
+        revealGate: @escaping @MainActor () -> RevealGate?
     ) {
         self.center = center
-        if let revealGate {
-            feedback.screenRefusal = { refusal in
-                revealGate()?.screenedRefusal(refusal) ?? refusal
-            }
+        feedback.screenRefusal = { refusal in
+            revealGate()?.screenedRefusal(refusal) ?? refusal
         }
         observer = center.addObserver(
             forName: MechanismPositionStore.unnamedItemRefused,

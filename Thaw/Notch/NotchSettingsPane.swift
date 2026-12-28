@@ -174,7 +174,7 @@ struct NotchSettingsPane: View {
                 let shortcuts = NotchSettingsShortcut.offered(for: suite.orderedModules)
                 ForEach(shortcuts, id: \.key) { item in
                     Group {
-                        if let hotkey = suite.hotkey(forKey: item.key) {
+                        if let hotkey = suite.hotkeys[item.key] {
                             HotkeyRecorder(hotkey: hotkey) {
                                 Text(item.title)
                             }
@@ -183,12 +183,6 @@ struct NotchSettingsPane: View {
                         }
                     }
                     .settingsSearchAnchor("notch.shortcut.\(item.key)")
-                }
-                // A module may offer additional actions at runtime.
-                ForEach(suite.hotkeyActions, id: \.key) { item in
-                    if !shortcuts.contains(where: { $0.key == item.key }), let hotkey = suite.hotkey(forKey: item.key) {
-                        HotkeyRecorder(hotkey: hotkey) { Text(item.action.title) }
-                    }
                 }
             }
         }

@@ -25,7 +25,7 @@ extension NotchSuiteController {
         let presenter = NotchTourPresenter(tour: tour) { [weak self] step in self?.tourAnchor(for: step) }
         tour.present = { [weak self] step in
             presenter.show(step)
-            self?.showTourEar(NotchTour.showsEarActivity(for: step))
+            self?.showTourEar(step == .ears)
         }
         tour.announce = NotchTourPresenter.announce
     }
@@ -38,7 +38,7 @@ extension NotchSuiteController {
         let navigation = appState?.navigationState
         return NotchTour.Conditions(
             barShown: island?.states.values.contains { $0 != .hidden } == true,
-            screenLocked: Self.isScreenLocked,
+            screenLocked: ScreenLock.isLocked,
             onboardingDone: isOnboardingDone,
             somethingAbove: navigation?.isSearchPresented == true || navigation?.isThawBarPresented == true,
             quiet: focusQuiet.isQuiet,
@@ -48,10 +48,6 @@ extension NotchSuiteController {
 
     /// kCGAnyInputEventType: keyboard, pointer or trackpad.
     private static let anyInput = CGEventType(rawValue: ~0) ?? .null
-
-    private static var isScreenLocked: Bool {
-        (CGSessionCopyCurrentDictionary() as? [String: Any])?["CGSSessionScreenIsLocked"] as? Bool == true
-    }
 
     private var isOnboardingDone: Bool {
         guard let appState else { return false }

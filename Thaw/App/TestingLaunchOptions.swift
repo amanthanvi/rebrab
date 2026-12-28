@@ -13,7 +13,6 @@ import NotchNowPlaying
 ///
 /// Release builds compile every option to false.
 nonisolated enum TestingLaunchOptions {
-    /// The argument that starts the app past onboarding.
     static let skipOnboardingArgument = "-RebrabSkipOnboardingForTesting"
 
     /// Whether this launch skips onboarding and runs the full bootstrap as if the required
@@ -159,14 +158,9 @@ nonisolated enum TestingLaunchOptions {
         #endif
     }
 
-    /// The argument that opens Settings on a pane at launch.
     static let openSettingsPaneArgument = "-RebrabOpenSettingsPane"
 
-    /// `-RebrabOpenSettingsPane <pane>`, with `-RebrabSkipOnboardingForTesting YES`: Settings opens
-    /// on that pane once the testing launch has run, so a live check reaches a pane without
-    /// sending keys or a `rebrab://` link: Rebrab Dev registers that scheme as the release does,
-    /// so another registered build could take the link. The pane
-    /// is a name as Settings stores it, such as `Notch`; one Settings doesn't list opens nothing.
+    /// `-RebrabOpenSettingsPane <pane>`: opens Settings on the pane with that stored name, such as `Notch`.
     @MainActor
     static var openSettingsPane: SettingsNavigationIdentifier? {
         #if DEBUG
@@ -186,12 +180,9 @@ nonisolated enum TestingLaunchOptions {
         return pane
     }
 
-    /// The argument that opens Search at launch.
     static let openSearchArgument = "-RebrabOpenSearchOnStart"
 
-    /// `-RebrabOpenSearchOnStart <query>`, with `-RebrabSkipOnboardingForTesting YES`: Search opens with the query typed
-    /// in once the testing launch has run, and its first result is selected, so its item is outlined on the bar (QS-015)
-    /// without keys, a pointer or a `rebrab://` link another registered build could take.
+    /// `-RebrabOpenSearchOnStart <query>`: opens Search with that query and its first result selected (QS-015).
     static var openSearchQuery: String? {
         #if DEBUG
             searchQuery(in: ProcessInfo.processInfo.arguments)
@@ -208,13 +199,10 @@ nonisolated enum TestingLaunchOptions {
         return query
     }
 
-    /// The argument that runs the reveal-system-bar action a while after launch.
     static let revealSystemBarArgument = "-RebrabRevealSystemBarAfter"
 
-    /// `-RebrabRevealSystemBarAfter <seconds>`, with `-RebrabSkipOnboardingForTesting YES`: that many seconds after the
-    /// testing launch, Rebrab runs the action the reveal-system-bar hotkey runs (HK-012), so a live check can see it reveal
-    /// an auto-hidden bar, such as a full-screen Space's, without a key chord: a synthetic one doesn't fire a Carbon hotkey.
-    /// The reveal moves the pointer, as the hotkey's does.
+    /// `-RebrabRevealSystemBarAfter <seconds>`: runs the reveal-system-bar hotkey's action (HK-012) that long after launch,
+    /// since a synthetic key chord doesn't fire a Carbon hotkey.
     static var revealSystemBarDelay: Duration? {
         #if DEBUG
             revealDelay(in: ProcessInfo.processInfo.arguments)
@@ -228,13 +216,9 @@ nonisolated enum TestingLaunchOptions {
         wholeSeconds(after: revealSystemBarArgument, in: arguments)
     }
 
-    /// The argument that times the full-screen check a while after launch.
     static let measureFullScreenSignalArgument = "-RebrabMeasureFullScreenSignalAfter"
 
-    /// `-RebrabMeasureFullScreenSignalAfter <seconds>`, with `-RebrabSkipOnboardingForTesting YES`: that many seconds after
-    /// the testing launch, Rebrab times one cold and one cached drawn-bar check on the main display and logs them, then
-    /// logs how many apps the full-screen check asked, and how many Accessibility messages it sent, over the next minute
-    /// (FullScreenSpaceSignal). It reads only; nothing is written and no event is posted.
+    /// `-RebrabMeasureFullScreenSignalAfter <seconds>`: times and logs the full-screen check that long after launch.
     static var measureFullScreenSignalDelay: Duration? {
         #if DEBUG
             wholeSeconds(after: measureFullScreenSignalArgument, in: ProcessInfo.processInfo.arguments)
@@ -243,14 +227,11 @@ nonisolated enum TestingLaunchOptions {
         #endif
     }
 
-    /// The argument that outlines one item on the bar at launch.
     static let spotlightItemArgument = "-RebrabSpotlightItem"
     /// How long the testing outline stays up before it is put out.
     static let spotlightHold: Duration = .seconds(20)
 
-    /// `-RebrabSpotlightItem <identifier>`, with `-RebrabSkipOnboardingForTesting YES`: a few seconds after launch, the item
-    /// with that identifier (`bundle:title`, as Layout names it) is outlined on the bar as hovering its Layout tile would
-    /// (MB-LAY-010), for `spotlightHold`. A live check sees the outline without opening Layout, which captures item pictures.
+    /// `-RebrabSpotlightItem <identifier>`: outlines the item with that `bundle:title` for `spotlightHold` (MB-LAY-010).
     static var spotlightItemIdentifier: String? {
         #if DEBUG
             spotlightIdentifier(in: ProcessInfo.processInfo.arguments)
@@ -267,15 +248,12 @@ nonisolated enum TestingLaunchOptions {
         return value
     }
 
-    /// The argument that presses a concealed relaunch's ownerless snapshot once it's listed.
     static let pressOwnerlessArgument = "-RebrabPressOwnerlessOnStart"
     /// How long after launch the testing press waits for the ownerless snapshot to be listed.
     static let pressOwnerlessWait: Duration = .seconds(120)
 
-    /// `-RebrabPressOwnerlessOnStart <identifier>`, with `-RebrabSkipOnboardingForTesting YES`: once the item with that
-    /// identifier (`bundle:title`) is listed as an ownerless snapshot for a concealed relaunch (#231), Rebrab presses it as Search's
-    /// click does (`activate(item:on:)`), within `pressOwnerlessWait` of launch. A live check sees the press present the app
-    /// without opening Search or the Rebrab Bar, which capture item pictures.
+    /// `-RebrabPressOwnerlessOnStart <identifier>`: presses that item once it's listed as an ownerless snapshot (#231), within
+    /// `pressOwnerlessWait` of launch.
     static var pressOwnerlessIdentifier: String? {
         #if DEBUG
             pressOwnerlessIdentifier(in: ProcessInfo.processInfo.arguments)
@@ -292,12 +270,9 @@ nonisolated enum TestingLaunchOptions {
         return value
     }
 
-    /// The argument that refuses every screen capture.
     static let noItemCaptureArgument = "-RebrabNoItemCaptureForTesting"
 
-    /// `-RebrabNoItemCaptureForTesting YES`: every screen capture is refused as if Screen Recording were missing
-    /// (CaptureRefusal), so a live check can reveal items, which recaptures their pictures, without starting
-    /// ScreenCaptureKit and the capture prompts it can raise. Item pictures fall back to app icons, as without the grant.
+    /// `-RebrabNoItemCaptureForTesting YES`: refuses every screen capture as if Screen Recording were missing.
     static var refusesItemCapture: Bool {
         #if DEBUG
             isRequested(noItemCaptureArgument, in: ProcessInfo.processInfo.arguments)
@@ -306,14 +281,9 @@ nonisolated enum TestingLaunchOptions {
         #endif
     }
 
-    /// The argument that saves the current setup as profiles at launch.
     static let seedProfilesArgument = "-RebrabSeedProfilesForTesting"
 
-    /// `-RebrabSeedProfilesForTesting "<name>,<name>"`, with `-RebrabSkipOnboardingForTesting YES`: once the first items are
-    /// listed, Rebrab saves its current setup as a profile under each name, in order, as Create in Profiles does, so the last
-    /// one is active. A live check of profile switches (PRF-014, TRG-037) then has profiles that change nothing when applied.
-    /// It saves only into an empty profile list, never beside the user's own profiles. A later launch that finds exactly those
-    /// profiles switches to the last one, since a relaunch starts with no profile active.
+    /// `-RebrabSeedProfilesForTesting "<name>,<name>"`: saves the current setup as a profile under each name (`SeedStep`).
     static var seedProfileNames: [String] {
         #if DEBUG
             profileNames(in: ProcessInfo.processInfo.arguments)
@@ -343,7 +313,6 @@ nonisolated enum TestingLaunchOptions {
         return Array(names.prefix(4))
     }
 
-    /// The arguments that run a Focus for testing.
     static let focusProfileArgument = "-RebrabFocusProfileForTesting"
     static let focusEndAfterArgument = "-RebrabFocusEndAfter"
     /// How long the testing Focus waits after the launch's own profile switch, and how long it lasts by default.
@@ -356,9 +325,7 @@ nonisolated enum TestingLaunchOptions {
         let endAfter: Duration
     }
 
-    /// `-RebrabFocusProfileForTesting "<profile name>"`, with `-RebrabSkipOnboardingForTesting YES` and optionally
-    /// `-RebrabFocusEndAfter <seconds>`: after the launch's own profile switch, a Focus asking for that profile starts and
-    /// then ends, through the code a real Focus filter runs (PRF-007), so a live check sees the profile from before come back.
+    /// `-RebrabFocusProfileForTesting "<profile name>"`: runs a Focus asking for that profile, then ends it (PRF-007).
     static var focusForTesting: FocusForTesting? {
         #if DEBUG
             focus(in: ProcessInfo.processInfo.arguments)
@@ -383,7 +350,6 @@ nonisolated enum TestingLaunchOptions {
         return .seconds(seconds)
     }
 
-    /// The argument after flag, if there is one.
     static func value(after flag: String, in arguments: [String]) -> String? {
         guard let index = arguments.firstIndex(of: flag) else { return nil }
         let valueIndex = arguments.index(after: index)

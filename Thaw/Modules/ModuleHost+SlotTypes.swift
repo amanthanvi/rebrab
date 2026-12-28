@@ -8,10 +8,6 @@
 import Foundation
 import ThawModuleKit
 
-private enum ModuleHostModuleCodingKeys: String, CodingKey {
-    case manifest, verdict, state, notice, diskBundleChanged
-}
-
 extension ModuleHost {
     /// Immutable positively attributed process owned by one module slot.
     /// Construction enforces positive `(pid, startTime)`, owned attribution, and strict `(canonicalURL, identifier)` binding.
@@ -20,7 +16,6 @@ extension ModuleHost {
         let canonicalURL: URL
         let identifier: String
         let manifest: ModuleManifest
-        let ownership: LaunchOwnership
         let process: LaunchedProcess
 
         init?(
@@ -43,7 +38,6 @@ extension ModuleHost {
             self.canonicalURL = canonicalURL
             self.identifier = identifier
             self.manifest = manifest
-            ownership = process.ownership
             self.process = process
         }
     }
@@ -113,7 +107,6 @@ extension ModuleHost {
         let opToken: UInt64
         let catalogRevision: UInt64
         var canonicalURL: URL
-        let identifier: String
         let manifest: ModuleManifest
         var foreground: ForegroundRequest?
         var phase: LaunchPhase
@@ -277,38 +270,6 @@ extension ModuleHost {
         let verdict: ModuleLaunchVerdict
         var state: State
         var notice: SlotNotice?
-        var diskBundleChanged: Bool
-
-        init(
-            manifest: ModuleManifest?,
-            verdict: ModuleLaunchVerdict,
-            state: State,
-            notice: SlotNotice? = nil,
-            diskBundleChanged: Bool = false
-        ) {
-            self.manifest = manifest
-            self.verdict = verdict
-            self.state = state
-            self.notice = notice
-            self.diskBundleChanged = diskBundleChanged
-        }
-
-        init(from decoder: any Decoder) throws {
-            let container = try decoder.container(keyedBy: ModuleHostModuleCodingKeys.self)
-            manifest = try container.decodeIfPresent(ModuleManifest.self, forKey: .manifest)
-            verdict = try container.decode(ModuleLaunchVerdict.self, forKey: .verdict)
-            state = try container.decode(State.self, forKey: .state)
-            notice = try container.decodeIfPresent(SlotNotice.self, forKey: .notice)
-            diskBundleChanged = try container.decodeIfPresent(Bool.self, forKey: .diskBundleChanged) ?? false
-        }
-
-        func encode(to encoder: any Encoder) throws {
-            var container = encoder.container(keyedBy: ModuleHostModuleCodingKeys.self)
-            try container.encodeIfPresent(manifest, forKey: .manifest)
-            try container.encode(verdict, forKey: .verdict)
-            try container.encode(state, forKey: .state)
-            try container.encodeIfPresent(notice, forKey: .notice)
-            try container.encode(diskBundleChanged, forKey: .diskBundleChanged)
-        }
+        var diskBundleChanged = false
     }
 }

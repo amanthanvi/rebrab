@@ -45,13 +45,9 @@ final class PrivacySettings: SettingsURIHandling {
 
     // MARK: - Types
 
-    /// How an approval is tied to a program (#159): its signing team, or for code without one that exact build.
-    nonisolated enum Pin: Equatable, Hashable, Sendable {
-        case team(String)
-        case codeHash(String)
-        /// No pin is stored, so no program matches the approval.
-        case none
-    }
+    /// How an approval is tied to a program (#159): its signing team, or for code without one that exact build. Nil when no
+    /// pin is stored, so no program matches the approval.
+    typealias Pin = ApprovalsSettingsLink.Pin?
 
     /// How the app installed under an approval's identifier compares with its pin. The name and icon a row shows are
     /// that app's, whatever the pin, so a row that names an app but is pinned to another program is marked.
@@ -144,7 +140,7 @@ final class PrivacySettings: SettingsURIHandling {
     ) {
         self.isDetached = isDetached
         self.remote = remote
-        editInApp = { try ApprovalsSettingsLink.editInApp($0, gate: gate, deputyGrants: deputyGrants) }
+        editInApp = { try ApprovalsSettingsLink.editInApp($0, context: .init(gate: gate, deputyGrants: deputyGrants)) }
         guard !isDetached else { return }
         refreshWhitelist()
 
@@ -202,16 +198,11 @@ final class PrivacySettings: SettingsURIHandling {
         var seen = Set<Data>()
         let rows = snapshot.rows.filter { seen.insert(Data($0.bundleID.utf8)).inserted }
         whitelistedApps = rows.map { row in
-            let pin: Pin = switch row.pin {
-            case let .team(team): .team(team)
-            case let .codeHash(hash): .codeHash(hash)
-            case nil: .none
-            }
-            return WhitelistedApp(
+            WhitelistedApp(
                 bundleId: row.bundleID,
                 appName: SettingsURIHandler.getAppName(for: row.bundleID),
                 icon: SettingsURIHandler.getAppIcon(for: row.bundleID),
-                pin: pin
+                pin: row.pin
             )
         }.sorted { lhs, rhs in
             // Unknown app names fall back to bundle IDs for sorting.
@@ -347,8 +338,8 @@ extension PrivacySettings {
         func check(_ bundleId: String, pin: Pin) async -> InstalledCheck {
             await withCheckedContinuation { continuation in
                 Self.signatureQueue.addOperation {
-                    let app = locate(bundleId).map { InstalledApp(identity: identify($0)) }
-                    continuation.resume(returning: PrivacySettings.installedCheck(app, pin: pin))
+                    let check = locate(bundleId).map { PrivacySettings.installedCheck(identify($0), pin: pin) }
+                    continuation.resume(returning: check ?? .notInstalled)
                 }
             }
         }
@@ -378,20 +369,9 @@ extension PrivacySettings {
         }
     }
 
-    /// An app found under an identifier, and the identity in its valid signature (nil when it has none).
-    private nonisolated struct InstalledApp: Sendable {
-        let identity: SettingsURISender?
-    }
-
-    private nonisolated static func installedCheck(_ app: InstalledApp?, pin: Pin) -> InstalledCheck {
-        guard let app else { return .notInstalled }
+    private nonisolated static func installedCheck(_ identity: SettingsURISender?, pin: Pin) -> InstalledCheck {
         // An app with no valid signature can't be the program any pin names.
-        guard let identity = app.identity else { return .differs }
-        let matches = switch pin {
-        case let .team(team): ApprovalsSettingsLink.Pin.team(team).matches(identity)
-        case let .codeHash(hash): ApprovalsSettingsLink.Pin.codeHash(hash).matches(identity)
-        case .none: false
-        }
-        return matches ? .matches : .differs
+        guard let identity else { return .differs }
+        return pin?.matches(identity) == true ? .matches : .differs
     }
 }

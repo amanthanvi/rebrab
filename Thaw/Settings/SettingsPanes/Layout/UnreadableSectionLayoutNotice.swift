@@ -5,7 +5,6 @@
 //  Copyright (C) 2026 Rebrab contributors
 //  Licensed under the GNU GPLv3
 
-import AppKit
 import SwiftUI
 import ThawUI
 
@@ -41,7 +40,7 @@ struct UnreadableSectionLayoutNotice: View {
                             .fixedSize(horizontal: false, vertical: true)
                     }
                 } else if let copy {
-                    copied(copy)
+                    UnreadableLayoutDataNotice.copied(copy)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -53,17 +52,6 @@ struct UnreadableSectionLayoutNotice: View {
             } message: {
                 Text(verbatim: HeldLayoutText.confirmation(newer: newer))
             }
-        }
-    }
-
-    private func copied(_ url: URL) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: ThawSpacing.compact) {
-            Text("Set aside. The copy is in the SetAside folder in ~/Library/Application Support/Rebrab.")
-                .font(ThawType.footnote)
-                .foregroundStyle(ThawInk.supporting)
-                .fixedSize(horizontal: false, vertical: true)
-            Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([url]) }
-                .buttonStyle(.settingsGlass)
         }
     }
 

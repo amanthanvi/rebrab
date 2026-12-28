@@ -68,11 +68,6 @@ struct MenuBarLayoutGroupsSection: View {
         }
     }
 
-    /// The folder icon: its symbol, text or picture, and its color (GroupFolderIconRow).
-    private func folderStyleRow(_ group: MenuBarItemGroup) -> some View {
-        GroupFolderIconRow(groupID: group.id, folders: appState.groupFolders)
-    }
-
     private func toggleFolder(_ group: MenuBarItemGroup) {
         let members = group.memberIdentifiers.compactMap(liveItem)
         appState.groupFolders.setFolder(
@@ -149,7 +144,7 @@ struct MenuBarLayoutGroupsSection: View {
             }
 
             if appState.groupFolders.isFolder(.user(group.id)) {
-                folderStyleRow(group)
+                GroupFolderIconRow(groupID: group.id, folders: appState.groupFolders)
             }
 
             ForEach(group.memberIdentifiers, id: \.self) { identifier in

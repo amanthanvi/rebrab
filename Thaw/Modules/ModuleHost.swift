@@ -178,7 +178,7 @@ final class ModuleHost {
 
     /// Routes an observed process exit by exact `(pid, startTime)` identity into the owning slot.
     func moduleDidTerminate(identity: ProcessIdentity) async {
-        guard let identifier = slotIdentifier(owning: identity) else {
+        guard let identifier = ownsIdentityInAnySlot(identity) else {
             stopExitWatch(for: identity)
             return
         }
@@ -299,10 +299,7 @@ extension ModuleHost {
         until deadline: ContinuousClock.Instant,
         from now: ContinuousClock.Instant
     ) -> TimeInterval {
-        let delta = deadline - now
-        let comps = delta.components
-        let seconds = Double(comps.seconds) + Double(comps.attoseconds) / 1e18
-        return max(0, seconds)
+        max(0, (deadline - now) / .seconds(1))
     }
 
     func persistEnabled(_ enabled: Bool, identifier: String) {

@@ -40,7 +40,7 @@ extension MenuBarAppearanceEditor {
     }
 
     /// Puts a saved color in the fill it was sent to, as a solid color, keeping the fill's opacity.
-    func useSavedColor(_ color: SavedColor, in target: SavedColorTarget) {
+    func useSavedColor(_ color: SavedColor, in target: AppearanceFillKind) {
         var partial = editedPartialConfiguration.wrappedValue
         switch target {
         case .shapeFill:

@@ -106,14 +106,7 @@ final class NotchFocusQuiet {
     func refresh() async {
         generation += 1
         let ask = generation
-        let quiet: Bool
-        do {
-            quiet = try await read()
-        } catch {
-            if ask == generation, listening != nil { state = .unknown }
-            return
-        }
-        guard ask == generation, listening != nil else { return }
+        guard let quiet = await answer(to: ask) else { return }
         state = .known(quiet: quiet)
         guard quiet != isQuiet else { return }
         isQuiet = quiet
@@ -125,17 +118,24 @@ final class NotchFocusQuiet {
     /// notification, and a fresh read settles it.
     func confirm() async {
         let ask = generation
+        guard let quiet = await answer(to: ask) else { return }
+        if state == .known(quiet: quiet) { return }
+        state = .unknown
+        await refresh()
+    }
+
+    /// The system's answer to the read numbered ask, or nil when it was overtaken or failed. A failed read that is still
+    /// the current one leaves the state unknown.
+    private func answer(to ask: Int) async -> Bool? {
         let quiet: Bool
         do {
             quiet = try await read()
         } catch {
             if ask == generation, listening != nil { state = .unknown }
-            return
+            return nil
         }
-        guard ask == generation, listening != nil else { return }
-        if state == .known(quiet: quiet) { return }
-        state = .unknown
-        await refresh()
+        guard ask == generation, listening != nil else { return nil }
+        return quiet
     }
 
     // The Focus filter posts one of these on every change; the profile switch listens too.

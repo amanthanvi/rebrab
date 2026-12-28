@@ -10,7 +10,6 @@ import Foundation
 extension ProfileManager {
     /// Returns whether the apply may restart apps for its spacing.
     func applySnapshot(_ profile: Profile, to appState: AppState, relaunchesApps: Bool, spacingRelaunchApproved: Bool) -> Bool {
-        guard profile.hasValidSettings else { return false }
         profile.generalSettings.apply(to: appState.settings)
         profile.advancedSettings.merged(onto: .capture(from: appState.settings), storesAlwaysHiddenSection: profile.storesAlwaysHiddenSection)
             .apply(to: appState.settings, applyingSectionSwitch: false)

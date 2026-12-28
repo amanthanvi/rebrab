@@ -8,7 +8,6 @@
 import AppKit
 import Darwin
 import Foundation
-import os.lock
 import OSLog
 import Security
 import ThawModuleKit
@@ -51,13 +50,8 @@ nonisolated enum SettingsProcessParentAuth {
     /// `CODE_SIGNING_ALLOWED=NO` builds (`Rebrab Test.app`) where Xcode skips bundle resource sealing.
     static let linkerSignedFlag: UInt32 = 0x0002_0000
 
-    private static let hostPIDLock = OSAllocatedUnfairLock<pid_t?>(initialState: nil)
-
     /// Authenticated host PID when running as the Settings child, or nil outside Settings mode.
-    static var authenticatedHostPID: pid_t? {
-        get { hostPIDLock.withLock { $0 } }
-        set { hostPIDLock.withLock { $0 = newValue } }
-    }
+    @MainActor static var authenticatedHostPID: pid_t?
 
     /// Yields activation to the authenticated host app when running as the Settings child.
     @MainActor

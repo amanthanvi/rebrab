@@ -35,19 +35,7 @@ extension ModuleHost {
         let manifest: ModuleManifest?
         let verdict: ModuleLaunchVerdict
         let teamID: String?
-        let canonicalURL: URL?
-
-        init(
-            manifest: ModuleManifest?,
-            verdict: ModuleLaunchVerdict,
-            teamID: String?,
-            canonicalURL: URL? = nil
-        ) {
-            self.manifest = manifest
-            self.verdict = verdict
-            self.teamID = teamID
-            self.canonicalURL = canonicalURL
-        }
+        var canonicalURL: URL?
     }
 
     /// Unique kernel process identity (`pid` + positive microsecond `startTime`).
@@ -56,9 +44,8 @@ extension ModuleHost {
         let startTime: UInt64
     }
 
-    /// Three-state process ownership for a LaunchServices result.
+    /// Whether a LaunchServices result is Rebrab's own process.
     nonisolated enum LaunchOwnership: Equatable, Sendable {
-        case tracked
         case positivelyAttributed
         case unknown
     }
@@ -110,7 +97,6 @@ extension ModuleHost {
         case unmanagedInstancePresent(pid: pid_t?)
         case unownedLaunchReturned(pid: pid_t)
         case stillStarting
-        case diskBundleChanged
     }
 
     /// One-way host lifecycle phase; once draining begins, enrollment snapshots freeze until cleared.
@@ -187,12 +173,11 @@ extension ModuleHost {
         let pid: pid_t
         let bundleIdentifier: String?
         let bundleURL: URL?
-        let ownerURL: URL?
-        let ownerIdentifier: String?
+        private(set) var ownerURL: URL?
+        private(set) var ownerIdentifier: String?
         let startTime: UInt64?
         let ownership: LaunchOwnership
         let liveness: @MainActor @Sendable () -> ProcessLiveness
-        private let matchesIdentity: @Sendable (ModuleManifest, URL) -> Bool
         private let sendTerminate: @MainActor @Sendable () -> Bool
         private let sendForceTerminate: @MainActor @Sendable () -> Bool
         private let sendReopenEvent: @MainActor @Sendable (() -> Bool) -> ReopenSendAttempt
@@ -204,7 +189,7 @@ extension ModuleHost {
         }
 
         var hasOwnedAttribution: Bool {
-            (ownership == .tracked || ownership == .positivelyAttributed) && identity != nil
+            ownership == .positivelyAttributed && identity != nil
         }
 
         /// Strict owner comparison (Ruling 9): requires non-nil, non-empty bound `ownerIdentifier` and canonical `ownerURL`.
@@ -257,12 +242,6 @@ extension ModuleHost {
                 return matches(current, application) ? .alive : .exited
             }
             self.liveness = effectiveLiveness
-            matchesIdentity = { manifest, expectedURL in
-                guard bundleIdentifier == manifest.bundleIdentifier, let bundleURL else { return false }
-                let resolvedBundlePath = ModuleHost.canonicalRealPath(of: bundleURL).map(ModuleHost.rawFilePath(of:))
-                    ?? ModuleHost.rawFilePath(of: bundleURL.resolvingSymlinksInPath())
-                return resolvedBundlePath == ModuleHost.rawFilePath(of: expectedURL)
-            }
             sendTerminate = {
                 guard let current = lookup(), matches(current, application) else { return false }
                 return terminate(application)
@@ -286,32 +265,18 @@ extension ModuleHost {
             }
         }
 
-        private init(
-            copying other: LaunchedProcess,
-            ownerURL: URL,
-            ownerIdentifier: String
-        ) {
-            pid = other.pid
-            bundleIdentifier = other.bundleIdentifier
-            bundleURL = other.bundleURL
-            self.ownerURL = ownerURL
-            self.ownerIdentifier = ownerIdentifier
-            startTime = other.startTime
-            ownership = other.ownership
-            liveness = other.liveness
-            matchesIdentity = other.matchesIdentity
-            sendTerminate = other.sendTerminate
-            sendForceTerminate = other.sendForceTerminate
-            sendReopenEvent = other.sendReopenEvent
-            activateReopenedApp = other.activateReopenedApp
-        }
-
         func bindingOwner(canonicalURL: URL, identifier: String) -> LaunchedProcess {
-            LaunchedProcess(copying: self, ownerURL: canonicalURL, ownerIdentifier: identifier)
+            var copy = self
+            copy.ownerURL = canonicalURL
+            copy.ownerIdentifier = identifier
+            return copy
         }
 
         func matches(_ manifest: ModuleManifest, atCanonicalURL url: URL) -> Bool {
-            matchesIdentity(manifest, url)
+            guard bundleIdentifier == manifest.bundleIdentifier, let bundleURL else { return false }
+            let resolvedBundlePath = ModuleHost.canonicalRealPath(of: bundleURL).map(ModuleHost.rawFilePath(of:))
+                ?? ModuleHost.rawFilePath(of: bundleURL.resolvingSymlinksInPath())
+            return resolvedBundlePath == ModuleHost.rawFilePath(of: url)
         }
 
         /// Unconditionally verifies strict ownership, bound owner, and fresh `.alive` liveness before signalling.

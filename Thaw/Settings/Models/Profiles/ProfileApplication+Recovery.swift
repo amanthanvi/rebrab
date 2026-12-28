@@ -14,39 +14,25 @@ extension ProfileApplication {
         let place: (spaceKey: String?, displayUUID: String?)
         let sections: [String: MenuBarSectionName]
         let order: [MenuBarSectionName: [String]]
-        let pins: Set<String>
-        let alwaysHiddenPins: Set<String>
-        let groups: MenuBarItemGroupSet
-        let spacers: [MenuBarSpacer]
-        let alwaysHiddenEnabled: Bool
-        let newItemsPlacement: MenuBarItemManager.NewItemsPlacement
+        let fields: ProfileArrangementRequest.Current
 
         init(manager: ProfileManager, appState: AppState) {
             place = manager.place()
             let controller = appState.menuBarManager.sectionController
             sections = controller.sectionAssignment
             order = controller.sectionItemOrder
-            pins = appState.itemManager.pinnedHiddenBundleIDs
-            alwaysHiddenPins = appState.itemManager.pinnedAlwaysHiddenBundleIDs
-            groups = appState.itemGroupManager.groupSet
-            spacers = appState.spacerManager.spacers
-            alwaysHiddenEnabled = appState.settings.layout.enableAlwaysHiddenSection
-            newItemsPlacement = appState.itemManager.newItemsPlacement
+            fields = .init(
+                pinnedHidden: appState.itemManager.pinnedHiddenBundleIDs,
+                pinnedAlwaysHidden: appState.itemManager.pinnedAlwaysHiddenBundleIDs,
+                groups: appState.itemGroupManager.groupSet,
+                alwaysHiddenEnabled: appState.settings.layout.enableAlwaysHiddenSection,
+                newItemsPlacement: appState.itemManager.newItemsPlacement,
+                spacers: appState.spacerManager.spacers
+            )
         }
 
         func stillMatches(_ other: Arrangement) -> Bool {
             preferencesMatch(other) && sections == other.sections && order == other.order
-        }
-
-        var fields: ProfileArrangementRequest.Current {
-            .init(
-                pinnedHidden: pins,
-                pinnedAlwaysHidden: alwaysHiddenPins,
-                groups: groups,
-                alwaysHiddenEnabled: alwaysHiddenEnabled,
-                newItemsPlacement: newItemsPlacement,
-                spacers: spacers
-            )
         }
     }
 }
@@ -92,8 +78,9 @@ extension ProfileApplication {
         func checkBeforeCommit(in application: ProfileApplication) {
             defer { watch.cancel() }
             guard let backup, let table = backup.table, backup.drawn != nil, !table.isEmpty,
-                  Set(backup.pinnedHiddenBundleIDs) == before.pins, Set(backup.pinnedAlwaysHiddenBundleIDs) == before.alwaysHiddenPins,
-                  (backup.spacers ?? []) == before.spacers, application.safeToRecover, application.positions == table,
+                  Set(backup.pinnedHiddenBundleIDs) == before.fields.pinnedHidden,
+                  Set(backup.pinnedAlwaysHiddenBundleIDs) == before.fields.pinnedAlwaysHidden,
+                  (backup.spacers ?? []) == before.fields.spacers, application.safeToRecover, application.positions == table,
                   unchangedContext(in: application.appState), watch.change(in: application.appState) == nil,
                   before.stillMatches(application.arrangement)
             else { return }
@@ -215,24 +202,22 @@ private extension ProfileApplication.Arrangement {
             customNames: [:],
             itemSectionMap: backup.itemSectionMap,
             itemOrder: backup.itemOrder,
-            newItemsPlacement: newItemsPlacement,
-            itemGroups: groups,
-            spacers: spacers
+            newItemsPlacement: fields.newItemsPlacement,
+            itemGroups: fields.groups,
+            spacers: fields.spacers
         )
     }
 
     func restorePreferences(in appState: AppState) {
-        if appState.settings.layout.enableAlwaysHiddenSection != alwaysHiddenEnabled {
-            appState.settings.layout.enableAlwaysHiddenSection = alwaysHiddenEnabled
+        if appState.settings.layout.enableAlwaysHiddenSection != fields.alwaysHiddenEnabled {
+            appState.settings.layout.enableAlwaysHiddenSection = fields.alwaysHiddenEnabled
         }
-        if appState.itemManager.newItemsPlacement != newItemsPlacement {
-            appState.itemManager.applyNewItemsPlacement(newItemsPlacement)
+        if appState.itemManager.newItemsPlacement != fields.newItemsPlacement {
+            appState.itemManager.applyNewItemsPlacement(fields.newItemsPlacement)
         }
     }
 
     func preferencesMatch(_ restored: Self) -> Bool {
-        place == restored.place && pins == restored.pins && alwaysHiddenPins == restored.alwaysHiddenPins
-            && groups == restored.groups && spacers == restored.spacers && alwaysHiddenEnabled == restored.alwaysHiddenEnabled
-            && newItemsPlacement == restored.newItemsPlacement
+        place == restored.place && fields == restored.fields
     }
 }

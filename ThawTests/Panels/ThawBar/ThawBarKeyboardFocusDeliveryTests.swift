@@ -240,8 +240,5 @@ struct ThawBarSpacerTests {
         #expect(focus.focusedID == "c")
         focus.move(dx: 0, dy: -1)
         #expect(focus.focusedID == "a")
-        focus.end()
-        focus.begin(initialItemIDs: ["1"])
-        #expect(focus.focusedID == "1")
     }
 }
