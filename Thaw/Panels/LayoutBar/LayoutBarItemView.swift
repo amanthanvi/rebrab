@@ -225,7 +225,6 @@ final class LayoutBarItemView: LayoutBarArrangedView {
     private func configureAccessibility() {
         setAccessibilityElement(true)
         setAccessibilityRole(.button)
-        setAccessibilityLabel(GroupFolders.shownName(of: item, appState: appState) ?? item.displayName)
         // Which section the tile sits in is what the editor is for, and it is
         // otherwise only shown by position.
         if let section = (superview as? LayoutBarContainer)?.section {
@@ -497,9 +496,10 @@ final class LayoutBarItemView: LayoutBarArrangedView {
         }
     }
 
-    var tooltipText: String {
-        appWideOverride?.tooltip(itemName: item.displayName) ?? GroupFolders.shownName(of: item, appState: appState) ?? item.displayName
-    }
+    /// What the tile calls its item: a folder by what the lock lets through.
+    var shownName: String { GroupFolders.shownName(of: item, appState: appState) ?? item.displayName }
+
+    var tooltipText: String { appWideOverride?.tooltip(itemName: item.displayName) ?? shownName }
 
     private func showItemMenu(fallbackEvent: NSEvent? = nil) {
         guard let container = superview as? LayoutBarContainer,

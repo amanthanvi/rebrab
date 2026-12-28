@@ -82,6 +82,9 @@ final class LayoutBarContainer: NSView {
         }
     }
 
+    /// The apps running now, for a stand-in slot's icon.
+    var liveApplications: () -> [NSRunningApplication] = { NSWorkspace.shared.runningApplications.filter { !$0.isTerminated } }
+
     /// The room a row has when the bar wraps its items onto several rows; nil keeps them on one.
     var rowWidth: CGFloat? {
         didSet {
@@ -605,19 +608,17 @@ final class LayoutBarContainer: NSView {
     /// Updates are deferred while dragging so a refresh cannot overwrite the drag.
     func rebuildViews() {
         guard let appState, acceptsViewUpdates else { return }
-        let runningApplications = NSWorkspace.shared.runningApplications.filter { !$0.isTerminated }
         // Only what this bar's host may list: an item behind a lock for it gets no tile (MB-SEC-056, 01#5).
         let displayedItems = LayoutDisplayedItems.screenedItems(in: section, appState: appState, presentationID: presentationID)
 
-        refreshArrangedViews(for: displayedItems, runningApplications: runningApplications)
+        refreshArrangedViews(for: displayedItems)
         DiagnosticLines.logLayoutTiles(section: section, items: displayedItems, imageCache: appState.imageCache)
     }
 
     /// Rebuilds the section's arranged views from the fresh identifier list, keyed
     /// by canonical identifier: macOS 27's synthetic window IDs churn per refresh.
     private func refreshArrangedViews(
-        for displayedItems: [MenuBarItem],
-        runningApplications: [NSRunningApplication]
+        for displayedItems: [MenuBarItem]
     ) {
         guard let appState else { return }
         let itemIdentifiers = displayedItems.map(\.uniqueIdentifier)
@@ -670,6 +671,8 @@ final class LayoutBarContainer: NSView {
                     "live=\(liveIdentifiers.count) placeholders=\(placeholders.count) " +
                     "[\(placeholders.map(\.title).joined(separator: ", "))]"
             )
+            // Lazy, for the first slot: asking whether each app still runs is a LaunchServices call per app.
+            lazy var runningApplications = liveApplications()
             for descriptor in placeholders {
                 let capturedImage = descriptor.captureTag.flatMap { tag -> NSImage? in
                     appState.imageCache.image(for: tag).map {
@@ -711,15 +714,7 @@ final class LayoutBarContainer: NSView {
             let insertionIndex = adjustedBadgeIndex.clamped(to: newViews.startIndex ... newViews.endIndex)
             newViews.insert(badgeView, at: insertionIndex)
         }
-        // macOS hides an app as a whole, so an item of a split app can be on
-        // the bar or off it whatever its section says. A Visible item that is
-        // off the bar is dimmed so Layout does not claim otherwise.
-        for view in newViews {
-            guard let itemView = view as? LayoutBarItemView else { continue }
-            let override = appState.itemManager.appWideOverride(for: itemView.item, appState: appState)
-            itemView.alphaValue = override?.isOffTheBar == true ? 0.4 : 1
-            itemView.appWideOverride = override
-        }
+        markSplitApps(in: newViews, appState: appState)
         arrangedViews = newViews
         newlyCreatedBadgeView?.animateAppearance()
     }
