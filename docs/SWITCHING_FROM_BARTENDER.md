@@ -33,7 +33,7 @@ privacy approvals need your attention in Rebrab.
 | What you used in Bartender | Where to look in Rebrab |
 | --- | --- |
 | Shown, Hidden and Always Hidden | Drag icons between **Visible**, **Hidden** and **Always Hidden** in Layout. Use the New Items marker to choose where newcomers go. |
-| Bartender Bar | **Rebrab Bar** sets placement, appearance and when the row opens. Assign **Show or hide Rebrab Bar at the pointer** to open it at your cursor. |
+| Bartender Bar | **Rebrab Bar** sets where hidden items appear on each display, and how the row looks. It doesn’t open by itself when macOS shows its overflow. Assign **Show or hide Rebrab Bar at the pointer** to open it at your cursor. |
 | Quick Search | Assign **Search menu bar items**. Press Return to click, ⇧Return to show without clicking or ⌘Return to right-click. Search can also open apps, apply profiles and run eligible automations. |
 | Groups and spacers | Use **Layout** to group icons or drag in a spacer. Click the spacer in the menu bar to [edit it](GETTING_STARTED.md#add-a-spacer). Rebrab can import the Option-click preference. |
 | Presets | **Profiles** saves a layout. **Use current displays** links it to that exact combination of monitors. A Focus or Space can take priority. |

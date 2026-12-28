@@ -37,6 +37,7 @@ struct ZenDeputyReviewFixTests {
     /// An app state whose sections run against a recording controller; hidden names the sections that are hidden.
     private func make(hidden: Set<MenuBarSectionName> = Set(MenuBarSectionName.allCases)) -> (AppState, RecordingSectionController) {
         let appState = AppState()
+        appState.opensHiddenItemsInMenuBar()
         keep.states.append(appState)
         let controller = RecordingSectionController()
         controller.hiddenSections = hidden
@@ -50,11 +51,8 @@ struct ZenDeputyReviewFixTests {
     }
 
     private func inline(_ body: () -> Void) {
-        let capacity = RevealCapacity(available: 4000, answer: .inactive, nativeOverflow: false)
-        MenuBarSection.$capacityForTesting.withValue(capacity) {
-            MenuBarSection.$rebrabBarForTesting.withValue({ _ in /* Not drawn. */ }) {
-                body()
-            }
+        MenuBarSection.$rebrabBarForTesting.withValue({ _ in /* Not drawn. */ }) {
+            body()
         }
     }
 

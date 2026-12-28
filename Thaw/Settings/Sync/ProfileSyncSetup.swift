@@ -75,6 +75,11 @@ nonisolated struct SyncPreferences: Codable, Equatable, Sendable {
     }
 
     func apply(to profile: inout Profile) {
+        // The area isn't synced. A profile from before the choice has none, and turning its hover on without one would
+        // read as a profile that hovered over the whole menu bar (HoverRevealArea.saved).
+        if hover, !profile.generalSettings.showOnHover, profile.generalSettings.hoverArea == nil {
+            profile.generalSettings.hoverArea = Defaults.DefaultValue.hoverArea
+        }
         profile.generalSettings.showOnClick = click
         profile.generalSettings.showOnHover = hover
         profile.generalSettings.showOnScroll = scroll

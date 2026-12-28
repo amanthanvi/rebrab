@@ -735,14 +735,8 @@ struct NativeOverflowRoundTwoTests {
         }
     }
 
-    @Test("A cold reveal with neither an overflow answer nor usable capacity counts as overflowing, so the Rebrab Bar opens", .timeLimit(.minutes(2)))
-    func aColdRevealOpensThePanel() {
-        let known = MenuBarCapacitySnapshot.revealOverflows(totalItemsWidth: 10, availableWidth: 500, answer: .unknown)
-        #expect(!known, "capacity known: it decides")
-        #expect(MenuBarCapacitySnapshot.revealOverflows(totalItemsWidth: 10, availableWidth: nil, answer: .unknown), "cold: the panel")
-        #expect(!MenuBarCapacitySnapshot.revealOverflows(totalItemsWidth: 10, availableWidth: nil, answer: .inactive), "an answer, no capacity: inline")
-        #expect(!MenuBarCapacitySnapshot.revealOverflows(totalItemsWidth: 10, availableWidth: nil, answer: nil), "no controller: as before")
-        // The reveal's capacity takes the cached application menu frame, never a fresh Accessibility query.
+    @Test("A reveal's capacity takes the cached application menu frame, never a fresh Accessibility query", .timeLimit(.minutes(2)))
+    func revealCapacityReadsTheCache() {
         if let screen = NSScreen.main {
             #expect(MenuBarCapacitySnapshot.capture(on: screen, items: [], cachedGeometryOnly: true).applicationMenuFrame == screen.cachedApplicationMenuFrame())
         }

@@ -164,15 +164,12 @@ final class MenuBarManager {
         sections.contains { !$0.isHidden }
     }
 
-    /// Always Show bypasses reveal sizing, so it must stand down on an overflowing display.
-    /// For gestures and app menus, respect the choice and any panel already opened as a fallback.
+    /// The display's choice, or a panel already open there, as the pointer shortcut opens one whatever the choice is.
     func shouldUseThawBar(for displayID: CGDirectDisplayID, section: MenuBarSection.Name = .hidden, forAlwaysShow: Bool = false) -> Bool {
-        return appState?.settings.displaySettings.useThawBar(for: displayID, section: section) == true
-            || usesBarForOverflow(on: displayID, section: section, forAlwaysShow: forAlwaysShow)
-            || MenuBarSection.forcesThawBarForNotchOverflow(
-                overflowEnabled: configuration.enableMenuBarItemOverflow,
-                hasEjectedItems: !sectionController.overflowHiddenIdentifiers.isEmpty
-            )
+        guard !forAlwaysShow else {
+            return appState?.settings.displaySettings.useThawBar(for: displayID, section: section) == true || hasItemsThatDoNotFit(on: displayID)
+        }
+        return appState?.settings.opensInRebrabBar(section, on: displayID) == true || self.section(withName: section)?.isPresentedInBar == true
     }
 
     // MARK: - Setup

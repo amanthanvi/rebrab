@@ -326,7 +326,7 @@ struct ProfileExportTests {
     func equivalentDisplaySettings(storedInProfile: Bool) throws {
         let appState = AppState()
         var profile = try Self.profile(named: "P")
-        let template = DisplayThawBarConfiguration.defaultConfiguration.withUseThawBar(true)
+        let template = DisplayThawBarConfiguration.defaultConfiguration.withGridColumns(7)
         let display = appState.settings.displaySettings
         display.globalConfiguration = template
         profile.globalDisplayConfiguration = template
@@ -343,7 +343,7 @@ struct ProfileExportTests {
     func differentTemplatesKeepAnEquivalentDisplay() throws {
         let appState = AppState()
         var profile = try Self.profile(named: "P")
-        let current = DisplayThawBarConfiguration.defaultConfiguration.withUseThawBar(true)
+        let current = DisplayThawBarConfiguration.defaultConfiguration.withGridColumns(7)
         appState.settings.displaySettings.globalConfiguration = current
         appState.settings.displaySettings.configurations = [:]
         profile.globalDisplayConfiguration = current.withUseThawBar(false)

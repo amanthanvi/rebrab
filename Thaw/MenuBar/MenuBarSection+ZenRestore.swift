@@ -15,9 +15,8 @@ extension MenuBarSection {
         guard let menuBarManager, isEnabled, isHidden, !isRevealUnavailable, let screen = screenForThawBar else { return }
         guard passesRevealLock(.automatic, triggeredByHotkey: nil, forcingInline: false, on: screen), stillCurrent() else { return }
         menuBarManager.rehideController?.revealed()
-        // The panel comes back because it was open before Zen, not for the fit: the fit's log line isn't this one's.
         diagLog.info("show: restoring the section panel that was open before Zen")
-        presentInRebrabBar(on: screen, fit: RevealFit(prefersRebrabBar: true), triggeredByHotkey: nil, in: menuBarManager, restore: stillCurrent)
+        presentInRebrabBar(on: screen, triggeredByHotkey: nil, in: menuBarManager, restore: stillCurrent)
     }
 
     /// The person, or Rebrab's own policy, asked for a reveal that a hold's inline Hidden already shows: once that ask

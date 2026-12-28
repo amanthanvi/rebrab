@@ -11,6 +11,8 @@ import Foundation
 nonisolated extension Defaults.DefaultValue {
     static let showOnClick = true
     static let showOnHover = false
+    /// Not registered: MigrationManager writes it at the first launch that finds none.
+    static let hoverArea: HoverRevealArea = .icon
     static let showOnScroll = true
     static let autoRehide = true
     static let rehideStrategy: RehideStrategy = .smart

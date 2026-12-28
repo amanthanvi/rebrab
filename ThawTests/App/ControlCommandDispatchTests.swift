@@ -48,13 +48,13 @@ struct ControlCommandDispatchTests {
     private func makeLiveHiddenApp(
         locking: [MenuBarSectionName] = []
     ) throws -> (appState: AppState, section: MenuBarSection, script: RevealLockScript) {
-        // Without the pin a reveal reads the live bar's overflow, which fails these tests only while it is active.
-        try #require(MenuBarSection.capacityForTesting != nil, "this suite runs with .revealFitPinned")
+        try #require(MenuBarSection.rebrabBarForTesting != nil, "this suite runs with .revealFitPinned")
         let defaults = try RevealLockFixture.defaults()
         let script = RevealLockScript()
         let clock = RevealLockClock()
         let gate = RevealLockFixture.gate(script, clock, defaults, locking: locking)
         let appState = AppState()
+        appState.opensHiddenItemsInMenuBar()
         appState.menuBarManager.sectionController = RebrabSectionController(context: nil, hider: NoOpHider(), defaults: defaults)
         appState.menuBarManager.revealGate = gate
         gate.attach(appState.menuBarManager)

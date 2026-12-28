@@ -290,42 +290,24 @@ struct Bartender73ImportTests {
         #expect(Bartender7Shortcuts.encodedCombination(["carbonKeyCode": 11, "carbonModifiers": 0]) == nil)
     }
 
-    @Test("The newer overflow switch wins conflicts, and a malformed switch never overrides a valid one")
-    func overflowPrecedence() throws {
-        let current = "GoldenGateBartenderBarAutoEnablesForOverflow"
-        let legacy = "bartenderBar.autoEnablesForOverflow"
-        var domain = Bartender7Fixtures.presetDomain()
-        domain[current] = false
-        domain[legacy] = true
+    @Test("Bartender's overflow switches have no match: where hidden items open is a choice, not a reaction")
+    func overflowSwitchesAreReported() throws {
+        var domain = Bartender7Fixtures.simpleLayoutDomain()
+        let keys = ["GoldenGateBartenderBarAutoEnablesForOverflow", "bartenderBar.autoEnablesForOverflow"]
+        for key in keys { domain[key] = true }
         let result = try Bartender7Fixtures.makeImport(domain: domain)
-        #expect(result.bundle.entries.count == 2)
-        #expect(result.bundle.entries.allSatisfy { $0.profile.generalSettings.useThawBarOnNativeOverflow == false })
-        #expect(result.report.outcome(for: current)?.isImported == true)
-        #expect(result.report.outcome(for: legacy) == .notImported(reason: .supersededOverflow))
-
-        domain[current] = 2
-        let fallback = try Bartender7Fixtures.makeImport(domain: domain)
-        #expect(fallback.bundle.entries.allSatisfy { $0.profile.generalSettings.useThawBarOnNativeOverflow == true })
-        #expect(fallback.report.outcome(for: current) == .notImported(reason: .unreadable))
-        #expect(fallback.report.outcome(for: legacy)?.isImported == true)
+        for key in keys {
+            #expect(result.report.outcome(for: key) == .notImported(reason: .noEquivalent))
+        }
     }
 
-    @Test("Missing, unreadable or profile-less overflow choices leave the existing fallback alone")
-    func overflowNeedsReadableChoiceAndProfile() throws {
-        let key = "bartenderBar.autoEnablesForOverflow"
-        var base = Bartender7ProfileTemplate.defaultBase
-        base.generalSettings.useThawBarOnNativeOverflow = false
-        var domain = Bartender7Fixtures.simpleLayoutDomain()
-        let unchanged = try Bartender7Fixtures.makeImport(domain: domain, environment: .init(base: base))
-        #expect(unchanged.bundle.entries.first?.profile.generalSettings.useThawBarOnNativeOverflow == false)
-        #expect(unchanged.report.outcome(for: key) == nil)
-        domain[key] = ["enabled": true]
-        let unreadable = try Bartender7Fixtures.makeImport(domain: domain, environment: .init(base: base))
-        #expect(unreadable.bundle.entries.first?.profile.generalSettings.useThawBarOnNativeOverflow == false)
-        #expect(unreadable.report.outcome(for: key) == .notImported(reason: .unreadable))
-        let noLayout = try Bartender7Fixtures.makeImport(domain: [key: true, "TriggerSettings": Bartender7Fixtures.legacyTriggers()])
-        #expect(noLayout.bundle.entries.isEmpty)
-        #expect(noLayout.report.outcome(for: key) == .notImported(reason: .noSavedLayout))
+    @Test("Bartender's hover answers to the whole menu bar, so an import keeps that reach, from its older key and its newer one")
+    func hoverKeepsItsReach() {
+        for domain: [String: Any] in [["MouseOverMenuBarTogglesBartender": true], ["GoldenGateEmptyMenuBarTrigger": ["hover": [String: Any]()]]] {
+            let general = Bartender7Settings(domain: domain).general
+            #expect(general.showOnHover && general.hoverArea == .menuBar)
+        }
+        #expect(Bartender7Settings(domain: ["MouseOverMenuBarTogglesBartender": false]).general.hoverArea != .menuBar)
     }
 
     @Test("Hover delay is bounded, and only the empty-bar timer sets automatic rehide")

@@ -153,6 +153,11 @@ struct ThawBarSettingsPane: View {
                     && appState.settings.layout.isAlwaysHiddenSectionEnabled,
                 context: .display
             ) {
+                if !displaySettings.configuration(forUUID: uuid).useThawBar, appState.settings.layout.hidesItemsThatDoNotFit {
+                    Text("Hidden items still open in the \(Constants.displayName) Bar while “Automatically hide items that don’t fit” is on in Layout.")
+                        .font(ThawType.detail)
+                        .foregroundStyle(ThawInk.supporting)
+                }
                 // Only matters while the bar is off here and Always Hidden is on.
                 if !displaySettings.configuration(forUUID: uuid).useThawBar,
                    appState.settings.layout.isAlwaysHiddenSectionEnabled
@@ -210,16 +215,6 @@ struct ThawBarSettingsPane: View {
         .annotation("When you open a hidden item from the \(Constants.displayName) Bar or search, the rest of its app’s items appear with it. Turn off to open its menu without showing the item.")
 
         temporaryPositionPicker
-
-        Toggle(
-            "Use the \(Constants.displayName) Bar when macOS shows overflow",
-            isOn: Bindable(appState.settings.thawBar).useThawBarOnNativeOverflow
-        )
-        .annotation(
-            "Turn off to reveal hidden items in the menu bar when they fit. Items behind » are still available in the macOS overflow menu.",
-            more: "The \(Constants.displayName) Bar still opens on displays set to use it, when items don’t fit, or when automatic hiding has moved items into the Bar."
-        )
-        .settingsSearchAnchor("general.notchOverflow")
 
         Toggle(
             "Show app icons beside items",

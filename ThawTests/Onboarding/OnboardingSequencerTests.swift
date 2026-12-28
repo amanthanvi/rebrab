@@ -218,4 +218,23 @@ struct OnboardingSequencerTests {
             }
         }
     }
+
+    @Test("The placement question waits for setup and access, and shows alone after them", arguments: bools, bools)
+    func placementQuestion(hasSeenOnboarding: Bool, accessibilityGranted: Bool) {
+        let stage = OnboardingSequencer.stage(
+            hasCompletedFirstLaunch: true,
+            hasSeenOnboarding: hasSeenOnboarding,
+            accessibilityGranted: accessibilityGranted,
+            seenOnboardingVersion: Self.currentVersion,
+            currentOnboardingVersion: Self.currentVersion,
+            owesPlacementQuestion: true
+        )
+        let expected: OnboardingSequencer.Stage = switch (hasSeenOnboarding, accessibilityGranted) {
+        case (false, _): .onboarding(skipsAccessStep: accessibilityGranted)
+        case (true, false): .recovery
+        case (true, true): .placement
+        }
+        #expect(stage == expected)
+        #expect(!OnboardingSequencer.Stage.placement.requiresSetupFinish(replayRequested: false), "its window can be closed")
+    }
 }

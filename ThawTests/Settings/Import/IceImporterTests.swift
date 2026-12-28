@@ -20,7 +20,8 @@ struct IceImporterTests {
     @Test("Reveal, rehide and always hidden settings carry over")
     func settings() throws {
         var base = Bartender7ProfileTemplate.defaultBase
-        let saved = DisplayThawBarConfiguration.defaultConfiguration.withGridColumns(8)
+        base.globalDisplayConfiguration = .defaultBeforeBar
+        let saved = DisplayThawBarConfiguration.defaultBeforeBar.withGridColumns(8)
         base.displayConfigurations = ["Fixture": saved]
         let result = try IceImporter.makeImport(domain: ImportFixtures.iceDomain(), base: base)
         let profile = try Self.profile(result)

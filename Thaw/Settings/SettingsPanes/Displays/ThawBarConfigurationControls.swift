@@ -137,9 +137,9 @@ struct ThawBarConfigurationControls<ExtraControls: View>: View {
     private var thawBarAnnotation: some View {
         switch context {
         case .display:
-            Text("When on, hidden items appear in the \(Constants.displayName) Bar below the menu bar on this display.")
+            Text("When on, hidden items appear in the \(Constants.displayName) Bar below the menu bar on this display. When off, they appear in the menu bar, and macOS puts any that don’t fit behind ».")
         case .globalTemplate:
-            Text("When on, hidden items appear in the \(Constants.displayName) Bar below the menu bar on new displays.")
+            Text("When on, hidden items appear in the \(Constants.displayName) Bar below the menu bar on new displays. When off, they appear in the menu bar.")
         }
     }
 

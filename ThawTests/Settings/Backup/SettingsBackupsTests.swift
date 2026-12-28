@@ -12,6 +12,24 @@ import Testing
 @Suite("Local settings recovery", .serialized, .scratchDefaults)
 @MainActor
 struct SettingsBackupsTests {
+    @Test("A backup from before the overflow switch was retired, and before the hover area, still restores")
+    func olderBackup() throws {
+        try withStore { _, settings in
+            settings.visibility.rehideInterval = 42
+            settings.visibility.hoverArea = .menuBar
+            var fields = try #require(JSONSerialization.jsonObject(with: JSONEncoder().encode(SettingsBackupContent(settings))) as? [String: Any])
+            var switches = try #require(fields["switches"] as? [String: Any])
+            switches[MigrationManager.overflowBarKey] = true
+            fields["switches"] = switches
+            fields["hoverArea"] = nil
+            settings.visibility.rehideInterval = 12
+            let older = try JSONDecoder().decode(SettingsBackupContent.self, from: JSONSerialization.data(withJSONObject: fields))
+            try older.apply(to: settings)
+            #expect(settings.visibility.rehideInterval == 42)
+            #expect(settings.visibility.hoverArea == .menuBar)
+        }
+    }
+
     @Test("A prior snapshot restores preferences, preserves access choices and saves what it replaced")
     func restore() throws {
         try withStore { store, settings in
@@ -19,7 +37,7 @@ struct SettingsBackupsTests {
             settings.visibility.zenKeepsControls = true
             settings.thawBar.showAppIconsInThawBar = true
             settings.thawBar.guardMovingItemClicks = true
-            settings.thawBar.useThawBarOnNativeOverflow = false
+            settings.visibility.hoverArea = .menuBar
             settings.layout.requireOptionForSpacerEdit = true
             settings.thawBar.temporaryItemPlacement = .left
             settings.general.settingsAppearance = .dark
@@ -41,7 +59,7 @@ struct SettingsBackupsTests {
             settings.visibility.zenKeepsControls = false
             settings.thawBar.showAppIconsInThawBar = false
             settings.thawBar.guardMovingItemClicks = false
-            settings.thawBar.useThawBarOnNativeOverflow = true
+            settings.visibility.hoverArea = .icon
             settings.layout.requireOptionForSpacerEdit = false
             settings.thawBar.temporaryItemPlacement = .original
             settings.general.settingsAppearance = .light
@@ -52,7 +70,7 @@ struct SettingsBackupsTests {
             #expect(settings.visibility.zenKeepsControls)
             #expect(settings.thawBar.showAppIconsInThawBar)
             #expect(settings.thawBar.guardMovingItemClicks)
-            #expect(!settings.thawBar.useThawBarOnNativeOverflow)
+            #expect(settings.visibility.hoverArea == .menuBar)
             #expect(settings.layout.requireOptionForSpacerEdit)
             #expect(settings.thawBar.temporaryItemPlacement == .left)
             #expect(settings.general.settingsAppearance == .dark)

@@ -161,12 +161,19 @@ final class VisibilitySettings: SettingsURIHandling {
     }
 
     /// A Boolean value that indicates whether the hidden section
-    /// should be shown when the mouse pointer hovers over an
-    /// empty area of the menu bar.
+    /// should be shown when the mouse pointer rests on hoverArea.
     var showOnHover = Defaults.DefaultValue.showOnHover {
         didSet {
             guard oldValue != showOnHover else { return }
             Defaults.set(showOnHover, forKey: .showOnHover)
+        }
+    }
+
+    /// Where the pointer has to rest for that.
+    var hoverArea = Defaults.DefaultValue.hoverArea {
+        didSet {
+            guard oldValue != hoverArea else { return }
+            Defaults.set(hoverArea.rawValue, forKey: .hoverArea)
         }
     }
 
@@ -265,6 +272,7 @@ final class VisibilitySettings: SettingsURIHandling {
         }
         Defaults.ifPresent(key: .showOnClick, assign: &showOnClick)
         Defaults.ifPresent(key: .showOnHover, assign: &showOnHover)
+        hoverArea = Defaults.string(forKey: .hoverArea).flatMap(HoverRevealArea.init(rawValue:)) ?? hoverArea
         Defaults.ifPresent(key: .showOnScroll, assign: &showOnScroll)
         Defaults.ifPresent(key: .autoRehide, assign: &autoRehide)
         Defaults.ifPresent(key: .rehideInterval, assign: &rehideInterval)

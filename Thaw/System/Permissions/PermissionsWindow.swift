@@ -33,6 +33,8 @@ private struct PermissionsFlowView: View {
                     onGranted: { await appState.requestAccessRecoveryFinishOutcome(automatic: true) },
                     onContinue: { appState.finishAccessRecovery() }
                 )
+            case .placement:
+                HiddenItemsPlacementQuestion { appState.dismissWindow(.permissions) }
             case .none?:
                 // Close mistaken openings on the next turn rather than leaving an empty window.
                 EmptyView()

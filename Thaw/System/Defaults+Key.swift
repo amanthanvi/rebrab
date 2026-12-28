@@ -41,7 +41,6 @@ extension Defaults {
         case temporaryItemPlacement = "TemporaryItemPlacement"
         case showAppIconsInThawBar = "ShowAppIconsInThawBar"
         case guardMovingItemClicks = "GuardMovingItemClicks"
-        case useThawBarOnNativeOverflow = "UseThawBarOnNativeOverflow"
         case roundScreenCorners = "RoundScreenCorners"
         case screenCornerRadius = "ScreenCornerRadius"
         case menuBarSpacers = "MenuBarSpacers"
@@ -53,6 +52,7 @@ extension Defaults {
         case thawBarLocationOnHotkey = "ThawBarLocationOnHotkey"
         case showOnClick = "ShowOnClick"
         case showOnHover = "ShowOnHover"
+        case hoverArea = "HoverRevealArea"
         case showOnScroll = "ShowOnScroll"
         case autoRehide = "AutoRehide"
         case rehideStrategy = "RehideStrategy"
@@ -301,6 +301,9 @@ extension Defaults {
         /// hasSeenOnboarding alone cannot tell an upgrader from a returning
         /// user, so OnboardingSequencer compares this to welcome upgraders once.
         case onboardingVersion = "OnboardingVersion"
+
+        /// Set once the user has been asked where hidden items open, in setup or after an update.
+        case hiddenItemsPlacementAsked = "HiddenItemsPlacementAsked"
 
         /// Raw values of the FirstRunHints the user has retired, read and
         /// written only through FirstRunHintStore. Absent until the first

@@ -182,9 +182,7 @@ struct ThawBarPointerPlacementTests {
             let before = displays.snapshot
             let point = CGPoint(x: fixture.screen.frame.midX, y: fixture.screen.frame.midY)
             fixture.pointer.location = point
-            MenuBarSection.$capacityForTesting.withValue(RevealCapacity(available: 4000, answer: .inactive)) {
-                HotkeyAction.toggleThawBarAtPointer.perform(appState: fixture.appState)
-            }
+            HotkeyAction.toggleThawBarAtPointer.perform(appState: fixture.appState)
             let panel = fixture.panel
             try #require(panel.isVisible && panel.currentSection == .hidden)
             #expect(panel.showing.currentBinding?.displayID == fixture.screen.displayID)

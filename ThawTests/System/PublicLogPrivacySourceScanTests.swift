@@ -82,7 +82,7 @@ struct PublicLogPrivacySourceScanTests {
 
     /// Exact count of entries allowed in `.public-log-privacy.baseline`.
     /// Must only ratchet downward: growing the baseline requires a visible edit to this constant.
-    static let expectedBaselineEntryCount = 1115
+    static let expectedBaselineEntryCount = 1112
 
     private static func loadBaseline() throws -> [String: [String]] {
         let url = repositoryRoot.appendingPathComponent(".public-log-privacy.baseline")

@@ -25,7 +25,7 @@ nonisolated struct IceSettings {
     static let rules: [(key: String, area: Bartender7ImportReport.Area, apply: Rule)] = [
         ("ShowIceIcon", .behavior, { settings, value in settings.setBool(value) { $0.general.showThawIcon = $1 } }),
         ("ShowOnClick", .behavior, { settings, value in settings.setBool(value) { $0.general.showOnClick = $1 } }),
-        ("ShowOnHover", .behavior, { settings, value in settings.setBool(value) { $0.general.showOnHover = $1 } }),
+        ("ShowOnHover", .behavior, { settings, value in settings.setBool(value) { $0.general.importHover($1) } }),
         ("ShowOnScroll", .behavior, { settings, value in settings.setBool(value) { $0.general.showOnScroll = $1 } }),
         ("AutoRehide", .behavior, { settings, value in settings.setBool(value) { $0.general.autoRehide = $1 } }),
         ("RehideStrategy", .behavior, { settings, value in settings.setRehideStrategy(value) }),

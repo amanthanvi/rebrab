@@ -49,10 +49,11 @@ struct ThawBarLocationTests {
         #expect(ThawBarLocation.fromString("centered") == .centered)
     }
 
-    @Test("The default for new installs is still Pointer or Rebrab icon")
-    func defaultUnchanged() {
+    @Test("New installs open the Bar under the icon; settings from before that keep Pointer or Rebrab icon")
+    func defaults() {
+        #expect(DisplayThawBarConfiguration.defaultConfiguration.thawBarLocation == .thawIcon)
+        #expect(DisplayThawBarConfiguration.defaultBeforeBar.thawBarLocation == .dynamic)
         #expect(Defaults.DefaultValue.thawBarLocation == .dynamic)
-        #expect(DisplayThawBarConfiguration.defaultConfiguration.thawBarLocation == .dynamic)
     }
 
     // MARK: - Shortcut placement

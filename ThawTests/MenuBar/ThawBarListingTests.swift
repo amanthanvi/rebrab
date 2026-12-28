@@ -372,7 +372,7 @@ struct ThawBarListingTests {
         #expect(ThawBarItems.contentsChosen(for: display, settings: both) == .hiddenAndVisible)
         #expect(titles(liveListing(presence: named, contents: nil, settings: both).visible) == ["A", "B"])
         let forced = try settings(chosen.withUseThawBar(false))
-        #expect(ThawBarItems.contentsChosen(for: display, settings: forced) == .hidden, "the Bar is off: macOS's overflow forced this open")
+        #expect(ThawBarItems.contentsChosen(for: display, settings: forced) == .hidden, "the Bar is off here: the pointer shortcut opened this one")
         let forcedListing = liveListing(presence: named, contents: nil, settings: forced)
         #expect(forcedListing.visible.isEmpty)
         #expect(titles(forcedListing.hidden) == ["H", "F"], "Hidden's part is today's")

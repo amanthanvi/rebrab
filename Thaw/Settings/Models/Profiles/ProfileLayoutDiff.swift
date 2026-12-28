@@ -157,6 +157,7 @@ extension ProfileLayoutDiff {
         "enableAlwaysHiddenSection": "Always Hidden section",
         "hideApplicationMenus": "Hide application menus",
         "showOnHover": "Show on hover",
+        "hoverArea": String(localized: "Hover over"),
         "showOnClick": "Show on click",
         "showOnScroll": "Show on scroll",
         "autoRehide": "Hide items again",
@@ -164,7 +165,6 @@ extension ProfileLayoutDiff {
         "rehideInterval": "Delay before hiding items again",
         "tempShowInterval": "Keep opened items in the menu bar for",
         "useThawBar": "Rebrab Bar",
-        "useThawBarOnNativeOverflow": String(localized: "Use the \(Constants.displayName) Bar when macOS shows overflow"),
         "thawBarLocation": "Rebrab Bar location",
         "showThawIcon": "Show the Rebrab icon",
         "showAppIconsInLayout": String(localized: "Show app icons beside live previews in Layout"),
@@ -190,7 +190,7 @@ extension ProfileLayoutDiff {
         for key in Set(currentFields.keys).union(profileFields.keys).subtracting(["enableMenuBarItemOverflow"]).sorted() {
             let before = currentFields[key]
             let after = profileFields[key]
-            if after == nil, ["showAppIconsInLayout", "useThawBarOnNativeOverflow", "requireOptionForSpacerEdit"].contains(key) { continue }
+            if after == nil, ["showAppIconsInLayout", "hoverArea", "requireOptionForSpacerEdit"].contains(key) { continue }
             guard !areEqual(before, after) else { continue }
             changes.append(SettingChange(key: key, label: label(for: key)))
         }

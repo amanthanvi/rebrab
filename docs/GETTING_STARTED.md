@@ -43,7 +43,8 @@ Per-app hiding.
 2. Choose **Layout** and drag an app’s icon from **Visible** to **Hidden**. Start with an app
    that has just one icon. [Items from one app](../FREQUENT_ISSUES.md#several-items-from-one-app)
    can share visibility.
-3. Click Rebrab’s menu bar icon to see your hidden items. Click it again to hide them.
+3. Click Rebrab’s menu bar icon to see your hidden items in the Rebrab Bar below it. Click the
+   icon again to hide them.
 
 To undo the change, drag the icon back to **Visible** in Layout. You can also set a
 [shortcut](SHORTCUTS.md) to show and hide items from the keyboard.
@@ -55,16 +56,27 @@ to adjust its width, color or label. Right-click for **Edit Spacer…** or **Rem
 If you often click empty space, turn on **Require Option-click to edit menu bar spacers**
 under **Layout → Spacers**. You can still edit a hidden spacer from Layout.
 
+## Choose where hidden items appear
+
+Setup asks where hidden items should appear. After an update, Rebrab asks once if the Bar
+is off everywhere. To change it later, open **Settings → Rebrab Bar** and choose a display.
+
+- **Rebrab Bar on:** hidden items open below the menu bar, under Rebrab’s icon. **Location**
+  has other places. This works best with a notch or a full menu bar.
+- **Rebrab Bar off:** hidden items open next to your other icons. macOS puts any that don’t
+  fit behind its » button, and can bring Live Activities back while they show.
+
+Rebrab doesn’t switch between the two by itself. You can also open the Bar at the pointer
+with its [own shortcut](SHORTCUTS.md#set-a-keyboard-shortcut).
+
+To show hidden items without a click, turn on **Hover** in **Settings → Visibility**. Rest the
+pointer on Rebrab’s icon. **Hover over** can include empty menu bar space.
+
 ## Make room on a small display
 
-**Rebrab Bar → All Displays → Use the Rebrab Bar when macOS shows overflow** is on
-by default. Turn it off to show hidden items inline when they fit. If the available
-space is unknown or too small, the Bar still opens. You can also put the Bar at the
-pointer with its [own shortcut](SHORTCUTS.md#set-a-keyboard-shortcut).
-
 In **Layout**, you can let Standard hiding temporarily move eligible single-icon apps
-out of the way on a single display. With several displays, each keeps its own macOS
-overflow. If you can’t reach an item behind the notch, try **Make room when opening
+out of the way on a single display. While that’s on, hidden items open in the Rebrab Bar.
+With several displays, each keeps its own macOS overflow. If you can’t reach an item behind the notch, try **Make room when opening
 overflow items** or click the macOS overflow button.
 
 ## Use the notch or floating capsule

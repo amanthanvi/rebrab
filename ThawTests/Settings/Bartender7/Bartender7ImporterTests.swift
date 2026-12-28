@@ -111,28 +111,6 @@ struct Bartender7ImporterTests {
         #expect(result.report.outcome(for: "GoldenGateHidingMode") == nil)
     }
 
-    @Test("Turning off the overflow fallback carries over without disabling the ordinary Bar")
-    func overflowSwitchIsReported() throws {
-        var domain = Bartender7Fixtures.simpleLayoutDomain()
-        domain["GoldenGateBartenderBarAutoEnablesForOverflow"] = false
-        domain["bartenderBar.autoEnablesForOverflow"] = false
-        let result = try Bartender7Fixtures.makeImport(domain: domain)
-        let candidate = result.appImport(as: .bartender7)
-        let decoded = try ThawProfileImporter.decoder().decode(ProfileExportBundle.self, from: candidate.exportData())
-        let profile = try #require(decoded.entries.first?.profile)
-        #expect(profile.generalSettings.useThawBarOnNativeOverflow == false)
-        #expect(profile.generalSettings.useThawBar)
-        let bar = try #require(MenuBarAppImportPreview(candidate).groups.first { $0.area == .bartenderBar })
-        for key in ["GoldenGateBartenderBarAutoEnablesForOverflow", "bartenderBar.autoEnablesForOverflow"] {
-            let lines = bar.imported.filter { $0.subject == key }
-            #expect(lines.count == 1)
-            #expect(lines.first?.outcome.detail?.key == "Allows hidden items to open in the menu bar when they fit, even if macOS shows overflow.")
-            #expect(!bar.notImported.contains { $0.subject == key })
-        }
-    }
-
-    /// Rebrab's launch at login is a login item outside profiles, which an import never registers (#518). Each value gets
-    /// one outcome on every path: the importer's own report, the Bartender 7 preview's, and Bartender 6's.
     @Test("Launch at login is reported not imported, the same way on every path")
     func launchAtLoginIsReportedTheSameEverywhere() throws {
         let key = "launchAtLogin.isEnabled"

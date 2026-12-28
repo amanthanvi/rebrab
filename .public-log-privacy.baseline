@@ -1231,9 +1231,6 @@
     "disallowed-interpolation | \\(error) | diagLog.error(\"Failed to decode global display configuration: \\(error)\")",
     "disallowed-interpolation | \\(error) | diagLog.error(\"Failed to decode known display cache: \\(error)\")",
     "disallowed-interpolation | \\(error) | diagLog.error(\"Failed to decode per-display configurations: \\(error)\")",
-    "disallowed-interpolation | \\(error) | diagLog.error(\"Failed to encode global display configuration: \\(error)\")",
-    "disallowed-interpolation | \\(error) | diagLog.error(\"Failed to encode known display cache: \\(error)\")",
-    "disallowed-interpolation | \\(error) | diagLog.error(\"Failed to encode per-display configurations: \\(error)\")",
     "disallowed-interpolation | \\(error) | diagLog.error(\"applyActiveDisplaySpacing(\\(reason)) failed: \\(error)\")",
     "disallowed-interpolation | \\(reason) | diagLog.error(\"applyActiveDisplaySpacing(\\(reason)) failed: \\(error)\")",
     "non-literal-message | non-literal log message argument: DiagnosticLines.screensChanged(NSScreen.managedScreens) | diagLog.info(DiagnosticLines.screensChanged(NSScreen.managedScreens))"

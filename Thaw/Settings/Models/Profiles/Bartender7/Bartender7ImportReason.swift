@@ -14,7 +14,6 @@ nonisolated enum Bartender7ImportReason: CaseIterable {
     case widgets
     case spacers
     case noEquivalent
-    case supersededOverflow
     case unrecognized
     case unreadable
     case notInProfiles
@@ -100,7 +99,6 @@ nonisolated enum Bartender7ImportReason: CaseIterable {
         case .widgets: "This import skips widget flows and their actions. Review your widgets in Settings › Widgets."
         case .spacers: "Rebrab couldn’t place this gap or read its contents. Check the spacing in Settings › Layout › Spacers."
         case .noEquivalent: "Rebrab has no matching setting"
-        case .supersededOverflow: "Bartender’s newer overflow setting takes precedence."
         case .unrecognized: "Rebrab does not recognize this Bartender setting"
         case .unreadable: "The value could not be read"
         case .notInProfiles: "Rebrab keeps this outside profiles; set it in Settings after importing"

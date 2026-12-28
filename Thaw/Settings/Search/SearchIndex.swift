@@ -63,7 +63,7 @@ nonisolated struct SearchEntry: Identifiable, Sendable {
              "advanced.enableNativeAppHiding",
              "advanced.alwaysUseAppIconForMenuBarItems", "layout.showAppIconsInLayout", "layout.resetMenuBarLayout":
             .layoutOptions
-        case "layout.replaceControlCenterItems", "layout.standardAppleItems", "layout.perAppAppleItems":
+        case "layout.replaceControlCenterItems", "layout.standardAppleItems", "layout.perAppAppleItems", "layout.liveActivities":
             .layoutAppleItems
         case "appearance.shapeFill":
             .appearanceInsideShape

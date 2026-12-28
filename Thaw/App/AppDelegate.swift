@@ -109,9 +109,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
 
         // Share the window's onboarding inputs so the delegate neither opens an empty window nor skips a needed one.
-        let stage = appState.onboardingStage()
-        if !ReducedModeController.shared.isRunning, stage != .none {
-            appState.openPermissionsWindowOnce()
+        if !ReducedModeController.shared.isRunning {
+            appState.openLaunchWindow(for: appState.onboardingStage())
         }
     }
 

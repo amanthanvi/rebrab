@@ -328,22 +328,6 @@ struct ProfileImportFlowTests {
         return try Bartender6Importer.makeImport(domain: domain, environment: ImportFixtures.environment)
     }
 
-    @Test("A Bartender 6 import previews the shared overflow fallback and carries it on each profile")
-    func overflowSwitchFromBartender6() throws {
-        var domain = ImportFixtures.bartender6Domain()
-        domain["GoldenGateBartenderBarAutoEnablesForOverflow"] = true
-        domain["bartenderBar.autoEnablesForOverflow"] = true
-        let result = try Bartender6Importer.makeImport(domain: domain, environment: ImportFixtures.environment)
-        let preview = MenuBarAppImportPreview(result)
-        let bar = try #require(preview.groups.first { $0.area == .bartenderBar })
-        #expect(!result.bundle.entries.isEmpty)
-        #expect(result.bundle.entries.allSatisfy { $0.profile.generalSettings.useThawBarOnNativeOverflow == true })
-        for key in ["GoldenGateBartenderBarAutoEnablesForOverflow", "bartenderBar.autoEnablesForOverflow"] {
-            let line = try #require(bar.imported.first { $0.subject == key })
-            #expect(line.outcome.detail?.key == "Uses the Rebrab Bar to reveal hidden items when macOS shows overflow.")
-        }
-    }
-
     @Test("A trigger the import can make is previewed as added switched off; the other unwritten items stay not applied")
     func notAppliedItems() throws {
         var domain = ImportFixtures.bartender6Domain()

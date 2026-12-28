@@ -19,6 +19,7 @@ struct MenuBarAccessPane: View {
         ThawForm {
             ThawSection("Reveal hidden items") {
                 ShowHiddenItemsOnRow(settings: settings)
+                HoverAreaRow(settings: settings, showsIcon: appState.settings.general.showThawIcon)
                 HoverDelayRow(settings: settings)
                 alwaysHiddenGestures
             }

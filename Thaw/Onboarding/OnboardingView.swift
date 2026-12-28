@@ -27,12 +27,13 @@ nonisolated enum OnboardingDestination: String, Codable, Sendable {
     case organize
 }
 
-/// Welcome, an optional import offer, access and how to use Rebrab. Importing adds profiles without applying them.
+/// Welcome, an optional import offer, access, where hidden items open and how to use Rebrab. Importing adds profiles without applying them.
 struct ThawOnboardingView: View {
     enum Step {
         case welcome
         case importOffer
         case access
+        case placement
         case done
     }
 
@@ -40,6 +41,9 @@ struct ThawOnboardingView: View {
     /// The apps the offer names, found when the flow opens.
     @State private var importSources: [MenuBarAppImportSource]?
     @State private var importOutcome = OnboardingImportOffer.Outcome.pending
+    /// Asked once per opening, though losing access can bring the access step back after it.
+    @State private var hasPlaced = false
+    @Environment(AppState.self) private var appState
 
     private let skipsAccessStep: Bool
     private let canImportOverDefaults: Bool
@@ -72,23 +76,35 @@ struct ThawOnboardingView: View {
         return OnboardingImportOffer.sources(in: detections)
     }
 
+    /// The question comes just before the last page, unless displays already differ, which it would undo.
+    private func advance(to next: Step) {
+        let asks = next == .done && !hasPlaced && appState.settings.displaySettings.suggestedPlacement != nil
+        step = asks ? .placement : next
+    }
+
     var body: some View {
         ZStack {
             switch step {
             case .welcome:
                 OnboardingWelcomeView(onContinue: {
-                    step = OnboardingImportOffer.step(afterWelcome: importSources?.isEmpty == false, skipsAccessStep: skipsAccessStep)
+                    advance(to: OnboardingImportOffer.step(afterWelcome: importSources?.isEmpty == false, skipsAccessStep: skipsAccessStep))
                 })
                 .transition(.opacity)
             case .importOffer:
                 OnboardingImportView(sources: importSources ?? [], canImportOverDefaults: canImportOverDefaults) { outcome in
                     importOutcome = outcome
-                    step = OnboardingImportOffer.step(afterImportOffer: skipsAccessStep)
+                    advance(to: OnboardingImportOffer.step(afterImportOffer: skipsAccessStep))
                 }
                 .transition(.opacity)
             case .access:
-                ThawPermissionsView(mode: .onboarding) { step = .done }
+                ThawPermissionsView(mode: .onboarding) { advance(to: .done) }
                     .transition(.opacity)
+            case .placement:
+                HiddenItemsPlacementPage(isSetup: true) {
+                    hasPlaced = true
+                    step = .done
+                }
+                .transition(.opacity)
             case .done:
                 OnboardingDoneView(importOutcome: importOutcome, onAccessLost: { step = .access }, onFinish: onFinish)
                     .transition(.opacity)

@@ -213,7 +213,7 @@ chosen location. **Export** leaves item dumps out of the diagnostics archive.
 | ----------------------------------------- | ---- | -------------------------------------------- |
 | `autoRehide`                              | Bool | Hide shown items again. `false` selects Never |
 | `showOnClick`                             | Bool | Show hidden items when clicking the menu bar |
-| `showOnHover`                             | Bool | Show hidden items on hover                   |
+| `showOnHover`                             | Bool | Show hidden items on hover. **Hover over** in Settings sets where; it has no key |
 | `showOnScroll`                            | Bool | Show hidden items on scroll                  |
 | `showAlwaysHiddenOnIconDoubleClick`       | Bool | Double-click the Rebrab icon to show always-hidden items (on by default) |
 | `useThawBarOnlyOnNotchedDisplay`          | Bool | New displays get the Bar only if notched       |
@@ -244,7 +244,7 @@ chosen location. **Export** leaves item dumps out of the diagnostics archive.
 | `showAppIconsInLayout` | Bool | Add app icons beside live item previews in Layout. Off by default |
 | `requireOptionForSpacerEdit` | Bool | Require Option-click to edit a spacer in the menu bar. Right-click still opens its menu. Off by default |
 | `guardMovingItemClicks` | Bool | Check unmodified pointer clicks on moving Rebrab Bar items and defer certain moves near the pointer. Off by default. Other apps still handle their own clicks |
-| `enableMenuBarItemOverflow` | Bool | With Standard hiding and one display, automatically move eligible single-item apps aside when space runs out. Off by default. Saved layout order stays intact |
+| `enableMenuBarItemOverflow` | Bool | With Standard hiding and one display, automatically move eligible single-item apps aside when space runs out. While it’s on, hidden items open in the Rebrab Bar. Off by default. Saved layout order stays intact |
 | `makeRoomForOverflow` | Bool | With Standard hiding, temporarily hide other app items to open an overflow item. On by default |
 | `zenKeepsControls` | Bool | Keep the clock and Control Center when Standard hiding clears shown items in Zen Mode. Off by default |
 | `showSpaceIndicator`                      | Bool | Add a menu bar item with the name of the current Space |
@@ -254,7 +254,7 @@ chosen location. **Export** leaves item dumps out of the diagnostics archive.
 | `fetchReleaseNotes`                       | Bool | Stored for compatibility. This key does not control update checks in Rebrab 1.2.0. |
 | `showReleaseNotesAfterUpdate`             | Bool | Stored for compatibility. This key does not control update checks in Rebrab 1.2.0. |
 
-`useThawBarOnNotchOverflow` is no longer a valid key. Rebrab can use the Bar when an inline reveal won’t fit. For automatic overflow, use `enableMenuBarItemOverflow` with Standard hiding on one display.
+`useThawBarOnNotchOverflow` and `useThawBarOnNativeOverflow` are no longer valid keys. The Bar opens on displays where `useThawBar` is on, whether or not items would fit in the menu bar. For automatic overflow, use `enableMenuBarItemOverflow` with Standard hiding on one display.
 
 Older Ice-era names still work. `showIceIcon`, `customIceIconIsTemplate`, `useIceBarOnlyOnNotchedDisplay`, `iceBarLocationOnHotkey`, `useIceBar`, `iceBarLocation` and `iceBarLayout` are accepted for `showThawIcon`, `customThawIconIsTemplate`, `useThawBarOnlyOnNotchedDisplay`, `thawBarLocationOnHotkey`, `useThawBar`, `thawBarLocation` and `thawBarLayout`. Responses use the current names.
 

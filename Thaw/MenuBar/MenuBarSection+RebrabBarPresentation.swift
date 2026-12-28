@@ -9,10 +9,11 @@ import AppKit
 import MenuBarModel
 
 extension MenuBarManager {
-    func usesBarForOverflow(on displayID: CGDirectDisplayID, section: MenuBarSection.Name, forAlwaysShow: Bool) -> Bool {
-        if !forAlwaysShow, self.section(withName: section)?.isPresentedInBar == true { return true }
-        guard forAlwaysShow || appState?.settings.thawBar.useThawBarOnNativeOverflow != false else { return false }
-        return sectionController.isNativeOverflowActive(on: displayID)
+    /// Always Show makes no reveal, so it can't leave the choice to a setting: it stands down on a display whose items
+    /// already don't fit, where macOS or Layout's automatic hiding has moved some out of the way.
+    func hasItemsThatDoNotFit(on displayID: CGDirectDisplayID) -> Bool {
+        sectionController.isNativeOverflowActive(on: displayID)
+            || (appState?.settings.layout.hidesItemsThatDoNotFit == true && !sectionController.overflowHiddenIdentifiers.isEmpty)
     }
 }
 
@@ -33,19 +34,11 @@ extension MenuBarSection {
     ///   and order-front beside its own showing check.
     func presentInRebrabBar(
         on screen: NSScreen,
-        fit: RevealFit,
         triggeredByHotkey: SectionShortcut?,
         in menuBarManager: MenuBarManager,
         restore: (@MainActor () -> Bool)? = nil
     ) {
         guard restore?() != false else { return }
-        if !fit.prefersRebrabBar {
-            if fit.automaticRebrabBar {
-                diagLog.info("Using the Rebrab Bar for macOS overflow")
-            } else {
-                diagLog.info("Using the Rebrab Bar because an inline reveal may not fit")
-            }
-        }
         // A held inline Hidden this panel displaces, whoever opened it, waits behind it and comes back when it closes (#416).
         if menuBarManager.sectionController.revealedSection == .hidden { HeldSectionReveals.current?.waitBehindPanel() }
         if menuBarManager.sectionController.revealedSection != nil { menuBarManager.sectionController.hideRevealedSections() }

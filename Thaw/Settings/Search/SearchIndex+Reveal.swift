@@ -14,9 +14,18 @@ nonisolated extension SearchIndex {
     /// entries route to .visibility. The property: links are unchanged.
     static let revealEntries: [SearchEntry] = [
         SearchEntry(
+            id: "visibility.hoverArea",
+            title: "Hover over",
+            descriptionText: String(localized: "Where the pointer rests to show hidden items."),
+            pane: .visibility,
+            section: "Reveal hidden items",
+            keywords: ["hover", "icon", "empty", "space", "area", "pointer", "accidental"],
+            property: .visibility("hoverArea")
+        ),
+        SearchEntry(
             id: "visibility.showOnHoverDelay",
             title: "Hover delay",
-            descriptionText: String(localized: "How long the pointer rests on the menu bar before hidden items show."),
+            descriptionText: String(localized: "How long the pointer rests there before hidden items show."),
             pane: .visibility,
             section: "Reveal hidden items",
             keywords: ["hover", "delay", "wait", "pointer"],
@@ -79,7 +88,7 @@ nonisolated extension SearchIndex {
         SearchEntry(
             id: "general.showOnHover",
             title: "Show on hover",
-            descriptionText: String(localized: "Hover over an empty area of the menu bar or the \(Constants.displayName) icon to show hidden menu bar items."),
+            descriptionText: String(localized: "Rest the pointer on the \(Constants.displayName) icon to show hidden menu bar items. You can include empty menu bar space."),
             pane: .visibility,
             section: "Reveal hidden items",
             keywords: ["hover", "show", "hidden", "mouse"],

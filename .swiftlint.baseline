@@ -1192,7 +1192,7 @@
     "file": "Thaw/MenuBar/MenuBarManager.swift",
     "line": 20
    },
-   "reason": "Class body should span 250 lines or less excluding comments and whitespace: currently spans 318 lines",
+   "reason": "Class body should span 250 lines or less excluding comments and whitespace: currently spans 316 lines",
    "ruleDescription": "Type bodies should not span too many lines",
    "ruleIdentifier": "type_body_length",
    "ruleName": "Type Body Length",
@@ -1205,9 +1205,9 @@
    "location": {
     "character": 1,
     "file": "Thaw/MenuBar/MenuBarManager.swift",
-    "line": 485
+    "line": 482
    },
-   "reason": "File should contain 400 lines or less: currently contains 485",
+   "reason": "File should contain 400 lines or less: currently contains 482",
    "ruleDescription": "Files should not span too many lines.",
    "ruleIdentifier": "file_length",
    "ruleName": "File Length",
@@ -1747,7 +1747,7 @@
     "file": "Thaw/Settings/Models/Displays/DisplaySettingsManager.swift",
     "line": 19
    },
-   "reason": "Class body should span 350 lines or less excluding comments and whitespace: currently spans 403 lines",
+   "reason": "Class body should span 350 lines or less excluding comments and whitespace: currently spans 397 lines",
    "ruleDescription": "Type bodies should not span too many lines",
    "ruleIdentifier": "type_body_length",
    "ruleName": "Type Body Length",
@@ -1760,9 +1760,9 @@
    "location": {
     "character": 1,
     "file": "Thaw/Settings/Models/Displays/DisplaySettingsManager.swift",
-    "line": 630
+    "line": 628
    },
-   "reason": "File should contain 400 lines or less: currently contains 630",
+   "reason": "File should contain 400 lines or less: currently contains 628",
    "ruleDescription": "Files should not span too many lines.",
    "ruleIdentifier": "file_length",
    "ruleName": "File Length",

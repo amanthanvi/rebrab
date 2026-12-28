@@ -23,6 +23,9 @@ nonisolated enum OnboardingSequencer {
         /// earlier and has since lost the required grant.
         case recovery
 
+        /// One question for someone already set up: where hidden items open.
+        case placement
+
         /// Nothing to show; the window should not have been opened.
         case none
 
@@ -49,6 +52,8 @@ nonisolated enum OnboardingSequencer {
     ///     normally Constants.currentOnboardingVersion.
     ///   - replayRequested: true when the user asked to see onboarding
     ///     again from Settings, which wins over every stored flag.
+    ///   - owesPlacementQuestion: true when an update still has to ask where
+    ///     hidden items open. Setup asks it itself, and access comes first.
     /// Whether the user still owes the first-run or upgrade onboarding tour.
     static func owesTour(
         hasSeenOnboarding: Bool,
@@ -65,7 +70,8 @@ nonisolated enum OnboardingSequencer {
         seenOnboardingVersion: Int,
         currentOnboardingVersion: Int,
         replayRequested: Bool = false,
-        pendingAccessRecovery: Bool = false
+        pendingAccessRecovery: Bool = false,
+        owesPlacementQuestion: Bool = false
     ) -> Stage {
         if replayRequested {
             return .onboarding(skipsAccessStep: accessibilityGranted)
@@ -80,6 +86,6 @@ nonisolated enum OnboardingSequencer {
         if !accessibilityGranted || pendingAccessRecovery {
             return .recovery
         }
-        return .none
+        return owesPlacementQuestion ? .placement : .none
     }
 }
