@@ -568,29 +568,29 @@ struct WidgetNetworkTests {
         let address = try #require(settings.address)
         reset(body: #"{"current":{"temperature_2m":20}}"#)
         let checks = Counter()
-        #expect(await WidgetNetwork.fetch(address, switchOn: { checks.next() == 1 }, session: session(), format: .weather) == nil)
+        #expect(try await WidgetNetwork.fetch(address, switchOn: { checks.next() == 1 }, session: session(), format: .weather) == nil)
         #expect(CountingProtocol.requests == 1)
         reset(body: #"{"current":{"temperature_2m":20}}"# + String(repeating: " ", count: WidgetNetwork.sizeLimit))
-        #expect(await WidgetNetwork.fetch(address, switchOn: { true }, session: session(), format: .weather) == nil)
+        #expect(try await WidgetNetwork.fetch(address, switchOn: { true }, session: session(), format: .weather) == nil)
     }
 
     @Test("With the switch off nothing is requested at all")
-    func switchOff() async {
+    func switchOff() async throws {
         reset()
-        #expect(await WidgetNetwork.fetch("https://example.com/x", switchOn: { false }, session: session()) == nil)
+        #expect(try await WidgetNetwork.fetch("https://example.com/x", switchOn: { false }, session: session()) == nil)
         #expect(CountingProtocol.requests == 0)
         #expect(WidgetNetwork.check("https://example.com", switchOn: false) == .failure(.switchOff))
     }
 
     @Test("The switch is read again at the last moment: allowed once, then off, and the next fetch sends nothing")
-    func switchReadLate() async {
+    func switchReadLate() async throws {
         reset()
         let reads = Counter()
-        let value = await WidgetNetwork.fetch("https://example.com/x", switchOn: { reads.next() == 1 }, session: session())
+        let value = try await WidgetNetwork.fetch("https://example.com/x", switchOn: { reads.next() == 1 }, session: session())
         #expect(value == .text("first line"))
         #expect(CountingProtocol.requests == 1)
         // The switch now reads off: the same fetch again makes no request.
-        #expect(await WidgetNetwork.fetch("https://example.com/x", switchOn: { reads.next() == 1 }, session: session()) == nil)
+        #expect(try await WidgetNetwork.fetch("https://example.com/x", switchOn: { reads.next() == 1 }, session: session()) == nil)
         #expect(CountingProtocol.requests == 1)
     }
 
@@ -610,25 +610,25 @@ struct WidgetNetworkTests {
         // An address on the person's own network is allowed: they typed it.
         ("https://192.168.1.5/", true), ("https://10.0.0.1:8443/", true), ("https://printer.local/", true), ("https://[fd00::1]/", true),
     ])
-    func schemes(address: String, allowed: Bool) async {
+    func schemes(address: String, allowed: Bool) async throws {
         reset()
         let result = WidgetNetwork.check(address, switchOn: true)
         if case .success = result { #expect(allowed) } else { #expect(!allowed) }
-        let value = await WidgetNetwork.fetch(address, switchOn: { true }, session: session())
+        let value = try await WidgetNetwork.fetch(address, switchOn: { true }, session: session())
         #expect((value != nil) == allowed)
         #expect(CountingProtocol.requests == (allowed ? 1 : 0))
     }
 
     @Test("The value is the first line, trimmed and cut short; an error status or a huge answer gives nothing")
-    func answers() async {
+    func answers() async throws {
         reset(body: "  hello  \nworld")
-        #expect(await WidgetNetwork.fetch("https://example.com", switchOn: { true }, session: session()) == .text("hello"))
+        #expect(try await WidgetNetwork.fetch("https://example.com", switchOn: { true }, session: session()) == .text("hello"))
         reset(status: 404)
-        #expect(await WidgetNetwork.fetch("https://example.com", switchOn: { true }, session: session()) == nil)
+        #expect(try await WidgetNetwork.fetch("https://example.com", switchOn: { true }, session: session()) == nil)
         reset(body: String(repeating: "x", count: WidgetNetwork.sizeLimit + 10))
-        #expect(await WidgetNetwork.fetch("https://example.com", switchOn: { true }, session: session()) == nil)
+        #expect(try await WidgetNetwork.fetch("https://example.com", switchOn: { true }, session: session()) == nil)
         reset(body: String(repeating: "y", count: 500))
-        #expect(await WidgetNetwork.fetch("https://example.com", switchOn: { true }, session: session()) == .text(String(repeating: "y", count: WidgetNetwork.lineLimit)))
+        #expect(try await WidgetNetwork.fetch("https://example.com", switchOn: { true }, session: session()) == .text(String(repeating: "y", count: WidgetNetwork.lineLimit)))
     }
 
     @Test("A redirect is followed only to an https address on the same host and port, while the switch is on")
@@ -654,7 +654,7 @@ struct WidgetNetworkTests {
     }
 
     @Test("One session serves every request, so a fetch leaves none behind")
-    func oneSession() async {
+    func oneSession() async throws {
         let original = WidgetNetwork.shared
         defer { WidgetNetwork.replaceSharedSessionForTesting(original) }
         // The shared session, made as the real one is but going nowhere, is what a fetch with no session uses.
@@ -662,16 +662,16 @@ struct WidgetNetworkTests {
         let made = WidgetNetwork.sessionsMade
         reset()
         for _ in 0 ..< 3 {
-            #expect(await WidgetNetwork.fetch("https://example.com", switchOn: { true }) == .text("first line"))
+            #expect(try await WidgetNetwork.fetch("https://example.com", switchOn: { true }) == .text("first line"))
         }
         #expect(CountingProtocol.requests == 3)
         #expect(WidgetNetwork.sessionsMade == made, "no request made a session of its own")
     }
 
     @Test("A request says Rebrab as its User-Agent, asks with GET, and sends no cookies or credentials")
-    func requestCarries() async {
+    func requestCarries() async throws {
         reset()
-        _ = await WidgetNetwork.fetch("https://example.com/path?q=1", switchOn: { true }, session: session())
+        _ = try await WidgetNetwork.fetch("https://example.com/path?q=1", switchOn: { true }, session: session())
         let request = CountingProtocol.lastRequest
         #expect(request?.httpMethod == "GET")
         #expect(request?.value(forHTTPHeaderField: "User-Agent") == "Rebrab")

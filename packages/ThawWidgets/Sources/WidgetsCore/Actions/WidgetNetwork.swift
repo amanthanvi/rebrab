@@ -7,6 +7,7 @@
 
 import Darwin
 import Foundation
+import Synchronization
 
 /// The one way a widget reaches the network: Web page and Weather. It makes no request at all unless
 /// the web request switch for widgets is on, and the switch is read again for every request and for every
@@ -109,14 +110,34 @@ enum WidgetNetwork {
         case firstLine, weather
     }
 
+    /// The errors that mean no answer came, so that asking again soon can help: the network, the name, the connection or its
+    /// encryption failed, or the time ran out. A certificate that isn't trusted is one: a Wi-Fi sign-in page gives that, and
+    /// no request was sent.
+    private static let noAnswer: Set<URLError.Code> = [
+        .notConnectedToInternet, .cannotFindHost, .dnsLookupFailed, .cannotConnectToHost, .networkConnectionLost, .timedOut, .secureConnectionFailed,
+        .serverCertificateUntrusted, .serverCertificateHasUnknownRoot, .serverCertificateHasBadDate, .serverCertificateNotYetValid,
+    ]
+
+    /// Any error not known to be one of those is taken as an answer: the server's (a redirect loop, a body that can't be
+    /// decoded, a sign-in) or a rule's here. Asking again soon would only repeat it.
+    static func gotNoAnswer(_ error: any Error) -> Bool {
+        if let error = error as? URLError { return noAnswer.contains(error.code) }
+        let error = error as NSError
+        // The system also reports a failed connection by its own code, and a proxy that can't be reached or that answers
+        // CONNECT with an error. Either way the page itself wasn't reached.
+        return error.domain == NSPOSIXErrorDomain
+            || (error.domain == kCFErrorDomainCFNetwork as String && error.code == Int(CFNetworkErrors.cfErrorHTTPSProxyConnectionFailure.rawValue))
+    }
+
     /// Fetches the address and returns its first line or current weather. The switch is read again here, at the last moment, and
-    /// for every redirect. Nil when it is off, refused, slow, too big, or not a plain success.
+    /// for every redirect. Nil when it is off, refused, too big, or not a plain success. Throws when no whole answer came. An
+    /// error status is an answer: the network works, and a server that says 429 or 503 is asking for fewer requests.
     static func fetch(
         _ address: String,
         switchOn: @escaping @Sendable () -> Bool,
         session: URLSession? = nil,
         format: Format = .firstLine
-    ) async -> FlowValue? {
+    ) async throws -> FlowValue? {
         guard case let .success(url) = check(address, switchOn: switchOn()) else { return nil }
         var request = URLRequest(url: url)
         request.httpMethod = "GET"
@@ -125,8 +146,9 @@ enum WidgetNetwork {
         // What the request says about the sender is this, and nothing else of ours: not the system's networking
         // identity, not a version, not the name of the Mac.
         request.setValue(userAgent, forHTTPHeaderField: "User-Agent")
+        let redirects = RedirectCheck(origin: url, switchOn: switchOn)
         do {
-            let (bytes, response) = try await (session ?? shared).bytes(for: request, delegate: RedirectCheck(origin: url, switchOn: switchOn))
+            let (bytes, response) = try await (session ?? shared).bytes(for: request, delegate: redirects)
             guard (response as? HTTPURLResponse).map({ (200 ... 299).contains($0.statusCode) }) == true,
                   response.expectedContentLength <= Int64(sizeLimit)
             else { return nil }
@@ -142,6 +164,10 @@ enum WidgetNetwork {
             }
             return value(from: data)
         } catch {
+            // The time limit covers the whole fetch, so a slow redirect loop reaches it before the system's limit on
+            // redirects. The server did answer.
+            let ranOutRedirecting = (error as? URLError)?.code == .timedOut && redirects.hasFollowed
+            if gotNoAnswer(error), !ranOutRedirecting { throw error }
             return nil
         }
     }
@@ -152,6 +178,10 @@ enum WidgetNetwork {
     final class RedirectCheck: NSObject, URLSessionTaskDelegate, Sendable {
         private let origin: URL
         private let switchOn: @Sendable () -> Bool
+        private let followed = Atomic(false)
+
+        /// Whether the server sent the request on at least once.
+        var hasFollowed: Bool { followed.load(ordering: .acquiring) }
 
         init(origin: URL, switchOn: @escaping @Sendable () -> Bool) {
             self.origin = origin
@@ -166,7 +196,9 @@ enum WidgetNetwork {
             newRequest request: URLRequest,
             completionHandler: @escaping @Sendable (URLRequest?) -> Void
         ) {
-            completionHandler(follows(request.url) ? request : nil)
+            let follows = follows(request.url)
+            if follows { followed.store(true, ordering: .releasing) }
+            completionHandler(follows ? request : nil)
         }
 
         func follows(_ url: URL?) -> Bool {

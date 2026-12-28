@@ -65,6 +65,19 @@ after 10 seconds and stop reading past 64 KiB.
   usernames or passwords, localhost, loopback and link-local addresses as written. A
   hostname can still resolve to this Mac. Other local addresses and `.local` names are
   allowed and may trigger a macOS Local Network prompt.
+
+  When a fetch gets no answer, for example because the network is down, Rebrab may make
+  extra fetches between the regular ones. The shortest wait before an extra fetch is 30
+  seconds at first and doubles after each fetch that gets no answer. Rebrab skips an extra
+  fetch that would start less than about 30 seconds before a regular one. An answer,
+  including an error status, ends the extra fetches. The wait then starts over, as it does
+  after you change the address, turn the switch or widget off and on, or hide and show the
+  items.
+
+  Two fetches of the same Web page step start at least 30 seconds apart by your Mac’s
+  clock, whatever you change. Quitting Rebrab Widgets or setting the clock back can shorten
+  that. Apart from that minimum, extra fetches don’t delay the regular ones. One fetch can
+  make several requests, because macOS follows redirects and sometimes repeats a request.
 - **Weather** sends your manually entered latitude and longitude, rounded to two decimal
   places, to `api.open-meteo.com/v1/forecast`. It requests current temperature, apparent
   temperature, condition, daylight, humidity, precipitation and UV index when the connected
