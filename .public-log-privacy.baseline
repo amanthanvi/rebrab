@@ -724,27 +724,6 @@
     "non-literal-message | message argument is not a single string literal: \"\\(work.rawValue): took the lane from \\(ahead?.rawValue ?? \"unknown work\"),\"    ... | \"\\(work.rawValue): took the lane from \\(ahead?.rawValue ?? \"unknown work\"),\"",
     "non-literal-message | message argument is not a single string literal: \"automatic writes paused for \\(AutomaticWriteBudget.pause): over \\(AutomaticWrit... | \"automatic writes paused for \\(AutomaticWriteBudget.pause): over \\(AutomaticWriteBudget.limit) writing passes \" +"
   ],
-  "Thaw/Items/Manager/StrandRepairPass.swift" : [
-    "disallowed-interpolation | \\(dragItem.logString) | MenuBarItemManager.diagLog.info(\"boundary repair: moving cluster leader \\(dragItem.logString) for \\(strand.logString)\")",
-    "disallowed-interpolation | \\(error) | MenuBarItemManager.diagLog.error(\"macOS 27 visible boundary repair failed for \\(strand.logString): \\(error)\")",
-    "disallowed-interpolation | \\(fulfilled) | MenuBarItemManager.diagLog.info(\"boundary repair: \\(strand.logString) remains stranded after move (fulfilled=\\(fulfilled))\")",
-    "disallowed-interpolation | \\(label) | MenuBarItemManager.diagLog.info(\"Repaired macOS 27 visible boundary for \\(strand.logString) via \\(label)\")",
-    "disallowed-interpolation | \\(misplaced) | MenuBarItemManager.diagLog.debug(\"boundary repair: \\(misplaced); skipping the pass\")",
-    "disallowed-interpolation | \\(strand.logString) | MenuBarItemManager.diagLog.debug(\"boundary repair: \\(strand.logString) is concealed; skipping\")",
-    "disallowed-interpolation | \\(strand.logString) | MenuBarItemManager.diagLog.debug(\"boundary repair: \\(strand.logString) is currently concealed; deferring move\")",
-    "disallowed-interpolation | \\(strand.logString) | MenuBarItemManager.diagLog.debug(\"boundary repair: \\(strand.logString) is hidden by macOS; skipping\")",
-    "disallowed-interpolation | \\(strand.logString) | MenuBarItemManager.diagLog.debug(\"boundary repair: user input never idled; attempting move for \\(strand.logString)\")",
-    "disallowed-interpolation | \\(strand.logString) | MenuBarItemManager.diagLog.error(\"macOS 27 visible boundary repair failed for \\(strand.logString): \\(error)\")",
-    "disallowed-interpolation | \\(strand.logString) | MenuBarItemManager.diagLog.info(\"Repaired macOS 27 visible boundary for \\(strand.logString) via \\(label)\")",
-    "disallowed-interpolation | \\(strand.logString) | MenuBarItemManager.diagLog.info(\"Repaired macOS 27 visible boundary for \\(strand.logString) via verified move\")",
-    "disallowed-interpolation | \\(strand.logString) | MenuBarItemManager.diagLog.info(\"boundary repair: \\(strand.logString) never moved (x=\\(Int(after.bounds.minX))); trapped or bounced\")",
-    "disallowed-interpolation | \\(strand.logString) | MenuBarItemManager.diagLog.info(\"boundary repair: \\(strand.logString) remains stranded after move (fulfilled=\\(fulfilled))\")",
-    "disallowed-interpolation | \\(strand.logString) | MenuBarItemManager.diagLog.info(\"boundary repair: moving cluster leader \\(dragItem.logString) for \\(strand.logString)\")",
-    "disallowed-interpolation | \\(strand.logString) | MenuBarItemManager.diagLog.info(\"boundary repair: rewrote the visible ladder (\\(changed.count) weight(s)) for \\(strand.logString)\")",
-    "non-literal-message | message argument is not a single string literal: \"boundary repair: application menu wraps past the notch on display \\(displayID);... | \"boundary repair: application menu wraps past the notch on display \\(displayID); \" +",
-    "non-literal-message | message argument is not a single string literal: \"post-restriction repair: suppressing boundary repair for persistently stranded ... | \"post-restriction repair: suppressing boundary repair for persistently stranded \" +",
-    "non-literal-message | non-literal log message argument: pass.giveUpMessage(for: strand.logString) | MenuBarItemManager.diagLog.error(pass.giveUpMessage(for: strand.logString))"
-  ],
   "Thaw/Items/Manager/SystemExtraStandIns.swift" : [
     "disallowed-interpolation | \\(bundleIDs.sorted()) | log.info(\"hidden extras: \\(bundleIDs.sorted())\")",
     "disallowed-interpolation | \\(error.localizedDescription) | log.error(\"\\(standIn.rawValue) stand-in restart failed: \\(error.localizedDescription)\")",
@@ -851,11 +830,6 @@
     "disallowed-interpolation | \\(planned.uid) | MenuBarItemManager.diagLog.debug(\"Planned move skipped: \\(planned.uid) is no longer on the bar\")",
     "disallowed-interpolation | \\(uid) | MenuBarItemManager.diagLog.debug(\"Planned move skipped: anchor \\(uid) is no longer on the bar\")",
     "disallowed-interpolation | \\(uid) | MenuBarItemManager.diagLog.debug(\"Planned move skipped: anchor \\(uid) is no longer on the bar\")"
-  ],
-  "Thaw/Items/Support/StrandSelection.swift" : [
-    "disallowed-interpolation | \\(misplaced) | MenuBarItemManager.diagLog.debug(\"boundary repair: \\(misplaced); stopping the pass\")",
-    "non-literal-message | message argument is not a single string literal: \"boundary repair: \\(item.logString) has a phantom frame \" +                     ... | \"boundary repair: \\(item.logString) has a phantom frame \" +",
-    "non-literal-message | message argument is not a single string literal: \"boundary repair: the Hidden divider reports x=\\(Int(controlItems.hidden.bounds.... | \"boundary repair: the Hidden divider reports x=\\(Int(controlItems.hidden.bounds.minX)) against its weight; \" +"
   ],
   "Thaw/Items/Support/StrandedAlwaysHiddenDivider.swift" : [
     "disallowed-interpolation | \\(weights) | diagLog.info(\"reseated the Always Hidden divider left of the Hidden section: \\(weights)\")"

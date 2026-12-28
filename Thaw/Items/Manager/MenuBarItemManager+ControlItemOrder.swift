@@ -320,8 +320,7 @@ extension MenuBarItemManager {
             return false
         }
         // A batch weight write cannot fall back per item; when the agent
-        // ignores the store it only refreshes the stale dictionary. The
-        // reveal path physically reconciles via achievable moves instead.
+        // ignores the store it only refreshes the stale dictionary.
         guard !menuBarAgentIgnoresPreferredPositions,
               let visible = items.first(where: { $0.tag.matchesVisibleControlItem }),
               let controller = appState?.menuBarManager.sectionController

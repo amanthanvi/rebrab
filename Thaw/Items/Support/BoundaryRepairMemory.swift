@@ -8,8 +8,8 @@
 import CoreGraphics
 import MenuBarModel
 
-/// What the boundary repair remembers between passes: which items it gave up on, which still owe a
-/// physical seat, and the display the last pass ran against.
+/// What the boundary repair remembers between passes: which items it gave up on, and the display the
+/// last pass ran against.
 @MainActor
 final class BoundaryRepairMemory {
     enum DisplayChange: Equatable {
@@ -27,8 +27,8 @@ final class BoundaryRepairMemory {
         var rearmedExpired = 0
     }
 
-    /// Consecutive failed passes before an item stops being repaired; a strand two full drag budgets
-    /// can't cross has a structural blocker.
+    /// Consecutive failed repairs before an item stops being repaired; an item two repairs can't move
+    /// across has a structural blocker.
     static let tripLimit = 2
 
     /// How long a suppression holds, so a structural blocker doesn't become a drag storm.
@@ -45,14 +45,7 @@ final class BoundaryRepairMemory {
     /// Items whose persisted stranded verdict already seeded this session's suppression, so later re-arms hold.
     var seededStrandIDs = Set<PostRestrictionRepairItemID>()
 
-    /// Items the layout pane just moved into the visible section. MenuBarAgent re-allows a concealed item at
-    /// the slot it remembers, so the strand pass drags these across the divider whatever the check says.
-    var pendingPhysicalSeatIDs = Set<String>()
-
     private(set) var lastDisplayID: CGDirectDisplayID?
-
-    /// Whether the repair declines drags because the application menu wraps past the notch.
-    private(set) var isDecliningForWrappedMenu = false
 
     private let now: @MainActor () -> ContinuousClock.Instant
 
@@ -100,25 +93,8 @@ final class BoundaryRepairMemory {
         return report
     }
 
-    /// Starts declining drags; true only when it was not declining yet, so the caller logs once.
-    func declineForWrappedMenu() -> Bool {
-        defer { isDecliningForWrappedMenu = true }
-        return !isDecliningForWrappedMenu
-    }
-
-    /// Ends the decline; true only when it was declining.
-    func endWrappedMenuDecline() -> Bool {
-        defer { isDecliningForWrappedMenu = false }
-        return isDecliningForWrappedMenu
-    }
-
     func suppressionHolds(for id: PostRestrictionRepairItemID) -> Bool {
         breaker.suppressionHolds(for: id, now: now(), cooldown: Self.suppressionCooldown)
-    }
-
-    @discardableResult
-    func record(repaired: Bool, for id: PostRestrictionRepairItemID) -> BoundaryRepairBreaker<PostRestrictionRepairItemID>.Outcome {
-        breaker.record(repaired: repaired, for: id, tripLimit: Self.tripLimit, now: now())
     }
 
     @discardableResult

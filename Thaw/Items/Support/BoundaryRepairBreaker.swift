@@ -40,10 +40,6 @@ nonisolated struct BoundaryRepairBreaker<ID: Hashable> {
         trips[id] ?? 0
     }
 
-    mutating func addTrip(for id: ID) {
-        trips[id, default: 0] += 1
-    }
-
     /// Scores one repair attempt. A repair that worked clears the count; a failure adds to it,
     /// and the one that reaches tripLimit suppresses the item and clears the count.
     @discardableResult

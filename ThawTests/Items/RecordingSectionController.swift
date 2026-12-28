@@ -26,8 +26,6 @@ final class RecordingSectionController: MenuBarSectionControlling, MenuBarObserv
     var sectionsByIdentifier = [String: MenuBarSectionName]()
     /// What section(for:) answers for an item, by its unique identifier; anything else is Hidden.
     var itemSections = [String: MenuBarSectionName]()
-    /// What authoredSection(for:) answers per identifier; anything else is Hidden.
-    var authoredSections = [String: MenuBarSectionName]()
     private(set) var sectionOrderCalls = [(MenuBarSectionName, [String])]()
     /// The edit each setSectionOrder(from:for:) and applyProfileLayout call ran in: whether it was explicit,
     /// what EditScope carried, and the profile's Apple-owned keys.
@@ -164,8 +162,8 @@ final class RecordingSectionController: MenuBarSectionControlling, MenuBarObserv
         items
     }
 
-    func authoredSection(for identifier: String) -> MenuBarSectionName {
-        authoredSections[identifier] ?? .hidden
+    func authoredSection(for _: String) -> MenuBarSectionName {
+        .hidden
     }
 
     func snapshot(for _: String) -> MenuBarItem? {
@@ -242,12 +240,7 @@ final class RecordingSectionController: MenuBarSectionControlling, MenuBarObserv
         false
     }
 
-    /// How many times Thaw said it wrote the preferred positions itself.
-    private(set) var preferredPositionSelfWrites = 0
-
-    func notePreferredPositionsSelfWrite() {
-        preferredPositionSelfWrites += 1
-    }
+    func notePreferredPositionsSelfWrite() {}
 
     func refreshHidingAvailability() -> Bool {
         false

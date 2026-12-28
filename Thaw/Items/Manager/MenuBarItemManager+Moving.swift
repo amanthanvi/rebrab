@@ -675,11 +675,6 @@ extension MenuBarItemManager {
             MenuBarItemManager.diagLog.debug("synchronizeRevealedOrder: skipping, the user is arranging the menu bar")
             return
         }
-        // With the store inert the batch write does nothing; repair with drags.
-        if menuBarAgentIgnoresPreferredPositions, Self.repairsStrandsAcrossDividers(under: appState?.menuBarManager.sectionController) {
-            await reconcileSectionBoundaries(revealing: revealedSection, aftermath: aftermath, permit: permit)
-            return
-        }
 
         guard let appState,
               appState.menuBarManager.sectionController.revealedSection == revealedSection
@@ -835,8 +830,7 @@ extension MenuBarItemManager {
     /// How long a reveal may reflow before its result is judged.
     private static let revealStrandSettleBudget: Duration = .milliseconds(1500)
 
-    /// Scores one reveal-time section boundary repair against the breaker the
-    /// visible-strand pass uses.
+    /// Scores one reveal-time section boundary repair.
     private func recordSectionBoundaryRepairOutcome(for item: MenuBarItem, judgement: MoveJudgement) {
         let id = PostRestrictionRepairItemID(item)
         let outcome = boundaryRepair.record(judgement, for: id)
@@ -950,8 +944,7 @@ extension MenuBarItemManager {
             }
 
             MenuBarItemManager.diagLog.debug(DiagnosticLines.boundaryRepair(liveItem, section: section, controlItems: controlItems, revealed: revealedSection))
-            // Runs on every reveal, so it shares the strand pass's breaker and
-            // re-arms. The cooldown is checked here because those re-arms only
+            // The cooldown is checked here because the breaker's re-arms only
             // run on a restriction change.
             let repairID = PostRestrictionRepairItemID(liveItem)
             if boundaryRepair.breaker.isSuppressed(repairID) {
@@ -978,7 +971,7 @@ extension MenuBarItemManager {
                 // A re-hide mid-move leaves nothing to judge; no strike.
                 guard !Task.isCancelled, controller.revealedSection == revealedSection else { return }
                 // A move can report success while the agent re-seats the item,
-                // so the bar decides the strike, as in the strand pass.
+                // so the bar decides the strike.
                 var refreshedForControlDiscovery = liveItems
                 if moved,
                    let refreshed = liveItems.first(where: { $0.uniqueIdentifier == identifier }),
@@ -1025,21 +1018,7 @@ extension MenuBarItemManager {
             recordSectionBoundaryRepairOutcome(for: liveItem, judgement: .judge(repaired: repaired, item: liveItem, before: itemsBefore, after: liveItems))
         }
 
-        // Visible is expressed by absence from sectionAssignment, so the loop
-        // above never sees visible items re-seated on the hidden side.
-        let strand = await repairVisibleItemsSeatedAmongHidden(
-            liveItems: liveItems,
-            controller: controller,
-            experimentalSystemItemHiding: experimentalSystemItemHiding,
-            hiddenControlItemWindowID: controlItemWindowIDs.hidden,
-            alwaysHiddenControlItemWindowID: controlItemWindowIDs.alwaysHidden,
-            whileRevealing: revealedSection,
-            permit: permit
-        )
-        if strand.aborted {
-            return
-        }
-        liveItems = strand.items
+        guard !arrangementIsManual, !barSettling.isSettling, !isUserArrangingMenuBar, !Task.isCancelled else { return }
 
         var sectionsToOrder: [MenuBarSection.Name] = switch revealedSection {
         case .visible, .hidden: [.hidden]
@@ -1090,8 +1069,7 @@ extension MenuBarItemManager {
     /// group keeps its order instead of stacking into one slot.
     ///
     /// The weight is only a hint: an item leaving the visible bar is also
-    /// moved across the divider here; one arriving from a concealed section
-    /// is moved by the strand pass. The commit runs under the same permit,
+    /// moved across the divider here. The commit runs under the same permit,
     /// so the next drop never starts from an uncommitted assignment. commit says whether it landed (siblings follow then).
     @MainActor
     func seatItemsForSectionTransition(
@@ -1159,12 +1137,7 @@ extension MenuBarItemManager {
             }
         }
 
-        guard section != .visible else {
-            for item in items {
-                boundaryRepair.pendingPhysicalSeatIDs.insert(item.uniqueIdentifier)
-            }
-            return
-        }
+        guard section != .visible else { return }
 
         var previousMoved: MenuBarItem?
         for item in items where item.isOnScreen && !item.bounds.isEmpty {
@@ -1324,27 +1297,6 @@ extension MenuBarItemManager {
         repairs.leave(hold)
 
         await cacheItemsRegardless(skipRecentMoveCheck: true)
-    }
-
-    /// Runs one strand repair pass; see StrandRepairPass.
-    func repairVisibleItemsSeatedAmongHidden(
-        liveItems: [MenuBarItem],
-        controller: any MenuBarSectionControlling,
-        experimentalSystemItemHiding: Bool,
-        hiddenControlItemWindowID: CGWindowID?,
-        alwaysHiddenControlItemWindowID: CGWindowID?,
-        whileRevealing revealedSection: MenuBarSection.Name?,
-        permit: borrowing StoreWritePermit
-    ) async -> StrandRepairPass.Outcome {
-        var repair = StrandRepairPass(
-            environment: ItemManagerStrandRepairEnvironment(manager: self),
-            controller: controller,
-            memory: boundaryRepair,
-            experimentalSystemItemHiding: experimentalSystemItemHiding,
-            controlItemWindowIDs: .init(hidden: hiddenControlItemWindowID, alwaysHidden: alwaysHiddenControlItemWindowID),
-            whileRevealing: revealedSection
-        )
-        return await repair.run(liveItems: liveItems, permit: permit)
     }
 
     /// Reads live weights, not the desired order, which can be gathered while

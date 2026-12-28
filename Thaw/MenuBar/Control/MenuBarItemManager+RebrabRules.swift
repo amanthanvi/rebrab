@@ -47,8 +47,8 @@ extension MenuBarItemManager {
         isRebrab(controller)
     }
 
-    /// Whether the strand repair (an item whose weight sits across a divider from its section) runs, after a
-    /// hiding change and on reveal. Off under Rebrab's controller: no item is stranded when sections are
+    /// Whether a reveal looks for items left across a divider from their section and moves them back
+    /// (reconcileSectionBoundaries). Off under Rebrab's controller: no item is stranded when sections are
     /// assignments.
     static func repairsStrandsAcrossDividers(under controller: (any MenuBarSectionControlling)?) -> Bool {
         !isRebrab(controller)
