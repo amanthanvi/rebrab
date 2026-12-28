@@ -54,6 +54,39 @@ struct MenuBarVisibilityTests {
         #expect(HIDEventManager.acceptsBarGesture(at: point, display: left, bars: [shown], mayAutoHide: true, hit: .bar))
     }
 
+    @Test("Gesture checks read only the bounds needed to find this display's bar")
+    func gestureBoundsReads() {
+        let point = CGPoint(x: 600, y: left.minY)
+        let frames: [CGRect?] = [nil, bar(on: right), bar(on: left), bar(on: right)]
+        var reads = [Int]()
+        let bars = frames.indices.lazy.map { index in
+            reads.append(index)
+            return frames[index]
+        }
+        var hits = 0
+        func hit() -> MenuBarAXQueries.PointerHit {
+            hits += 1
+            return .foreign
+        }
+
+        // Call outside #expect so the macro cannot evaluate the hit test eagerly.
+        let outside = HIDEventManager.acceptsBarGesture(at: point, display: right, bars: bars, mayAutoHide: true, hit: hit())
+        #expect(!outside)
+        #expect(reads.isEmpty)
+        #expect(hits == 0)
+
+        let visible = HIDEventManager.acceptsBarGesture(at: point, display: left, bars: bars, mayAutoHide: false, hit: hit())
+        #expect(visible)
+        #expect(reads == [0, 1, 2])
+        #expect(hits == 0)
+
+        reads.removeAll()
+        let foreign = HIDEventManager.acceptsBarGesture(at: point, display: left, bars: bars, mayAutoHide: true, hit: hit())
+        #expect(!foreign)
+        #expect(reads == [0, 1, 2])
+        #expect(hits == 1)
+    }
+
     @Test("This display's bar counts")
     func ownBarCounts() {
         #expect(NSScreen.hasMenuBar(among: [bar(on: right), bar(on: left)], on: left))

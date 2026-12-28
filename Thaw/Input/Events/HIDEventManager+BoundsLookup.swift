@@ -183,7 +183,7 @@ extension HIDEventManager {
     static nonisolated func acceptsBarGesture(
         at point: CGPoint,
         display: CGRect,
-        bars: [CGRect?],
+        bars: some Sequence<CGRect?>,
         mayAutoHide: Bool,
         hit: @autoclosure () -> MenuBarAXQueries.PointerHit?
     ) -> Bool {
@@ -202,7 +202,7 @@ extension HIDEventManager {
         return Self.acceptsBarGesture(
             at: point,
             display: CGDisplayBounds(screen.displayID),
-            bars: Bridging.getMenuBarWindowList(option: [.onScreen]).map(Bridging.getWindowBounds(for:)),
+            bars: Bridging.getMenuBarWindowList(option: [.onScreen]).lazy.map(Bridging.getWindowBounds(for:)),
             mayAutoHide: mayAutoHide,
             hit: pointerAXCache.pointerHit(at: point)
         )
