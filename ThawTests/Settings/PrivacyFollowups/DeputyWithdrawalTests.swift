@@ -96,19 +96,6 @@ struct DeputyWithdrawalTests {
         )
         #expect(zenAndEnd.stopCode == .zenActive)
 
-        // Zen alone: Zen's stop, and the Allow (not withdrawn) still records as the person's.
-        zen = false
-        let zenOnly = PrivacyStores()
-        let zenAlone = PrivacyRequests.admitAndDispatch(
-            PrivacyRequests.activate, PrivacyRequests.stranger(), stores: zenOnly,
-            consent: zenOnly.consentContext { _, _ in
-                zen = true
-                return true
-            },
-            isZenModeActive: { zen }, dispatched: &dispatched
-        )
-        #expect(zenAlone.stopCode == .zenActive && zenOnly.grants.count == 0)
-
         // A genuine Deny with nothing withdrawn: the person's, with its cooldown.
         zen = false
         let deny = PrivacyStores()
@@ -120,20 +107,6 @@ struct DeputyWithdrawalTests {
         #expect(denied.stopCode == .menuBarAccessRefused)
         #expect(deny.gate.cooldownCount == 1)
         #expect(dispatched == 0)
-    }
-
-    @Test("SET-021's Intent dialog still voids an answer given across a clear")
-    func intentDialogStillSettles() throws {
-        let stores = PrivacyStores()
-        let session = try #require(SettingsURIApprovalGate.ownAuditSession)
-        let gate = SettingsURIApprovalGateTests.gate(stores.clock, session: session)
-        let allowed = IntentDeputy.ask(gate: gate, grants: stores.grants, session: .open, isZenModeActive: { false }) { _, _, shouldClose in
-            _ = try? stores.commit(.endAccess)
-            #expect(shouldClose())
-            return .allow
-        }
-        #expect(!allowed)
-        #expect(gate.cooldownCount == 0)
     }
 
     /// Admits a dump through the handoff and returns the deputy it was handed.

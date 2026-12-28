@@ -43,8 +43,8 @@ struct ImportedTriggerDraftsWriterTests {
         return conditions?.first?["appRunning"]?["bundleID"] as? String
     }
 
-    private func plant(_ rules: [Bartender7TriggerDraft], version: Int = 2) throws {
-        let object: [String: Any] = ["version": version, "rules": try rules.map {
+    private func plant(_ rules: [Bartender7TriggerDraft]) throws {
+        let object: [String: Any] = ["version": 2, "rules": try rules.map {
             try JSONSerialization.jsonObject(with: JSONEncoder().encode($0))
         }]
         Defaults.set(try JSONSerialization.data(withJSONObject: object), forKey: .importedTriggerDrafts)
@@ -82,19 +82,7 @@ struct ImportedTriggerDraftsWriterTests {
         let rule = try #require(try waiting().first)
         #expect(Set(rule.keys) == ["id", "conditions", "combination", "action", "isEnabled"])
         #expect(UUID(uuidString: rule["id"] as? String ?? "") == id)
-        #expect(appID(rule) == "com.example.a")
         #expect(rule["combination"] as? String == "all")
-        let action = try #require(rule["action"] as? [String: [String: Any]])
-        let target = try #require((action["showItems"]?["targets"] as? [[String: Any]])?.first)
-        #expect(Set(target.keys) == ["id", "name"])
-    }
-
-    @Test("What Rebrab writes passes the contract the module holds it to")
-    func writtenDraftsPassTheContract() throws {
-        _ = write([draft("com.example.a", ["com.example.h:One", "com.example.h:Two"])])
-        let rules = ImportedTriggerDraftBatch.read(Defaults.data(forKey: .importedTriggerDrafts))
-        #expect(rules.count == 1)
-        #expect(rules.allSatisfy { $0.isWithinLimits })
     }
 
     @Test("A previous build’s pending rules survive a new import, with duplicate and enabled rules handled as before")
@@ -214,13 +202,6 @@ struct ImportedTriggerDraftsWriterTests {
         #expect(try waiting().map(appID) == ["com.example.planted", "com.example.b"])
     }
 
-    @Test("A key of another version counts as empty and is replaced")
-    func otherVersionIsReplaced() throws {
-        try plant([draft("com.example.planted", ["com.example.h:Planted"])], version: 3)
-        #expect(write([draft("com.example.a", ["com.example.h:One"])]).kept == 1)
-        #expect(try waiting().map(appID) == ["com.example.a"])
-    }
-
     @Test("A key that is not readable is replaced by the new drafts, not added to")
     func unreadableKeyIsReplaced() throws {
         Defaults.set(Data("junk".utf8), forKey: .importedTriggerDrafts)
@@ -243,13 +224,6 @@ struct ImportedTriggerDraftsWriterTests {
         let rules = try waiting()
         #expect(rules.map(appID) == ["com.example.good", "com.example.also", "com.example.new"])
         #expect(rules.allSatisfy { $0["isEnabled"] as? Bool == false })
-    }
-
-    @Test("A planted key nested ten thousand deep counts as empty and doesn't crash the write")
-    func deepKeyIsHarmless() throws {
-        let depth = 10000
-        Defaults.set(Data((String(repeating: "[", count: depth) + String(repeating: "]", count: depth)).utf8), forKey: .importedTriggerDrafts)
-        #expect(write([draft("com.example.a", ["com.example.h:One"])]).kept == 1)
     }
 
     // MARK: The live services

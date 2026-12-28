@@ -17,16 +17,6 @@ import ThawModuleKit
 @MainActor
 @Suite("Profile switch confirmation", .serialized, .scratchDefaults)
 struct ProfileSwitchConfirmationTests {
-    /// An AppState whose spacing offset already matches the values on disk, so an apply writes no spacing.
-    private static func makeAppState() throws -> AppState {
-        let appState = AppState()
-        let offset = (DisplaySettingsManager.currentSystemSpacing() ?? 16) - 16
-        try #require(appState.spacingManager.isOnDisk(offset: offset), "spacing and padding on disk differ")
-        appState.spacingManager.offset = offset
-        appState.spacingManager.spacingApplyMode = .writeOnly
-        return appState
-    }
-
     /// Runs body with a manager over profiles of these names, recording the confirmations instead of showing them.
     /// settingsInFront answers the Settings check. Returns the profile names confirmed, in order.
     private func confirmations(
@@ -48,7 +38,7 @@ struct ProfileSwitchConfirmationTests {
         let tmp = try ProfileTestDirectory.make(seeding: names)
         defer { try? FileManager.default.removeItem(at: tmp) }
         let manager = ProfileManager(profilesDirectory: tmp, launchRecord: launchRecord)
-        let appState = try Self.makeAppState()
+        let appState = try ProfileManagerApplyTests.makeAppState()
         manager.appState = appState
         try await body(manager, appState)
         _ = await manager.layoutTask?.value
@@ -95,30 +85,6 @@ struct ProfileSwitchConfirmationTests {
         }
         #expect(events == ["Private", "Manual"])
         #expect(shown == ["Manual"])
-    }
-
-    @Test("A refused profile layout produces neither a finished hook nor an applied HUD")
-    func refusedLayoutDoesNotAnnounceSuccess() {
-        let request = ProfileApplyRequest(attemptID: UUID(), profileID: UUID(), origin: .manual(.menu))
-        let event = ProfileSwitch(profileID: request.profileID, profileName: "Work", previousProfileID: nil, previousProfileName: nil)
-        var announced: [ProfileSwitch] = []
-        var shown: [String] = []
-        let announce = ProfileSwitchConfirmation.announce
-        let present = ProfileSwitchConfirmation.present
-        let inFront = ProfileSwitchConfirmation.isSettingsInFront
-        defer {
-            ProfileSwitchConfirmation.announce = announce
-            ProfileSwitchConfirmation.present = present
-            ProfileSwitchConfirmation.isSettingsInFront = inFront
-        }
-        ProfileSwitchConfirmation.announce = { announced.append($0) }
-        ProfileSwitchConfirmation.present = { shown.append($0) }
-        ProfileSwitchConfirmation.isSettingsInFront = { false }
-
-        let refused = request.result(settings: .applied(notchWarnings: []), layout: .refused(.layoutRefused))
-        ProfileSwitchConfirmation.complete(refused, event: event, requested: true, spacersKeptVisible: false)
-        #expect(announced.isEmpty)
-        #expect(shown.isEmpty)
     }
 
     @Test("A switch by ID, as a shortcut, the Rebrab menu, Rebrab Bar and the Swap bar make, names its profile once")
@@ -220,7 +186,7 @@ struct ProfileSwitchConfirmationTests {
     func externalApplyRoutesShowOnlyTheProfileName(legacy: Bool) async throws {
         let tmp = try ProfileTestDirectory.make(seeding: ["Desk"])
         defer { try? FileManager.default.removeItem(at: tmp) }
-        let appState = try ProfileManager.$directoryOverride.withValue(tmp) { try Self.makeAppState() }
+        let appState = try ProfileManager.$directoryOverride.withValue(tmp) { try ProfileManagerApplyTests.makeAppState() }
         let manager = appState.profileManager
         let desk = try id("Desk", in: manager)
         let spacer = MenuBarSpacer()

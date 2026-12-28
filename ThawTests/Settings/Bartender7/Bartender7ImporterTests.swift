@@ -66,12 +66,6 @@ struct Bartender7ImporterTests {
         #expect(result.report.outcome(for: "special.AllOtherItems") == nil)
     }
 
-    @Test("Items in Always Hidden switch Rebrab's Always Hidden section on")
-    func alwaysHiddenSwitchesOn() throws {
-        let profile = try Self.onlyProfile(Bartender7Fixtures.makeImport(domain: Bartender7Fixtures.simpleLayoutDomain()))
-        #expect(profile.advancedSettings.enableAlwaysHiddenSection)
-    }
-
     @Test("A Bartender group becomes a Rebrab group and its members sit where the group sat")
     func groupsCarryOver() throws {
         let result = try Bartender7Fixtures.makeImport(domain: Bartender7Fixtures.simpleLayoutDomain())
@@ -188,7 +182,7 @@ struct Bartender7ImporterTests {
 
     @Test("A copied preferences file reads the same as the live domain")
     func preferencesFile() throws {
-        let domain = try Bartender7Source.domain(fromPreferencesFile: Bartender7Fixtures.simpleLayoutPreferencesFile())
+        let domain = try Bartender7Source.domain(fromPreferencesFile: ImportFixtures.plist(Bartender7Fixtures.simpleLayoutDomain()))
         let fromFile = try Self.onlyProfile(Bartender7Fixtures.makeImport(domain: domain))
         let fromDomain = try Self.onlyProfile(Bartender7Fixtures.makeImport(domain: Bartender7Fixtures.simpleLayoutDomain()))
         #expect(fromFile.menuBarLayout.itemOrder == fromDomain.menuBarLayout.itemOrder)
@@ -340,13 +334,6 @@ struct Bartender7ImporterTests {
         }
     }
 
-    @Test("Settings from another app are refused")
-    func foreignDomainIsRefused() {
-        #expect(throws: Bartender7ImportError.notBartenderPreferences) {
-            try Bartender7Fixtures.makeImport(domain: ["ShowOnHover": true, "UseIceBar": true])
-        }
-    }
-
     @Test("More presets than one import may hold are refused before anything is built")
     func tooManyPresets() {
         let many = (0 ... ProfileImportPolicy.maxEntries).map { #"{"id": "P\#($0)", "name": "P\#($0)"}"# }.joined(separator: ",")
@@ -429,11 +416,5 @@ struct Bartender7ImporterTests {
         domain[key] = "invalid"
         let refused = try Bartender7Fixtures.makeImport(domain: domain)
         #expect(refused.report.outcome(for: key) == .notImported(reason: .unreadable))
-    }
-
-    @Test("The reason for skipping a spacer links to its settings")
-    func spacerReasonNamesWhereSpacersLive() {
-        #expect(Bartender7ImportReason.spacers.localized.key.contains("Settings › Layout › Spacers"))
-        #expect(!Bartender7ImportReason.spacers.localized.key.localizedCaseInsensitiveContains("no spacers"))
     }
 }

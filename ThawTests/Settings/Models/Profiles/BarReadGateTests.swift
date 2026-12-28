@@ -210,7 +210,7 @@ struct BarReadGateTests {
             saves.append($0)
         }, sleep: { _ in })
         keeper.noteUserLayoutChange()
-        try await waitUntil { keeper.awaitingReadableBar == id }
+        try #require(try await eventually { keeper.awaitingReadableBar == id })
         #expect(saves.isEmpty)
         // Still unreadable at the next steady read: held again, not dropped.
         keeper.barReadSteadily()
@@ -233,7 +233,7 @@ struct BarReadGateTests {
             throw ProfileCaptureError.barUnreadable(.notSteady)
         }, sleep: { _ in })
         keeper.noteUserLayoutChange()
-        try await waitUntil { keeper.awaitingReadableBar == held }
+        try #require(try await eventually { keeper.awaitingReadableBar == held })
         active = UUID()
         keeper.barReadSteadily()
         #expect(keeper.awaitingReadableBar == nil)
@@ -256,21 +256,13 @@ struct BarReadGateTests {
             let keeper = ProfileLayoutKeeper(profileManager: profiles, itemManager: itemManager, groupManager: MenuBarItemGroupManager(scratch: .empty))
             try await BarReadGate.$override.withValue(Self.trustedByRecord) {
                 keeper.noteUserLayoutChange()
-                try await waitUntil(timeout: .seconds(10)) { keeper.awaitingReadableBar == id }
+                try #require(try await eventually(within: .seconds(10)) { keeper.awaitingReadableBar == id })
                 #expect(try profiles.loadProfile(id: id).modifiedAt == before)
                 itemManager.cacheCycleState.note(.init(read: Self.completeRead))
-                try await waitUntil { keeper.awaitingReadableBar == nil }
+                try #require(try await eventually { keeper.awaitingReadableBar == nil })
                 #expect(try profiles.loadProfile(id: id).modifiedAt != before)
             }
             withExtendedLifetime(appState) {}
-        }
-    }
-
-    private func waitUntil(timeout: Duration = .seconds(2), _ condition: () -> Bool) async throws {
-        let start = ContinuousClock.now
-        while !condition() {
-            try #require(start.duration(to: .now) < timeout, "timed out")
-            try await Task.sleep(for: .milliseconds(10))
         }
     }
 }

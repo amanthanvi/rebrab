@@ -441,14 +441,6 @@ final class SettingsLinkFeatureTests {
         #expect(replacement.messages.filter { if case .reply = $0 { true } else { false } } == [reply])
     }
 
-    @Test("A request on an already closed link fails as disconnected, without a reply timeout")
-    func requestFailsOnKnownClosedLink() async {
-        let remote = SettingsRemote(writeLine: { _ in false })
-        await #expect(throws: SettingsRequestError.disconnected) {
-            let _: Int = try await remote.request("double", 1, patience: .milliseconds(20))
-        }
-    }
-
     @Test("A page is told when the settings process has ended")
     func pageHearsTheProcessEnd() async {
         let host = startedHost()

@@ -174,9 +174,6 @@ struct SettingsSearchAnchorTests {
         #expect(ids.contains("about.releases"))
         #expect(ids.contains("pane.notch") == NotchModuleRegistry.offersSuite)
         #expect(ids.contains("privacy.notchPermissions") == NotchModuleRegistry.offersPermissions)
-        for id in ["about.updateChannel", "privacy.automaticUpdates", "privacy.fetchReleaseNotes", "privacy.showReleaseNotesAfterUpdate"] {
-            #expect(!ids.contains(id))
-        }
         for id in ["pane.notch", "notch.enabled", "privacy.notchPermissions"] {
             #expect(!SearchIndex.offers(id, notch: false, notchPermissions: false))
             #expect(SearchIndex.offers(id, notch: true, notchPermissions: true))

@@ -38,26 +38,12 @@ struct SwitchProjectionTests {
         try body(store)
     }
 
-    @Test("A detached pane shows no switch until a snapshot, then only the snapshot's value, and never writes it")
-    func switchIsOnlyAnAppProjection() throws {
-        try withCountingStore { store in
-            Defaults.set(true, forKey: .settingsURIEnabled)
-            let writes = store.switchWrites.withLock { $0 }
-            let pipe = PrivacyPipe()
-            let model = PrivacySettings(isDetached: true, remote: { pipe.remote })
-            #expect(!model.hasSwitchProjection && !model.isSettingsURIEnabled, "no confirmed value before the first snapshot")
-            model.loadInitialState()
-            model.approvalEdits.reload()
-            #expect(!model.hasSwitchProjection)
-            #expect(store.switchWrites.withLock { $0 } == writes)
-        }
-    }
-
     @Test("A conflicting stored value never reaches the detached switch; a held edit changes nothing until the app answers")
     func detachedAdoptsOnlyTheApp() async throws {
         Defaults.set(true, forKey: .settingsURIEnabled)
         let pipe = PrivacyPipe()
         let model = PrivacySettings(isDetached: true, remote: { pipe.remote })
+        #expect(!model.hasSwitchProjection && !model.isSettingsURIEnabled, "no confirmed value before the first snapshot")
         model.approvalEdits.paneDidAppear()
         model.approvalEdits.sessionDidStart()
         #expect(await settingsLinkWait { pipe.lastID(named: Link.snapshot) != nil })
@@ -68,12 +54,13 @@ struct SwitchProjectionTests {
         model.loadInitialState()
         #expect(!model.isSettingsURIEnabled)
 
-        model.setSwitch(true)
+        Defaults.set(false, forKey: .settingsURIEnabled)
+        OtherAppsSection.switchBinding(model).wrappedValue = true
         #expect(await settingsLinkWait { pipe.edits == [.setSwitch(on: true)] })
         #expect(!model.isSettingsURIEnabled, "held until the app answers")
         try pipe.reply(to: Link.edit, with: Link.Outcome.committed(.init(rows: [], isEnabled: true)))
         #expect(await settingsLinkWait { model.isSettingsURIEnabled })
-        #expect(Defaults.bool(forKey: .settingsURIEnabled), "the settings process wrote nothing")
+        #expect(!Defaults.bool(forKey: .settingsURIEnabled), "the settings process wrote nothing")
     }
 
     @Test("In the app the pane's switch goes through the app transaction, and Reset's projection comes from the app")
@@ -92,21 +79,6 @@ struct SwitchProjectionTests {
             try settings.resetAllowedApps(approvals: PrivacyStores().context())
             #expect(model.hasSwitchProjection && !model.isSettingsURIEnabled)
         }
-    }
-
-    @Test("The pane's switch asks the app and writes nothing itself")
-    func toggleBindingAsksTheApp() async throws {
-        Defaults.set(false, forKey: .settingsURIEnabled)
-        let pipe = PrivacyPipe()
-        let model = PrivacySettings(isDetached: true, remote: { pipe.remote })
-        model.approvalEdits.paneDidAppear()
-        model.approvalEdits.sessionDidStart()
-        #expect(await settingsLinkWait { pipe.lastID(named: Link.snapshot) != nil })
-        try pipe.reply(to: Link.snapshot, with: Link.Snapshot(rows: [], isEnabled: false))
-        #expect(await settingsLinkWait { model.approvalEdits.canEdit })
-        OtherAppsSection.switchBinding(model).wrappedValue = true
-        #expect(await settingsLinkWait { pipe.edits == [.setSwitch(on: true)] })
-        #expect(!model.isSettingsURIEnabled && !Defaults.bool(forKey: .settingsURIEnabled), "held until the app answers")
     }
 
     @Test("A Reset whose switch write fails shows the switch the app still reads, not a value of its own")

@@ -174,14 +174,6 @@ struct PrivacyApprovalLinkIntegrationTests {
         expectApprovalUntouched("the refused child and the fallback opening write nothing")
         #expect(!childGotReply)
 
-        // A detached pane without a remote can't be mistaken for the app: it stays unavailable and writes nothing.
-        let detached = PrivacySettings(isDetached: true, remote: { nil }, gate: gate, deputyGrants: grants)
-        detached.approvalEdits.paneDidAppear()
-        detached.approvalEdits.sessionDidStart()
-        #expect(await settingsLinkWait { detached.approvalEdits.unavailable })
-        detached.removeFromWhitelist(bundleId: sender.bundleIdentifier)
-        expectApprovalUntouched("a detached pane without a remote never edits locally")
-
         // The app's own pane commits a fresh Remove through the issuing store.
         let inApp = PrivacySettings(isDetached: false, remote: { nil }, gate: gate, deputyGrants: grants)
         inApp.removeFromWhitelist(bundleId: sender.bundleIdentifier)

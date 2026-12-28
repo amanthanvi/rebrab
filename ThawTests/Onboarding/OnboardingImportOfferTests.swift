@@ -73,7 +73,7 @@ struct OnboardingImportOfferTests {
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
         let file = directory.appending(path: "Bartender 7.plist")
-        try Bartender7Fixtures.simpleLayoutPreferencesFile().write(to: file)
+        try ImportFixtures.plist(Bartender7Fixtures.simpleLayoutDomain()).write(to: file)
 
         let services = OnboardingImportOffer.services(
             arguments: ["Rebrab", OnboardingImportOffer.fixtureArgument, file.path],

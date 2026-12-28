@@ -11,7 +11,7 @@ import MenuBarModel
 import Testing
 @testable import Thaw
 
-/// A05: both URL admission overloads and List Menu Bar Items ask through the gate, grants, ordinary attempt owner and
+/// A05: URL admission and List Menu Bar Items ask through the gate, grants, ordinary attempt owner and
 /// session they were given, with only the OS dialog replaced, so a clear of exactly those stores withdraws the dialog
 /// (#414, §2.1).
 @MainActor
@@ -25,8 +25,8 @@ struct DefaultConsentBindingTests {
         appState.itemManager.itemCache = cache
     }
 
-    @Test("Both URL overloads ask about a menu bar route through the injected gate and grants", arguments: [false, true])
-    func urlOverloadsBindTheDeputyDialog(_ convenience: Bool) {
+    @Test("A URL asks about a menu bar route through the injected gate and grants")
+    func urlAdmissionBindsTheDeputyDialog() {
         for clearsInjected in [true, false] {
             let stores = PrivacyStores()
             let decoy = SettingsURIDeputyGrants()
@@ -37,18 +37,10 @@ struct DefaultConsentBindingTests {
                 (clearsInjected ? stores.grants : decoy).clear(because: "test")
                 return true
             }
-            let ran: Bool
-            if convenience {
-                ran = SettingsURIHandler.admit(
-                    PrivacyRequests.activate, identity: stranger, builtInTrust: { _ in false }, ownBundleID: PrivacyRequests.own,
-                    deputyGrants: stores.grants, consent: consent
-                ) == .run
-            } else {
-                ran = SettingsURIHandler.admit(
-                    forDispatch: PrivacyRequests.activate, identity: stranger, builtInTrust: { _ in false },
-                    ownBundleID: PrivacyRequests.own, deputyGrants: stores.grants, consent: consent
-                ).runs
-            }
+            let ran = SettingsURIHandler.admit(
+                forDispatch: PrivacyRequests.activate, identity: stranger, builtInTrust: { _ in false },
+                ownBundleID: PrivacyRequests.own, deputyGrants: stores.grants, consent: consent
+            ).runs
             #expect(up == [true], "the injected gate held the dialog")
             if clearsInjected {
                 #expect(!ran)
@@ -61,8 +53,8 @@ struct DefaultConsentBindingTests {
         }
     }
 
-    @Test("Both URL overloads ask about a settings route through the injected gate and ordinary attempt owner", arguments: [false, true])
-    func urlOverloadsBindTheOrdinaryDialog(_ convenience: Bool) throws {
+    @Test("A URL asks about a settings route through the injected gate and ordinary attempt owner")
+    func urlAdmissionBindsTheOrdinaryDialog() throws {
         let key = try #require(SettingsURIHandler.keyTable.first { $0.value.isBoolean && $0.value.isWritable }?.key)
         let set = SettingsURIRequest(route: .set(key: key, value: "true", displayUUID: nil))
         for withdrawsInjected in [true, false] {
@@ -73,16 +65,9 @@ struct DefaultConsentBindingTests {
                 (withdrawsInjected ? stores.consent : decoy).advance()
                 return true
             }
-            let ran: Bool
-            if convenience {
-                ran = SettingsURIHandler.admit(
-                    set, identity: stranger, builtInTrust: { _ in false }, ownBundleID: PrivacyRequests.own, consent: consent
-                ) == .run
-            } else {
-                ran = SettingsURIHandler.admit(
-                    forDispatch: set, identity: stranger, builtInTrust: { _ in false }, ownBundleID: PrivacyRequests.own, consent: consent
-                ).runs
-            }
+            let ran = SettingsURIHandler.admit(
+                forDispatch: set, identity: stranger, builtInTrust: { _ in false }, ownBundleID: PrivacyRequests.own, consent: consent
+            ).runs
             #expect(ran == !withdrawsInjected)
             #expect(SettingsURIHandler.getWhitelist().contains(stranger.bundleIdentifier) == !withdrawsInjected)
             #expect(stores.gate.refusalsInARow == (withdrawsInjected ? 1 : 0))

@@ -21,7 +21,7 @@ struct ProfileManagerApplyTests {
 
     /// An AppState whose spacing offset already matches the values on disk,
     /// so the apply's spacing step finds nothing to write.
-    private static func makeAppState() throws -> AppState {
+    static func makeAppState() throws -> AppState {
         let appState = AppState()
         let offset = (DisplaySettingsManager.currentSystemSpacing() ?? 16) - 16
         try #require(

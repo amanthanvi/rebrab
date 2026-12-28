@@ -132,29 +132,9 @@ struct OwnedModalTests {
     func detachedEndCommitsDuringTheModal() async throws {
         let stores = PrivacyStores()
         Defaults.set(true, forKey: .settingsURIEnabled)
-        let peer = ModalPeer()
-        var ended: (@Sendable (Int32) -> Void)?
-        let host = SettingsProcessHost(
-            app: .init(
-                reloadSettings: {}, openInApp: { _ in }, pageChanged: { _ in }, quit: {},
-                features: [Link.app(context: stores.context())]
-            ),
-            isEnabled: { true },
-            launch: { _, onEnd in
-                ended = onEnd
-                peer.connect()
-                return .init(
-                    processIdentifier: -1, isRunning: { true },
-                    fromChild: peer.fromPeer.fileHandleForReading, toChild: peer.toPeer.fileHandleForWriting
-                )
-            }
-        )
-        defer {
-            peer.close()
-            ended?(0)
-        }
-        #expect(host.show(pane: "General", simpleMode: false))
-        #expect(await settingsLinkWait { host.isLinked && peer.end != nil })
+        let (host, peer, close) = try await linkedHost(stores)
+        defer { close() }
+        _ = host
         let payload = try #require(SettingsLinkPayload.encode(Link.Edit.endAccess))
         let epoch = stores.grants.epoch
         let seen = EndSeen()
@@ -191,32 +171,13 @@ struct OwnedModalTests {
         #expect(await settingsLinkWait { peer.replies == 1 })
     }
 
-    /// The windows of this process that the window server lists on a display with alpha above 0: what a person could see.
-    /// Only the window number and layer are read.
-    private static func visibleHostWindows() -> [String] {
-        let own = ProcessInfo.processInfo.processIdentifier
-        guard let info = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]] else { return [] }
-        let displays: [CGRect] = NSScreen.screens.map(\.frame)
-        return info.compactMap { window in
-            guard (window[kCGWindowOwnerPID as String] as? Int32) == own,
-                  let alpha = window[kCGWindowAlpha as String] as? Double, alpha > 0,
-                  let boundsDictionary = window[kCGWindowBounds as String] as? NSDictionary,
-                  let bounds = CGRect(dictionaryRepresentation: boundsDictionary),
-                  let main = NSScreen.screens.first, displays.contains(where: { $0.intersects(CGRect(
-                      x: bounds.minX, y: main.frame.maxY - bounds.maxY, width: bounds.width, height: bounds.height
-                  )) })
-            else { return nil }
-            return "window \(window[kCGWindowNumber as String] as? Int ?? -1) (layer \(window[kCGWindowLayer as String] as? Int ?? 0), alpha \(alpha))"
-        }
-    }
-
     @Test("The dialog and the panel over it are invisible, out of reach and off every screen, and the host stays behind")
     func dialogsStayOffEveryScreen() {
         var withdrawn = false
         var dialog: (onScreen: Bool, alpha: CGFloat, ignoresMouse: Bool)?
         var panel: (onScreen: Bool, alpha: CGFloat, ignoresMouse: Bool)?
         var frontmostWhileUp: pid_t?
-        var seenOnScreen: [String]?
+        var seenOnScreen: [WindowScan.Seen]?
         let (approved, unrelated) = withUnrelatedModal(act: {
             if let window = SettingsURIApprovalAlert.owned?.window {
                 dialog = (SettingsURIApprovalAlert.isOnAnyScreen(window.frame), window.alphaValue, window.ignoresMouseEvents)
@@ -225,7 +186,7 @@ struct OwnedModalTests {
                 panel = (SettingsURIApprovalAlert.isOnAnyScreen(window.frame), window.alphaValue, window.ignoresMouseEvents)
             }
             frontmostWhileUp = FocusCheck.frontmostPID()
-            seenOnScreen = Self.visibleHostWindows()
+            seenOnScreen = WindowScan.visibleWindows()
             withdrawn = true
         }) {
             SettingsURIApprovalAlert.runWithdrawable(display) { withdrawn }
@@ -250,8 +211,8 @@ struct OwnedModalTests {
     // MARK: - The intents' dialog (Shortcuts), started from a main-actor job as an intent's perform is
 
     /// A host linked to a stand-in settings process over real pipes, with the Privacy feature on stores.
-    private func linkedHost(_ stores: PrivacyStores) async throws -> (SettingsProcessHost, ModalPeer, @MainActor () -> Void) {
-        let peer = ModalPeer()
+    private func linkedHost(_ stores: PrivacyStores) async throws -> (SettingsProcessHost, PrivacyPeer, @MainActor () -> Void) {
+        let peer = PrivacyPeer()
         let ended = EndedBox()
         let host = SettingsProcessHost(
             app: .init(
@@ -432,23 +393,4 @@ private final class ModalResult {
 @MainActor
 private final class EndSeen {
     var whileUp: Bool?
-}
-
-/// A stand-in settings process's end of the pipes, counting the replies it reads.
-@MainActor
-private final class ModalPeer {
-    let toPeer = Pipe()
-    let fromPeer = Pipe()
-    private(set) var end: SettingsLinkEndpoint?
-    private(set) var replies = 0
-
-    func connect() {
-        end = SettingsLinkEndpoint(input: toPeer.fileHandleForReading, output: fromPeer.fileHandleForWriting) { [weak self] message in
-            if case .reply = message { self?.replies += 1 }
-        }
-    }
-
-    func close() {
-        end?.close()
-    }
 }

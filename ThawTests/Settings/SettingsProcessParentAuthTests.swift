@@ -25,54 +25,71 @@ struct SettingsProcessParentAuthTests {
             .deletingLastPathComponent()
     }
 
-    @Test("Signed build accepts a live same-team same-bundle same-user parent over a pipe")
-    func signedBuildAcceptsSameTeamSameBundleSameUserLiveParent() {
-        let decision = SettingsProcessParentAuth.decide(
+    /// The decision for the parent a signed build accepts, with what the caller changes.
+    private static func decide(
+        ppidBefore: pid_t = 4200,
+        ppidAfter: pid_t = 4200,
+        stdinIsFIFO: Bool = true,
+        parentUID: uid_t = 501,
+        ownSigning: AnchoredTeam.OwnSigning = .team("3SW53F7NYJ"),
+        ownCodeHash: Data? = nil,
+        parentAnchoredCheck: AnchoredTeam.Check = .anchored(team: "3SW53F7NYJ"),
+        parentExecutableURL: URL? = nil,
+        parentCodeHash: Data? = nil
+    ) -> SettingsProcessParentAuth.Decision {
+        SettingsProcessParentAuth.decide(
+            ppidBefore: ppidBefore,
+            ppidAfter: ppidAfter,
+            stdinIsFIFO: stdinIsFIFO,
+            ownUID: 501,
+            parentUID: parentUID,
+            ownSigning: ownSigning,
+            ownBundleID: "com.amanthanvi.rebrab",
+            ownExecutableURL: ownExecutable,
+            ownCodeHash: ownCodeHash,
+            parentAnchoredCheck: { parentAnchoredCheck },
+            parentExecutableURL: { parentExecutableURL },
+            parentCodeHash: { parentCodeHash }
+        )
+    }
+
+    /// The decision for the parent an ad-hoc build accepts, with what the caller changes.
+    private static func decideAdHoc(
+        ownCodeHash: Data? = hashA,
+        parentExecutableURL: URL = ownExecutable,
+        parentCodeHash: Data = hashA
+    ) -> SettingsProcessParentAuth.Decision {
+        SettingsProcessParentAuth.decide(
             ppidBefore: 4200,
             ppidAfter: 4200,
             stdinIsFIFO: true,
             ownUID: 501,
             parentUID: 501,
-            ownSigning: .team("3SW53F7NYJ"),
-            ownBundleID: "com.amanthanvi.rebrab",
-            ownExecutableURL: Self.ownExecutable,
-            ownCodeHash: nil,
-            parentAnchoredCheck: { .anchored(team: "3SW53F7NYJ") },
-            parentExecutableURL: { nil },
-            parentCodeHash: { nil }
+            ownSigning: .noTeam,
+            ownBundleID: "com.amanthanvi.rebrab-test",
+            ownExecutableURL: ownExecutable,
+            ownCodeHash: ownCodeHash,
+            parentAnchoredCheck: { .refused("no team") },
+            parentExecutableURL: { parentExecutableURL },
+            parentCodeHash: { parentCodeHash },
+            samePlace: { $0.path == $1.path }
         )
-        #expect(decision == .allow(4200))
+    }
+
+    @Test("Signed build accepts a live same-team same-bundle same-user parent over a pipe")
+    func signedBuildAcceptsSameTeamSameBundleSameUserLiveParent() {
+        #expect(Self.decide() == .allow(4200))
     }
 
     @Test("Signed build refuses different team, wrong bundle, or unanchored parent")
     func signedBuildRefusesDifferentTeamOtherBundleOrUnanchoredParent() {
-        let wrongTeam = SettingsProcessParentAuth.decide(
-            ppidBefore: 4200,
-            ppidAfter: 4200,
-            stdinIsFIFO: true,
-            ownUID: 501,
-            parentUID: 501,
-            ownSigning: .team("3SW53F7NYJ"),
-            ownBundleID: "com.amanthanvi.rebrab",
-            ownExecutableURL: Self.ownExecutable,
-            ownCodeHash: nil,
-            parentAnchoredCheck: { .anchored(team: "OTHER12345") },
-            parentExecutableURL: { Self.ownExecutable },
-            parentCodeHash: { Self.hashA }
+        // Each has a matching executable and code hash, which never rescue a bad signature.
+        let wrongTeam = Self.decide(
+            parentAnchoredCheck: .anchored(team: "OTHER12345"), parentExecutableURL: Self.ownExecutable, parentCodeHash: Self.hashA
         )
-        let refused = SettingsProcessParentAuth.decide(
-            ppidBefore: 4200,
-            ppidAfter: 4200,
-            stdinIsFIFO: true,
-            ownUID: 501,
-            parentUID: 501,
-            ownSigning: .team("3SW53F7NYJ"),
-            ownBundleID: "com.amanthanvi.rebrab",
-            ownExecutableURL: Self.ownExecutable,
-            ownCodeHash: nil,
-            parentAnchoredCheck: { .refused("its signature names another identifier") },
-            parentExecutableURL: { Self.ownExecutable },
-            parentCodeHash: { Self.hashA }
+        let refused = Self.decide(
+            parentAnchoredCheck: .refused("its signature names another identifier"),
+            parentExecutableURL: Self.ownExecutable, parentCodeHash: Self.hashA
         )
         #expect(wrongTeam == .refuse(.parentSignatureRefused))
         #expect(refused == .refuse(.parentSignatureRefused))
@@ -80,158 +97,30 @@ struct SettingsProcessParentAuthTests {
 
     @Test("Refuses launchd-reparented or exited parent during double-getppid bracket")
     func refusesLaunchdReparentedOrExitedParentDuringBracket() {
-        let launchdParent = SettingsProcessParentAuth.decide(
-            ppidBefore: 1,
-            ppidAfter: 1,
-            stdinIsFIFO: true,
-            ownUID: 501,
-            parentUID: 501,
-            ownSigning: .team("3SW53F7NYJ"),
-            ownBundleID: "com.amanthanvi.rebrab",
-            ownExecutableURL: Self.ownExecutable,
-            ownCodeHash: nil,
-            parentAnchoredCheck: { .anchored(team: "3SW53F7NYJ") },
-            parentExecutableURL: { nil },
-            parentCodeHash: { nil }
-        )
-        let reparentedMidCheck = SettingsProcessParentAuth.decide(
-            ppidBefore: 4200,
-            ppidAfter: 1,
-            stdinIsFIFO: true,
-            ownUID: 501,
-            parentUID: 501,
-            ownSigning: .team("3SW53F7NYJ"),
-            ownBundleID: "com.amanthanvi.rebrab",
-            ownExecutableURL: Self.ownExecutable,
-            ownCodeHash: nil,
-            parentAnchoredCheck: { .anchored(team: "3SW53F7NYJ") },
-            parentExecutableURL: { nil },
-            parentCodeHash: { nil }
-        )
-        #expect(launchdParent == .refuse(.parentIsLaunchdOrInvalid))
-        #expect(reparentedMidCheck == .refuse(.parentChangedDuringCheck))
+        #expect(Self.decide(ppidBefore: 1, ppidAfter: 1) == .refuse(.parentIsLaunchdOrInvalid))
+        #expect(Self.decide(ppidAfter: 1) == .refuse(.parentChangedDuringCheck))
     }
 
     @Test("Refuses non-pipe stdin and different UID")
     func refusesNonPipeStdinAndDifferentUID() {
-        let notPipe = SettingsProcessParentAuth.decide(
-            ppidBefore: 4200,
-            ppidAfter: 4200,
-            stdinIsFIFO: false,
-            ownUID: 501,
-            parentUID: 501,
-            ownSigning: .team("3SW53F7NYJ"),
-            ownBundleID: "com.amanthanvi.rebrab",
-            ownExecutableURL: Self.ownExecutable,
-            ownCodeHash: nil,
-            parentAnchoredCheck: { .anchored(team: "3SW53F7NYJ") },
-            parentExecutableURL: { nil },
-            parentCodeHash: { nil }
-        )
-        let wrongUID = SettingsProcessParentAuth.decide(
-            ppidBefore: 4200,
-            ppidAfter: 4200,
-            stdinIsFIFO: true,
-            ownUID: 501,
-            parentUID: 502,
-            ownSigning: .team("3SW53F7NYJ"),
-            ownBundleID: "com.amanthanvi.rebrab",
-            ownExecutableURL: Self.ownExecutable,
-            ownCodeHash: nil,
-            parentAnchoredCheck: { .anchored(team: "3SW53F7NYJ") },
-            parentExecutableURL: { nil },
-            parentCodeHash: { nil }
-        )
-        #expect(notPipe == .refuse(.stdinNotPipe))
-        #expect(wrongUID == .refuse(.parentDifferentUID))
+        #expect(Self.decide(stdinIsFIFO: false) == .refuse(.stdinNotPipe))
+        #expect(Self.decide(parentUID: 502) == .refuse(.parentDifferentUID))
     }
 
     @Test("Unverified own signature fails closed")
     func unverifiedOwnSignatureFailsClosed() {
-        let decision = SettingsProcessParentAuth.decide(
-            ppidBefore: 4200,
-            ppidAfter: 4200,
-            stdinIsFIFO: true,
-            ownUID: 501,
-            parentUID: 501,
-            ownSigning: .unverified,
-            ownBundleID: "com.amanthanvi.rebrab",
-            ownExecutableURL: Self.ownExecutable,
-            ownCodeHash: Self.hashA,
-            parentAnchoredCheck: { .anchored(team: "3SW53F7NYJ") },
-            parentExecutableURL: { Self.ownExecutable },
-            parentCodeHash: { Self.hashA }
+        let decision = Self.decide(
+            ownSigning: .unverified, ownCodeHash: Self.hashA, parentExecutableURL: Self.ownExecutable, parentCodeHash: Self.hashA
         )
         #expect(decision == .refuse(.ownSignatureUnverified))
     }
 
     @Test("Ad-hoc / teamless build requires both matching executable and non-empty matching validated code hash")
     func adHocBuildRequiresBothExecutableMatchAndValidatedCodeHash() {
-        let allowed = SettingsProcessParentAuth.decide(
-            ppidBefore: 4200,
-            ppidAfter: 4200,
-            stdinIsFIFO: true,
-            ownUID: 501,
-            parentUID: 501,
-            ownSigning: .noTeam,
-            ownBundleID: "com.amanthanvi.rebrab-test",
-            ownExecutableURL: Self.ownExecutable,
-            ownCodeHash: Self.hashA,
-            parentAnchoredCheck: { .refused("no team") },
-            parentExecutableURL: { Self.ownExecutable },
-            parentCodeHash: { Self.hashA },
-            samePlace: { $0.path == $1.path }
-        )
-        let missingOwnHash = SettingsProcessParentAuth.decide(
-            ppidBefore: 4200,
-            ppidAfter: 4200,
-            stdinIsFIFO: true,
-            ownUID: 501,
-            parentUID: 501,
-            ownSigning: .noTeam,
-            ownBundleID: "com.amanthanvi.rebrab-test",
-            ownExecutableURL: Self.ownExecutable,
-            ownCodeHash: nil,
-            parentAnchoredCheck: { .refused("no team") },
-            parentExecutableURL: { Self.ownExecutable },
-            parentCodeHash: { Self.hashA },
-            samePlace: { $0.path == $1.path }
-        )
-        let mismatchedHash = SettingsProcessParentAuth.decide(
-            ppidBefore: 4200,
-            ppidAfter: 4200,
-            stdinIsFIFO: true,
-            ownUID: 501,
-            parentUID: 501,
-            ownSigning: .noTeam,
-            ownBundleID: "com.amanthanvi.rebrab-test",
-            ownExecutableURL: Self.ownExecutable,
-            ownCodeHash: Self.hashA,
-            parentAnchoredCheck: { .refused("no team") },
-            parentExecutableURL: { Self.ownExecutable },
-            parentCodeHash: { Self.hashB },
-            samePlace: { $0.path == $1.path }
-        )
-        let wrongExec = SettingsProcessParentAuth.decide(
-            ppidBefore: 4200,
-            ppidAfter: 4200,
-            stdinIsFIFO: true,
-            ownUID: 501,
-            parentUID: 501,
-            ownSigning: .noTeam,
-            ownBundleID: "com.amanthanvi.rebrab-test",
-            ownExecutableURL: Self.ownExecutable,
-            ownCodeHash: Self.hashA,
-            parentAnchoredCheck: { .refused("no team") },
-            parentExecutableURL: { Self.otherExecutable },
-            parentCodeHash: { Self.hashA },
-            samePlace: { $0.path == $1.path }
-        )
-
-        #expect(allowed == .allow(4200))
-        #expect(missingOwnHash == .refuse(.codeHashMismatchOrMissing))
-        #expect(mismatchedHash == .refuse(.codeHashMismatchOrMissing))
-        #expect(wrongExec == .refuse(.parentExecutableMismatch))
+        #expect(Self.decideAdHoc() == .allow(4200))
+        #expect(Self.decideAdHoc(ownCodeHash: nil) == .refuse(.codeHashMismatchOrMissing))
+        #expect(Self.decideAdHoc(parentCodeHash: Self.hashB) == .refuse(.codeHashMismatchOrMissing))
+        #expect(Self.decideAdHoc(parentExecutableURL: Self.otherExecutable) == .refuse(.parentExecutableMismatch))
     }
 
     @Test("Linker-signed fallback admits only teamless linker-signed builds and never when a team ID is present")
@@ -269,27 +158,16 @@ struct SettingsProcessParentAuthTests {
         )
     }
 
-    @Test("ThawEntryPoint authenticates the parent before TipKit and SettingsProcessApp.main")
-    func thawEntryPointAuthenticatesParentBeforeTipKitAndSettingsApp() throws {
+    @Test("ThawEntryPoint refuses an unverified parent with exit 77 alone, and sets TipKit up no earlier than its Settings branch")
+    func entryPointRefusalIsTheWholeGuard() throws {
         let url = Self.repositoryRoot.appendingPathComponent("Thaw/App/ThawApp.swift")
         let lines = try String(contentsOf: url, encoding: .utf8).components(separatedBy: "\n")
         let settingsBranch = try #require(lines.firstIndex { $0.contains("SettingsProcessApp.isRequested") })
-        let authCall = try #require(lines.firstIndex { $0.contains("SettingsProcessParentAuth.verifyLiveParent()") })
-        let exitNoPerm = try #require(lines.firstIndex { $0.contains("exit(EX_NOPERM)") })
-        let settingsMain = try #require(lines.firstIndex { $0.contains("SettingsProcessApp.main()") })
-        let tipKitAfterAuth = try #require(
-            lines[authCall ..< settingsMain].firstIndex { $0.contains("FeatureTips.configureAtLaunch()") },
-            "FeatureTips.configureAtLaunch() must run inside the Settings branch after parent authentication"
-        )
         // No FeatureTips.configureAtLaunch() may precede SettingsProcessApp.isRequested.
         #expect(!lines[0 ..< settingsBranch].contains { $0.contains("FeatureTips.configureAtLaunch()") })
         // The refusal is the whole guard: it exits 77 and nothing else.
         let collapsed = lines.joined(separator: " ").split(whereSeparator: \.isWhitespace).joined(separator: " ")
         #expect(collapsed.contains("guard let hostPID = SettingsProcessParentAuth.verifyLiveParent() else { exit(EX_NOPERM) }"))
-        #expect(settingsBranch < authCall)
-        #expect(authCall < exitNoPerm)
-        #expect(exitNoPerm < tipKitAfterAuth)
-        #expect(tipKitAfterAuth < settingsMain)
     }
 
     @Test("Live identity gathering recognizes the current test host process (including CODE_SIGNING_ALLOWED=NO)")

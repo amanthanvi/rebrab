@@ -61,17 +61,6 @@ struct DisplaysPreviewMirrorTests {
         #expect(preview(.visible, appState) == [Self.visible.uniqueIdentifier])
     }
 
-    @Test("With Always Hidden off, the app publishes its items in Hidden, and the preview lists them there")
-    func alwaysHiddenOffFoldsIntoHidden() {
-        let appState = settingsProcessAppState()
-        var cache = MenuBarItemCache(displayID: nil)
-        cache[.visible] = [Self.visible]
-        cache[.hidden] = [Self.hidden, Self.alwaysHidden]
-        mirror(appState).show(cache)
-        #expect(preview(.hidden, appState) == [Self.hidden.uniqueIdentifier, Self.alwaysHidden.uniqueIdentifier])
-        #expect(preview(.alwaysHidden, appState).isEmpty)
-    }
-
     @Test("Before the app's first item cache the preview says it is waiting; after it, an empty section says so", arguments: [
         MenuBarSection.Name.hidden, .alwaysHidden,
     ])

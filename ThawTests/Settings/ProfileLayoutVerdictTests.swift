@@ -14,16 +14,22 @@ import ThawModuleKit
 @MainActor
 @Suite("Profile layout verdict", .scratchDefaults, .barReadable)
 struct ProfileLayoutVerdictTests {
-    @Test("A refused layout after admission sends neither a did-apply hook nor a success HUD")
-    func refusedLayoutDoesNotReportSuccess() async throws {
+    /// A saved "Work" profile that puts one item in Visible, with the manager and folder that hold it.
+    private func savedWork() throws -> (world: LayoutEditorWorld, manager: ProfileManager, folder: URL, profile: Profile) {
         let world = LayoutEditorWorld()
         let folder = try ProfileTestDirectory.make(seeding: [])
-        defer { try? FileManager.default.removeItem(at: folder) }
         let manager = ProfileManager(profilesDirectory: folder)
         manager.place = { ("test-space", "test-display") }
         let id = try manager.saveProfile(name: "Work", from: world.appState)
         var profile = try manager.loadProfile(id: id)
         profile.menuBarLayout.itemOrder = ["visible": ["com.example.target:Target"]]
+        return (world, manager, folder, profile)
+    }
+
+    @Test("A refused layout after admission sends neither a did-apply hook nor a success HUD")
+    func refusedLayoutDoesNotReportSuccess() async throws {
+        let (world, manager, folder, profile) = try savedWork()
+        defer { try? FileManager.default.removeItem(at: folder) }
 
         let previous = ProfileSwitchConfirmation.announce
         let previousHUD = ProfileSwitchConfirmation.present
@@ -54,14 +60,9 @@ struct ProfileLayoutVerdictTests {
 
     @Test("An arrangement without a restorable backup refuses before changing settings or the active ID", arguments: [false, true])
     func noBackupPrecedesEffects(transient: Bool) async throws {
-        let world = LayoutEditorWorld()
-        let folder = try ProfileTestDirectory.make(seeding: [])
+        let (world, manager, folder, saved) = try savedWork()
         defer { try? FileManager.default.removeItem(at: folder) }
-        let manager = ProfileManager(profilesDirectory: folder)
-        manager.place = { ("test-space", "test-display") }
-        let id = try manager.saveProfile(name: "Work", from: world.appState)
-        var profile = try manager.loadProfile(id: id)
-        profile.menuBarLayout.itemOrder = ["visible": ["com.example.target:Target"]]
+        var profile = saved
         profile.generalSettings.showOnHover.toggle()
         let previousProfile = UUID()
         manager.activeProfileID = previousProfile
@@ -82,13 +83,8 @@ struct ProfileLayoutVerdictTests {
         ProfileApplyResult.Refusal.missingGrant, .controllerUnavailable, .stoodDown,
     ])
     func earlyRefusalsStayOutsideEffects(reason: ProfileApplyResult.Refusal) async throws {
-        let world = LayoutEditorWorld()
-        let folder = try ProfileTestDirectory.make(seeding: [])
+        let (world, manager, folder, profile) = try savedWork()
         defer { try? FileManager.default.removeItem(at: folder) }
-        let manager = ProfileManager(profilesDirectory: folder)
-        let id = try manager.saveProfile(name: "Work", from: world.appState)
-        var profile = try manager.loadProfile(id: id)
-        profile.menuBarLayout.itemOrder = ["visible": ["com.example.target:Target"]]
         let previous = UUID()
         manager.activeProfileID = previous
         let present = ProfileSwitchConfirmation.present
@@ -110,14 +106,9 @@ struct ProfileLayoutVerdictTests {
 
     @Test("Access and readability are checked again after the backup returns", arguments: [true, false])
     func backupAwaitDoesNotCarryStaleAdmission(lostGrant: Bool) async throws {
-        let world = LayoutEditorWorld()
-        let folder = try ProfileTestDirectory.make(seeding: [])
+        let (world, manager, folder, saved) = try savedWork()
         defer { try? FileManager.default.removeItem(at: folder) }
-        let manager = ProfileManager(profilesDirectory: folder)
-        manager.place = { ("test-space", "test-display") }
-        let id = try manager.saveProfile(name: "Work", from: world.appState)
-        var profile = try manager.loadProfile(id: id)
-        profile.menuBarLayout.itemOrder = ["visible": ["com.example.target:Target"]]
+        var profile = saved
         profile.generalSettings.showOnHover.toggle()
         let previousProfile = UUID()
         manager.activeProfileID = previousProfile
@@ -163,15 +154,9 @@ struct ProfileLayoutVerdictTests {
 
     @Test("A readable settle retries an automatic unreadable refusal once, and turning Profiles off cancels it", arguments: [true, false])
     func readableSettleRetryObeysProfilesFeature(retries: Bool) async throws {
-        let world = LayoutEditorWorld()
-        let folder = try ProfileTestDirectory.make(seeding: [])
+        let (world, manager, folder, profile) = try savedWork()
         defer { try? FileManager.default.removeItem(at: folder) }
-        let manager = ProfileManager(profilesDirectory: folder)
-        manager.place = { ("test-space", "test-display") }
-        let id = try manager.saveProfile(name: "Work", from: world.appState)
-        var profile = try manager.loadProfile(id: id)
-        profile.menuBarLayout.itemOrder = ["visible": ["com.example.target:Target"]]
-        let key = manager.applyCoordinator.episodes.key(for: id, source: .display, condition: "test-display")
+        let key = manager.applyCoordinator.episodes.key(for: profile.id, source: .display, condition: "test-display")
         var captures = 0
         var input = ProfileApplication.TestInput.unreadableBar(in: folder)
         input.beforeBackup = { captures += 1 }

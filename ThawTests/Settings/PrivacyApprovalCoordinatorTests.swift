@@ -16,25 +16,6 @@ struct PrivacyApprovalCoordinatorTests {
     private typealias Link = ApprovalsSettingsLink
     private let bundleID = "com.example.privacy"
 
-    @MainActor
-    private final class Pipe {
-        var sent: [SettingsLinkMessage] = []
-        var rows: [Link.SnapshotRow] = []
-        lazy var remote = SettingsRemote { [weak self] in self?.sent.append($0) }
-
-        func reply(to name: String, with response: some Encodable) throws {
-            let id = try #require(requestID(named: name))
-            remote.answered(id: id, payload: SettingsLinkPayload.encode(response), failure: nil)
-        }
-
-        func requestID(named name: String) -> UUID? {
-            for message in sent.reversed() {
-                if case let .request(id, requestName, _) = message, requestName == name { return id }
-            }
-            return nil
-        }
-    }
-
     private final nonisolated class SwitchWriteStore: UserDefaults {
         let switchWrites = Mutex(0)
 
@@ -46,7 +27,7 @@ struct PrivacyApprovalCoordinatorTests {
 
     private var initial: Link.Snapshot { .init(rows: [.init(bundleID: bundleID, pin: .team("TEAMA00001"))], isEnabled: true) }
 
-    private func open(using pipe: Pipe, patience: Duration = .seconds(30), snapshot: Link.Snapshot? = nil) async throws -> PrivacyApprovalsCoordinator {
+    private func open(using pipe: PrivacyPipe, patience: Duration = .seconds(30), snapshot: Link.Snapshot? = nil) async throws -> PrivacyApprovalsCoordinator {
         let coordinator = PrivacyApprovalsCoordinator(
             isDetached: true,
             patience: patience,
@@ -57,7 +38,7 @@ struct PrivacyApprovalCoordinatorTests {
         #expect(pipe.sent.isEmpty && coordinator.phase == .idle && !coordinator.canEdit)
         coordinator.sessionDidStart()
         #expect(coordinator.phase == .loading && !coordinator.canEdit && !coordinator.canRefresh)
-        #expect(await settingsLinkWait { pipe.requestID(named: Link.snapshot) != nil })
+        #expect(await settingsLinkWait { pipe.lastID(named: Link.snapshot) != nil })
         try pipe.reply(to: Link.snapshot, with: snapshot ?? initial)
         #expect(await settingsLinkWait { coordinator.canEdit })
         return coordinator
@@ -65,14 +46,14 @@ struct PrivacyApprovalCoordinatorTests {
 
     @Test("The detached child shows its last app snapshot until the app confirms the edit")
     func detachedPrivacyEditWaitsForReply() async throws {
-        let pipe = Pipe()
+        let pipe = PrivacyPipe()
         SettingsURIHandler.addToWhitelist(bundleId: bundleID, teamIdentifier: "TEAMA00001")
         let coordinator = try await open(using: pipe)
         let grants = SettingsURIDeputyGrants()
 
         #expect(coordinator.submit(.remove(bundleID: bundleID)))
         #expect(!coordinator.canEdit && !coordinator.canRefresh)
-        #expect(await settingsLinkWait { pipe.requestID(named: Link.edit) != nil })
+        #expect(await settingsLinkWait { pipe.lastID(named: Link.edit) != nil })
         #expect(pipe.rows == initial.rows)
         #expect(SettingsURIHandler.getWhitelist() == [bundleID])
         #expect(grants.epoch == 0)
@@ -82,7 +63,7 @@ struct PrivacyApprovalCoordinatorTests {
         #expect(SettingsURIHandler.getWhitelist().isEmpty)
         #expect(grants.epoch == 1)
 
-        let request = try #require(pipe.requestID(named: Link.edit))
+        let request = try #require(pipe.lastID(named: Link.edit))
         pipe.remote.answered(id: request, payload: result, failure: nil)
         #expect(await settingsLinkWait { coordinator.canEdit })
         #expect(pipe.rows.isEmpty)
@@ -90,7 +71,7 @@ struct PrivacyApprovalCoordinatorTests {
 
     @Test("Read-only refresh never resolves an unconfirmed removal", arguments: [false, true])
     func lostReplyRefreshDoesNotReplayEdit(appCommitted: Bool) async throws {
-        let pipe = Pipe()
+        let pipe = PrivacyPipe()
         SettingsURIHandler.addToWhitelist(bundleId: bundleID, teamIdentifier: "TEAMA00001")
         let coordinator = try await open(using: pipe, patience: .milliseconds(500))
         let grants = SettingsURIDeputyGrants()
@@ -98,7 +79,7 @@ struct PrivacyApprovalCoordinatorTests {
         grants.give(sender, .read)
 
         #expect(coordinator.submit(.remove(bundleID: bundleID)))
-        #expect(await settingsLinkWait { pipe.requestID(named: Link.edit) != nil })
+        #expect(await settingsLinkWait { pipe.lastID(named: Link.edit) != nil })
         if appCommitted {
             _ = try Link.commit(.remove(bundleID: bundleID), deputyGrants: grants)
             grants.give(sender, .read)
@@ -130,7 +111,7 @@ struct PrivacyApprovalCoordinatorTests {
         if !appCommitted {
             #expect(coordinator.submit(.remove(bundleID: bundleID)))
             #expect(await settingsLinkWait { pipe.sent.count == 5 })
-            let request = try #require(pipe.requestID(named: Link.edit))
+            let request = try #require(pipe.lastID(named: Link.edit))
             let result = try Link.commit(.remove(bundleID: bundleID), deputyGrants: grants)
             pipe.remote.answered(id: request, payload: result, failure: nil)
             #expect(await settingsLinkWait { coordinator.canEdit })
@@ -141,7 +122,7 @@ struct PrivacyApprovalCoordinatorTests {
 
     @Test("A Remove again that the app refuses as notListed settles the row and reads the list again (#416)")
     func notListedSettlesTheRow() async throws {
-        let pipe = Pipe()
+        let pipe = PrivacyPipe()
         let other = "com.example.privacy.other"
         SettingsURIHandler.addToWhitelist(bundleId: bundleID, teamIdentifier: "TEAMA00001")
         SettingsURIHandler.addToWhitelist(bundleId: other, teamIdentifier: "TEAMA00001")
@@ -150,7 +131,7 @@ struct PrivacyApprovalCoordinatorTests {
 
         // The app commits the Remove; its reply is lost.
         #expect(coordinator.submit(.remove(bundleID: bundleID)))
-        #expect(await settingsLinkWait { pipe.requestID(named: Link.edit) != nil })
+        #expect(await settingsLinkWait { pipe.lastID(named: Link.edit) != nil })
         _ = try Link.commit(.remove(bundleID: bundleID), deputyGrants: grants)
         #expect(await settingsLinkWait { coordinator.phase == .idle })
         coordinator.refresh()
@@ -182,12 +163,12 @@ struct PrivacyApprovalCoordinatorTests {
 
     @Test("An earlier snapshot reply cannot overwrite the result of a replacement")
     func approvalCoordinatorRejectsSupersededReplies() async throws {
-        let pipe = Pipe()
+        let pipe = PrivacyPipe()
         let coordinator = PrivacyApprovalsCoordinator(isDetached: true, remote: { pipe.remote }, install: { pipe.rows = $0.rows })
         coordinator.paneDidAppear()
         coordinator.sessionDidStart()
         #expect(await settingsLinkWait { pipe.sent.count == 1 })
-        let first = try #require(pipe.requestID(named: Link.snapshot))
+        let first = try #require(pipe.lastID(named: Link.snapshot))
         let firstRevision = coordinator.activeRequestRevision
         #expect(coordinator.ownsRequest(firstRevision))
 
@@ -206,12 +187,12 @@ struct PrivacyApprovalCoordinatorTests {
 
     @Test("An eligible refresh cancelled on navigation runs again when Privacy returns")
     func approvalRefreshSurvivesNavigation() async throws {
-        let pipe = Pipe()
+        let pipe = PrivacyPipe()
         let coordinator = try await open(using: pipe)
         coordinator.reload()
         #expect(coordinator.phase == .refreshing && !coordinator.canRefresh)
         try #require(await settingsLinkWait(timeout: .seconds(2)) { pipe.sent.count == 2 })
-        let obsolete = try #require(pipe.requestID(named: Link.snapshot))
+        let obsolete = try #require(pipe.lastID(named: Link.snapshot))
         coordinator.paneDidDisappear()
         #expect(!coordinator.canEdit)
         coordinator.paneDidAppear()
@@ -224,47 +205,14 @@ struct PrivacyApprovalCoordinatorTests {
         #expect(pipe.sent.count == 3)
     }
 
-    @Test("A settings notice next to a snapshot reply queues one further refresh", arguments: [false, true])
-    func approvalRefreshSurvivesNoticeInReplyBatch(replyFirst: Bool) async throws {
-        let pipe = Pipe()
-        let coordinator = try await open(using: pipe)
-        let inbound = Foundation.Pipe()
-        let outbound = Foundation.Pipe()
-        var notices = 0
-        let session = SettingsProcessSession(navigationState: AppNavigationState(), side: .init(
-            reloadSettings: {
-                notices += 1
-                #expect(coordinator.phase == .refreshing)
-            },
-            showSettings: {}, terminate: {}, isSettingsShown: { false },
-            features: [.init(reload: coordinator.reload)], answered: pipe.remote.answered
-        ))
-        let writer = inbound.fileHandleForWriting
-        defer { try? writer.close() }
-        session.start(input: inbound.fileHandleForReading, output: outbound.fileHandleForWriting, onClose: {})
-        coordinator.refresh()
-        #expect(coordinator.phase == .refreshing && !coordinator.canRefresh)
-        try #require(await settingsLinkWait(timeout: .seconds(2)) { pipe.sent.count == 2 })
-        let first = try #require(pipe.requestID(named: Link.snapshot))
-        let reply = SettingsLinkMessage.reply(id: first, payload: SettingsLinkPayload.encode(initial), failure: nil).line
-        let notice = SettingsLinkMessage.settingsChanged.line
-        try writer.write(contentsOf: replyFirst ? reply + notice + notice : notice + notice + reply)
-        try #require(await settingsLinkWait(timeout: .seconds(2)) { pipe.sent.count == 3 })
-        #expect(notices == 2 && !coordinator.canEdit && !coordinator.canRefresh)
-        try pipe.reply(to: Link.snapshot, with: Link.Snapshot(rows: [], isEnabled: true))
-        #expect(await settingsLinkWait { coordinator.canEdit })
-        #expect(pipe.rows.isEmpty && pipe.sent.count == 3)
-        withExtendedLifetime(session) {}
-    }
-
     nonisolated enum NoticePhase: CaseIterable, Sendable {
-        case loading, editingCommitted, editingRefused, editingUnconfirmed
+        case loading, refreshing, editingCommitted, editingRefused, editingUnconfirmed
     }
 
     @Test("An app notice in the same pipe chunk as an initial or edit reply forces a snapshot",
           arguments: NoticePhase.allCases, [false, true])
     func approvalNoticeSurvivesInitialOrEditReply(phase: NoticePhase, replyFirst: Bool) async throws {
-        let pipe = Pipe()
+        let pipe = PrivacyPipe()
         let coordinator = PrivacyApprovalsCoordinator(isDetached: true, remote: { pipe.remote }, install: { pipe.rows = $0.rows })
         coordinator.paneDidAppear()
         coordinator.sessionDidStart()
@@ -280,15 +228,20 @@ struct PrivacyApprovalCoordinatorTests {
         } else {
             try pipe.reply(to: Link.snapshot, with: initial)
             try #require(await settingsLinkWait { coordinator.canEdit })
-            try #require(coordinator.submit(.remove(bundleID: bundleID)))
+            if phase == .refreshing {
+                coordinator.refresh()
+                #expect(coordinator.phase == .refreshing && !coordinator.canRefresh)
+            } else {
+                try #require(coordinator.submit(.remove(bundleID: bundleID)))
+            }
             try #require(await settingsLinkWait { pipe.sent.count == 2 })
             outcome = switch phase {
-            case .loading, .editingCommitted: .committed(.init(rows: [], isEnabled: true))
+            case .loading, .refreshing, .editingCommitted: .committed(.init(rows: [], isEnabled: true))
             case .editingRefused: .refused(.invalid)
             case .editingUnconfirmed: .unconfirmed
             }
-            expectedPhase = .editing
-            name = Link.edit
+            expectedPhase = phase == .refreshing ? .refreshing : .editing
+            name = phase == .refreshing ? Link.snapshot : Link.edit
         }
 
         let inbound = Foundation.Pipe()
@@ -305,8 +258,8 @@ struct PrivacyApprovalCoordinatorTests {
         let writer = inbound.fileHandleForWriting
         defer { try? writer.close() }
         session.start(input: inbound.fileHandleForReading, output: outbound.fileHandleForWriting, onClose: {})
-        let request = try #require(pipe.requestID(named: name))
-        let payload = phase == .loading ? SettingsLinkPayload.encode(initial) : SettingsLinkPayload.encode(outcome)
+        let request = try #require(pipe.lastID(named: name))
+        let payload = name == Link.snapshot ? SettingsLinkPayload.encode(initial) : SettingsLinkPayload.encode(outcome)
         let reply = SettingsLinkMessage.reply(id: request, payload: payload, failure: nil).line
         let notice = SettingsLinkMessage.settingsChanged.line
         let nextCount = pipe.sent.count + 1
@@ -316,11 +269,12 @@ struct PrivacyApprovalCoordinatorTests {
         let expectedError = phase == .editingRefused ? Link.EditError.invalid.localizedDescription : nil
         #expect(coordinator.errorMessage == expectedError)
         #expect(!coordinator.submit(.remove(bundleID: bundleID)))
-        let snapshot = try #require(pipe.requestID(named: Link.snapshot))
+        let snapshot = try #require(pipe.lastID(named: Link.snapshot))
         #expect(snapshot != request)
-        try pipe.reply(to: Link.snapshot, with: initial)
+        let last = phase == .refreshing ? Link.Snapshot(rows: [], isEnabled: true) : initial
+        try pipe.reply(to: Link.snapshot, with: last)
         #expect(await settingsLinkWait { coordinator.canEdit })
-        #expect(pipe.rows == initial.rows && pipe.sent.count == nextCount)
+        #expect(pipe.rows == last.rows && pipe.sent.count == nextCount)
         #expect(coordinator.unconfirmed.count == (phase == .editingUnconfirmed ? 1 : 0))
         #expect(coordinator.errorMessage == expectedError)
         withExtendedLifetime(session) {}
@@ -328,14 +282,14 @@ struct PrivacyApprovalCoordinatorTests {
 
     @Test("A failed initial load consumes only genuinely pending notices")
     func approvalNoticeSurvivesFailedInitialLoad() async throws {
-        let pipe = Pipe()
+        let pipe = PrivacyPipe()
         let coordinator = PrivacyApprovalsCoordinator(isDetached: true, remote: { pipe.remote }, install: { pipe.rows = $0.rows })
         coordinator.paneDidAppear()
         coordinator.sessionDidStart()
         try #require(await settingsLinkWait { pipe.sent.count == 1 })
 
         for expectedCount in 2...3 {
-            let request = try #require(pipe.requestID(named: Link.snapshot))
+            let request = try #require(pipe.lastID(named: Link.snapshot))
             if expectedCount == 2 { coordinator.reload() }
             pipe.remote.answered(id: request, payload: nil, failure: "fixture error")
             if expectedCount == 3 {
@@ -353,7 +307,7 @@ struct PrivacyApprovalCoordinatorTests {
 
     @Test("A hidden pane keeps a notice dirty until it can reconcile")
     func approvalNoticeSurvivesHiddenPane() async throws {
-        let pipe = Pipe()
+        let pipe = PrivacyPipe()
         let coordinator = try await open(using: pipe)
         coordinator.paneDidDisappear()
         coordinator.reload()
@@ -369,16 +323,16 @@ struct PrivacyApprovalCoordinatorTests {
 
     @Test("A newer notice survives a failed snapshot without retrying indefinitely")
     func failedApprovalRefreshStillHandlesNewerNotice() async throws {
-        let pipe = Pipe()
+        let pipe = PrivacyPipe()
         let coordinator = try await open(using: pipe)
         coordinator.refresh()
         try #require(await settingsLinkWait(timeout: .seconds(2)) { pipe.sent.count == 2 })
-        let first = try #require(pipe.requestID(named: Link.snapshot))
+        let first = try #require(pipe.lastID(named: Link.snapshot))
         coordinator.reload()
         pipe.remote.answered(id: first, payload: nil, failure: "fixture error")
 
         try #require(await settingsLinkWait(timeout: .seconds(2)) { pipe.sent.count == 3 })
-        let second = try #require(pipe.requestID(named: Link.snapshot))
+        let second = try #require(pipe.lastID(named: Link.snapshot))
         pipe.remote.answered(id: second, payload: nil, failure: "fixture error")
         #expect(await settingsLinkWait { coordinator.phase == .idle })
         #expect(pipe.sent.count == 3 && !coordinator.canEdit && coordinator.canRefresh)
@@ -386,7 +340,7 @@ struct PrivacyApprovalCoordinatorTests {
 
     @Test("A typed refusal lets the user try another edit, and an unreadable reply requires refresh")
     func approvalCoordinatorDistinguishesRefusalFromUnconfirmed() async throws {
-        let pipe = Pipe()
+        let pipe = PrivacyPipe()
         let coordinator = try await open(using: pipe)
         let edit = Link.Edit.remove(bundleID: bundleID)
         #expect(coordinator.submit(edit))
@@ -398,7 +352,7 @@ struct PrivacyApprovalCoordinatorTests {
 
         #expect(coordinator.submit(edit))
         #expect(await settingsLinkWait { pipe.sent.count == 3 })
-        let second = try #require(pipe.requestID(named: Link.edit))
+        let second = try #require(pipe.lastID(named: Link.edit))
         pipe.remote.answered(id: second, payload: Data(), failure: nil)
         #expect(await settingsLinkWait { coordinator.phase == .idle })
         #expect(!coordinator.canEdit && coordinator.canRefresh)
@@ -408,13 +362,13 @@ struct PrivacyApprovalCoordinatorTests {
 
     @Test("Detached approval rows ignore local membership and pin changes")
     func detachedRowsUseOnlyAppSnapshots() async throws {
-        let pipe = Pipe()
+        let pipe = PrivacyPipe()
         SettingsURIHandler.addToWhitelist(bundleId: "com.example.local", codeHash: "aa")
         let model = PrivacySettings(isDetached: true, remote: { pipe.remote })
         #expect(model.whitelistedApps.isEmpty)
         model.approvalEdits.paneDidAppear()
         model.approvalEdits.sessionDidStart()
-        #expect(await settingsLinkWait { pipe.requestID(named: Link.snapshot) != nil })
+        #expect(await settingsLinkWait { pipe.lastID(named: Link.snapshot) != nil })
         try pipe.reply(to: Link.snapshot, with: initial)
         #expect(await settingsLinkWait { model.approvalEdits.canEdit })
         #expect(model.whitelistedApps.map(\.bundleId) == [bundleID])
@@ -454,7 +408,7 @@ struct PrivacyApprovalCoordinatorTests {
 
     @Test("Detached Settings removes an oversized legacy row using a bounded request")
     func detachedRemovalOfOversizedLegacyRowUsesBoundedRequest() async throws {
-        let pipe = Pipe()
+        let pipe = PrivacyPipe()
         let identifier = String(repeating: "a", count: Link.maxRequestBytes + 1)
         Defaults.set([identifier], forKey: .settingsURIWhitelist)
         try Defaults.set(JSONEncoder().encode([identifier: "TEAMA00001"]), forKey: .settingsURISigningIdentities)
@@ -488,7 +442,7 @@ struct PrivacyApprovalCoordinatorTests {
         let snapshot = Link.Snapshot(rows: [compact, decomposed].map {
             .init(bundleID: $0, pin: .team("TEAMA00001"))
         }, isEnabled: true)
-        let pipe = Pipe()
+        let pipe = PrivacyPipe()
         let model = PrivacySettings(isDetached: true, remote: { pipe.remote })
         let coordinator = model.approvalEdits
         model.installedLookup = .init(
@@ -535,7 +489,7 @@ struct PrivacyApprovalCoordinatorTests {
 
     @Test("Installed-app checks use the adopted pin and cannot publish results for an older snapshot")
     func stalePinCheckCannotReplaceAcknowledgedRows() async throws {
-        let pipe = Pipe()
+        let pipe = PrivacyPipe()
         let model = PrivacySettings(isDetached: true, remote: { pipe.remote })
         let firstLookupEntered = Mutex(false)
         let releaseOldLookup = DispatchSemaphore(value: 0)
@@ -590,7 +544,7 @@ struct PrivacyApprovalCoordinatorTests {
 
     @Test("Cancelling an installed-app check prevents publication at the current revision")
     func cancelledPinCheckCannotPublishAtCurrentRevision() async throws {
-        let pipe = Pipe()
+        let pipe = PrivacyPipe()
         let model = PrivacySettings(isDetached: true, remote: { pipe.remote })
         let lookupEntered = Mutex(false)
         let releaseLookup = DispatchSemaphore(value: 0)

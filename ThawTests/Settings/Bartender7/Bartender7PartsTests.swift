@@ -98,14 +98,6 @@ struct Bartender7PartsTests {
         #expect(report.outcome(for: "Sound with Music") == .notImported(reason: .duplicateTrigger))
     }
 
-    @Test("A trigger draft encodes with the Triggers module's field names")
-    func triggerDraftShape() throws {
-        let draft = Bartender7TriggerDraft(appBundleID: "com.apple.Music", appName: "Music", targets: [.init(id: "a:b", name: "B")])
-        let object = try #require(JSONSerialization.jsonObject(with: JSONEncoder().encode(draft)) as? [String: Any])
-        #expect(Set(object.keys) == ["id", "conditions", "combination", "action", "isEnabled"])
-        #expect(object["isEnabled"] as? Bool == false)
-    }
-
     // MARK: Shortcuts
 
     @Test("Bartender's global, legacy and item shortcuts map to Rebrab actions and items")

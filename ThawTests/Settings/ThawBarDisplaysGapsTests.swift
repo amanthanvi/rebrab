@@ -198,12 +198,4 @@ struct ThawBarDisplaysGapsTests {
         #expect(manager.knownDisplays[named] == nil)
         #expect(manager.configurations[unnamed] != nil, "other displays stay")
     }
-
-    // MARK: Notch overflow
-
-    /// The choice was removed (#510): the stored key is left unread, and rebrab:// refuses it as unknown.
-    @Test("Notch overflow has no setting; rebrab:// doesn't know the removed key")
-    func notchOverflow() {
-        #expect(SettingsURIHandler.keyTable["useThawBarOnNotchOverflow"] == nil)
-    }
 }

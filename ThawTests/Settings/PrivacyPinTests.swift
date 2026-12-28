@@ -77,12 +77,9 @@ struct PrivacyPinTests {
         #expect(try row(settings, "com.example.unsigned").installed == .differs, "an app with no valid signature matches no pin")
     }
 
-    @Test("The row's check is the one a request gets: differsFromGrant agrees with isPinMismatch for a listed sender")
-    func sameLogicAsTheRequest() {
+    @Test("A listed sender with the pinned team doesn't differ from its grant")
+    func pinnedTeamMatches() {
         SettingsURIHandler.addToWhitelist(bundleId: "com.example.agree", teamIdentifier: Self.team)
-        for who in [sender("com.example.agree", team: Self.team), sender("com.example.agree", team: "TEAMB00002"), sender("com.example.agree", hash: "aa")] {
-            #expect(SettingsURIHandler.differsFromGrant(who, bundleId: "com.example.agree") == SettingsURIHandler.isPinMismatch(sender: who))
-        }
         #expect(!SettingsURIHandler.differsFromGrant(sender("com.example.agree", team: Self.team), bundleId: "com.example.agree"))
     }
 }

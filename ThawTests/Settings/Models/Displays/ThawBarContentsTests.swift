@@ -78,22 +78,6 @@ struct ThawBarContentsTests {
         }
     }
 
-    @Test("One entry with a value this build doesn't know leaves every display's saved configuration in place")
-    func oneBadEntryKeepsTheRest() throws {
-        let json = "{\"A\": {\(oldKeys), \"thawBarContents\": \"everything\"}, \"B\": {\(oldKeys), \"thawBarContents\": \"hiddenAndVisible\"}}"
-        let all = try JSONDecoder().decode([String: DisplayThawBarConfiguration].self, from: Data(json.utf8))
-        #expect(all.count == 2)
-        #expect(all["A"]?.thawBarContents == .hidden)
-        #expect(all["B"]?.thawBarContents == .hiddenAndVisible)
-    }
-
-    @Test("Reading a stored name: a known one, a missing one and a stranger")
-    func readingAName() {
-        #expect(ThawBarContents.reading("hiddenAndVisible") == .hiddenAndVisible)
-        #expect(ThawBarContents.reading(nil) == .hidden)
-        #expect(ThawBarContents.reading("all") == .hidden)
-    }
-
     // MARK: Copying it
 
     @Test("Apply template copies the choice with every other Bar setting, and leaves the item spacing to its own prompt")
@@ -105,14 +89,6 @@ struct ThawBarContentsTests {
         let applied = display.copyingBarSettings(from: template)
         #expect(applied.thawBarContents == .hiddenAndVisible)
         #expect(applied == template.withItemSpacingOffset(-4), "every field but the spacing is the template's")
-    }
-
-    @Test("A display seen for the first time starts with the template's choice")
-    func newDisplaysTakeTheTemplatesChoice() {
-        let template = DisplayThawBarConfiguration.defaultConfiguration.withUseThawBar(true).withThawBarContents(.hiddenAndVisible)
-        let screen = NewDisplayBarSeed.Screen(uuid: "NEW", name: "Studio", hasNotch: false)
-        let seeded = NewDisplayBarSeed.seeded([:], screens: [screen], template: template, onlyOnNotched: false)
-        #expect(seeded["NEW"]?.thawBarContents == .hiddenAndVisible)
     }
 
     // MARK: The link

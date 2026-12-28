@@ -12,7 +12,6 @@ import Testing
 import ThawUI
 
 /// A profile whose arrangement is already in place changes only settings, so it needs no layout engine (PRF-019).
-/// ProfileManagerApplyTests.applyRestoresSnapshot keeps main's arrangement fixture, which the preflight refuses.
 @MainActor
 @Suite("Profile apply: settings only", .serialized, .scratchDefaults, .barReadable)
 struct ProfileSettingsOnlyApplyTests {
@@ -23,11 +22,7 @@ struct ProfileSettingsOnlyApplyTests {
         let tmp = try ProfileTestDirectory.make(seeding: [])
         defer { try? FileManager.default.removeItem(at: tmp) }
         let manager = ProfileManager(profilesDirectory: tmp)
-        let appState = AppState()
-        let offset = (DisplaySettingsManager.currentSystemSpacing() ?? 16) - 16
-        try #require(appState.spacingManager.isOnDisk(offset: offset), "spacing and padding on disk differ, so an apply would rewrite them")
-        appState.spacingManager.offset = offset
-        appState.spacingManager.spacingApplyMode = .writeOnly
+        let appState = try ProfileManagerApplyTests.makeAppState()
         let actions = HotkeyAction.settingsActions
         try #require(actions.count >= 2)
 

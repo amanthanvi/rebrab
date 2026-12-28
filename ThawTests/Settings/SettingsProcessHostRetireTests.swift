@@ -5,7 +5,6 @@
 //  Copyright (C) 2026 Rebrab contributors
 //  Licensed under the GNU GPLv3
 
-import Darwin
 import Foundation
 import Testing
 @testable import Thaw
@@ -56,17 +55,6 @@ struct SettingsProcessHostRetireTests {
         )
     }
 
-    /// Closes the child's read end, so the host's next write fails. It stays in the same main-actor turn, so a queued
-    /// status can't write to the broken pipe before the test does.
-    private func breakWrites(_ endpoint: SettingsLinkEndpoint) throws {
-        endpoint.stopReading(closeInput: true)
-        let deadline = ContinuousClock.now + .seconds(5)
-        while !endpoint.isInputClosed, ContinuousClock.now < deadline {
-            Darwin.usleep(1000)
-        }
-        try #require(endpoint.isInputClosed)
-    }
-
     @Test("A failed write retires the link once, and a quit the process had already sent is still read")
     func failedWriteRetiresOnce() async throws {
         let child = FakeSettingsChild()
@@ -74,7 +62,7 @@ struct SettingsProcessHostRetireTests {
         let host = host(child: child, counts: counts)
         #expect(host.show(pane: "About", simpleMode: false))
         let launched = try #require(child.launches.first)
-        try breakWrites(launched.end)
+        try await closeChildInput(launched.end)
         try #require(host.link?.acceptsRequests == true)
 
         #expect(host.send(status: "test.status", payload: Data("1".utf8)) == .closed)

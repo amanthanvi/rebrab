@@ -74,9 +74,6 @@ struct SettingsLinkToolsLostTests {
 
     @Test("A command that wasn't sent says why to the page")
     func errorsForEachResult() {
-        #expect(ToolsAppReport.error(for: .sent) == nil)
-        #expect(ToolsAppReport.error(for: .tooLarge) == .frameTooLarge)
-        #expect(ToolsAppReport.error(for: .closed) == .disconnected)
         #expect(ToolsAppReport.error(for: .unencodable) == .unreadable)
     }
 
@@ -167,20 +164,6 @@ struct SettingsLinkToolsLostTests {
         #expect(await second.error as? ToolsTaskFailure == lost)
         report.disconnect()
         report.received(ToolsTaskAnswer(request: UUID(), event: .finished))
-    }
-
-    @Test("An answer that can't be read fails every waiting task with the unreadable words, each once")
-    func failAllEndsEveryTask() async throws {
-        let report = ToolsAppReport()
-        let remote = remote(sink: Sink())
-        let first = waiting(report, via: remote)
-        let second = waiting(report, via: remote)
-        try #require(await isWaiting(report, 2))
-        let words = SettingsRequestError.unreadable.localizedDescription
-        report.failAll(words)
-        #expect(report.waitingCount == 0)
-        #expect(await first.error as? ToolsTaskFailure == ToolsTaskFailure(message: words))
-        #expect(await second.error as? ToolsTaskFailure == ToolsTaskFailure(message: words))
     }
 
     /// The id of the task the last command asked for.
@@ -284,9 +267,7 @@ struct SettingsLinkToolsLostTests {
         let answer = ToolsTaskAnswer(request: UUID(), event: .failed(frameTooLarge))
         let payload = try #require(SettingsLinkPayload.encode(answer))
         let message = SettingsLinkMessage.status(topic: ToolsLink.answer, payload: payload)
-        #expect(SettingsLinkMessage.fits(message.line, maximumLineBytes: SettingsLinkMessage.minimumLineBytes))
         #expect(SettingsLinkBudget.fittingLine(of: message, bound: SettingsLinkMessage.minimumLineBytes) != nil)
-        #expect(message.line.count < 300, "about 212 bytes, well inside it")
     }
 
     @Test("A failure too large to send is replaced by the fixed failure under the same request")

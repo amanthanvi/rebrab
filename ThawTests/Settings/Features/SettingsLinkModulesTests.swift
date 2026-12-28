@@ -84,7 +84,7 @@ struct SettingsLinkModulesTests {
         let stray = URL(filePath: "/Modules/stray.app")
         let newer = ModuleLaunchVerdict.needsNewerThaw(requiredAPIVersion: 3)
         let listed: [(URL, ModuleHost.Module)] = [
-            (widgets, module("widgets", state: .running(42))),
+            (widgets, ModuleHost.Module(manifest: module("widgets").manifest, verdict: .launch, state: .running(42), diskBundleChanged: true)),
             (triggers, ModuleHost.Module(manifest: module("triggers").manifest, verdict: newer, state: .refused(newer))),
             (stray, ModuleHost.Module(manifest: nil, verdict: .notAModule, state: .gaveUp)),
         ]
@@ -216,47 +216,6 @@ struct SettingsLinkModulesTests {
         try feature.statuses[ModulesLink.state]?(#require(SettingsAppFeature.modules(host: app, profiles: ProfilesFeature()).statuses[ModulesLink.state]?()))
         #expect(!host.isEnabled(.widgets))
         #expect(host.modules[widgets]?.state == .stopped)
-    }
-
-    @Test("Settings mirror preserves a running module's verified identity after corrupt or tampered disk refresh", .scratchDefaults)
-    func settingsMirrorPreservesVerifiedRunningIdentityAcrossCorruptRefresh() async throws {
-        let triggers = system.addModule("triggers")
-        let app = appHost()
-        await app.setEnabled(true, identifier: "triggers")
-        #expect(app.modules[triggers]?.state == .running(101))
-
-        // Corrupt the running bundle's disk Info.plist to nil and refresh (Amendment 5: frozen slot stays intact + diskChanged note).
-        system.infos[triggers] = nil
-        app.refresh()
-        #expect(app.modules[triggers]?.manifest?.identifier == "triggers")
-        #expect(app.modules[triggers]?.manifest?.name == "Rebrab Triggers")
-        #expect(app.modules[triggers]?.state == .running(101))
-        #expect(app.modules[triggers]?.diskBundleChanged == true)
-
-        // Settings still receives the frozen verified manifest and disk-changed notice.
-        let appFeature = SettingsAppFeature.modules(host: app, profiles: ProfilesFeature())
-        let payload = try #require(appFeature.statuses[ModulesLink.state]?())
-        let mirrored = settingsHost()
-        let childFeature = SettingsChildFeature.modules(host: mirrored, profiles: ProfilesFeature())
-        childFeature.statuses[ModulesLink.state]?(payload)
-
-        #expect(mirrored.url(ofModule: .triggers) == triggers)
-        #expect(mirrored.modules[triggers]?.manifest?.identifier == "triggers")
-        #expect(mirrored.modules[triggers]?.manifest?.name == "Rebrab Triggers")
-        #expect(mirrored.modules[triggers]?.state == .running(101))
-        #expect(mirrored.modules[triggers]?.diskBundleChanged == true)
-
-        // Disabling via Settings forwards to the app host, terminates the preserved running PID,
-        // keeps the frozen row projected while stopping (Amendment 5), and once PID 101 exits
-        // re-runs the withheld refresh projection so the corrupt bundle reflects `.notAModule` (Carbon 5).
-        let disablePayload = try #require(SettingsLinkPayload.encode(ModulesLink.Switch(identifier: "triggers", enabled: false)))
-        appFeature.commands[ModulesLink.setEnabled]?(disablePayload)
-        #expect(await settingsLinkWait { system.terminated == [101] })
-        #expect(app.modules[triggers]?.state == .stopped)
-        system.exit(101)
-        #expect(await settingsLinkWait { app.url(ofModule: "triggers") == nil })
-        #expect(app.modules[triggers]?.manifest == nil)
-        #expect(app.modules[triggers]?.verdict == .notAModule)
     }
 
     @Test("In the settings process the host asks the app, and lists, saves, starts and stops nothing itself")

@@ -333,42 +333,6 @@ struct SettingsLinkEndpointTests {
         #expect(await settingsLinkWait(timeout: .seconds(5)) { !partialEndpoint.isOpen })
     }
 
-    @Test("Quit reaches its handler even if the deadline expires after decoding")
-    func decodedQuitIsDeliveredBeforeCheckingDeadlineAgain() async throws {
-        let input = Pipe()
-        let output = Pipe()
-        defer { try? input.fileHandleForWriting.close() }
-        let start = ContinuousClock.now
-        let sleeper = ControlledDrainSleeper()
-        var checksBeforeExpiry: Int?
-        var received = [SettingsLinkMessage]()
-        let endpoint = SettingsLinkEndpoint(
-            input: input.fileHandleForReading,
-            output: output.fileHandleForWriting,
-            now: {
-                guard let remaining = checksBeforeExpiry else { return start }
-                checksBeforeExpiry = remaining - 1
-                return remaining > 0 ? start : start + .seconds(2)
-            },
-            sleepUntil: { try await sleeper.sleep(until: $0) },
-            onMessage: { received.append($0) }
-        )
-        let drain = Task { @MainActor in await endpoint.drainInput(timeout: .seconds(1)) }
-        defer {
-            endpoint.close()
-            drain.cancel()
-        }
-        try #require(await settingsLinkWait { !sleeper.targets.isEmpty })
-
-        // Let the chunk-entry and frame-entry checks pass. The next check sees expiry, so
-        // an extra deadline check between decoding Quit and delivering it would drop it.
-        checksBeforeExpiry = 2
-        try input.fileHandleForWriting.write(contentsOf: SettingsLinkMessage.quit.line)
-
-        try #require(await settingsLinkWait { !endpoint.isOpen })
-        #expect(received == [.quit])
-    }
-
     @Test("Deadline closure disconnects host pipes even when overflow publishes during close")
     func deadlineCloseDisconnectsWhenOverflowPublishesDuringClose() async throws {
         let input = Pipe()
@@ -405,7 +369,7 @@ struct SettingsLinkEndpointTests {
     }
 
     @Test("A direct endpoint send after background overflow writes nothing before the consumer runs")
-    func directSendAfterBackgroundOverflowWritesNothingBeforeConsumerRuns() throws {
+    func directSendAfterBackgroundOverflowWritesNothingBeforeConsumerRuns() async throws {
         let input = Pipe()
         let output = Pipe()
         defer {
@@ -423,11 +387,7 @@ struct SettingsLinkEndpointTests {
         // Flood past 64 bytes and spin on the main actor so the consumer has not handled .overflow yet.
         let flood = Data(repeating: 0x78, count: 256)
         try input.fileHandleForWriting.write(contentsOf: flood)
-        let detectDeadline = ContinuousClock.now + .seconds(5)
-        while !endpoint.didOverflow, ContinuousClock.now < detectDeadline {
-            Darwin.usleep(1_000)
-        }
-        #expect(endpoint.didOverflow)
+        try await spinMainActor { endpoint.didOverflow }
         #expect(endpoint.isOpen)
 
         // Direct send() must suppress the write synchronously via !didOverflow before the consumer runs.

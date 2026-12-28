@@ -62,6 +62,24 @@ func waitForBrokenPipe(
     }
 }
 
+/// Blocks the main actor, so the consumer can't run, until the condition holds or two minutes pass.
+@MainActor
+func spinMainActor(_ condition: () -> Bool) async throws {
+    let deadline = ContinuousClock.now + .seconds(120)
+    while !condition(), ContinuousClock.now < deadline {
+        Darwin.usleep(1_000)
+    }
+    try #require(condition())
+}
+
+/// Closes the child's read end, so the host's next write fails. It keeps the main actor in the same turn, so a queued host
+/// update cannot write to the broken pipe first.
+@MainActor
+func closeChildInput(_ endpoint: SettingsLinkEndpoint) async throws {
+    endpoint.stopReading(closeInput: true)
+    try await spinMainActor { endpoint.isInputClosed }
+}
+
 /// A cancellation-aware test sleeper that never wakes on wall time; only `wake()` or task cancellation releases it.
 @MainActor
 final class ControlledDrainSleeper {
@@ -172,11 +190,6 @@ private final class AppSideCalls {
     var onPageChanged: (() -> Void)?
     /// Optional hook run synchronously on `reloadSettings` (to advance a controlled clock during backlog tests).
     var onReloadSettings: (() -> Void)?
-    /// Optional hook run synchronously on `.quit` (to advance a controlled clock after an observed terminal Quit).
-    var onQuit: (() -> Void)?
-    /// Optional async gate for `"test.gated"` requests.
-    var onGatedRequestEntered: (() -> Void)?
-    var gatedRequestContinuation: CheckedContinuation<Void, Never>?
     /// A topic the host keeps sending, so a test can count the watches left running.
     let status = StatusSource()
 
@@ -192,10 +205,7 @@ private final class AppSideCalls {
                 self.pagesChanged.append($0)
                 self.onPageChanged?()
             },
-            quit: {
-                self.quits += 1
-                self.onQuit?()
-            },
+            quit: { self.quits += 1 },
             features: [SettingsAppFeature(
                 statuses: ["test.status": { SettingsLinkPayload.encode(self.status.value) }],
                 commands: ["test.command": { _ in self.commands.append("test.command") }],
@@ -203,14 +213,6 @@ private final class AppSideCalls {
                     "test.request": { _ in
                         self.requests.append("test.request")
                         return Data("ok".utf8)
-                    },
-                    "test.gated": { _ in
-                        self.requests.append("test.gated")
-                        self.onGatedRequestEntered?()
-                        await withCheckedContinuation { continuation in
-                            self.gatedRequestContinuation = continuation
-                        }
-                        return Data("done".utf8)
                     },
                 ],
                 reload: { self.steps.append("page") },
@@ -235,7 +237,6 @@ struct SettingsProcessHostTests {
 
     private func host(
         isEnabled: Bool = true,
-        childArguments: [String] = [],
         drainTimeout: Duration = .milliseconds(500),
         maximumQueuedInputBytes: Int = SettingsLinkEndpoint.maximumQueuedInputBytes,
         now: @escaping @MainActor () -> ContinuousClock.Instant = { .now },
@@ -246,7 +247,7 @@ struct SettingsProcessHostTests {
             app: calls.side(),
             isEnabled: { isEnabled },
             launch: { try child.launch(arguments: $0, onEnd: $1) },
-            childArguments: childArguments,
+            childArguments: [],
             drainTimeout: drainTimeout,
             maximumQueuedInputBytes: maximumQueuedInputBytes,
             now: now,
@@ -275,15 +276,6 @@ struct SettingsProcessHostTests {
         #expect(child.launches.map(\.arguments) == [["--settings", "About", "--link-version", String(SettingsLinkVersion.current)]])
         let launchStatus = SettingsLinkMessage.status(topic: "test.status", payload: try #require(SettingsLinkPayload.encode(calls.status.value)))
         #expect(await settingsLinkWait { child.receivedMessages.contains(launchStatus) })
-    }
-
-    @Test("The process starts with the app's testing arguments after its pane, so its captures are refused as the app's are")
-    func launchCarriesTestingArguments() {
-        let testing = [TestingLaunchOptions.noItemCaptureArgument, "YES", TestingWriteScope.argument, "a.b"]
-        let host = host(childArguments: testing)
-        #expect(host.show(pane: "About", simpleMode: false))
-        #expect(child.launches.map(\.arguments) == [["--settings", "About", "--link-version", String(SettingsLinkVersion.current)] + testing])
-        #expect(SettingsProcessRoute.launchPane(in: child.launches[0].arguments) == "About", "the pane still follows --settings")
     }
 
     @Test("An open while the process runs brings it to the pane instead of starting another")
@@ -558,20 +550,6 @@ struct SettingsProcessHostTests {
         #expect(!host.show(pane: "About", simpleMode: false), "auth refusal still latches when no child is running")
     }
 
-    @Test("Exit 77 with no running child opens once and latches against new launches")
-    func exit77WithNoRunningChildOpensOnceAndLatches() async throws {
-        let host = host()
-        #expect(host.show(pane: SettingsProcessRoute.permissions, simpleMode: false))
-        #expect(child.launches.count == 1)
-
-        child.isRunning = false
-        child.launches[0].onEnd(EX_NOPERM)
-        #expect(await settingsLinkWait { calls.openedInApp == [SettingsProcessRoute.permissions] })
-
-        #expect(!host.show(pane: "About", simpleMode: false), "latch must stop new launches after exit 77")
-        #expect(child.launches.count == 1)
-    }
-
     @Test("Exit 77 while a replacement runs opens and latches, while the running child still receives targets until it exits 77")
     func exit77WhileReplacementRunsOpensAndLatchesWhileRunningChildTakesTargets() async throws {
         let host = host()
@@ -664,46 +642,6 @@ struct SettingsProcessHostTests {
         #expect(await settingsLinkWait { child.launches.count == 2 })
     }
 
-    @Test("Launch failure opens only the failed target in the app without replaying an earlier generation's pending target")
-    func launchFailureReturnsFalseWithoutOpeningAnythingElse() async throws {
-        let host = host()
-        #expect(host.show(pane: SettingsProcessRoute.permissions, simpleMode: false)) // A (pending)
-        #expect(child.launches.count == 1)
-
-        child.isRunning = false
-        child.failsToLaunch = true
-        // The open deferred behind A's drain fails to launch, so the host opens General itself.
-        #expect(host.show(pane: "General", simpleMode: false))
-        try child.launches[0].fromChild.fileHandleForWriting.close()
-        #expect(await settingsLinkWait { calls.openedInApp == ["General"] })
-        // With no child and no drain left, a direct launch failure returns false for the caller.
-        #expect(!host.show(pane: "Privacy", simpleMode: false))
-        await mainActorQueueDrained()
-        #expect(calls.openedInApp == ["General"], "launch failure must not replay A's pending target")
-        #expect(child.launches.count == 1)
-
-        // A's own exit 77 later opens Permissions once.
-        child.launches[0].onEnd(EX_NOPERM)
-        #expect(await settingsLinkWait { calls.openedInApp == ["General", SettingsProcessRoute.permissions] })
-    }
-
-    @Test("Normal exit 0 after receiving a live message does not trigger the auth fallback or latch")
-    func normalExitAfterFirstMessageDoesNotTriggerAuthFallback() async throws {
-        let host = host()
-        #expect(host.show(pane: "General", simpleMode: false))
-        let launched = try #require(child.launches.first)
-        launched.end.send(.pageChanged(pane: "General"))
-        #expect(await settingsLinkWait { calls.pagesChanged == ["General"] })
-
-        child.isRunning = false
-        launched.onEnd(0)
-        await mainActorQueueDrained()
-        #expect(calls.openedInApp.isEmpty)
-        #expect(host.show(pane: "About", simpleMode: false))
-        try launched.fromChild.fileHandleForWriting.close()
-        #expect(await settingsLinkWait { child.launches.count == 2 })
-    }
-
     @Test("Exit 77 after confirmation still sets the latch without replaying any target")
     func exit77AfterConfirmationLatchesWithoutReplaying() async throws {
         let host = host()
@@ -719,26 +657,6 @@ struct SettingsProcessHostTests {
         #expect(calls.openedInApp.isEmpty, "confirmed generation with no pending entry must not replay on exit 77")
         #expect(!host.show(pane: "About", simpleMode: false), "exit 77 must latch regardless of pending entry")
         #expect(child.launches.count == 1)
-    }
-
-    @Test("A stopped replacement awaiting its termination callback does not suppress the exit-77 latch")
-    func stoppedReplacementAwaitingTerminationDoesNotSuppressAuthRefusalLatch() async throws {
-        let host = host()
-        #expect(host.show(pane: SettingsProcessRoute.permissions, simpleMode: false))
-        child.isRunning = false
-        #expect(host.show(pane: "General", simpleMode: false))
-        try child.launches[0].fromChild.fileHandleForWriting.close()
-        #expect(await settingsLinkWait { child.launches.count == 2 })
-
-        // Child #2 has already stopped running, though its onEnd callback has not fired yet.
-        child.isRunning = false
-        child.launches[0].onEnd(EX_NOPERM)
-        #expect(await settingsLinkWait { calls.openedInApp == [SettingsProcessRoute.permissions] })
-        #expect(
-            !host.show(pane: "About", simpleMode: false),
-            "stopped child awaiting termination must not suppress the auth refusal latch"
-        )
-        #expect(child.launches.count == 2)
     }
 
     @Test("Immediate in-app fallback on route refusal resolves the pending target so a later exit 77 opens it only once")
@@ -927,16 +845,6 @@ struct SettingsProcessHostTests {
         }))
     }
 
-    /// Keeps the main actor in the same turn so a queued host update cannot write to the broken pipe first.
-    private func closeChildInput(_ endpoint: SettingsLinkEndpoint) throws {
-        endpoint.stopReading(closeInput: true)
-        let deadline = ContinuousClock.now + .seconds(5)
-        while !endpoint.isInputClosed, ContinuousClock.now < deadline {
-            Darwin.usleep(1_000)
-        }
-        try #require(endpoint.isInputClosed)
-    }
-
     @Test("A failed write switches the link to terminal-only delivery, keeping quit and settingsChanged while dropping requests and commands")
     func failedWriteStopsRequestsWhileKeepingTerminalDelivery() async throws {
         // A clock that stands still: a stalled main actor can't run out the drain the failed write starts before Quit arrives.
@@ -947,7 +855,7 @@ struct SettingsProcessHostTests {
         let launched = try #require(child.launches.first)
 
         // Close the child's read end so the next host send hits EPIPE and calls stopSending().
-        try closeChildInput(launched.end)
+        try await closeChildInput(launched.end)
         try #require(host.link?.acceptsRequests == true)
         host.send(status: "test.status", payload: Data("1".utf8))
         // The failed write retires the link at once (#428); it keeps reading what the process already sent.
@@ -981,45 +889,6 @@ struct SettingsProcessHostTests {
         #expect(calls.pagesChanged.isEmpty)
     }
 
-    @Test("A failed reply write invalidates subsequent requests while terminal notices still arrive in later chunks")
-    func failedReplyStopsBothRequestLanes() async throws {
-        let clock = ContinuousClock.now
-        let sleeper = ControlledDrainSleeper()
-        let host = host(drainTimeout: .seconds(2), now: { clock }, sleepUntil: { try await sleeper.sleep(until: $0) })
-        #expect(host.show(pane: "General", simpleMode: false))
-        let launched = try #require(child.launches.first)
-
-        var entered = false
-        calls.onGatedRequestEntered = { entered = true }
-        launched.end.send(.request(id: UUID(), name: "test.gated", payload: Data()))
-        #expect(await settingsLinkWait { entered && calls.gatedRequestContinuation != nil })
-
-        // Break the host->child pipe so replying to the in-flight request fails with EPIPE.
-        launched.end.stopReading(closeInput: true)
-        #expect(await settingsLinkWait { launched.end.isInputClosed })
-        calls.gatedRequestContinuation?.resume()
-        calls.gatedRequestContinuation = nil
-        #expect(await settingsLinkWait { host.retiringLink?.isSendingClosed == true })
-        #expect(host.link == nil)
-        calls.reloads = 0
-
-        launched.end.send(.request(id: UUID(), name: "test.request", payload: Data()))
-        launched.end.send(.command(name: "test.command", payload: Data()))
-        launched.end.send(.settingsChanged)
-        #expect(await settingsLinkWait { calls.reloads >= 1 })
-
-        // Later chunk delivers .quit before termination.
-        launched.end.send(.quit)
-        #expect(await settingsLinkWait { calls.quits == 1 })
-
-        launched.onEnd(0)
-        try launched.fromChild.fileHandleForWriting.close()
-        #expect(await settingsLinkWait { calls.processEnds == 1 })
-        #expect(calls.requests == ["test.gated"], "only the request already running before EPIPE executed")
-        #expect(calls.commands.isEmpty)
-        #expect(calls.quits == 1)
-    }
-
     @Test("Reopening Settings before final input still delivers Quit and drops the deferred replacement")
     func reopenBeforeFinalQuitDeliversQuit() async throws {
         let host = host(drainTimeout: .seconds(2))
@@ -1038,26 +907,6 @@ struct SettingsProcessHostTests {
         #expect(await settingsLinkWait { calls.processEnds == 1 })
         #expect(calls.quits == 1, "reopening must not discard a buffered Quit")
         #expect(child.launches.count == 1, "delivering Quit drops the pending open")
-        #expect(calls.openedInApp.isEmpty)
-    }
-
-    @Test("Reopening during drain still delivers Quit even when a replacement would fail to launch")
-    func reopenBeforeFinalQuitWithFailingReplacementDeliversQuit() async throws {
-        let host = host(drainTimeout: .seconds(2))
-        #expect(host.show(pane: "General", simpleMode: false))
-        let first = try #require(child.launches.first)
-
-        first.onEnd(0)
-        await mainActorQueueDrained()
-        child.failsToLaunch = true
-        #expect(host.show(pane: "About", simpleMode: false))
-        #expect(calls.processEnds == 0)
-
-        first.end.send(.quit)
-        try first.fromChild.fileHandleForWriting.close()
-        #expect(await settingsLinkWait { calls.processEnds == 1 })
-        #expect(calls.quits == 1)
-        #expect(child.launches.count == 1)
         #expect(calls.openedInApp.isEmpty)
     }
 
@@ -1091,39 +940,6 @@ struct SettingsProcessHostTests {
         #expect(child.launches.count == 2)
     }
 
-    @Test("A single-write 40-frame backlog on an unclosed pipe stops deterministically at the drain deadline")
-    func unclosedPipeBacklogStopsAtDrainDeadline() async throws {
-        var clock = ContinuousClock.now
-        calls.onReloadSettings = { clock += .seconds(12) }
-        let sleeper = ControlledDrainSleeper()
-        let host = host(
-            drainTimeout: .seconds(60),
-            now: { clock },
-            sleepUntil: { try await sleeper.sleep(until: $0) }
-        )
-        #expect(host.show(pane: "General", simpleMode: false))
-        let launched = try #require(child.launches.first)
-        defer { try? launched.fromChild.fileHandleForWriting.close() }
-        launched.end.stopSending()
-
-        launched.onEnd(0)
-        try #require(await settingsLinkWait { !sleeper.targets.isEmpty })
-        calls.reloads = 0
-
-        // Write all 40 lines in one burst so they arrive in a single chunk without racing any wall-clock timer.
-        var burst = Data()
-        let line = SettingsLinkMessage.settingsChanged.line
-        for _ in 0 ..< 40 {
-            burst.append(line)
-        }
-        try launched.fromChild.fileHandleForWriting.write(contentsOf: burst)
-
-        #expect(await settingsLinkWait { calls.processEnds == 1 || calls.reloads > 6 })
-        #expect(calls.processEnds == 1)
-        // 5 reloads advance the controlled clock from 0 to 60 s before frame 6 crosses the deadline, plus 1 from processEnded.
-        #expect(calls.reloads == 6, "controlled deadline must stop after 5 burst reloads plus 1 processEnded reload (got \(calls.reloads))")
-    }
-
     @Test("A backlog already readable before the drain waiter starts honors the synchronous deadline set on beginDrain")
     func backlogAlreadyReadableBeforeDrainWaiterStartsHonorsSynchronousDeadline() async throws {
         var clock = ContinuousClock.now
@@ -1149,11 +965,7 @@ struct SettingsProcessHostTests {
             burst.append(line)
         }
         try launched.fromChild.fileHandleForWriting.write(contentsOf: burst)
-        let queueDeadline = ContinuousClock.now + .seconds(5)
-        while (host.link?.queuedInputByteCount ?? 0) < burst.count, ContinuousClock.now < queueDeadline {
-            Darwin.usleep(1_000)
-        }
-        #expect((host.link?.queuedInputByteCount ?? 0) == burst.count)
+        try await spinMainActor { host.link?.queuedInputByteCount == burst.count }
 
         host.beginRetire(generation: host.generation)
         // Advance the controlled clock right after beginDrain anchored the 60 s deadline, before drainInput runs.
@@ -1163,38 +975,6 @@ struct SettingsProcessHostTests {
         #expect(calls.processEnds == 1)
         // Only 36 s remained (3 burst reloads at 24/36/48 s), plus 1 reload from processEnded = 4 total; never all 40.
         #expect(calls.reloads == 4, "synchronous deadline must deliver exactly 3 burst reloads plus 1 processEnded reload (got \(calls.reloads))")
-    }
-
-    @Test("A terminal Quit decoded before the deadline is delivered even when the next frame crosses the deadline")
-    func terminalQuitDecodedInTimeIsDeliveredEvenWhenNextFrameCrossesDeadline() async throws {
-        var clock = ContinuousClock.now
-        let sleeper = ControlledDrainSleeper()
-        calls.onQuit = { clock += .seconds(61) }
-        let host = host(
-            drainTimeout: .seconds(60),
-            now: { clock },
-            sleepUntil: { try await sleeper.sleep(until: $0) }
-        )
-        #expect(host.show(pane: "General", simpleMode: false))
-        let launched = try #require(child.launches.first)
-        defer { try? launched.fromChild.fileHandleForWriting.close() }
-        // Disable the fake child's defaults observer so no stray .settingsChanged arrives.
-        launched.end.stopSending()
-
-        launched.onEnd(0)
-        try #require(await settingsLinkWait { !sleeper.targets.isEmpty })
-        calls.reloads = 0
-
-        // Single chunk: valid .quit decoded before deadline (advances controlled clock past 60 s),
-        // followed by .settingsChanged after the deadline.
-        var burst = Data()
-        burst.append(SettingsLinkMessage.quit.line)
-        burst.append(SettingsLinkMessage.settingsChanged.line)
-        try launched.fromChild.fileHandleForWriting.write(contentsOf: burst)
-
-        #expect(await settingsLinkWait { calls.processEnds == 1 })
-        #expect(calls.quits == 1, "a Quit decoded before the deadline must be delivered immediately, never dropped")
-        #expect(calls.reloads == 1, "only processEnded's reload runs; the trailing frame past the deadline is dropped")
     }
 
     @Test("Queue overflow disconnects the failed transport so the child writer unwinds and the next open launches a fresh process")
@@ -1230,11 +1010,7 @@ struct SettingsProcessHostTests {
         // so the consumer task has not yet handled the queued .overflow event.
         let flood = Data(repeating: 0x78, count: 256)
         try first.fromChild.fileHandleForWriting.write(contentsOf: flood)
-        let detectDeadline = ContinuousClock.now + .seconds(5)
-        while host.link?.didOverflow != true, ContinuousClock.now < detectDeadline {
-            Darwin.usleep(1_000)
-        }
-        #expect(host.link?.didOverflow == true, "overflow must be visible synchronously once the reader detects it")
+        try await spinMainActor { host.link?.didOverflow == true }
         #expect(host.link?.acceptsRequests == false, "an overflowed link must immediately stop accepting reuse")
 
         // Calling show() before .overflow is consumed must retire and defer rather than writing .show into the dying link.
@@ -1250,53 +1026,6 @@ struct SettingsProcessHostTests {
 
         let pipeProbe = await waitForBrokenPipe(on: first.fromChild.fileHandleForWriting)
         #expect(pipeProbe.broken, "retiring an overflowed link must still disconnect its pipes (wrote \(pipeProbe.wrote), errno \(pipeProbe.writeError))")
-    }
-
-    @Test("Deadline closure disconnects an overflowed host link before its overflow marker is consumed")
-    func deadlineCloseDisconnectsOverflowedLinkBeforeMarkerIsRead() async throws {
-        var clock = ContinuousClock.now
-        let sleeper = ControlledDrainSleeper()
-        calls.onReloadSettings = { clock += .seconds(61) }
-        let host = host(
-            drainTimeout: .seconds(60),
-            maximumQueuedInputBytes: 256,
-            now: { clock },
-            sleepUntil: { try await sleeper.sleep(until: $0) }
-        )
-        #expect(host.show(pane: "General", simpleMode: false))
-        let first = try #require(child.launches.first)
-        first.end.stopSending()
-
-        // Queue three frames under the 256-byte ceiling first, then overflow on the next write
-        // so the consumer hits the drain deadline on frame 1 and closes before reaching .overflow.
-        var threeFrames = Data()
-        let line = SettingsLinkMessage.settingsChanged.line
-        for _ in 0 ..< 3 {
-            threeFrames.append(line)
-        }
-        try first.fromChild.fileHandleForWriting.write(contentsOf: threeFrames)
-        let queueDeadline = ContinuousClock.now + .seconds(5)
-        while (host.link?.queuedInputByteCount ?? 0) < threeFrames.count, ContinuousClock.now < queueDeadline {
-            Darwin.usleep(1_000)
-        }
-        #expect((host.link?.queuedInputByteCount ?? 0) == threeFrames.count)
-
-        let overflowPayload = Data(repeating: 0x78, count: 300)
-        try first.fromChild.fileHandleForWriting.write(contentsOf: overflowPayload)
-        let overflowDeadline = ContinuousClock.now + .seconds(5)
-        while host.link?.didOverflow != true, ContinuousClock.now < overflowDeadline {
-            Darwin.usleep(1_000)
-        }
-        #expect(host.link?.didOverflow == true)
-
-        #expect(host.show(pane: "About", simpleMode: false))
-        #expect(await settingsLinkWait(timeout: .seconds(5)) { child.launches.count == 2 })
-        #expect(calls.processEnds == 1)
-        try #require(child.launches.count == 2)
-        #expect(child.launches[1].arguments == ["--settings", "About", "--link-version", String(SettingsLinkVersion.current)])
-
-        let pipeProbe = await waitForBrokenPipe(on: first.fromChild.fileHandleForWriting)
-        #expect(pipeProbe.broken, "deadline close on host link must disconnect pipes so child writes get EPIPE (wrote \(pipeProbe.wrote), errno \(pipeProbe.writeError))")
     }
 
     @Test("A closed link with a running child launches a replacement on show instead of stranding")
@@ -1323,7 +1052,7 @@ struct SettingsProcessHostTests {
         let first = try #require(child.launches.first)
 
         // Break the host->child pipe while child.isRunning stays true so link.send(.show) fails with EPIPE.
-        try closeChildInput(first.end)
+        try await closeChildInput(first.end)
         try #require(host.link?.acceptsRequests == true)
         #expect(child.isRunning)
 

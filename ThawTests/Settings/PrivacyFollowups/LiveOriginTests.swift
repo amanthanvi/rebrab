@@ -49,28 +49,11 @@ struct LiveOriginTests {
 
     @Test("The host gives a command its origin, which stops being live once that settings process ends")
     func hostPassesTheCommandOrigin() async throws {
-        let first = Peer()
-        let replacement = Peer()
-        var peers = [first, replacement]
+        let first = PrivacyPeer()
+        let replacement = PrivacyPeer()
         var origins: [SettingsCommandOrigin] = []
-        var oldEnded: (@Sendable (Int32) -> Void)?
         let feature = SettingsAppFeature(originCommands: ["probe": { _, origin in origins.append(origin) }])
-        let host = SettingsProcessHost(
-            app: .init(
-                reloadSettings: {}, openInApp: { _ in }, pageChanged: { _ in }, quit: {},
-                features: [feature]
-            ),
-            isEnabled: { true },
-            launch: { _, onEnd in
-                let peer = peers.removeFirst()
-                if peer === first { oldEnded = onEnd }
-                peer.connect()
-                return .init(
-                    processIdentifier: -1, isRunning: { true },
-                    fromChild: peer.fromPeer.fileHandleForReading, toChild: peer.toPeer.fileHandleForWriting
-                )
-            }
-        )
+        let host = privacyHost(launching: [first, replacement], feature: feature)
         defer {
             first.close()
             replacement.close()
@@ -81,7 +64,7 @@ struct LiveOriginTests {
         let origin = try #require(origins.first)
         #expect(origin.isLive())
 
-        oldEnded?(0)
+        first.onEnd?(0)
         #expect(await settingsLinkWait { !host.isLinked })
         #expect(!origin.isLive())
         #expect(host.show(pane: "General", simpleMode: false))
@@ -102,26 +85,9 @@ struct LiveOriginTests {
             writes += 1
             Defaults.set(value, forKey: key)
         }))
-        let first = Peer()
-        let replacement = Peer()
-        var peers = [first, replacement]
-        var oldEnded: (@Sendable (Int32) -> Void)?
-        let host = SettingsProcessHost(
-            app: .init(
-                reloadSettings: {}, openInApp: { _ in }, pageChanged: { _ in }, quit: {},
-                features: [privacy]
-            ),
-            isEnabled: { true },
-            launch: { _, onEnd in
-                let peer = peers.removeFirst()
-                if peer === first { oldEnded = onEnd }
-                peer.connect()
-                return .init(
-                    processIdentifier: -1, isRunning: { true },
-                    fromChild: peer.fromPeer.fileHandleForReading, toChild: peer.toPeer.fileHandleForWriting
-                )
-            }
-        )
+        let first = PrivacyPeer()
+        let replacement = PrivacyPeer()
+        let host = privacyHost(launching: [first, replacement], feature: privacy)
         defer {
             first.close()
             replacement.close()
@@ -129,7 +95,7 @@ struct LiveOriginTests {
         #expect(host.show(pane: "Privacy", simpleMode: false))
         #expect(await settingsLinkWait { host.isLinked && first.end != nil })
         let retired = try #require(host.link)
-        oldEnded?(0)
+        first.onEnd?(0)
         #expect(await settingsLinkWait { !host.isLinked })
         #expect(host.show(pane: "Privacy", simpleMode: false))
         #expect(await settingsLinkWait { host.isLinked && replacement.end != nil })
@@ -148,24 +114,5 @@ struct LiveOriginTests {
         #expect(writes == 0 && Defaults.bool(forKey: .settingsURIEnabled))
         #expect(stores.grants.epoch == epoch && stores.grants.allows(held, .read))
         #expect(first.replies == 0 && replacement.replies == 0)
-    }
-}
-
-/// A stand-in settings process's end of the pipes.
-@MainActor
-private final class Peer {
-    let toPeer = Pipe()
-    let fromPeer = Pipe()
-    private(set) var end: SettingsLinkEndpoint?
-    private(set) var replies = 0
-
-    func connect() {
-        end = SettingsLinkEndpoint(input: toPeer.fileHandleForReading, output: fromPeer.fileHandleForWriting) { [weak self] message in
-            if case .reply = message { self?.replies += 1 }
-        }
-    }
-
-    func close() {
-        end?.close()
     }
 }

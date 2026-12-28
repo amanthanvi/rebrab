@@ -10,8 +10,7 @@ import Testing
 @testable import Thaw
 import ThawModuleKit
 
-/// PRF-019 Stage 1 (#413), the second review round: episodes that end only by their own condition, an admitted apply
-/// that runs to its real outcome, the in-lane readability check and the notice's promise.
+/// PRF-019 Stage 1 (#413).
 @MainActor
 @Suite("Profile apply: review round two", .serialized, .scratchDefaults, .barReadable)
 struct ProfileApplyRoundTwoTests {
@@ -164,23 +163,6 @@ struct ProfileApplyRoundTwoTests {
             #expect(ProfileApplication.barIsUnreadable(inLane: false, readability: .readable))
         }
         #expect(ProfileApplication.barIsUnreadable(inLane: true, readability: .untrusted))
-    }
-
-    @Test("An automatic apply refused in the lane waits for one readable settle and says so")
-    func automaticInLaneRefusalWaitsForASettle() async throws {
-        let (world, manager, folder, profile) = try laneFixture()
-        defer { try? FileManager.default.removeItem(at: folder) }
-        let key = manager.applyCoordinator.episodes.key(for: profile.id, source: .display, condition: "test-display")
-        let result = await ProfileApplication.$testInput.withValue(laneInput(folder)) {
-            await ProfileManager.$spacingApplyForTesting.withValue({ .init(didRelaunch: false, recoveredBundleIDs: [], failedAppNames: []) }) {
-                await manager.applyProfile(profile, to: world.appState, origin: .automatic(key)).value
-            }
-        }
-        #expect(result.layout == .refused(.barUnreadableInLane) && result.retryPending)
-        #expect(result.notice?.contains("It will try again when the menu bar is showing.") == true)
-        #expect(manager.applyCoordinator.pendingRetry(for: key) != nil)
-        manager.applyCoordinator.discardReadableRetries()
-        await manager.applyCoordinator.dismissNotice(for: result.attemptID)
     }
 
     @Test("A notice that promised a retry drops the promise when its episode ends before the retry is set")

@@ -23,7 +23,7 @@ struct SettingsLinkReaderTests {
         state.closed = true
         state.overflowed = true
         do {
-            let admission = admit(&state, Data(repeating: 1, count: 4), cap: 1)
+            let admission = state.admit(Data(repeating: 1, count: 4), cap: 1)
             #expect(admission == .dropped)
         }
         #expect(state.pending.isEmpty)
@@ -35,15 +35,15 @@ struct SettingsLinkReaderTests {
     func overflowKeepsBufferedBytes() {
         var state = State()
         do {
-            let admission = admit(&state, Data(repeating: 1, count: 6), cap: 8)
+            let admission = state.admit(Data(repeating: 1, count: 6), cap: 8)
             #expect(admission == .admitted)
         }
         do {
-            let admission = admit(&state, Data(repeating: 1, count: 2), cap: 8)
+            let admission = state.admit(Data(repeating: 1, count: 2), cap: 8)
             #expect(admission == .admitted, "exactly the cap fits")
         }
         do {
-            let admission = admit(&state, Data(repeating: 2, count: 1), cap: 8)
+            let admission = state.admit(Data(repeating: 2, count: 1), cap: 8)
             #expect(admission == .overflow)
         }
         #expect(state.pending == Data(repeating: 1, count: 8))
@@ -55,14 +55,14 @@ struct SettingsLinkReaderTests {
     @Test("The overflow latch survives the consumer's take, so a later read that would fit still overflows")
     func overflowLatchIsSticky() {
         var state = State()
-        _ = admit(&state, Data(repeating: 1, count: 9), cap: 8)
+        _ = state.admit(Data(repeating: 1, count: 9), cap: 8)
         let taken = state.take()
         #expect(taken.batch.isEmpty)
         #expect(taken.terminal == .overflow)
         #expect(state.pending.isEmpty && state.terminal == .none)
         #expect(state.overflowed)
         do {
-            let admission = admit(&state, Data([1]), cap: 8)
+            let admission = state.admit(Data([1]), cap: 8)
             #expect(admission == .overflow)
         }
         #expect(state.pending.isEmpty)
@@ -72,14 +72,14 @@ struct SettingsLinkReaderTests {
     func takeTakesEverything() {
         var state = State()
         do {
-            let admission = admit(&state, Data([1, 2]), cap: 8)
+            let admission = state.admit(Data([1, 2]), cap: 8)
             #expect(admission == .admitted)
         }
         do {
-            let admission = admit(&state, Data([3]), cap: 8)
+            let admission = state.admit(Data([3]), cap: 8)
             #expect(admission == .admitted)
         }
-        let eofAdmitted = admitEOF(&state)
+        let eofAdmitted = state.admitEOF()
         #expect(eofAdmitted)
         let taken = state.take()
         #expect(taken.batch == Data([1, 2, 3]))
@@ -90,15 +90,15 @@ struct SettingsLinkReaderTests {
     @Test("End of file is recorded unless the reader was closed or had overflowed")
     func eofIsRecordedOnlyWhenLive() {
         var live = State()
-        let liveAdmitted = admitEOF(&live)
+        let liveAdmitted = live.admitEOF()
         #expect(liveAdmitted && live.terminal == .eof)
         var closed = State()
         closed.closed = true
-        let closedAdmitted = admitEOF(&closed)
+        let closedAdmitted = closed.admitEOF()
         #expect(!closedAdmitted && closed.terminal == .none)
         var overflowed = State()
-        _ = admit(&overflowed, Data([1, 2]), cap: 1)
-        let overflowedAdmitted = admitEOF(&overflowed)
+        _ = overflowed.admit(Data([1, 2]), cap: 1)
+        let overflowedAdmitted = overflowed.admitEOF()
         #expect(!overflowedAdmitted && overflowed.terminal == .overflow)
     }
 
@@ -112,7 +112,7 @@ struct SettingsLinkReaderTests {
         while offset < line.count {
             let end = min(offset + 128, line.count)
             do {
-                let admission = admit(&state, line[offset ..< end], cap: SettingsLinkEndpoint.maximumQueuedInputBytes)
+                let admission = state.admit(line[offset ..< end], cap: SettingsLinkEndpoint.maximumQueuedInputBytes)
                 #expect(admission == .admitted)
             }
             offset = end
@@ -387,25 +387,5 @@ struct SettingsLinkReaderTests {
         #expect(await settingsLinkWait(timeout: .seconds(5)) { closes == 1 })
         #expect(reads == readsBefore, "a wake with nothing but a terminal checks no deadline")
         #expect(!endpoint.isOpen)
-    }
-
-    // MARK: Helpers
-
-    // A mutating call can't sit inside #expect's closure.
-    private func admit(_ state: inout State, _ data: Data, cap: Int) -> SettingsLinkEndpoint.Admission {
-        state.admit(data, cap: cap)
-    }
-
-    private func admitEOF(_ state: inout State) -> Bool {
-        state.admitEOF()
-    }
-
-    /// Blocks the main actor, so the consumer can't run, until the condition holds or two minutes pass.
-    private func spinMainActor(_ condition: () -> Bool) async throws {
-        let deadline = ContinuousClock.now + .seconds(120)
-        while !condition(), ContinuousClock.now < deadline {
-            Darwin.usleep(1_000)
-        }
-        try #require(condition())
     }
 }

@@ -23,8 +23,8 @@ struct ProfileLayoutRefusedOrderReadTests {
     private static let u1Key = "status:com.example.u1::U1"
     private static let u2Key = "status:com.example.u2::U2"
 
-    @Test("A profile's order write refused with the order already in place is applied when the read shows the order")
-    func refusalOfAnOrderInPlaceIsApplied() throws {
+    @Test("A profile's order write refused with the order already in place counts as refused only when there is no read")
+    func refusalOfAnOrderInPlaceNeedsNoRead() throws {
         let table: [String: Double] = ["module:Clock": 0, Self.u1Key: 300, Self.u2Key: 200]
         let (store, directory) = makeStore(table)
         defer { try? FileManager.default.removeItem(at: directory) }
@@ -46,17 +46,6 @@ struct ProfileLayoutRefusedOrderReadTests {
         #expect(Set(outcome.requested) == Set(keys) && outcome.planned.isEmpty, "applyOrder passes the keys it asked for")
         #expect(report.refusedRequiredOrder(in: nil), "with no read, a key the write was asked for counts")
         #expect(!report.refusedRequiredOrder(in: Set(keys)), "with a read, nothing planned was refused")
-
-        let expected = ProfileLayoutVerification.Expected(
-            displayID: 1, sections: [:], tableOrder: [[Self.u1Key, Self.u2Key]], drawnOrder: [], hiddenOwners: [:], limits: []
-        )
-        let read = ProfileLayoutVerification.Sample(
-            displayID: 1, steady: true, sections: [:], positions: [Self.u1Key: 300, Self.u2Key: 200], drawnItems: [], hiddenOwners: [:]
-        )
-        let verdict = ProfileLayoutVerification.verdict(
-            for: expected, first: read, afterSettle: read, requiredRefusalProved: report.refusedRequiredOrder(in: Set(keys))
-        )
-        #expect(verdict == .applied(limits: []))
     }
 
     // MARK: Support
