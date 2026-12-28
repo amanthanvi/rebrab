@@ -165,6 +165,8 @@ struct ClipboardIO {
     var pasteKey: @MainActor () -> CGKeyCode?
     var send: @MainActor (PasteTarget, CGKeyCode) -> Bool
     var wait: @MainActor () async -> Void
+    /// Reads the text in a stored picture. It blocks its caller until Vision is done.
+    var recognize: @Sendable (Data, ClipboardGate.Permit) throws -> String = { try ClipboardImage.recognize($0, permit: $1) }
 
     static func system() -> Self {
         let worker = ClipboardWorker()
