@@ -13,11 +13,10 @@ import MenuBarModel
 import Testing
 @testable import Thaw
 
-/// Live Accessibility enforcement across Standard hiding, Per-app hiding, order writes,
-/// restore, agent restart, and regain leftover replay (wringer 01#6, RC8, Opus R16).
 @MainActor
 @Suite("Accessibility revocation across mechanism boundaries", .serialized, .scratchDefaults)
 struct AccessibilityRevocationTests {
+    private let suites = ScratchSuites(prefix: "AccessibilityRevocationTests")
     private static let tableContainer = PreferenceContainer.menuBar(home: "/nonexistent")
     private static let trackedContainer = PreferenceContainer.controlCenter(home: "/nonexistent")
 
@@ -80,9 +79,7 @@ struct AccessibilityRevocationTests {
             trusted.set(false)
         }
         let control = makeController(directory: directory, preferences: preferences)
-        let modeSuite = ScratchDefaults.name("ax-revoke-perapp")
-        defer { ScratchDefaults.remove(modeSuite) }
-        let modeDefaults = try #require(UserDefaults(suiteName: modeSuite))
+        let modeDefaults = suites.store()
         modeDefaults.set(HidingBackendMode.perApp.rawValue, forKey: MenuBarMechanism.modeDefaultsKey)
         let mechanism = MenuBarMechanism(testing: control, modeDefaults: modeDefaults, isAccessibilityTrusted: { trusted.get() })
 
@@ -159,41 +156,6 @@ struct AccessibilityRevocationTests {
         #expect(try !control.journal.load().table.isEmpty, "order journal must be preserved for later trusted restore")
     }
 
-    @Test("Trusted regain replays leftover Per-app hides even in Standard mode")
-    func trustedRegainReplaysLeftoverPerAppHidesInStandardMode() async throws {
-        let directory = makeTempDirectory("regain-leftover")
-        defer { try? FileManager.default.removeItem(at: directory) }
-        let trusted = AtomicTrustBox(false)
-        let list = TrackedApplications(pairs: [trackedPair("com.example.a", allowed: true)])
-        let preferences = InMemoryPreferences([
-            Self.trackedContainer: [TrackedApplications.preferenceKey: try list.plist()],
-        ])
-        let control = makeController(directory: directory, preferences: preferences)
-        _ = try control.allowance.setAllowed(false, bundleID: "com.example.a")
-
-        let modeSuite = ScratchDefaults.name("ax-revoke-regain")
-        defer { ScratchDefaults.remove(modeSuite) }
-        let modeDefaults = try #require(UserDefaults(suiteName: modeSuite))
-        modeDefaults.set(HidingBackendMode.standard.rawValue, forKey: MenuBarMechanism.modeDefaultsKey)
-        let mechanism = MenuBarMechanism(testing: control, modeDefaults: modeDefaults, isAccessibilityTrusted: { trusted.get() })
-
-        // Launch-time replay skipped while untrusted sets pendingLeftoverPerAppReplay.
-        let skippedReason = await mechanism.replayLeftoverPerAppHides(keeping: [])
-        #expect(skippedReason == MenuBarMechanism.accessibilityMissingReason)
-        #expect(mechanism.pendingLeftoverPerAppReplay)
-        #expect(try control.allowance.read().isAllowed(bundleID: "com.example.a") == false)
-
-        // Regaining trust runs the leftover replay through AppState.handleAccessibilityRegained even in Standard mode.
-        trusted.set(true)
-        let appState = AppState()
-        let replayTask = appState.handleAccessibilityRegained(mechanism: mechanism, runRegainCheck: false)
-        await replayTask?.value
-
-        #expect(!mechanism.pendingLeftoverPerAppReplay)
-        #expect(try control.allowance.read().isAllowed(bundleID: "com.example.a") == true)
-        #expect(try control.journal.load().tracked.isEmpty)
-    }
-
     @Test("unavailableReason and menuBarAgentRestarted stay live-trust gated (RC8)")
     func unavailableReasonAndAgentRestartEnforceLiveTrust() async throws {
         let directory = makeTempDirectory("restart-untrusted")
@@ -210,9 +172,7 @@ struct AccessibilityRevocationTests {
         #expect(assessment.activations == 1)
 
         let control = makeController(directory: directory, preferences: InMemoryPreferences([:]))
-        let modeSuite = ScratchDefaults.name("ax-revoke-restart")
-        defer { ScratchDefaults.remove(modeSuite) }
-        let modeDefaults = try #require(UserDefaults(suiteName: modeSuite))
+        let modeDefaults = suites.store()
         modeDefaults.set(HidingBackendMode.standard.rawValue, forKey: MenuBarMechanism.modeDefaultsKey)
         let mechanism = MenuBarMechanism(
             testing: control,

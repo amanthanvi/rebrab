@@ -25,10 +25,9 @@ struct ListMenuBarProfilesTests {
         let profiles = ProfileManager(profilesDirectory: directory).profiles
         let appState = AppState()
         appState.profileManager.activeProfileID = activeIndex.map { $0 < 0 ? UUID() : profiles[$0].id }
-        let previous = IntentAppState.provider
-        IntentAppState.provider = { appState }
-        defer { IntentAppState.provider = previous }
-        try await body(ProfileEntityQuery(manifestURL: directory.appendingPathComponent("profiles.json")), profiles)
+        try await withIntentAppState(appState) {
+            try await body(ProfileEntityQuery(manifestURL: directory.appendingPathComponent("profiles.json")), profiles)
+        }
     }
 
     @Test("The list keeps the manifest's order and marks the active profile, and a resolved entity says the same (T9)")
@@ -45,7 +44,6 @@ struct ListMenuBarProfilesTests {
         }
     }
 
-    /// Review of #396, finding 6: the action itself, not only the query it shares.
     @Test("The action returns the manifest's profiles in order with the active one marked (T9)")
     func performLists() async throws {
         try await withProfiles(["Work", "Home", "Travel"], activeIndex: 2) { query, profiles in
@@ -60,11 +58,9 @@ struct ListMenuBarProfilesTests {
 
     @Test("An active ID no manifest entry has marks nothing active, as list-profiles says (T9)")
     func staleActiveID() async throws {
-        try await withProfiles(["Work", "Home"], activeIndex: -1) { query, profiles in
+        try await withProfiles(["Work", "Home"], activeIndex: -1) { query, _ in
             let listed = await query.allProfiles()
             #expect(listed.map(\.isActive) == [false, false])
-            let launcher = LauncherURIPayload.ProfileList(profiles: profiles, activeProfileID: UUID())
-            #expect(launcher.activeProfileId == nil)
         }
     }
 
@@ -72,10 +68,8 @@ struct ListMenuBarProfilesTests {
     func noApp() async throws {
         let directory = try ProfileTestDirectory.make(seeding: ["Work", "Home"])
         defer { try? FileManager.default.removeItem(at: directory) }
-        let previous = IntentAppState.provider
-        IntentAppState.provider = { nil }
-        defer { IntentAppState.provider = previous }
-        let listed = await ProfileEntityQuery(manifestURL: directory.appendingPathComponent("profiles.json")).allProfiles()
+        let query = ProfileEntityQuery(manifestURL: directory.appendingPathComponent("profiles.json"))
+        let listed = await withIntentAppState(nil) { await query.allProfiles() }
         #expect(listed.map(\.name) == ["Work", "Home"])
         let anyActive = listed.contains { $0.isActive }
         #expect(!anyActive)

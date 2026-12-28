@@ -48,12 +48,12 @@ enum SwitchFixtures {
     }
 }
 
-/// PR #33 council round 1, items 6, 8, 9 and 14: what counts as switched off by Rebrab, the recovery screen
-/// over Rebrab's journal, the switch reads and their watch, and the checklist.
+/// What counts as switched off by Rebrab, the recovery screen over Rebrab's journal, the switch reads and their watch,
+/// and the checklist.
 @MainActor
 @Suite(.serialized)
 struct SwitchStateTests {
-    // MARK: What counts as Rebrab's (item 6)
+    // MARK: What counts as Rebrab's
 
     @Test("Only Rebrab's own hides count: a Present's reveal, an entry that started off and one without writes don't")
     func readingCountsOnlyValidHides() throws {
@@ -84,7 +84,7 @@ struct SwitchStateTests {
         #expect(reading.allowed["com.example.b"] == nil, "an app not named can't be told")
     }
 
-    // MARK: Reads through the mechanism (item 8)
+    // MARK: Reads through the mechanism
 
     @Test("A read uses the mechanism's cached record, which a journal change refreshes")
     func liveReadUsesTheCachedRecord() throws {
@@ -147,7 +147,7 @@ struct SwitchStateTests {
         #expect(MenuBarAllowState.live(mechanism: mechanism) == nil)
     }
 
-    // MARK: The switch watch (item 14)
+    // MARK: The switch watch
 
     /// Answers in turn, then keeps giving the last one.
     @MainActor
@@ -191,7 +191,7 @@ struct SwitchStateTests {
         #expect(seen == [[], ["Alpha"]])
     }
 
-    // MARK: Recovery over the journal (item 6)
+    // MARK: Recovery over the journal
 
     private func environment(_ mechanism: MenuBarMechanism) -> NativeVisibilityRecoveryModel.Environment {
         NativeVisibilityRecoveryModel.rebrabEnvironment(
@@ -325,7 +325,7 @@ struct SwitchStateTests {
         #expect(!NativeVisibilityRecoveryLaunch.isUnreadableRecord(CocoaError(.fileReadCorruptFile)))
     }
 
-    // MARK: The checklist (item 9)
+    // MARK: The checklist
 
     private func app(_ bundleID: String, path: String, hasItems: Bool = true, updated: Bool = true) -> MacOSChecklist.App {
         let launched = Date(timeIntervalSince1970: 1000)

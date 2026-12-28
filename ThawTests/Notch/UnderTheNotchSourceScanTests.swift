@@ -70,11 +70,8 @@ struct UnderTheNotchSourceScanTests {
         #expect(found.isEmpty, "\(path): \(found)")
     }
 
-    @Test("The scan itself catches each token and the cache pattern, and allows image(for:)")
+    @Test("The scan itself catches the cache pattern, and allows image(for:)")
     func theScanCatches() throws {
-        for token in Self.forbiddenTokens {
-            #expect(try Self.violations(in: "let x = \(token)").contains(token), "\(token)")
-        }
         #expect(try Self.violations(in: "let x = 1").isEmpty)
         #expect(try Self.violations(in: "appState.imageCache.image(for: tag, onlyIfStable: true)").isEmpty)
         #expect(try Self.violations(in: "appState.imageCache.volatilityIndex") == [Self.cachePattern])

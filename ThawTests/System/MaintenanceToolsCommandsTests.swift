@@ -112,46 +112,36 @@ struct MaintenanceToolsCommandsTests {
             defaults.set(Data([1]), forKey: key)
         }
 
-        let environment = MaintenanceTools.PermissionResetEnvironment(
-            session: session,
-            mechanism: mechanism,
-            bundleIdentifier: "com.amanthanvi.rebrab.dev",
-            drainRepairLane: {
-                #expect(mechanism.hasStandDown(.resettingPermissions), "stand-down must happen before draining")
-                #expect(session.activeExclusiveOperation == .resettingPermissions)
-                steps.append("drain")
-                return try await repairs.drainAndHoldForExclusiveMaintenance()
-            },
-            releaseRepairLane: { repairs.leave($0) },
-            isMoveInFlight: {
-                moveChecks += 1
-                return moveChecks == 1
-            },
-            isCoexistenceActiveNow: { false },
-            restorePerAppHides: { isCoexistenceActive in
-                #expect(!isCoexistenceActive())
-                steps.append("restorePerApp")
-                return .nothingToRestore
-            },
-            revokeGrants: {
-                steps.append("revokeGrants")
-                try await mechanism.revokePickedFileGrants()
-            },
-            onGrantsRevoked: { steps.append("notifyRevoked") },
-            clearLegacyDefaults: {
-                steps.append("clearLegacy")
-                MaintenanceTools.removePickedFileGrants(from: defaults)
-            },
-            loadPendingNotice: { MaintenanceTools.loadPendingPermissionResetNotice(from: defaults) },
-            savePendingNotice: { MaintenanceTools.savePendingPermissionResetNotice($0, to: defaults) },
-            logDeferredNotice: { _, _ in },
-            runTCCUtil: { args in
-                steps.append("tcc:\(args.joined(separator: ":"))")
-            },
-            hasFullDiskAccess: { false },
-            displayNameForBundleID: { $0 },
-            sleep: { _ in steps.append("waitMove") }
-        )
+        var environment = MaintenanceTools.PermissionResetEnvironment.inert(mechanism, session)
+        environment.drainRepairLane = {
+            #expect(mechanism.hasStandDown(.resettingPermissions), "stand-down must happen before draining")
+            #expect(session.activeExclusiveOperation == .resettingPermissions)
+            steps.append("drain")
+            return try await repairs.drainAndHoldForExclusiveMaintenance()
+        }
+        environment.releaseRepairLane = { repairs.leave($0) }
+        environment.isMoveInFlight = {
+            moveChecks += 1
+            return moveChecks == 1
+        }
+        environment.restorePerAppHides = { isCoexistenceActive in
+            #expect(!isCoexistenceActive())
+            steps.append("restorePerApp")
+            return .nothingToRestore
+        }
+        environment.revokeGrants = {
+            steps.append("revokeGrants")
+            try await mechanism.revokePickedFileGrants()
+        }
+        environment.onGrantsRevoked = { steps.append("notifyRevoked") }
+        environment.clearLegacyDefaults = {
+            steps.append("clearLegacy")
+            MaintenanceTools.removePickedFileGrants(from: defaults)
+        }
+        environment.loadPendingNotice = { MaintenanceTools.loadPendingPermissionResetNotice(from: defaults) }
+        environment.savePendingNotice = { MaintenanceTools.savePendingPermissionResetNotice($0, to: defaults) }
+        environment.runTCCUtil = { args in steps.append("tcc:\(args.joined(separator: ":"))") }
+        environment.sleep = { _ in steps.append("waitMove") }
 
         let message = try await MaintenanceTools.resetAppPermissions(environment: environment)
         #expect(message == "Permissions cleared. Quitting…")
@@ -229,26 +219,12 @@ struct MaintenanceToolsCommandsTests {
 
         var revoked = false
         var tccCount = 0
-        let environment = MaintenanceTools.PermissionResetEnvironment(
-            session: session,
-            mechanism: mechanism,
-            bundleIdentifier: "com.amanthanvi.rebrab.dev",
-            drainRepairLane: { try await repairs.drainAndHoldForExclusiveMaintenance() },
-            releaseRepairLane: { repairs.leave($0) },
-            isMoveInFlight: { false },
-            isCoexistenceActiveNow: { false },
-            restorePerAppHides: { _ in .nothingToRestore },
-            revokeGrants: { revoked = true },
-            onGrantsRevoked: {},
-            clearLegacyDefaults: {},
-            loadPendingNotice: { nil },
-            savePendingNotice: { _ in },
-            logDeferredNotice: { _, _ in },
-            runTCCUtil: { _ in tccCount += 1 },
-            hasFullDiskAccess: { false },
-            displayNameForBundleID: { $0 },
-            sleep: { try await Task.sleep(for: $0) }
-        )
+        var environment = MaintenanceTools.PermissionResetEnvironment.inert(mechanism, session)
+        environment.drainRepairLane = { try await repairs.drainAndHoldForExclusiveMaintenance() }
+        environment.releaseRepairLane = { repairs.leave($0) }
+        environment.revokeGrants = { revoked = true }
+        environment.runTCCUtil = { _ in tccCount += 1 }
+        environment.sleep = { try await Task.sleep(for: $0) }
 
         let resetTask = Task { @MainActor in
             try await MaintenanceTools.resetAppPermissions(environment: environment)
@@ -316,29 +292,12 @@ struct MaintenanceToolsCommandsTests {
         mechanism.onStateChange = { [unowned mechanism] in observedReasons.append(mechanism.standDownReason) }
         session.runningApplicationsForCoexistence = { [("com.surteesstudios.Bartender", "Bartender", false)] }
 
-        let env = MaintenanceTools.PermissionResetEnvironment(
-            session: session,
-            mechanism: mechanism,
-            bundleIdentifier: "com.amanthanvi.rebrab.dev",
-            drainRepairLane: { nil },
-            releaseRepairLane: { _ in },
-            isMoveInFlight: { false },
-            isCoexistenceActiveNow: { true },
-            restorePerAppHides: { isCoexistenceActive in
-                #expect(isCoexistenceActive())
-                return .blockedByCoexistence(bundleIDs: ["com.example.hidden"])
-            },
-            revokeGrants: {},
-            onGrantsRevoked: {},
-            clearLegacyDefaults: {},
-            loadPendingNotice: { nil },
-            savePendingNotice: { _ in },
-            logDeferredNotice: { _, _ in },
-            runTCCUtil: { _ in },
-            hasFullDiskAccess: { false },
-            displayNameForBundleID: { $0 },
-            sleep: { _ in }
-        )
+        var env = MaintenanceTools.PermissionResetEnvironment.inert(mechanism, session)
+        env.isCoexistenceActiveNow = { true }
+        env.restorePerAppHides = { isCoexistenceActive in
+            #expect(isCoexistenceActive())
+            return .blockedByCoexistence(bundleIDs: ["com.example.hidden"])
+        }
         await #expect(throws: MaintenanceTools.ToolError.perAppRestoreBlockedByCoexistence(["com.example.hidden"])) {
             _ = try await MaintenanceTools.resetAppPermissions(environment: env)
         }
@@ -465,31 +424,19 @@ struct MaintenanceToolsCommandsTests {
         var tccCalls = [[String]]()
         var savedNotice: PendingPermissionResetNotice?
 
-        let env = MaintenanceTools.PermissionResetEnvironment(
-            session: session,
-            mechanism: mechanism,
-            bundleIdentifier: "com.amanthanvi.rebrab.dev",
-            drainRepairLane: { nil },
-            releaseRepairLane: { _ in },
-            isMoveInFlight: { false },
-            isCoexistenceActiveNow: { false },
-            restorePerAppHides: { isCoexistenceActive in
-                try await mechanism.restorePerAppHidesForPermissionReset(
-                    isCoexistenceActive: isCoexistenceActive,
-                    hasTrackedGrantOverride: false
-                )
-            },
-            revokeGrants: { try await mechanism.revokePickedFileGrants() },
-            onGrantsRevoked: {},
-            clearLegacyDefaults: {},
-            loadPendingNotice: { savedNotice },
-            savePendingNotice: { savedNotice = $0 },
-            logDeferredNotice: { _, _ in },
-            runTCCUtil: { tccCalls.append($0) },
-            hasFullDiskAccess: { true },
-            displayNameForBundleID: { $0 == "com.example.hidden" ? "HiddenFixture" : $0 },
-            sleep: { _ in }
-        )
+        var env = MaintenanceTools.PermissionResetEnvironment.inert(mechanism, session)
+        env.restorePerAppHides = { isCoexistenceActive in
+            try await mechanism.restorePerAppHidesForPermissionReset(
+                isCoexistenceActive: isCoexistenceActive,
+                hasTrackedGrantOverride: false
+            )
+        }
+        env.revokeGrants = { try await mechanism.revokePickedFileGrants() }
+        env.loadPendingNotice = { savedNotice }
+        env.savePendingNotice = { savedNotice = $0 }
+        env.runTCCUtil = { tccCalls.append($0) }
+        env.hasFullDiskAccess = { true }
+        env.displayNameForBundleID = { $0 == "com.example.hidden" ? "HiddenFixture" : $0 }
 
         let message = try await MaintenanceTools.resetAppPermissions(environment: env)
         #expect(!FileManager.default.fileExists(atPath: control.grants.fileURL.path))
@@ -524,54 +471,32 @@ struct MaintenanceToolsCommandsTests {
             #expect(deferred == .deferredUnreadableJournal(.corrupt))
         }
 
-        // 1b. Previously quarantined journal file beside journal.json
-        do {
+        // 2. A previously quarantined file beside journal.json, a newer-version journal, and a non-JournalError read
+        // failure (EACCES -> CocoaError), which counts as unreadable (Carbon #5).
+        let cases: [(kind: UnreadableJournalKind, write: (MenuBarController, URL) throws -> Void)] = [
+            (.quarantined, { _, root in
+                try Data("quarantined".utf8).write(to: root.appendingPathComponent("journal.corrupt-2026-01-01.json"))
+            }),
+            (.newerVersion, { control, _ in
+                try Data("{\"version\":999}".utf8).write(to: control.journal.url)
+            }),
+            (.unreadable, { control, _ in
+                try Data("{}".utf8).write(to: control.journal.url)
+                #expect(chmod(control.journal.url.path, 0o000) == 0)
+            }),
+        ]
+        for (kind, write) in cases {
             let (control, root, _) = try Self.makeControl()
             defer { try? FileManager.default.removeItem(at: root) }
-            let quarantineFile = root.appendingPathComponent("journal.corrupt-2026-01-01.json")
-            try Data("quarantined".utf8).write(to: quarantineFile)
+            try write(control, root)
             let mechanism = MenuBarMechanism(testing: control)
             let blocked = try await mechanism.restorePerAppHidesForPermissionReset(isCoexistenceActive: { false }, hasTrackedGrantOverride: true)
-            guard case .blockedByUnreadableJournal(.quarantined, _) = blocked else {
-                Issue.record("Expected blockedByUnreadableJournal(.quarantined), got \(blocked)")
-                return
+            guard case .blockedByUnreadableJournal(kind, _) = blocked else {
+                Issue.record("Expected blockedByUnreadableJournal(.\(kind)), got \(blocked)")
+                continue
             }
             let deferred = try await mechanism.restorePerAppHidesForPermissionReset(isCoexistenceActive: { false }, hasTrackedGrantOverride: false)
-            #expect(deferred == .deferredUnreadableJournal(.quarantined))
-        }
-
-        // 2. Newer-version journal
-        do {
-            let (control, root, _) = try Self.makeControl()
-            defer { try? FileManager.default.removeItem(at: root) }
-            try Data("{\"version\":999}".utf8).write(to: control.journal.url)
-            let mechanism = MenuBarMechanism(testing: control)
-            let blocked = try await mechanism.restorePerAppHidesForPermissionReset(isCoexistenceActive: { false }, hasTrackedGrantOverride: true)
-            guard case .blockedByUnreadableJournal(.newerVersion, _) = blocked else {
-                Issue.record("Expected blockedByUnreadableJournal(.newerVersion), got \(blocked)")
-                return
-            }
-            let deferred = try await mechanism.restorePerAppHidesForPermissionReset(isCoexistenceActive: { false }, hasTrackedGrantOverride: false)
-            #expect(deferred == .deferredUnreadableJournal(.newerVersion))
-        }
-
-        // 3. Non-JournalError read failure (EACCES -> CocoaError) counts as unreadable journal (Carbon #5)
-        do {
-            let (control, root, _) = try Self.makeControl()
-            defer {
-                chmod(control.journal.url.path, 0o600)
-                try? FileManager.default.removeItem(at: root)
-            }
-            try Data("{}".utf8).write(to: control.journal.url)
-            #expect(chmod(control.journal.url.path, 0o000) == 0)
-            let mechanism = MenuBarMechanism(testing: control)
-            let blocked = try await mechanism.restorePerAppHidesForPermissionReset(isCoexistenceActive: { false }, hasTrackedGrantOverride: true)
-            guard case .blockedByUnreadableJournal(.unreadable, _) = blocked else {
-                Issue.record("Expected blockedByUnreadableJournal(.unreadable), got \(blocked)")
-                return
-            }
-            let deferred = try await mechanism.restorePerAppHidesForPermissionReset(isCoexistenceActive: { false }, hasTrackedGrantOverride: false)
-            #expect(deferred == .deferredUnreadableJournal(.unreadable))
+            #expect(deferred == .deferredUnreadableJournal(kind))
         }
     }
 
@@ -585,26 +510,9 @@ struct MaintenanceToolsCommandsTests {
         session.runningApplicationsForCoexistence = { [] }
         var tccCount = 0
 
-        let env = MaintenanceTools.PermissionResetEnvironment(
-            session: session,
-            mechanism: mechanism,
-            bundleIdentifier: "com.amanthanvi.rebrab.dev",
-            drainRepairLane: { nil },
-            releaseRepairLane: { _ in },
-            isMoveInFlight: { false },
-            isCoexistenceActiveNow: { false },
-            restorePerAppHides: { _ in .nothingToRestore },
-            revokeGrants: { throw GrantStoreError.unlinkFailed(errno: EACCES) },
-            onGrantsRevoked: {},
-            clearLegacyDefaults: {},
-            loadPendingNotice: { nil },
-            savePendingNotice: { _ in },
-            logDeferredNotice: { _, _ in },
-            runTCCUtil: { _ in tccCount += 1 },
-            hasFullDiskAccess: { false },
-            displayNameForBundleID: { $0 },
-            sleep: { _ in }
-        )
+        var env = MaintenanceTools.PermissionResetEnvironment.inert(mechanism, session)
+        env.revokeGrants = { throw GrantStoreError.unlinkFailed(errno: EACCES) }
+        env.runTCCUtil = { _ in tccCount += 1 }
 
         await #expect(throws: MaintenanceTools.ToolError.self) {
             _ = try await MaintenanceTools.resetAppPermissions(environment: env)
@@ -629,31 +537,14 @@ struct MaintenanceToolsCommandsTests {
         let failSecondTCC = FixtureState(true)
         var callCount = 0
 
-        let env = MaintenanceTools.PermissionResetEnvironment(
-            session: session,
-            mechanism: mechanism,
-            bundleIdentifier: "com.amanthanvi.rebrab.dev",
-            drainRepairLane: { nil },
-            releaseRepairLane: { _ in },
-            isMoveInFlight: { false },
-            isCoexistenceActiveNow: { false },
-            restorePerAppHides: { _ in .nothingToRestore },
-            revokeGrants: { try await mechanism.revokePickedFileGrants() },
-            onGrantsRevoked: {},
-            clearLegacyDefaults: {},
-            loadPendingNotice: { nil },
-            savePendingNotice: { _ in },
-            logDeferredNotice: { _, _ in },
-            runTCCUtil: { args in
-                callCount += 1
-                if failSecondTCC.value, args[1] == "ScreenCapture" {
-                    throw MaintenanceTools.ToolError.commandFailed("tccutil", 1, "denied")
-                }
-            },
-            hasFullDiskAccess: { false },
-            displayNameForBundleID: { $0 },
-            sleep: { _ in }
-        )
+        var env = MaintenanceTools.PermissionResetEnvironment.inert(mechanism, session)
+        env.revokeGrants = { try await mechanism.revokePickedFileGrants() }
+        env.runTCCUtil = { args in
+            callCount += 1
+            if failSecondTCC.value, args[1] == "ScreenCapture" {
+                throw MaintenanceTools.ToolError.commandFailed("tccutil", 1, "denied")
+            }
+        }
 
         await #expect(throws: MaintenanceTools.ToolError.self) {
             _ = try await MaintenanceTools.resetAppPermissions(environment: env)
@@ -681,26 +572,9 @@ struct MaintenanceToolsCommandsTests {
         #expect(session.controller == nil && session.appState == nil)
 
         let shouldFail = FixtureState(true)
-        let env = MaintenanceTools.PermissionResetEnvironment(
-            session: session,
-            mechanism: mechanism,
-            bundleIdentifier: "com.amanthanvi.rebrab.dev",
-            drainRepairLane: { nil },
-            releaseRepairLane: { _ in },
-            isMoveInFlight: { false },
-            isCoexistenceActiveNow: { false },
-            restorePerAppHides: { _ in shouldFail.value ? .restoreFailed(detail: "boom") : .nothingToRestore },
-            revokeGrants: { try await mechanism.revokePickedFileGrants() },
-            onGrantsRevoked: {},
-            clearLegacyDefaults: {},
-            loadPendingNotice: { nil },
-            savePendingNotice: { _ in },
-            logDeferredNotice: { _, _ in },
-            runTCCUtil: { _ in },
-            hasFullDiskAccess: { false },
-            displayNameForBundleID: { $0 },
-            sleep: { _ in }
-        )
+        var env = MaintenanceTools.PermissionResetEnvironment.inert(mechanism, session)
+        env.restorePerAppHides = { _ in shouldFail.value ? .restoreFailed(detail: "boom") : .nothingToRestore }
+        env.revokeGrants = { try await mechanism.revokePickedFileGrants() }
 
         session.restorePendingPlacement = { [unowned session] _ in
             #expect(session.beginExclusiveOperation(.resettingPermissions))
@@ -748,28 +622,12 @@ struct MaintenanceToolsCommandsTests {
         let mechanism = MenuBarMechanism(testing: control)
         let session = MenuBarControlSession(mechanism: mechanism)
         session.runningApplicationsForCoexistence = { [] }
-        let env = MaintenanceTools.PermissionResetEnvironment(
-            session: session,
-            mechanism: mechanism,
-            bundleIdentifier: "com.amanthanvi.rebrab.dev",
-            drainRepairLane: { nil },
-            releaseRepairLane: { _ in },
-            isMoveInFlight: { false },
-            isCoexistenceActiveNow: { false },
-            restorePerAppHides: { isCoexistenceActive in
-                try await mechanism.restorePerAppHidesForPermissionReset(isCoexistenceActive: isCoexistenceActive, hasTrackedGrantOverride: true)
-            },
-            revokeGrants: { try await mechanism.revokePickedFileGrants() },
-            onGrantsRevoked: {},
-            clearLegacyDefaults: { MaintenanceTools.removePickedFileGrants(from: defaults) },
-            loadPendingNotice: { nil },
-            savePendingNotice: { _ in },
-            logDeferredNotice: { _, _ in },
-            runTCCUtil: { _ in },
-            hasFullDiskAccess: { false },
-            displayNameForBundleID: { $0 },
-            sleep: { _ in }
-        )
+        var env = MaintenanceTools.PermissionResetEnvironment.inert(mechanism, session)
+        env.restorePerAppHides = { isCoexistenceActive in
+            try await mechanism.restorePerAppHidesForPermissionReset(isCoexistenceActive: isCoexistenceActive, hasTrackedGrantOverride: true)
+        }
+        env.revokeGrants = { try await mechanism.revokePickedFileGrants() }
+        env.clearLegacyDefaults = { MaintenanceTools.removePickedFileGrants(from: defaults) }
 
         _ = try await MaintenanceTools.resetAppPermissions(environment: env)
         #expect(!FileManager.default.fileExists(atPath: control.grants.fileURL.path))
@@ -779,5 +637,31 @@ struct MaintenanceToolsCommandsTests {
         #expect(defaults.string(forKey: "Notch.shelf.items") == "bookmark-data")
         let journalAfter = try control.journal.load()
         #expect(journalAfter.table.touched["status:com.example.a::A"] != nil, "order-table journal must stay intact")
+    }
+}
+
+extension MaintenanceTools.PermissionResetEnvironment {
+    /// An environment that finds nothing to restore and changes nothing. A test sets the steps it cares about.
+    static func inert(_ mechanism: MenuBarMechanism, _ session: MenuBarControlSession) -> Self {
+        Self(
+            session: session,
+            mechanism: mechanism,
+            bundleIdentifier: "com.amanthanvi.rebrab.dev",
+            drainRepairLane: { nil },
+            releaseRepairLane: { _ in },
+            isMoveInFlight: { false },
+            isCoexistenceActiveNow: { false },
+            restorePerAppHides: { _ in .nothingToRestore },
+            revokeGrants: {},
+            onGrantsRevoked: {},
+            clearLegacyDefaults: {},
+            loadPendingNotice: { nil },
+            savePendingNotice: { _ in },
+            logDeferredNotice: { _, _ in },
+            runTCCUtil: { _ in },
+            hasFullDiskAccess: { false },
+            displayNameForBundleID: { $0 },
+            sleep: { _ in }
+        )
     }
 }

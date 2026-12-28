@@ -36,17 +36,6 @@ struct SettingsURIDeputyTests {
         }
     }
 
-    private static let own = "com.amanthanvi.rebrab"
-
-    private static func query(identifier: String? = nil, callback: String? = nil, broadcast: Bool = false) -> SettingsURILauncherQuery {
-        SettingsURILauncherQuery(identifier: identifier, callback: callback, broadcast: broadcast, requestId: nil, move: nil)
-    }
-
-    private static let activate = SettingsURIRequest(route: .launcher(.activateItem, query(identifier: "com.example.x:Item-0")))
-    private static let list = SettingsURIRequest(route: .launcher(.listItems, query(callback: "launcher://list")))
-    private static let proxy = SettingsURIRequest(route: .proxyPress(bundle: "com.example.x"))
-    private static let dump = SettingsURIRequest(route: .dumpItems(callback: nil))
-
     private func sender(_ name: String = "com.example.launcher", team: String? = nil, hash: String? = "aa") -> SettingsURISender {
         SettingsURIApprovalGateTests.sender(name, team: team, hash: hash)
     }
@@ -60,7 +49,7 @@ struct SettingsURIDeputyTests {
         _ request: SettingsURIRequest, _ who: SettingsURISender, _ grants: SettingsURIDeputyGrants, _ asks: Asks, builtIn: Bool = false
     ) -> SettingsURIHandler.Admission {
         SettingsURIHandler.admit(
-            request, identity: who, builtInTrust: { _ in builtIn }, ownBundleID: Self.own,
+            request, identity: who, builtInTrust: { _ in builtIn }, ownBundleID: PrivacyRequests.own,
             prompt: asks.settingsPrompt, deputyGrants: grants, askDeputy: asks.deputy
         )
     }
@@ -79,8 +68,8 @@ struct SettingsURIDeputyTests {
         let who = sender()
         list(who)
         #expect(SettingsURIHandler.isWhitelisted(sender: who, builtInTrust: { _ in false }), "the entry matches its sender")
-        #expect(admit(Self.activate, who, grants, asks) == .stop("not approved to press menu bar items"))
-        #expect(admit(Self.list, who, grants, asks) == .stop("not approved to read menu bar items"))
+        #expect(admit(PrivacyRequests.activate, who, grants, asks) == .stop("not approved to press menu bar items"))
+        #expect(admit(PrivacyRequests.listItems, who, grants, asks) == .stop("not approved to read menu bar items"))
         #expect(asks.routes == [.activateItem, .listItems])
         #expect(asks.settings == 0, "the settings dialog is not the one asked")
         #expect(grants.count == 0)
@@ -91,10 +80,10 @@ struct SettingsURIDeputyTests {
         let grants = SettingsURIDeputyGrants()
         let asks = Asks()
         let who = sender()
-        #expect(admit(Self.activate, who, grants, asks) == .run)
-        #expect(admit(Self.activate, who, grants, asks) == .run)
-        #expect(admit(Self.list, who, grants, asks) == .run)
-        #expect(admit(Self.list, who, grants, asks) == .run)
+        #expect(admit(PrivacyRequests.activate, who, grants, asks) == .run)
+        #expect(admit(PrivacyRequests.activate, who, grants, asks) == .run)
+        #expect(admit(PrivacyRequests.listItems, who, grants, asks) == .run)
+        #expect(admit(PrivacyRequests.listItems, who, grants, asks) == .run)
         #expect(asks.routes == [.activateItem, .listItems])
         #expect(grants.allows(who, .press) && grants.allows(who, .read))
     }
@@ -114,7 +103,7 @@ struct SettingsURIDeputyTests {
         #expect(!relaunched.allows(who, .press) && !relaunched.allows(who, .read))
         let asks = Asks()
         asks.answer = false
-        #expect(admit(Self.activate, who, relaunched, asks) != .run)
+        #expect(admit(PrivacyRequests.activate, who, relaunched, asks) != .run)
         #expect(asks.routes == [.activateItem], "asked again after a relaunch")
     }
 
@@ -137,7 +126,7 @@ struct SettingsURIDeputyTests {
 
     @Test("A yes given across a relock is neither kept nor acted on, for listing and for pressing, grants held or not")
     func yesAcrossARelockStops() throws {
-        for request in [Self.list, Self.activate] {
+        for request in [PrivacyRequests.listItems, PrivacyRequests.activate] {
             for heldBefore in [false, true] {
                 let grants = SettingsURIDeputyGrants()
                 let gate = RevealGate(
@@ -164,28 +153,11 @@ struct SettingsURIDeputyTests {
         let grants = SettingsURIDeputyGrants()
         let asks = Asks()
         asks.whileAsking = { grants.clear(because: "the approvals list was changed in Privacy") }
-        #expect(admit(Self.list, sender(), grants, asks) == .stop(SettingsURIDeputyGrants.withdrawnWhileAsking))
+        #expect(admit(PrivacyRequests.listItems, sender(), grants, asks) == .stop(SettingsURIDeputyGrants.withdrawnWhileAsking))
         #expect(grants.count == 0)
         let epoch = grants.epoch
         grants.clear(because: "an empty clear")
         #expect(grants.epoch == epoch + 1, "an empty clear still counts")
-    }
-
-    @Test("An explicit change to the list in Privacy ends every grant, in the app and through the link", .scratchDefaults)
-    func privacyChangeClearsTheGrants() throws {
-        let grants = SettingsURIDeputyGrants()
-        let who = sender()
-        grants.give(who, .press)
-        let gate = SettingsURIApprovalGateTests.gate(Clock())
-        let edit = ApprovalsSettingsLink.Edit.remove(bundleID: who.bundleIdentifier)
-        _ = try ApprovalsSettingsLink.commit(edit, gate: gate, deputyGrants: grants)
-        #expect(grants.count == 0)
-        grants.give(who, .read)
-        let feature = ApprovalsSettingsLink.app(gate: SettingsURIApprovalGateTests.gate(Clock()), deputyGrants: grants)
-        let handle = try #require(feature.immediateRequests[ApprovalsSettingsLink.edit])
-        let data = try #require(SettingsLinkPayload.encode(edit))
-        _ = try handle(data)
-        #expect(grants.count == 0)
     }
 
     @Test("Another program using the same identifier, with another team or another code hash, holds nothing")
@@ -193,12 +165,12 @@ struct SettingsURIDeputyTests {
         let grants = SettingsURIDeputyGrants()
         let asks = Asks()
         let name = "com.example.pinned"
-        #expect(admit(Self.activate, sender(name, team: "TEAMA00001", hash: nil), grants, asks) == .run)
+        #expect(admit(PrivacyRequests.activate, sender(name, team: "TEAMA00001", hash: nil), grants, asks) == .run)
         asks.answer = false
-        #expect(admit(Self.activate, sender(name, team: "TEAMB00002", hash: nil), grants, asks) != .run)
-        #expect(admit(Self.activate, sender(name, team: nil, hash: "bb"), grants, asks) != .run)
+        #expect(admit(PrivacyRequests.activate, sender(name, team: "TEAMB00002", hash: nil), grants, asks) != .run)
+        #expect(admit(PrivacyRequests.activate, sender(name, team: nil, hash: "bb"), grants, asks) != .run)
         #expect(asks.routes.count == 3, "each impostor was asked")
-        #expect(admit(Self.activate, sender(name, team: "TEAMA00001", hash: nil), grants, asks) == .run, "the program granted still holds it")
+        #expect(admit(PrivacyRequests.activate, sender(name, team: "TEAMA00001", hash: nil), grants, asks) == .run, "the program granted still holds it")
     }
 
     @Test("A script host is turned away before anyone is asked")
@@ -210,7 +182,7 @@ struct SettingsURIDeputyTests {
         let grants = SettingsURIDeputyGrants()
         grants.give(host, .press)
         let asks = Asks()
-        for request in [Self.activate, Self.list, Self.proxy, Self.dump] {
+        for request in [PrivacyRequests.activate, PrivacyRequests.listItems, PrivacyRequests.proxyPress, PrivacyRequests.dump] {
             #expect(admit(request, host, grants, asks) == .stop("can't be approved: a script host or proxy"))
         }
         #expect(asks.routes.isEmpty)
@@ -221,9 +193,9 @@ struct SettingsURIDeputyTests {
         let grants = SettingsURIDeputyGrants()
         let asks = Asks()
         let who = sender()
-        #expect(admit(Self.list, who, grants, asks) == .run)
+        #expect(admit(PrivacyRequests.listItems, who, grants, asks) == .run)
         asks.answer = false
-        #expect(admit(Self.activate, who, grants, asks) != .run)
+        #expect(admit(PrivacyRequests.activate, who, grants, asks) != .run)
         #expect(asks.routes == [.listItems, .activateItem])
         #expect(grants.allows(who, .read) && !grants.allows(who, .press))
     }
@@ -238,13 +210,13 @@ struct SettingsURIDeputyTests {
         list(who)
         grants.give(who, .press)
         grants.give(who, .read)
-        for request in [Self.proxy, Self.proxy, Self.dump, Self.dump] {
+        for request in [PrivacyRequests.proxyPress, PrivacyRequests.proxyPress, PrivacyRequests.dump, PrivacyRequests.dump] {
             #expect(admit(request, who, grants, asks) == .run)
         }
         #expect(asks.routes == [.proxyPress, .proxyPress, .dumpItems, .dumpItems])
         asks.answer = false
-        #expect(admit(Self.proxy, who, grants, asks) != .run)
-        #expect(admit(Self.dump, who, grants, asks) != .run)
+        #expect(admit(PrivacyRequests.proxyPress, who, grants, asks) != .run)
+        #expect(admit(PrivacyRequests.dump, who, grants, asks) != .run)
         #expect(grants.count == 2, "a yes to a diagnostic is not kept")
     }
 
@@ -254,8 +226,8 @@ struct SettingsURIDeputyTests {
     func builtInKeepsAccess() {
         let grants = SettingsURIDeputyGrants()
         let asks = Asks()
-        let triggers = sender("\(Self.own).module.triggers", team: "TEAMA00001", hash: nil)
-        for request in [Self.list, Self.dump, Self.activate, Self.proxy] {
+        let triggers = sender("\(PrivacyRequests.own).module.triggers", team: "TEAMA00001", hash: nil)
+        for request in [PrivacyRequests.listItems, PrivacyRequests.dump, PrivacyRequests.activate, PrivacyRequests.proxyPress] {
             #expect(admit(request, triggers, grants, asks, builtIn: true) == .run)
         }
         #expect(asks.routes.isEmpty && asks.settings == 0)
@@ -269,9 +241,9 @@ struct SettingsURIDeputyTests {
         let remote = SettingsURIApprovalGateTests.sender("com.example.remote", session: 2)
         list(remote)
         var shown = 0
-        for request in [Self.activate, Self.list, Self.proxy, Self.dump] {
+        for request in [PrivacyRequests.activate, PrivacyRequests.listItems, PrivacyRequests.proxyPress, PrivacyRequests.dump] {
             let admission = SettingsURIHandler.admit(
-                request, identity: remote, builtInTrust: { _ in false }, ownBundleID: Self.own,
+                request, identity: remote, builtInTrust: { _ in false }, ownBundleID: PrivacyRequests.own,
                 prompt: { _ in Issue.record("the settings dialog was asked"); return true }, deputyGrants: grants,
                 askDeputy: { who, route in SettingsURIHandler.promptForDeputy(sender: who, route: route, gate: gate) { _ in shown += 1; return true } }
             )
@@ -286,11 +258,11 @@ struct SettingsURIDeputyTests {
         let set = SettingsURIRequest(route: .set(key: try settingKey(), value: "true", displayUUID: nil))
         let grants = SettingsURIDeputyGrants()
         let asks = Asks()
-        for name in [Self.own, "\(Self.own).module.triggers", "com.amanthanvi.rebrab.dev", "com.amanthanvi.rebrab-test.module.widgets"] {
+        for name in [PrivacyRequests.own, "\(PrivacyRequests.own).module.triggers", "com.amanthanvi.rebrab.dev", "com.amanthanvi.rebrab-test.module.widgets"] {
             let fake = sender(name, hash: "cc")
             list(fake)
             #expect(SettingsURIHandler.isWhitelisted(sender: fake, builtInTrust: { _ in false }), "\(name) is listed and matches")
-            for request in [set, Self.list, Self.activate] {
+            for request in [set, PrivacyRequests.listItems, PrivacyRequests.activate] {
                 #expect(admit(request, fake, grants, asks) == .stop("claims to be Rebrab or one of its modules"), "\(name)")
             }
         }
@@ -306,10 +278,10 @@ struct SettingsURIDeputyTests {
         let listed = sender("com.example.listed")
         list(listed)
         let requests = [
-            SettingsURIRequest(route: .launcher(.moveItem, Self.query(identifier: "a"))),
-            SettingsURIRequest(route: .launcher(.listProfiles, Self.query(callback: "launcher://p"))),
-            SettingsURIRequest(route: .launcher(.getAppearance, Self.query(callback: "launcher://a"))),
-            SettingsURIRequest(route: .launcher(.applyProfile, Self.query(identifier: UUID().uuidString))),
+            SettingsURIRequest(route: .launcher(.moveItem, PrivacyRequests.query(identifier: "a"))),
+            SettingsURIRequest(route: .launcher(.listProfiles, PrivacyRequests.query(callback: "launcher://p"))),
+            SettingsURIRequest(route: .launcher(.getAppearance, PrivacyRequests.query(callback: "launcher://a"))),
+            SettingsURIRequest(route: .launcher(.applyProfile, PrivacyRequests.query(identifier: UUID().uuidString))),
             SettingsURIRequest(route: .set(key: try settingKey(), value: "true", displayUUID: nil)),
         ]
         for request in requests {
@@ -341,7 +313,7 @@ struct SettingsURIDeputyTests {
         #expect(SettingsURIHandler.getWhitelist().contains(other.bundleIdentifier))
         let asks = Asks()
         asks.answer = false
-        #expect(admit(Self.activate, other, grants, asks) != .run)
+        #expect(admit(PrivacyRequests.activate, other, grants, asks) != .run)
         #expect(asks.routes == [.activateItem])
     }
 
@@ -370,11 +342,11 @@ struct SettingsURIDeputyTests {
     @Test("A list-items with nowhere to answer and an activate-item with no item are dropped before asking, as the launcher refuses them")
     func droppedAsTheLauncherRefuses() async {
         let cases: [(LauncherURIOperation, SettingsURILauncherQuery, dropped: Bool)] = [
-            (.listItems, Self.query(), true),
-            (.listItems, Self.query(callback: "launcher://list"), false),
-            (.listItems, Self.query(broadcast: true), false),
-            (.activateItem, Self.query(), true),
-            (.activateItem, Self.query(identifier: "com.example.x:Item-0"), false),
+            (.listItems, PrivacyRequests.query(), true),
+            (.listItems, PrivacyRequests.query(callback: "launcher://list"), false),
+            (.listItems, SettingsURILauncherQuery(identifier: nil, callback: nil, broadcast: true, requestId: nil, move: nil), false),
+            (.activateItem, PrivacyRequests.query(), true),
+            (.activateItem, PrivacyRequests.query(identifier: "com.example.x:Item-0"), false),
         ]
         for (operation, query, dropped) in cases {
             let request = SettingsURIRequest(route: .launcher(operation, query))

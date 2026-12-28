@@ -114,33 +114,23 @@ struct ControlCenterBridgeTests {
         #expect(reloads.kinds.isEmpty)
     }
 
-    @Test("AppState.prepareForTermination clears Control Center state and AppDelegate.applicationWillTerminate delegates to it")
+    @Test("AppDelegate.applicationWillTerminate clears Control Center state through AppState.prepareForTermination")
     func appDelegateCallsPrepareForTermination() throws {
         try withPublisher { publisher, suite, reloads in
-            let appState = AppState()
+            let delegate = AppDelegate()
+            let appState = delegate.appState
             appState.controlStatePublisher = publisher
             publisher.performSetup(with: appState)
             let before = try stored(in: suite)
             #expect(before != nil)
             reloads.kinds.removeAll()
 
-            appState.prepareForTermination()
+            delegate.applicationWillTerminate(Notification(name: NSApplication.willTerminateNotification))
 
             let after = try stored(in: suite)
             #expect(after == nil, "prepareForTermination must synchronously clear Control Center state")
             #expect(reloads.kinds == ControlStatePublisher.controlKinds)
         }
-
-        let root = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent()
-            .deletingLastPathComponent()
-            .deletingLastPathComponent()
-        let delegateSource = try String(contentsOf: root.appendingPathComponent("Thaw/App/AppDelegate+Quit.swift"), encoding: .utf8)
-        let signature = try #require(delegateSource.range(of: "func applicationWillTerminate("))
-        let tail = delegateSource[signature.lowerBound...]
-        let closeBrace = try #require(tail.firstIndex(of: "}"))
-        let willTerminateBody = tail[..<closeBrace]
-        #expect(willTerminateBody.contains("appState.prepareForTermination()"))
     }
 
     @Test("A publisher that never set up publishing leaves existing Control Center state untouched on termination")

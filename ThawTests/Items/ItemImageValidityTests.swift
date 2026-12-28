@@ -12,18 +12,11 @@ import Testing
 @MainActor
 @Suite("Rebrab says whether its saved item pictures can be shown, and the keys it and the Widgets module share")
 struct ItemImageValidityTests {
-    @Test("The pictures are valid only while Screen Recording is on and app icons are off", arguments: [
-        (true, false, true), (false, false, false), (true, true, false), (false, true, false),
-    ])
-    func verdict(screenRecording: Bool, usesAppIcons: Bool, valid: Bool) {
-        #expect(ItemImageValidity.isValid(screenRecording: screenRecording, usesAppIcons: usesAppIcons) == valid)
-    }
+    private let suites = ScratchSuites(prefix: "ItemImageValidityTests")
 
     @Test("Rebrab's own cache is deleted only when Screen Recording is missing, never because app icons are on")
-    func apply() throws {
-        let suite = "ItemImageValidityTests-\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: suite))
-        defer { defaults.removePersistentDomain(forName: suite) }
+    func apply() {
+        let defaults = suites.store()
         var removed = 0
         // Screen Recording on, app icons off: valid, files kept.
         ItemImageValidity.apply(screenRecording: true, usesAppIcons: false, store: defaults) { removed += 1 }
@@ -37,6 +30,8 @@ struct ItemImageValidityTests {
         ItemImageValidity.apply(screenRecording: false, usesAppIcons: false, store: defaults) { removed += 1 }
         #expect(defaults.object(forKey: ItemImageValidity.key) as? Bool == false)
         #expect(removed == 1)
+        ItemImageValidity.apply(screenRecording: false, usesAppIcons: true, store: defaults) { removed += 1 }
+        #expect(defaults.object(forKey: ItemImageValidity.key) as? Bool == false, "app icons don't stand in for Screen Recording")
     }
 
     /// A disk store over a temporary folder, with a cache file in it, so deletion is the real one.
@@ -52,9 +47,7 @@ struct ItemImageValidityTests {
 
     @Test("The watcher applies the first state, skips an equal first value, and applies a different one at once, through a real disk store")
     func watcher() async throws {
-        let suite = "ItemImageValidityTests-\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: suite))
-        defer { defaults.removePersistentDomain(forName: suite) }
+        let defaults = suites.store()
         let (diskStore, file, folder) = try temporaryStore()
         defer { try? FileManager.default.removeItem(at: folder) }
         typealias Inputs = ItemImageValidity.Inputs
@@ -87,19 +80,6 @@ struct ItemImageValidityTests {
         await third.value
         #expect(defaults.object(forKey: ItemImageValidity.key) as? Bool == false)
         _ = await diskStore.readSaveFileAfterQueuedWork()
-        #expect(!FileManager.default.fileExists(atPath: file.path))
-    }
-
-    @Test("Screen Recording revoked at launch queues the deletion before the first read of the cache")
-    func deletionBeforeTheFirstRead() async throws {
-        let suite = "ItemImageValidityTests-\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: suite))
-        defer { defaults.removePersistentDomain(forName: suite) }
-        let (diskStore, file, folder) = try temporaryStore()
-        defer { try? FileManager.default.removeItem(at: folder) }
-        ItemImageValidity.apply(screenRecording: false, usesAppIcons: false, store: defaults) { diskStore.removeCacheFiles() }
-        // The load that follows reads after the queued work, so it finds the files gone, not the stale ones.
-        #expect(await diskStore.readSaveFileAfterQueuedWork() == nil)
         #expect(!FileManager.default.fileExists(atPath: file.path))
     }
 

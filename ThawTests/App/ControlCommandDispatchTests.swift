@@ -96,21 +96,13 @@ struct ControlCommandDispatchTests {
         let (appState, section, _) = try makeLiveHiddenApp()
         let recorder = Recorder()
 
-        // Real production unlocked path (no perform override): hidden -> shown confirms "Items shown".
-        ControlCommandObserver.dispatch(
-            ControlCommandObserver.Command.toggleHidden.notificationName,
-            appState: appState,
-            showHUD: { symbol, _ in recorder.symbols.append(symbol) }
-        )
+        // Real production unlocked path: hidden -> shown confirms "Items shown".
+        dispatch(ControlCommandObserver.Command.toggleHidden.notificationName, appState: appState, recorder: recorder)
         #expect(!section.isHidden)
         #expect(recorder.symbols == ["eye"])
 
         // Real production unlocked path: shown -> hidden confirms "Items hidden".
-        ControlCommandObserver.dispatch(
-            ControlCommandObserver.Command.toggleHidden.notificationName,
-            appState: appState,
-            showHUD: { symbol, _ in recorder.symbols.append(symbol) }
-        )
+        dispatch(ControlCommandObserver.Command.toggleHidden.notificationName, appState: appState, recorder: recorder)
         #expect(section.isHidden)
         #expect(recorder.symbols == ["eye", "eye.slash"])
     }
@@ -122,19 +114,11 @@ struct ControlCommandDispatchTests {
         script.holdsDialog = true
         let recorder = Recorder()
 
-        ControlCommandObserver.dispatch(
-            ControlCommandObserver.Command.toggleHidden.notificationName,
-            appState: appState,
-            showHUD: { symbol, _ in recorder.symbols.append(symbol) }
-        )
+        dispatch(ControlCommandObserver.Command.toggleHidden.notificationName, appState: appState, recorder: recorder)
         await RevealLockFixture.yield { script.asked == 1 }
 
         // Second press joins the same reveal-lock prompt instead of dropping the first press's real transition.
-        ControlCommandObserver.dispatch(
-            ControlCommandObserver.Command.toggleHidden.notificationName,
-            appState: appState,
-            showHUD: { symbol, _ in recorder.symbols.append(symbol) }
-        )
+        dispatch(ControlCommandObserver.Command.toggleHidden.notificationName, appState: appState, recorder: recorder)
         await mainActorQueueDrained()
         #expect(script.asked == 1)
         #expect(section.isHidden)
@@ -153,11 +137,7 @@ struct ControlCommandDispatchTests {
         script.holdsDialog = true
         let recorder = Recorder()
 
-        ControlCommandObserver.dispatch(
-            ControlCommandObserver.Command.toggleHidden.notificationName,
-            appState: appState,
-            showHUD: { symbol, _ in recorder.symbols.append(symbol) }
-        )
+        dispatch(ControlCommandObserver.Command.toggleHidden.notificationName, appState: appState, recorder: recorder)
 
         await RevealLockFixture.yield { script.asked == 1 }
         #expect(script.asked == 1)
@@ -168,29 +148,6 @@ struct ControlCommandDispatchTests {
         await ControlCommandObserver.waitForPendingConfirmation()
         #expect(section.isHidden)
         #expect(recorder.symbols.isEmpty, "cancelled prompt must not show Items shown")
-    }
-
-    @Test("A locked hidden section confirms Items shown only after authentication succeeds")
-    func lockedToggleConfirmsAfterAuthenticationSucceeds() async throws {
-        defer { ControlCommandObserver.resetPendingConfirmationsForTesting() }
-        let (appState, section, script) = try makeLiveHiddenApp(locking: [.hidden])
-        script.holdsDialog = true
-        let recorder = Recorder()
-
-        ControlCommandObserver.dispatch(
-            ControlCommandObserver.Command.toggleHidden.notificationName,
-            appState: appState,
-            showHUD: { symbol, _ in recorder.symbols.append(symbol) }
-        )
-
-        await RevealLockFixture.yield { script.asked == 1 }
-        #expect(script.asked == 1)
-        #expect(recorder.symbols.isEmpty, "must not flash Items shown before unlock succeeds")
-
-        script.release(.granted)
-        await ControlCommandObserver.waitForPendingConfirmation()
-        #expect(!section.isHidden)
-        #expect(recorder.symbols == ["eye"])
     }
 
     @Test("A reveal queued behind a cancelled lock-off prompt confirms only when its own prompt succeeds")
@@ -204,11 +161,7 @@ struct ControlCommandDispatchTests {
         await RevealLockFixture.yield { script.asked == 1 }
         #expect(script.asked == 1)
 
-        ControlCommandObserver.dispatch(
-            ControlCommandObserver.Command.toggleHidden.notificationName,
-            appState: appState,
-            showHUD: { symbol, _ in recorder.symbols.append(symbol) }
-        )
+        dispatch(ControlCommandObserver.Command.toggleHidden.notificationName, appState: appState, recorder: recorder)
         await mainActorQueueDrained()
         #expect(recorder.symbols.isEmpty)
         #expect(section.isHidden)
@@ -238,11 +191,7 @@ struct ControlCommandDispatchTests {
         let turnOff = Task { await appState.menuBarManager.revealGate.mayTurnOff() }
         await RevealLockFixture.yield { script.asked == 1 }
 
-        ControlCommandObserver.dispatch(
-            ControlCommandObserver.Command.toggleHidden.notificationName,
-            appState: appState,
-            showHUD: { symbol, _ in recorder.symbols.append(symbol) }
-        )
+        dispatch(ControlCommandObserver.Command.toggleHidden.notificationName, appState: appState, recorder: recorder)
         await mainActorQueueDrained()
 
         script.release(.cancelled)

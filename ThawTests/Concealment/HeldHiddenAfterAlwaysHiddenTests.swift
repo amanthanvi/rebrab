@@ -15,21 +15,7 @@ import Testing
 /// Always Hidden opened stays closed, and a by-hand close of Always Hidden stands. Stubs only: no window, no focus.
 @MainActor
 @Suite("A held Hidden after the rehide closes Always Hidden (#482)", .serialized, .scratchDefaults)
-struct HeldHiddenAfterAlwaysHiddenTests {
-    /// A world whose bar follows the controller's shows and closes, with Always Hidden turned on.
-    private func world() -> HeldHiddenWorld {
-        let world = HeldHiddenWorld()
-        world.appState.settings.layout.enableAlwaysHiddenSection = true
-        world.controller.onShow = { [unowned world] in world.publish($0) }
-        world.controller.onHideRevealedSections = { [unowned world] in world.publish(nil) }
-        return world
-    }
-
-    /// The person opens Always Hidden on the bar, which shows Hidden with it.
-    private func openAlwaysHidden(_ world: HeldHiddenWorld) {
-        world.manager.section(withName: .alwaysHidden)?.show(forcingInline: true, origin: .request)
-    }
-
+struct HeldHiddenAfterAlwaysHiddenTests: HeldHiddenScenario {
     /// The automatic rehide, through the live rehide controller's own closures.
     private func rehide(_ world: HeldHiddenWorld, _ pass: String) {
         let environment = RehideController.Environment.live(appState: world.appState)
@@ -47,7 +33,7 @@ struct HeldHiddenAfterAlwaysHiddenTests {
         defer { HeldSectionReveals.current = nil }
         world.holds.hold(for: "com.example.a")
         #expect(world.holdShows == 1)
-        openAlwaysHidden(world)
+        open(.alwaysHidden, world)
         #expect(world.controller.revealedSection == .alwaysHidden)
         rehide(world, pass)
         #expect(world.holdShows == 2 && world.controller.revealedSection == .hidden, "Always Hidden closed; the hold shows Hidden again")
@@ -62,7 +48,7 @@ struct HeldHiddenAfterAlwaysHiddenTests {
         let world = world()
         world.holds.makeCurrent()
         defer { HeldSectionReveals.current = nil }
-        openAlwaysHidden(world)
+        open(.alwaysHidden, world)
         world.holds.hold(for: "com.example.a")
         #expect(world.holdShows == 0, "Hidden shows already, with Always Hidden")
         rehide(world, "every section")
@@ -77,7 +63,7 @@ struct HeldHiddenAfterAlwaysHiddenTests {
         world.holds.hold(for: "com.example.a")
         world.manager.section(withName: .hidden)?.hideByHand()
         #expect(world.controller.revealedSection == nil)
-        openAlwaysHidden(world)
+        open(.alwaysHidden, world)
         rehide(world, "every section")
         #expect(world.holdShows == 1 && world.controller.revealedSection == nil, "the person's close stands")
         #expect(world.holds.isHeld)
@@ -89,7 +75,7 @@ struct HeldHiddenAfterAlwaysHiddenTests {
         world.holds.makeCurrent()
         defer { HeldSectionReveals.current = nil }
         world.holds.hold(for: "com.example.a")
-        openAlwaysHidden(world)
+        open(.alwaysHidden, world)
         world.manager.section(withName: .alwaysHidden)?.hideByHand()
         #expect(world.holdShows == 1 && world.controller.revealedSection == nil)
         rehide(world, "every section")
@@ -105,7 +91,7 @@ struct HeldHiddenAfterAlwaysHiddenTests {
         world.holds.makeCurrent()
         defer { HeldSectionReveals.current = nil }
         world.holds.hold(for: "com.example.a")
-        openAlwaysHidden(world)
+        open(.alwaysHidden, world)
         world.manager.activateZenMode()
         #expect(world.controller.revealedSection == nil, "Zen hid both")
         // Zen's end shows the inline Always Hidden before the hold's return.
@@ -126,7 +112,7 @@ struct HeldHiddenAfterAlwaysHiddenTests {
         defer { HeldSectionReveals.current = nil }
         world.holds.hold(for: "com.example.a")
         #expect(world.holdShows == 0 && world.holds.waitsBehindPanel)
-        openAlwaysHidden(world)
+        open(.alwaysHidden, world)
         #expect(!panel.isVisible && world.controller.revealedSection == .alwaysHidden)
         // The panel's close reconciles the waiting hold on the next turn.
         try await Task.sleep(for: .milliseconds(100))
@@ -142,28 +128,10 @@ struct HeldHiddenAfterAlwaysHiddenTests {
         defer { HeldSectionReveals.current = nil }
         world.holds.hold(for: "com.example.a")
         world.manager.section(withName: .hidden)?.hideByHand()
-        openAlwaysHidden(world)
+        open(.alwaysHidden, world)
         world.holds.hold(for: "com.example.b")
         rehide(world, "every section")
         #expect(world.holdShows == 2 && world.controller.revealedSection == .hidden)
-    }
-
-    @Test("The control for the lock: with only Always Hidden locked, the real path shows Hidden again (R484 N2)")
-    func realPathShowsHiddenAgain() async throws {
-        let world = world()
-        let script = RevealLockScript()
-        let defaults = try RevealLockFixture.defaults()
-        world.manager.revealGate = RevealLockFixture.gate(script, RevealLockClock(), defaults, locking: [.alwaysHidden])
-        #expect(await world.manager.revealGate.unlock([.alwaysHidden]))
-        let holds = HeldSectionReveals.make(for: world.manager)
-        holds.makeCurrent()
-        defer { HeldSectionReveals.current = nil }
-        holds.hold(for: "com.example.a")
-        openAlwaysHidden(world)
-        rehide(world, "every section")
-        #expect(world.manager.revealGate.isLocked(.alwaysHidden), "Always Hidden's grant ends")
-        #expect(world.controller.shownSections.filter { $0 == .hidden }.count == 2, "shown again through the real path")
-        #expect(world.controller.revealedSection == .hidden)
     }
 
     @Test("The reveal lock still wins: Hidden locked again by the close stays dark, and nothing asks")
@@ -183,7 +151,7 @@ struct HeldHiddenAfterAlwaysHiddenTests {
         }
         holds.hold(for: "com.example.a")
         #expect(world.controller.revealedSection == .hidden)
-        openAlwaysHidden(world)
+        open(.alwaysHidden, world)
         #expect(world.controller.revealedSection == .alwaysHidden)
         script.holdsDialog = true
         rehide(world, "every section")

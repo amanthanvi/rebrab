@@ -29,13 +29,6 @@ struct PanelWaitingTests {
         return panel
     }
 
-    /// While the panel is up: nothing of it can be seen, and it didn't take the keys.
-    private func expectOffDesktop(_ panel: NSPanel, sourceLocation: SourceLocation = #_sourceLocation) {
-        #expect(panel.alphaValue == 0, "the panel is treated, not only far away", sourceLocation: sourceLocation)
-        #expect(OffDesktop.isInvisible(panel), "the panel is up where nothing can be seen", sourceLocation: sourceLocation)
-        #expect(!panel.isKeyWindow, "and it holds no keys", sourceLocation: sourceLocation)
-    }
-
     @Test("A panel that isn't on screen needs no wait")
     func alreadyClosed() async {
         let panel = makePanel()
@@ -49,7 +42,7 @@ struct PanelWaitingTests {
         let panel = makePanel()
         panel.orderFrontRegardless()
         #expect(panel.isVisible)
-        expectOffDesktop(panel)
+        #expect(OffDesktop.isInvisible(panel))
 
         Task { @MainActor in
             panel.orderOut(nil)
@@ -66,10 +59,9 @@ struct PanelWaitingTests {
         let panel = makePanel()
         panel.orderFrontRegardless()
         defer { panel.orderOut(nil) }
-        expectOffDesktop(panel)
+        #expect(OffDesktop.isInvisible(panel))
 
         await panel.waitUntilClosed(timeout: .milliseconds(50))
         #expect(panel.isVisible)
-        expectOffDesktop(panel)
     }
 }

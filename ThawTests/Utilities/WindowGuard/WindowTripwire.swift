@@ -179,14 +179,6 @@ enum WindowTripwire {
         return allowlist[name] != nil
     }
 
-    typealias Hooks = TripwireContext.Hooks
-    typealias OriginalStub = TripwireContext.OriginalStub
-
-    /// What a witness has replaced for this task (TripwireContext).
-    static var hooks: Hooks {
-        TripwireContext.hooks
-    }
-
     // MARK: - Where a verdict goes
 
     enum Scope: Equatable {
@@ -199,7 +191,7 @@ enum WindowTripwire {
     }
 
     static var scope: Scope {
-        scope(isTestCurrent: hooks.isTestCurrent(), isPreviewRun: hooks.isPreviewRun(), isAllowlisted: isAllowlisted)
+        scope(isTestCurrent: TripwireContext.hooks.isTestCurrent(), isPreviewRun: TripwireContext.hooks.isPreviewRun(), isAllowlisted: isAllowlisted)
     }
 
     /// Pure.
@@ -254,7 +246,7 @@ enum WindowTripwire {
     /// otherwise when it can't be seen. The glass window of an approval dialog is made so first.
     static func permitsOrdering(_ window: NSWindow) -> Bool {
         guard scope != .off else { return true }
-        let name = hooks.className(window)
+        let name = TripwireContext.hooks.className(window)
         if exemptClassNames.contains(name) { return true }
         if treatsAsApprovalGlass(className: name, inApprovalScope: SettingsURIApprovalAlert.isKeptOffScreen) {
             OffDesktop.treatOffEveryScreen(window)
@@ -272,19 +264,15 @@ enum WindowTripwire {
         return false
     }
 
-    /// Pure: whether a window may become the key window. A panel that takes the keys without activating the app may not, wherever
-    /// it is: it would take the person's keystrokes while their own app stays frontmost, shown or not. Any other window may:
-    /// in a background app it is key in name only.
-    nonisolated static func permitsKey(isNonactivating: Bool) -> Bool {
-        !isNonactivating
-    }
-
     /// Keys refused, for a witness.
     nonisolated(unsafe) private(set) static var keysRefused = 0
 
+    /// Whether a window may become the key window. A panel that takes the keys without activating the app may not, wherever it
+    /// is: it would take the person's keystrokes while their own app stays frontmost, shown or not. Any other window may: in a
+    /// background app it is key in name only.
     static func permitsKey(_ window: NSWindow) -> Bool {
         guard scope != .off else { return true }
-        let permitted = permitsKey(isNonactivating: window.styleMask.contains(.nonactivatingPanel))
+        let permitted = !window.styleMask.contains(.nonactivatingPanel)
         if !permitted { keysRefused += 1 }
         return permitted
     }
@@ -300,7 +288,7 @@ enum WindowTripwire {
 
     static func permitsAlpha(_ alpha: CGFloat, for window: NSWindow) -> Bool {
         guard scope != .off else { return true }
-        let permitted = permitsAlpha(alpha, isOrderedIn: window.isVisible, frame: window.frame, screens: hooks.screens())
+        let permitted = permitsAlpha(alpha, isOrderedIn: window.isVisible, frame: window.frame, screens: TripwireContext.hooks.screens())
         if !permitted {
             alphasRefused += 1
             // Silent for a window the test hid itself (a `dismiss` or a HUD reset on a treated panel); a finding for one that
@@ -316,9 +304,9 @@ enum WindowTripwire {
     /// can be the real system bar's, and one that is would have shown in the person's menu bar. Only in a preview run: a run
     /// without the flag has the app's own status items on the real bar. A hit is ordered out after it is recorded.
     static func verifyAfterOrdering(_ window: NSWindow) {
-        guard scope != .off, hooks.isPreviewRun() else { return }
-        let name = hooks.className(window)
-        if isExemptWindowOnScreen(className: name, windowNumber: window.windowNumber, snapshot: hooks.windowList(), displays: WindowScan.displayBounds()) {
+        guard scope != .off, TripwireContext.hooks.isPreviewRun() else { return }
+        let name = TripwireContext.hooks.className(window)
+        if isExemptWindowOnScreen(className: name, windowNumber: window.windowNumber, snapshot: TripwireContext.hooks.windowList(), displays: WindowScan.displayBounds()) {
             report("A \(name) is on screen after it was ordered in; it would show in the menu bar of the Mac the tests run on")
             window.orderOut(nil)
         }
@@ -331,7 +319,7 @@ enum WindowTripwire {
 
     /// After a popover is shown: its own window, not its anchor's, mustn't be seen. A hit is closed after it is recorded.
     static func verifyAfterPopover(_ popover: NSPopover) {
-        guard scope != .off, let window = hooks.popoverWindow(popover), !OffDesktop.isInvisible(window) else { return }
+        guard scope != .off, let window = TripwireContext.hooks.popoverWindow(popover), !OffDesktop.isInvisible(window) else { return }
         report("A \(type(of: window)) popover can be seen (alpha \(window.alphaValue)); a test shows none")
         TripwireContext.original("popover.close", whenStubbed: ()) { popover.close() }
     }
@@ -376,7 +364,7 @@ enum ModalWatch {
     /// reports and aborts once: the first hit ends the watch.
     static func begin(what: String) -> Session? {
         guard WindowTripwire.scope != .off else { return nil }
-        let hooks = WindowTripwire.hooks
+        let hooks = TripwireContext.hooks
         let baseline = Set(hooks.visibleWindows().map(\.number))
         var previous: Set<Int> = []
         let session = Session()

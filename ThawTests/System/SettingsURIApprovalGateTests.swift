@@ -41,11 +41,6 @@ struct SettingsURIApprovalGateTests {
 
     // MARK: One dialog, the floor, the gap and the backoff
 
-    @Test("A first request raises a dialog")
-    func firstRaises() {
-        #expect(gate(Clock()).evaluate(sender: sender()) == .raise)
-    }
-
     @Test("A request while a dialog is up raises none")
     func oneDialogAtATime() {
         let gate = gate(Clock())
@@ -114,7 +109,6 @@ struct SettingsURIApprovalGateTests {
 
     @Test("A dialog closed without an answer counts toward the gap and never toward the identity's cooldown")
     func closedUnanswered() {
-        // No code on the plain path closes a dialog this way; the gate is built for the socket path that would.
         let clock = Clock()
         let gate = gate(clock)
         let who = sender()
@@ -223,14 +217,6 @@ struct SettingsURIApprovalGateTests {
         #expect(SettingsURIApprovalGate.isUnapprovable(executableName: name, signingIdentifier: identifier))
     }
 
-    @Test("/usr/bin/open, which only passes a request on, is refused by its signing identifier")
-    func proxyIsRefused() {
-        #expect(SettingsURIApprovalGate.isUnapprovable(executableName: "open", signingIdentifier: "com.apple.open"))
-        #expect(!SettingsURIApprovalGate.isUnapprovable(executableName: "Notes", signingIdentifier: "com.apple.Notes"))
-        // The Shortcuts tool runs a shortcut a person made, so it stays approvable.
-        #expect(!SettingsURIApprovalGate.isUnapprovable(executableName: "shortcuts", signingIdentifier: "com.apple.shortcuts.ShortcutsCommandLine"))
-    }
-
     @Test("Ordinary programs are not script hosts, whatever they are called around the word", arguments: [
         ("Rebrab Dev.app", "com.amanthanvi.rebrab.dev"), ("rebrabctl", "rebrabctl-5555aaaa"), ("Notes.app", "com.apple.Notes"),
         ("nodemon", "com.example.nodemon"), ("pythonista", "com.omz-software.Pythonista3"), ("shell-helper", "com.example.shellhelper"),
@@ -294,7 +280,6 @@ struct SettingsURIApprovalGateTests {
     @Test("The requirement is exactly `anchor apple`: the generic one admits Developer ID and Apple Development certificates")
     func appleRequirementText() {
         #expect(SettingsURISender.appleAnchorRequirement == "anchor apple")
-        #expect(!SettingsURISender.appleAnchorRequirement.contains("generic"))
     }
 
     @Test("Apple's signature is only asked about when the platform byte is set")

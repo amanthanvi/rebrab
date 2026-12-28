@@ -24,10 +24,11 @@ nonisolated enum WindowScan {
         return seen(in: info, process: pid, displays: displayBounds())
     }
 
-    /// Pure, for the witness: the windows of `process` in `info` that a person could see on `displays`.
-    static func seen(in info: [[String: Any]], process pid: pid_t, displays: [CGRect]) -> [Seen] {
+    /// Pure, for the witness: the windows of `process`, or of any process when nil, in `info` that a person could see on
+    /// `displays`.
+    static func seen(in info: [[String: Any]], process pid: pid_t?, displays: [CGRect]) -> [Seen] {
         info.compactMap { window in
-            guard (window[kCGWindowOwnerPID as String] as? Int32) == pid,
+            guard pid == nil || (window[kCGWindowOwnerPID as String] as? Int32) == pid,
                   let number = window[kCGWindowNumber as String] as? Int,
                   let alpha = window[kCGWindowAlpha as String] as? Double, alpha > 0,
                   let boundsDictionary = window[kCGWindowBounds as String] as? NSDictionary,
@@ -40,14 +41,7 @@ nonisolated enum WindowScan {
 
     /// Whether the window server's list has this window on a display, with alpha above 0.
     static func isOnScreen(windowNumber: Int, in info: [[String: Any]], displays: [CGRect]) -> Bool {
-        info.contains { window in
-            guard (window[kCGWindowNumber as String] as? Int) == windowNumber,
-                  let alpha = window[kCGWindowAlpha as String] as? Double, alpha > 0,
-                  let boundsDictionary = window[kCGWindowBounds as String] as? NSDictionary,
-                  let bounds = CGRect(dictionaryRepresentation: boundsDictionary)
-            else { return false }
-            return displays.contains { $0.intersects(bounds) }
-        }
+        seen(in: info, process: nil, displays: displays).contains { $0.number == windowNumber }
     }
 
     static func displayBounds() -> [CGRect] {

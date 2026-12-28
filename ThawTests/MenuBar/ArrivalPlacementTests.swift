@@ -663,6 +663,7 @@ struct ArrivalPlacementTests {
 final class AsyncGate {
     private var isOpen = false
     private var waiters: [CheckedContinuation<Void, Never>] = []
+    var isWaiting: Bool { !waiters.isEmpty }
 
     func wait() async {
         guard !isOpen else { return }

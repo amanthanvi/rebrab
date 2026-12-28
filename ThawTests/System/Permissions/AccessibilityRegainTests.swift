@@ -89,15 +89,6 @@ struct AccessibilityRegainReadTests {
     private let fixture = ListingFixture(prefix: "AccessibilityRegainReadTests")
     private let ids = ["com.example.a:A", "com.example.b:B", "com.example.c:C"]
 
-    @Test("Without Accessibility the walk reads nothing and its snapshot can't stand for the bar")
-    func untrustedWalk() async {
-        let reader = MenuBarItemAXProvider.WalkReader(isTrusted: { false }, read: { _, _, _, _, _ in ([], true, nil) })
-        let (snapshot, _) = await MenuBarItemAXProvider.enumerateMenuBarItemsResilient(
-            state: MenuBarScanState(), scope: .discovery, priorityPIDs: [], reader: reader
-        )
-        #expect(snapshot.items.isEmpty && !snapshot.completed && snapshot.knownInventory == .none)
-    }
-
     @Test("Items back after an emptied cache aren't new, even where a new app's icon would be placed")
     func noArrival() throws {
         var arrivals = try #require(NewIconArrivals.baseline(current: ids, known: [], saved: []))

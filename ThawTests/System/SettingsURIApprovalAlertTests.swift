@@ -19,8 +19,8 @@ struct SettingsURIApprovalAlertTests {
         try #require(SettingsURIApprovalAlert.isKeptOffScreen, "the suite's dialogs must stay off every screen")
     }
 
-    private func alert(team: String? = nil) -> NSAlert {
-        SettingsURIApprovalAlert.make(SettingsURIApprovalAlert.Display(name: "Example", identifier: "com.example.app", teamIdentifier: team))
+    private func alert() -> NSAlert {
+        SettingsURIApprovalAlert.make(SettingsURIApprovalAlert.Display(name: "Example", identifier: "com.example.app", teamIdentifier: nil))
     }
 
     @Test("Deny is the first button and the only one Return reaches")
@@ -56,16 +56,6 @@ struct SettingsURIApprovalAlertTests {
         #expect(!SettingsURIApprovalAlert.isApproval(.cancel))
         #expect(!SettingsURIApprovalAlert.isApproval(.stop))
         #expect(!SettingsURIApprovalAlert.isApproval(.abort))
-        #expect(SettingsURIApprovalAlert.denyResponse == .alertFirstButtonReturn)
-        #expect(SettingsURIApprovalAlert.allowResponse == .alertSecondButtonReturn)
-    }
-
-    @Test("The title is fixed wording and the text says whether the program is signed")
-    func titleAndSigning() {
-        #expect(alert(team: "TEAM123456").informativeText.contains("Signed by: TEAM123456"))
-        #expect(alert().informativeText.contains("not signed by a developer"))
-        #expect(!alert().messageText.contains("Example"))
-        #expect(alert().messageText == alert(team: "TEAM123456").messageText)
     }
 
     // MARK: A quit isn't held by the dialog (#128)

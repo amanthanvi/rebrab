@@ -282,7 +282,7 @@ struct OverflowAnswerUnchangedScanTests {
     }
 }
 
-/// The signals, the wait and the two kinds of pass the tests drive.
+/// The signals and the two kinds of pass the tests drive.
 extension OverflowAnswerUnchangedScanTests {
     /// Runs body with the looks and listings reading signals, and no real warm or listing.
     private func withSignals(_ signals: Signals, _ body: () async throws -> Void) async throws {
@@ -302,16 +302,6 @@ extension OverflowAnswerUnchangedScanTests {
                 }
             }
         }
-    }
-
-    /// Whether condition held within five seconds, polled every 50 ms.
-    private func eventually(_ condition: () -> Bool) async throws -> Bool {
-        let deadline = ContinuousClock.now + .seconds(5)
-        while !condition() {
-            guard ContinuousClock.now < deadline else { return false }
-            try await Task.sleep(for: .milliseconds(50))
-        }
-        return true
     }
 
     /// The answer as a publication asks for it (finishPublishedCache), so each test's start doesn't depend on the unchanged path.

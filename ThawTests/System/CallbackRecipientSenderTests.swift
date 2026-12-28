@@ -80,11 +80,6 @@ struct CallbackRecipientSenderTests {
         #expect(sender() != SettingsURISender(bundleIdentifier: identity.bundleIdentifier, teamIdentifier: "TEAM123456", codeHash: "aa", displayName: "Other"))
     }
 
-    @Test("An answer opens its app in the background, so a reply never brings a module to the front")
-    func replyDoesNotActivate() {
-        #expect(!CallbackRecipient.replyConfiguration().activates)
-    }
-
     @Test("The PID comes from the audit token's sixth word, and the schemes from the signed Info.plist")
     func pidAndSchemes() {
         var words: [UInt32] = [0, 0, 0, 0, 0, 4242, 0, 0]

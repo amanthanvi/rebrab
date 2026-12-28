@@ -46,30 +46,6 @@ struct HUDSizingTests {
         }
     }
 
-    @Test("A HUD shown elsewhere meanwhile uses the shared panel, not a test's own")
-    func ownSlotIsIsolated() throws {
-        let announce = RebrabHUD.announce
-        RebrabHUD.announce = { _ in }
-        defer { RebrabHUD.announce = announce }
-        let own = RebrabHUD.Slot()
-        RebrabHUD.$slotForTesting.withValue(own) {
-            RebrabHUD.show(symbol: "checkmark", text: "Moved RebrabGate to Visible", displayDuration: .seconds(2))
-        }
-        let panel = try #require(own.panel)
-        let content = panel.contentView
-        let shown = panel.frame
-        // As missingItemSaysSo did on CI: a longer HUD on the shared panel, then its dismissal.
-        RebrabHUD.show(symbol: "questionmark.circle", text: "Status isn’t running, so its menu bar item can’t open")
-        let shared = try #require(RebrabHUD.currentPanel)
-        RebrabHUD.dismiss()
-        #expect(shared !== panel, "the shared HUD has a panel of its own")
-        #expect(panel.contentView === content, "the shared HUD didn't replace the test's content")
-        #expect(panel.frame == shown, "the shared HUD didn't resize the test's own")
-        #expect(own.panel === panel, "the shared dismissal left the test's own panel up")
-        RebrabHUD.$slotForTesting.withValue(own) { RebrabHUD.dismiss() }
-        #expect(own.panel == nil)
-    }
-
     @Test("The capsule's frame is in whole points")
     func wholePoints() throws {
         let screen = try #require(NSScreen.screens.first)

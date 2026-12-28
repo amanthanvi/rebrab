@@ -17,6 +17,7 @@ import Testing
 @MainActor
 @Suite("Swap recovery live path", .serialized, .scratchDefaults, .barReadable)
 struct SwapRecoveryLiveTests {
+    private let suites = ScratchSuites(prefix: "SwapRecoveryLiveTests-zoom")
     /// a and w trade places; v stays in Visible, so its order can change.
     private static let a = "com.example.a:A", w = "com.example.w:W", v = "com.example.v:V"
     private static let swappedMap = [a: "hidden", w: "visible", v: "visible"]
@@ -106,9 +107,7 @@ struct SwapRecoveryLiveTests {
     func resetSettingsTradesBackThroughTheRealController() async throws {
         let (appState, _, defaults, name) = try Self.swappedApp()
         defer { defaults.removePersistentDomain(forName: name) }
-        let zoomName = "SwapRecoveryLiveTests-zoom-\(UUID().uuidString)"
-        let zoom = try #require(UserDefaults(suiteName: zoomName))
-        defer { zoom.removePersistentDomain(forName: zoomName) }
+        let zoom = suites.store()
         appState.settings.performSetup(with: appState)
         #expect(try await appState.settings.resetAllSettingsTradingSwapBack(zoomDefaults: zoom) == .done)
         #expect(SwapMemory.load() == nil && !appState.menuBarManager.isSwapped)
@@ -119,9 +118,7 @@ struct SwapRecoveryLiveTests {
     func resetTradesBackWhateverPrivacysCheckFinds() async throws {
         let (appState, controller, defaults, name) = try Self.swappedApp()
         defer { defaults.removePersistentDomain(forName: name) }
-        let zoomName = "SwapRecoveryLiveTests-zoom-\(UUID().uuidString)"
-        let zoom = try #require(UserDefaults(suiteName: zoomName))
-        defer { zoom.removePersistentDomain(forName: zoomName) }
+        let zoom = suites.store()
         appState.settings.performSetup(with: appState)
 
         // Another approvals change is being made: Reset refuses before its first write (#463), so nothing is traded.

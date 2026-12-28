@@ -43,13 +43,6 @@ struct AppStateDefaultsStoreTests {
         #expect(!MenuBarItemFailureLedger(store: suites.store()).strandedMarked(Self.item), "another store has none")
     }
 
-    @Test("An item manager hands its store to its ledger")
-    func managerPassesItsStore() {
-        let store = suites.store()
-        MenuBarItemManager(defaultsStore: store).failureLedger.recordStrand(for: Self.item)
-        #expect((store.dictionary(forKey: Self.strandedKey) as? [String: Double])?[Self.item.uniqueIdentifier] != nil)
-    }
-
     @Test("An item manager saves and loads its order, pins, known items and New Items placement in its store")
     func managerRecordsUseItsStore() {
         let store = suites.store()

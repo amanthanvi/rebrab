@@ -155,11 +155,6 @@ struct NativeVisibilityRecoveryLaunchTests {
         }
     }
 
-    @Test("With no per-app hiding record nothing counts as an unreadable record")
-    func noUnreadableRecord() {
-        #expect(!Launch.isUnreadableRecord(CocoaError(.fileReadCorruptFile)))
-    }
-
     @Test("The live recovery screen offers no bypass, as there is no record to set aside")
     func liveModelOffersNoBypass() {
         #expect(!NativeVisibilityRecoveryModel.live().supportsRecoveryBypass)

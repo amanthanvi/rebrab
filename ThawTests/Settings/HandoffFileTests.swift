@@ -30,14 +30,6 @@ struct HandoffFileTests {
         scratch.leaf(directory.leafName).appendingPathComponent(HandoffDirectory.fileName(id))
     }
 
-    private func eventually(_ condition: () -> Bool) async -> Bool {
-        let deadline = ContinuousClock.now.advanced(by: .seconds(5))
-        while !condition(), ContinuousClock.now < deadline {
-            try? await Task.sleep(for: .milliseconds(5))
-        }
-        return condition()
-    }
-
     // MARK: The child's write
 
     @Test("The file holds the whole write while the request runs, a short or interrupted write included, and is gone after")
@@ -79,9 +71,9 @@ struct HandoffFileTests {
             _ = try? await directory.withHandoffFile(id, writing: Data("{}".utf8)) { try await Task.sleep(for: .seconds(30)) }
             finished.withLock { $0 = true }
         }
-        #expect(await eventually { scratch.exists(file) })
+        #expect(try await eventually { scratch.exists(file) })
         task.cancel()
-        #expect(await eventually { finished.withLock { $0 } })
+        #expect(try await eventually { finished.withLock { $0 } })
         #expect(!scratch.exists(file), "cancelled: gone")
     }
 
@@ -143,13 +135,13 @@ struct HandoffFileTests {
                 result.withLock { $0 = .failure(error) }
             }
         }
-        let returned = await eventually { result.withLock { $0 != nil } }
+        let returned = try await eventually { result.withLock { $0 != nil } }
         #expect(returned, "the open didn't block")
         if !returned {
             // Free the blocked open by opening the other end, so the test ends.
             let writer = Darwin.open(file.path, O_WRONLY | O_NONBLOCK)
             if writer >= 0 { Darwin.close(writer) }
-            _ = await eventually { result.withLock { $0 != nil } }
+            _ = try await eventually { result.withLock { $0 != nil } }
         }
         #expect(isRefused(result.withLock { $0 }))
         #expect(scratch.exists(file))

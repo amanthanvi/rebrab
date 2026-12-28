@@ -71,7 +71,7 @@ nonisolated struct WindowsOffDesktopTrait: TestTrait, SuiteTrait, TestScoping {
             let frontmost = hooks.frontmostPID()
             // The host frontmost already (an earlier test, or a path nothing intercepts) gives the keys back first, so the
             // test is judged on its own and the strict check measures nothing else.
-            if FocusCheck.yieldsAtEntry(frontmost: frontmost, ownPID: ownPID) { hooks.deactivate() }
+            if FocusCheck.isHostFrontmost(frontmost, ownPID: ownPID) { hooks.deactivate() }
             // In a preview run nothing should have left the host frontmost: say so, once, as found at the start.
             if let found = FocusCheck.entryIssue(frontmost: frontmost, ownPID: ownPID, isPreviewRun: hooks.isPreviewRun()) {
                 Issue.record(Comment(rawValue: found))

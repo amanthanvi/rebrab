@@ -174,7 +174,7 @@ struct AccessibilityReplayRegainDeliveryTests {
         return mechanism
     }
 
-    private func makePermissions(trust: RegainTrustBox) -> AppPermissions {
+    func makePermissions(trust: RegainTrustBox) -> AppPermissions {
         let ax = PermissionStub(
             check: trust.get, request: { $0(false, true) }, asyncCheck: trust.get, openURL: { _ in }
         )

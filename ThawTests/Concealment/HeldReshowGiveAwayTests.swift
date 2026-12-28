@@ -16,58 +16,7 @@ import Testing
 /// no window on any screen, no focus.
 @MainActor
 @Suite("A held-back reshow after Always Hidden closes on its own comes back as the person's (#494)", .serialized, .scratchDefaults)
-struct HeldReshowGiveAwayTests {
-    /// What closes the inline Always Hidden on its own.
-    enum Cause: String, CaseIterable, Sendable {
-        /// The automatic rehide (#482).
-        case rehide
-        /// Always Hidden's unlock runs out (#485).
-        case lapse
-        /// Every grant ends, as the screen locks (#485).
-        case relock
-    }
-
-    struct Setup {
-        let world: HeldHiddenWorld
-        let gate: RevealGate
-        let clock: RevealLockClock
-        let holds: HeldSectionReveals
-    }
-
-    /// A bar that follows the controller, a gate locking sections (unlocked now) attached to the manager, and the holds'
-    /// real show.
-    func setUp(locking sections: [MenuBarSectionName] = [.alwaysHidden]) async throws -> Setup {
-        let world = HeldHiddenWorld()
-        world.appState.settings.layout.enableAlwaysHiddenSection = true
-        world.controller.onShow = { [unowned world] in world.publish($0) }
-        world.controller.onHideRevealedSections = { [unowned world] in world.publish(nil) }
-        let clock = RevealLockClock()
-        let gate = RevealLockFixture.gate(RevealLockScript(), clock, try RevealLockFixture.defaults(), locking: sections)
-        world.manager.revealGate = gate
-        gate.attach(world.manager)
-        #expect(await gate.unlock(sections))
-        let holds = HeldSectionReveals.make(for: world.manager)
-        holds.makeCurrent()
-        return Setup(world: world, gate: gate, clock: clock, holds: holds)
-    }
-
-    /// The person opens a section on the bar.
-    func open(_ section: MenuBarSection.Name, _ world: HeldHiddenWorld) {
-        world.manager.section(withName: section)?.show(forcingInline: true, origin: .request)
-    }
-
-    func close(_ setup: Setup, by cause: Cause) {
-        switch cause {
-        case .rehide:
-            RehideController.Environment.live(appState: setup.world.appState).hideEverySection()
-        case .lapse:
-            setup.clock.advance(RevealGate.longestUnlock + .seconds(1))
-            setup.gate.expire()
-        case .relock:
-            setup.gate.relockAndHide()
-        }
-    }
-
+struct HeldReshowGiveAwayTests: HeldHiddenScenario {
     /// What a held reshow waits behind.
     enum Front: String, CaseIterable, Sendable {
         /// A Hidden section panel, as Settings' open-bar button shows.

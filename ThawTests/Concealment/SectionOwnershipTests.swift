@@ -151,21 +151,6 @@ struct SectionOwnershipTests {
         #expect(world.closes == 1 && panel.isVisible, "the folder stays")
     }
 
-    @Test("A hold made while a section panel shows Hidden is parked: registered, showing nothing, and no brake on its rehide")
-    func parkedBehindAPanel() throws {
-        let world = HeldHiddenWorld()
-        let panel = try OffScreenBar.install(in: world.appState)
-        defer { OffScreenBar.remove(panel) }
-        let screen = try #require(NSScreen.main)
-        #expect(panel.show(section: .hidden, on: screen))
-        world.holds.makeCurrent()
-        defer { HeldSectionReveals.current = nil }
-        world.holds.hold(for: "com.example.a")
-        #expect(world.holdShows == 0 && world.holds.isHeld)
-        #expect(HeldSectionReveals.mayConceal(.hidden), "the panel keeps its own rehide")
-        #expect(!HeldSectionReveals.revealAgainIfHeld(.hidden) || world.holdShows == 0, "nor does a refresh force it inline")
-    }
-
     // MARK: B06, the brake (review B1): a live hold keeps Hidden back from the automatic rehide, whoever opened it
 
     /// The automatic rehide of Hidden: the live rehide controller's own closure.
@@ -376,16 +361,6 @@ struct SectionOwnershipTests {
     /// Smart rehide's pass over every section: the live rehide controller's own closure.
     private func rehideEverySection(_ world: HeldHiddenWorld) {
         RehideController.Environment.live(appState: world.appState).hideEverySection()
-    }
-
-    @Test("The every-section rehide leaves a held inline Hidden open: Visible's close is held back with it")
-    func everySectionRehideKeepsAHeldHidden() {
-        let world = HeldHiddenWorld()
-        world.holds.makeCurrent()
-        defer { HeldSectionReveals.current = nil }
-        world.holds.hold(for: "com.example.a")
-        rehideEverySection(world)
-        #expect(world.closes == 0 && world.controller.revealedSection == .hidden)
     }
 
     @Test("The every-section rehide still closes an Always Hidden shown inline over a held Hidden, and relocks its grant")

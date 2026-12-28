@@ -183,7 +183,7 @@ struct ListMenuBarItemsIntentTests {
         let query = MenuBarItemEntityQuery()
         let resolve = { () async throws -> MenuBarItemEntity? in
             try await ThawIntentError.$trustOverride.withValue(true) {
-                try await withListAppState(world.appState) { try await query.entities(for: [item.uniqueIdentifier]).first }
+                try await withIntentAppState(world.appState) { try await query.entities(for: [item.uniqueIdentifier]).first }
             }
         }
         let screenedEntity = try await resolve()
@@ -269,7 +269,6 @@ struct ListMenuBarItemsIntentTests {
         #expect(world.listed(only: .alwaysHidden).isEmpty)
     }
 
-    /// Review of #396, finding 6: the Always Hidden filter keeps that section's items when it isn't locked.
     @Test("Unlocked, the Always Hidden filter lists Always Hidden's items and nothing else (T12)")
     func alwaysHiddenFilterLists() throws {
         let world = try world(
@@ -290,16 +289,7 @@ extension ListingFixture {
     }
 }
 
-/// Runs body with the intents reading appState instead of the live one.
-@MainActor
-private func withListAppState<T>(_ appState: AppState?, _ body: () async throws -> T) async rethrows -> T {
-    let previous = IntentAppState.provider
-    IntentAppState.provider = { appState }
-    defer { IntentAppState.provider = previous }
-    return try await body()
-}
-
-/// The same, for a body that doesn't wait.
+/// `withIntentAppState` for a body that doesn't wait.
 @MainActor
 func withIntentAppStateNow<T>(_ appState: AppState?, _ body: () throws -> T) rethrows -> T {
     let previous = IntentAppState.provider

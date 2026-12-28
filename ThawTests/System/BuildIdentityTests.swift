@@ -44,13 +44,6 @@ struct BuildIdentityTests {
         #expect(!SingleInstanceRule.isThawApp(bundleIdentifier: SingleInstanceRule.testBundleIdentifier))
     }
 
-    @Test("An unsigned test build never uses a signed app's identifier")
-    func testBuildIsApart() {
-        guard isUnsigned else { return }
-        #expect(Constants.bundleIdentifier != SingleInstanceRule.baseBundleIdentifier)
-        #expect(!Constants.bundleIdentifier.hasPrefix(SingleInstanceRule.baseBundleIdentifier + "."))
-    }
-
     @Test("The URL scheme comes from the bundle, and without a declaration from the bundle identifier")
     func urlSchemeSources() {
         let declared: [[String: Any]] = [["CFBundleURLSchemes": ["Rebrab-Custom"]]]

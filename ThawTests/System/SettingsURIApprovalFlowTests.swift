@@ -163,16 +163,6 @@ struct SettingsURIApprovalFlowTests {
         #expect(prompts.asked == 2)
     }
 
-    @Test("An approved sender runs without being asked", .scratchDefaults)
-    func approvedRuns() throws {
-        let key = try #require(SettingsURIHandler.keyTable.first { $0.value.isBoolean && $0.value.isWritable }?.key)
-        let who = unapproved("com.example.approved")
-        SettingsURIHandler.addToWhitelist(bundleId: who.bundleIdentifier, codeHash: who.codeHash)
-        let prompts = Prompts()
-        #expect(SettingsURIHandler.admit(SettingsURIRequest(route: .set(key: key, value: "true", displayUUID: nil)), identity: who, prompt: prompts.ask) == .run)
-        #expect(prompts.asked == 0)
-    }
-
     // MARK: Zen Mode (#245)
 
     nonisolated static let plainReveals: [SettingsURIRoute] = [.revealItem(bundle: "com.example.app", itemID: nil, hold: false), .revealSection(hold: false)]

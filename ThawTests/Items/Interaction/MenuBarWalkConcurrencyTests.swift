@@ -280,7 +280,7 @@ struct MenuBarWalkConcurrencyTests {
         )
 
         #expect(log.read.isEmpty)
-        #expect(!snapshot.completed)
+        #expect(snapshot.items.isEmpty && !snapshot.completed && snapshot.knownInventory == .none, "it can't stand for the bar")
     }
 
     @Test("The walk reads with a shorter timeout than presses and moves, and an element with no children gives none")

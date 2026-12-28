@@ -45,7 +45,8 @@ struct AccessibilityReplayCommitTests {
     func standardSwitchKeepsEntryUntilVerifiedRestore() async throws {
         let rig = try ReplayOrderingRig(mode: .perApp, allowStandard: true)
         defer { rig.cleanUp() }
-        let preferences = RefusedReplayWrite(base: rig.base)
+        let preferences = AccessGatedPreferences(base: rig.base, bundleID: rig.bundleA)
+        preferences.refuse(at: .writeCall, blockingReads: false)
         let reactivations = OSAllocatedUnfairLock(initialState: 0)
         let mechanism = rig.makeMechanism(preferences: preferences, reactivate: { _ in
             reactivations.withLock { $0 += 1 }
@@ -58,11 +59,11 @@ struct AccessibilityReplayCommitTests {
         #expect(try rig.switchValue(rig.bundleA) == false)
         let stillOwed = try mechanism.control.journal.load().tracked[rig.bundleA]
         #expect(stillOwed == original)
-        #expect(reactivations.withLock { $0 } == 1 && preferences.writeAttempts == 2)
+        #expect(reactivations.withLock { $0 } == 1 && preferences.accessCheckCount == 2)
         #expect(mechanism.pendingLeftoverPerAppReplay && mechanism.lapsedGrants.contains(.tracked))
 
         // A fresh session has a usable grant again, over the same durable journal and preferences.
-        preferences.allowWrites()
+        preferences.restoreAccess()
         let trustedRetry = rig.makeMechanism(preferences: preferences)
         let controllerAfterGrant = rig.makeSectionController(trustedRetry)
         await MenuBarControlSession(mechanism: trustedRetry).recoverLeftoverPerAppHides(controller: controllerAfterGrant)
@@ -326,25 +327,5 @@ final class HeldReplayWrite: PreferenceStore, @unchecked Sendable {
         }
         try base.write(value, forKey: key, in: container)
         if let allowed { lock.withLock { historyStorage.append(allowed) } }
-    }
-}
-
-private final class RefusedReplayWrite: PreferenceStore, @unchecked Sendable {
-    private let base: InMemoryPreferences
-    private let refuse = OSAllocatedUnfairLock(initialState: true)
-    private let attempts = OSAllocatedUnfairLock(initialState: 0)
-    var writeAttempts: Int { attempts.withLock { $0 } }
-
-    init(base: InMemoryPreferences) { self.base = base }
-    func allowWrites() { refuse.withLock { $0 = false } }
-
-    func read(_ key: String, in container: PreferenceContainer) throws -> PlistValue? {
-        try base.read(key, in: container)
-    }
-
-    func write(_ value: PlistValue?, forKey key: String, in container: PreferenceContainer) throws {
-        attempts.withLock { $0 += 1 }
-        if refuse.withLock({ $0 }) { throw PreferenceError.accessDenied(path: "/nonexistent/replay-fixture") }
-        try base.write(value, forKey: key, in: container)
     }
 }

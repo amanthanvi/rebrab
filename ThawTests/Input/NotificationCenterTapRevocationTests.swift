@@ -13,8 +13,6 @@ import NotchCore
 import Testing
 @testable import Thaw
 
-/// Stand-down concealment restoration, bounded owed-press teardown, independent final-send
-/// trust enforcement, and tap enable/cache gates (wringer 04#1.4, RC7, Opus R17).
 @MainActor
 @Suite("Notification Center tap revocation and replay bounds", .serialized, .scratchDefaults)
 struct NotificationCenterTapRevocationTests {
@@ -53,9 +51,9 @@ struct NotificationCenterTapRevocationTests {
     @Test("Owed-press deadline tears down the tap even after stopAll pauses health checks, and an old timer never touches a rebuilt tap")
     func owedPressDeadlineSurvivesStopAllAndIgnoresRebuiltTap() async throws {
         let rig = TapRig(trusted: true)
-        let firstSleep = ManualSleepGate()
-        defer { firstSleep.resume() }
-        rig.taps.owedClockSleep = { _ in try await firstSleep.wait() }
+        let firstSleep = AsyncGate()
+        defer { firstSleep.open() }
+        rig.taps.owedClockSleep = { _ in await firstSleep.wait() }
 
         let firstClock = try #require(rig.taps.tap(.clockActivation) as? RecordingActiveTap)
         rig.manager.notificationCenterInput.beginClockPress(at: .zero, bounds: CGRect(x: -5, y: -5, width: 10, height: 10))
@@ -67,7 +65,7 @@ struct NotificationCenterTapRevocationTests {
         rig.manager.stopAll()
         #expect(!firstClock.invalidated)
 
-        firstSleep.resume()
+        firstSleep.open()
         for _ in 0 ..< 100 where !firstClock.invalidated {
             try await Task.sleep(for: .milliseconds(5))
         }
@@ -76,9 +74,9 @@ struct NotificationCenterTapRevocationTests {
 
         // Second scenario: stand down with owed tap A, regain trust and rebuild tap B, then stand down a SECOND press
         // on tap B before A's stale timer wakes (Sol mutation note: proves the press token protects a newer stood-down press too).
-        let secondSleep = ManualSleepGate()
-        defer { secondSleep.resume() }
-        rig.taps.owedClockSleep = { _ in await secondSleep.waitUncancellable() }
+        let secondSleep = AsyncGate()
+        defer { secondSleep.open() }
+        rig.taps.owedClockSleep = { _ in await secondSleep.wait() }
         rig.trust.value = true
         rig.manager.rebuildActiveTaps(cause: "test regain")
         let tapA = try #require(rig.taps.tap(.clockActivation) as? RecordingActiveTap)
@@ -89,9 +87,9 @@ struct NotificationCenterTapRevocationTests {
         for _ in 0 ..< 10 where !secondSleep.isWaiting { await Task.yield() }
 
         // Regain trust and create a brand-new Clock tap B; start a fresh press on B and stand it down with its own deadline.
-        let thirdSleep = ManualSleepGate()
-        defer { thirdSleep.resume() }
-        rig.taps.owedClockSleep = { _ in try await thirdSleep.wait() }
+        let thirdSleep = AsyncGate()
+        defer { thirdSleep.open() }
+        rig.taps.owedClockSleep = { _ in await thirdSleep.wait() }
         rig.trust.value = true
         rig.manager.rebuildActiveTaps(cause: "test regain 2")
         let tapB = try #require(rig.taps.tap(.clockActivation) as? RecordingActiveTap)
@@ -104,13 +102,13 @@ struct NotificationCenterTapRevocationTests {
         for _ in 0 ..< 10 where !thirdSleep.isWaiting { await Task.yield() }
 
         // Waking A's stale timer while B is stood down must NOT touch B or B's owed press.
-        secondSleep.resume()
+        secondSleep.open()
         rig.manager.expireOwedClockPress(token: staleToken)
         for _ in 0 ..< 20 { await Task.yield() }
         #expect(!tapB.invalidated, "stale deadline task must never tear down a newer stood-down Clock tap")
         #expect(rig.taps.existing(.clockActivation) === tapB)
         #expect(rig.manager.notificationCenterInput.hasClockPress, "stale deadline must not discard a newer owed press")
-        thirdSleep.resume()
+        thirdSleep.open()
         for _ in 0 ..< 100 where !tapB.invalidated {
             try await Task.sleep(for: .milliseconds(5))
         }
@@ -211,9 +209,9 @@ struct NotificationCenterTapRevocationTests {
     @Test("Revoked Clock press stays balance-only across regain and never replays or acquires a new lease (Sol 1, Sol SF3)")
     func revokedClockPressStaysBalanceOnlyAcrossRegain() async throws {
         let (rig, appState, controller, clockPoint) = makeClockRig(trusted: true)
-        let deadlineSleep = ManualSleepGate()
-        defer { deadlineSleep.resume() }
-        rig.taps.owedClockSleep = { _ in try await deadlineSleep.wait() }
+        let deadlineSleep = AsyncGate()
+        defer { deadlineSleep.open() }
+        rig.taps.owedClockSleep = { _ in await deadlineSleep.wait() }
 
         let clockTap = try #require(rig.taps.tap(.clockActivation) as? RecordingActiveTap)
         let down = try #require(CGEvent(mouseEventSource: nil, mouseType: .leftMouseDown, mouseCursorPosition: clockPoint, mouseButton: .left))
@@ -243,9 +241,9 @@ struct NotificationCenterTapRevocationTests {
     func originalDeadlineRetiresRegainedBalanceOnlyPress(loseTrustAgain: Bool) async throws {
         let (rig, appState, _, clockPoint) = makeClockRig(trusted: true)
         defer { withExtendedLifetime(appState) {} }
-        let deadlineSleep = ManualSleepGate()
-        defer { deadlineSleep.resume() }
-        rig.taps.owedClockSleep = { _ in try await deadlineSleep.wait() }
+        let deadlineSleep = AsyncGate()
+        defer { deadlineSleep.open() }
+        rig.taps.owedClockSleep = { _ in await deadlineSleep.wait() }
 
         let clockTap = try #require(rig.taps.tap(.clockActivation) as? RecordingActiveTap)
         let down = try #require(CGEvent(mouseEventSource: nil, mouseType: .leftMouseDown, mouseCursorPosition: clockPoint, mouseButton: .left))
@@ -268,7 +266,7 @@ struct NotificationCenterTapRevocationTests {
             #expect(rig.taps.clockTapOwedUntil == originalDeadline)
         }
 
-        deadlineSleep.resume()
+        deadlineSleep.open()
         for _ in 0 ..< 100 where rig.manager.notificationCenterInput.hasClockPress {
             try await Task.sleep(for: .milliseconds(5))
         }
@@ -383,34 +381,6 @@ private final class TrustFlag {
     var reads = 0
     init(_ value: Bool) { self.value = value }
     func read() -> Bool { reads += 1; return value }
-}
-
-@MainActor
-private final class ManualSleepGate {
-    private var continuation: CheckedContinuation<Void, any Error>?
-    private var uncancellable: CheckedContinuation<Void, Never>?
-    private var isResumed = false
-    var isWaiting: Bool { continuation != nil || uncancellable != nil }
-
-    func wait() async throws {
-        guard !isResumed else { return }
-        try await withCheckedThrowingContinuation { continuation = $0 }
-    }
-
-    func waitUncancellable() async {
-        guard !isResumed else { return }
-        await withCheckedContinuation { uncancellable = $0 }
-    }
-
-    func resume() {
-        isResumed = true
-        let cont = continuation
-        continuation = nil
-        cont?.resume()
-        let uncancel = uncancellable
-        uncancellable = nil
-        uncancel?.resume()
-    }
 }
 
 @MainActor

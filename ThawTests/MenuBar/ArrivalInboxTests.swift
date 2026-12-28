@@ -11,8 +11,10 @@ import Testing
 @testable import Thaw
 
 /// MB-SEC-042's inbox: who waits, the lapse, quitting, and the questions kept across relaunches.
+@MainActor
 @Suite("New items' inbox")
 struct ArrivalInboxTests {
+    private let suites = ScratchSuites(prefix: "ArrivalInboxTests")
     private let start = Date(timeIntervalSince1970: 1_800_000_000)
 
     @Test("A new app's first icon is asked about once; another icon of a waiting app isn't asked again")
@@ -69,9 +71,7 @@ struct ArrivalInboxTests {
 
     @Test("The questions persist across relaunches; an empty inbox leaves nothing behind, and an unreadable one reads empty")
     func persists() throws {
-        let name = "ArrivalInboxTests-\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: name))
-        defer { defaults.removePersistentDomain(forName: name) }
+        let defaults = suites.store()
         var inbox = ArrivalInbox()
         inbox.ask(about: "com.a:A", at: start)
         inbox.save(to: defaults)
@@ -131,9 +131,7 @@ struct ArrivalInboxTests {
 
     @Test("Stored questions are checked as they load: canonical, their app's own, askable, one per app, twenty at most, none ahead of now")
     func loadValidates() throws {
-        let name = "ArrivalInboxTests-\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: name))
-        defer { defaults.removePersistentDomain(forName: name) }
+        let defaults = suites.store()
         let placeholder = "com.knollsoft.Rectangle:_NS:8"
         try #require(MenuBarItemTag.canonicalPersistentIdentifier(placeholder) != placeholder)
         let now = start + 1000

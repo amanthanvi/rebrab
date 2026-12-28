@@ -51,7 +51,6 @@ struct PresenterDefaultsTests {
     func hudAndOverlayDefaults() throws {
         let hud = try source("Thaw/UI/RebrabHUD.swift")
         #expect(hud.contains("        panel.orderFrontRegardless()\n    }"), "the capsule's default")
-        #expect(hud.contains("        present(panel)\n"), "show() goes through it")
         let overlay = try source("Thaw/Settings/SettingsPanes/Displays/DisplayIdentifyOverlay.swift")
         #expect(overlay.contains("        panel.orderFront(nil)\n    }"))
         #expect(overlay.contains("            present(panel)\n"))

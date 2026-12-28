@@ -146,15 +146,6 @@ struct LayoutBackupsPreimageTests {
         }
     }
 
-    private func files(in folder: URL) -> Set<String> {
-        Set((try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? [])
-    }
-
-    func isBarUnreadable(_ error: LayoutBackups.RestoreError?) -> Bool {
-        if case .barUnreadable = error { return true }
-        return false
-    }
-
     /// The swap traded back and cleared, with A back in Visible on the live controller's saved record.
     func expectTradedBack(_ world: World, sourceLocation: SourceLocation = #_sourceLocation) {
         #expect(!world.appState.menuBarManager.isSwapped && SwapMemory.load() == nil, "the swap was traded back", sourceLocation: sourceLocation)
@@ -408,7 +399,7 @@ struct LayoutBackupsPreimageTests {
             manager.manualMembershipTask = nil
         }
         // Its backup saved, the change waits for the lane; the layout changes now.
-        let waiting = await eventually { repairs.userWorkIsWaiting }
+        let waiting = try await eventually { repairs.userWorkIsWaiting }
         #expect(waiting)
         #expect(world.watches.subscribed == 1)
         var pins = World.pins
@@ -652,7 +643,7 @@ struct LayoutBackupsPreimageTests {
         #expect(result == .tradedBack(then: .layoutChangedBeforeApply))
         #expect(lane.sources.isEmpty, "no apply reached the lane")
         expectTradedBack(world)
-        let tookTheLane = await eventually { reading.tookTheLane }
+        let tookTheLane = try await eventually { reading.tookTheLane }
         #expect(tookTheLane, "the reading got the lane once Rebuild gave it back")
         #expect(repairs.lane.takeovers == 0, "the trade back didn't wait for the reading, so nothing took Rebuild's turn over")
         #expect(world.watches.subscribed == 0)
@@ -684,7 +675,7 @@ struct LayoutBackupsPreimageTests {
             done.value = true
             return ran
         }
-        let settled = await eventually { done.value || repairs.userWorkIsWaiting }
+        let settled = try await eventually { done.value || repairs.userWorkIsWaiting }
         #expect(settled)
         #expect(!repairs.userWorkIsWaiting, "it didn't wait for the lane its caller holds")
         #expect(done.value, "it didn't wait for the settle")
@@ -710,7 +701,7 @@ struct LayoutBackupsPreimageTests {
             done.value = true
             return leave
         }
-        let settled = await eventually { done.value || repairs.userWorkIsWaiting }
+        let settled = try await eventually { done.value || repairs.userWorkIsWaiting }
         #expect(settled)
         #expect(!repairs.userWorkIsWaiting, "it didn't queue for the lane its caller holds")
         let leave = try #require(await entering.value)
@@ -720,4 +711,13 @@ struct LayoutBackupsPreimageTests {
         repairs.leave(hold)
         #expect(repairs.isLaneIdle)
     }
+}
+
+func files(in folder: URL) -> Set<String> {
+    Set((try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? [])
+}
+
+func isBarUnreadable(_ error: LayoutBackups.RestoreError?) -> Bool {
+    if case .barUnreadable = error { return true }
+    return false
 }
