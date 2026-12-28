@@ -342,14 +342,32 @@ struct PresentationControllerTests {
         let pointer = FakePointer()
         let visibility = FakeVisibility()
         visibility.drawn = false
-        let presentation = PresentationController(store: FakeAutohideStore(), pointer: pointer, visibility: visibility, overlay: FakeOverlay(), pause: { _ in await Task.yield() })
-        pointer.onMove = { _ in if pointer.warps.count == 2, pointer.moves.count >= 4 { visibility.drawn = true } }
-        async let first = presentation.revealSystemMenuBar()
-        await Task.yield()
-        async let second = presentation.revealSystemMenuBar()
-        let results = await (first, second)
-        #expect(results.0 == false)
-        #expect(results.1)
+        // Only the second press should get as far as the pause. The bar comes down there, once the first press has ended.
+        // Two presses getting there open the gate as well, so a first press that wasn't cancelled fails instead of hanging.
+        let barMayDrop = Gate()
+        var pauses = 0
+        let presentation = PresentationController(
+            store: FakeAutohideStore(), pointer: pointer, visibility: visibility, overlay: FakeOverlay(),
+            pause: { _ in
+                pauses += 1
+                if pauses > 1 { barMayDrop.open() }
+                await barMayDrop.wait()
+                visibility.drawn = true
+            }
+        )
+        // Pressed from inside the first press's opening move, so the first is always under way by then.
+        var second: Task<Bool, Never>?
+        pointer.onMove = { _ in
+            guard second == nil else { return }
+            second = Task {
+                defer { barMayDrop.open() }
+                return await presentation.revealSystemMenuBar()
+            }
+        }
+        let first = await presentation.revealSystemMenuBar()
+        barMayDrop.open()
+        #expect(first == false)
+        #expect(await second?.value == true)
         #expect(pointer.warps.count == 2)
     }
 }

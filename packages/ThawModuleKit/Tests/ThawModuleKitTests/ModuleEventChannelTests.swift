@@ -1209,7 +1209,7 @@ struct ModuleEventChannelTests {
         defer { try? FileManager.default.removeItem(at: root) }
         let hostID = "t.\(UUID().uuidString.prefix(8))"
         let attemptTimes = OSAllocatedUnfairLock<[ContinuousClock.Instant]>(initialState: [])
-        let allowPeer = OSAllocatedUnfairLock(initialState: false)
+        let delays: [TimeInterval] = [0.03, 0.06, 0.12, 0.80, 60]
         let ready = AsyncBox<ModuleIdentifier>()
 
         let server = ModuleEventServer(
@@ -1219,8 +1219,9 @@ struct ModuleEventChannelTests {
                 applicationSupport: root,
                 temporaryDirectory: root,
                 authenticator: { tokenData in
-                    attemptTimes.withLock { $0.append(.now) }
-                    guard allowPeer.withLock({ $0 }), let peer = AnchoredTeam.ofAuditToken(tokenData) else {
+                    // Refuses the first four connections and accepts every later one.
+                    let attempt = attemptTimes.withLock { $0.append(.now); return $0.count }
+                    guard attempt > 4, let peer = AnchoredTeam.ofAuditToken(tokenData) else {
                         return .deny("module-disabled")
                     }
                     return .allow(.init(role: .triggers, identity: peer, startTime: nil))
@@ -1230,7 +1231,6 @@ struct ModuleEventChannelTests {
         )
         try #require(server.start())
         defer { server.stop() }
-        let path = try #require(server.socketPath)
 
         let received = AsyncBox<ModuleHostEvent>()
         let client = ModuleEventClient(
@@ -1238,11 +1238,14 @@ struct ModuleEventChannelTests {
                 role: .triggers,
                 hostBundleIdentifier: hostID,
                 hostProcessIdentifier: getpid(),
-                socketPathHint: path,
+                // One name for the socket, as in an ordinary install. The hint is the resolved /private/tmp path and the
+                // client's own is under /tmp, so with both a refusal that arrives before the client has read the host's
+                // token sends the same attempt to the same socket again, and connections no longer count attempts.
+                socketPathHint: nil,
                 moduleBundleURL: nil,
                 applicationSupport: root,
                 temporaryDirectory: root,
-                backoffDelays: [0.03, 0.06, 0.12, 0.80],
+                backoffDelays: delays,
                 acceptConfirmationSeconds: 5,
                 watchRunningApps: false,
                 authenticator: { tokenData in
@@ -1255,21 +1258,17 @@ struct ModuleEventChannelTests {
         await client.start()
         defer { Task { @MainActor in client.stop() } }
 
-        // Wait deterministically for 4 refused attempts (~0, +0.03, +0.06, +0.12 = ~0.21 s),
-        // after which retryAttempt is guaranteed to schedule the 0.80 s escalated slot (Opus N-6).
+        // Nothing calls notifyHostProcessAppeared(): the scheduled 0.80 s retry connects on its own.
         #expect(await waitUntil(timeout: .seconds(5)) { attemptTimes.withLock { $0.count >= 4 } })
-
-        // Flip allowPeer WITHOUT calling notifyHostProcessAppeared(): the scheduled 0.80 s retry connects
-        // on its own, proving backoff escalated before acceptance and host frame acceptance resets it.
-        allowPeer.withLock { $0 = true }
         #expect(await waitUntil(timeout: .seconds(5)) { await ready.snapshot().count == 1 })
         let times = attemptTimes.withLock { $0 }
-        try #require(times.count >= 5)
-        let escalatedGap = times[4] - times[3]
-        #expect(
-            escalatedGap >= .milliseconds(500),
-            "Expected escalated 0.80 s backoff gap before acceptance, got \(escalatedGap)"
-        )
+        try #require(times.count == 5)
+        // The host notes each attempt before it refuses it, and the client waits only after the refusal, so a slow machine
+        // can lengthen these gaps but never shorten them.
+        for (index, delay) in delays.prefix(4).enumerated() {
+            let gap = times[index + 1] - times[index]
+            #expect(gap >= .seconds(delay), "Expected backoff of at least \(delay) s after refusal \(index + 1), got \(gap)")
+        }
 
         server.send(to: .triggers) { seq in
             ModuleHostEvent.activeProfileChanged(
@@ -1283,16 +1282,9 @@ struct ModuleEventChannelTests {
         }
         #expect(await waitUntil(timeout: .seconds(5)) { await received.snapshot().count == 1 })
 
-        // Disconnect now -> because host frame acceptance reset backoff to 0.03 s, reconnect finishes
-        // well under 0.55 s (vs >= 0.80 s if acceptance did not reset backoff).
-        let disconnectAt = ContinuousClock.now
+        // The accepted frame reset the backoff, so the client is back after 0.03 s. Without the reset its next wait is 60 s.
         server.disconnect(module: .triggers)
         #expect(await waitUntil(timeout: .seconds(5)) { await ready.snapshot().count == 2 })
-        let reconnectDelay = ContinuousClock.now - disconnectAt
-        #expect(
-            reconnectDelay < .milliseconds(550),
-            "Expected reset 0.03 s backoff after host acceptance (< 0.55 s), got \(reconnectDelay)"
-        )
     }
 
     @Test("Opus S3 & Sol N6: bind retries stay capped across ensureSocketIntact and startAsync does not block MainActor")

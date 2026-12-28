@@ -9,15 +9,25 @@ import Synchronization
 import Testing
 @testable import ThawConcurrency
 
-/// Deadlines the test ends by hand, so no wait here depends on how fast the machine is.
+/// Deadlines the test ends by hand, so no wait here depends on how fast the machine is. A wait's timer starts in a task of
+/// its own, so it may get here after the test has let the deadlines pass, or after it was cancelled: it then returns at once.
 private final class HandDeadlines: Sendable {
-    private let waiting = Mutex<[CheckedContinuation<Void, Never>]>([])
+    private struct State {
+        var havePassed = false
+        var waiting: [CheckedContinuation<Void, Never>] = []
+    }
+
+    private let state = Mutex(State())
 
     var sleep: @Sendable (ContinuousClock.Instant) async -> Void {
         { [self] _ in
             await withTaskCancellationHandler {
                 await withCheckedContinuation { continuation in
-                    waiting.withLock { $0.append(continuation) }
+                    let isOver = state.withLock { state in
+                        if !state.havePassed { state.waiting.append(continuation) }
+                        return state.havePassed
+                    }
+                    if isOver { continuation.resume() }
                 }
             } onCancel: {
                 self.passAll()
@@ -25,11 +35,12 @@ private final class HandDeadlines: Sendable {
         }
     }
 
-    /// Every deadline armed so far passes.
+    /// Every deadline passes, those armed later included.
     func passAll() {
-        let continuations = waiting.withLock { waiting in
-            defer { waiting = [] }
-            return waiting
+        let continuations = state.withLock { state in
+            defer { state.waiting = [] }
+            state.havePassed = true
+            return state.waiting
         }
         for continuation in continuations {
             continuation.resume()
@@ -54,14 +65,17 @@ private final class SafetyDeadline: Sendable {
     }
 }
 
-/// Starts a wait and returns once it is in line.
+/// Starts a wait and returns once it is in line, or records an issue when it never gets there.
 private func waitInLine(
-    _ slots: OwnerSlots<Int>, owner: Int, mayUseReserved: Bool = false, until deadline: ContinuousClock.Instant = .now + .seconds(3600)
+    _ slots: OwnerSlots<Int>, owner: Int, mayUseReserved: Bool = false, until deadline: ContinuousClock.Instant = .now + .seconds(3600),
+    sourceLocation: SourceLocation = #_sourceLocation
 ) async -> Task<OwnerSlots<Int>.Lease?, Never> {
     let task = Task { await slots.acquire(owner: owner, mayUseReserved: mayUseReserved, until: deadline) }
-    for _ in 0 ..< 10000 where !slots.waiting.contains(owner) {
+    for _ in 0 ..< 10000 {
+        if slots.waiting.contains(owner) { return task }
         await Task.yield()
     }
+    Issue.record("Owner \(owner) never got in line", sourceLocation: sourceLocation)
     return task
 }
 

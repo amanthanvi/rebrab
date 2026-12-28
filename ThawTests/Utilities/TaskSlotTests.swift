@@ -127,23 +127,25 @@ struct TaskSlotTests {
         slot.replace { _ in
             await first.wait()
             completed.append(1)
+            slot.replace { _ in
+                await second.wait()
+                completed.append(2)
+            }
         }
         await first.waitUntilEntered()
 
-        let waiting = Task { await slot.waitUntilFinished() }
-
-        slot.replace { _ in
-            await second.wait()
-            completed.append(2)
+        // Start waiting on the original task before it installs its replacement.
+        // Record what had finished when the wait returned, even if we check later.
+        let waiting = Task.immediate { @MainActor in
+            await slot.waitUntilFinished()
+            return completed
         }
-        await second.waitUntilEntered()
 
         first.open()
-        await Task.yield()
+        await second.waitUntilEntered()
         second.open()
-        await waiting.value
 
-        #expect(completed == [1, 2])
+        #expect(await waiting.value == [1, 2])
         #expect(!slot.isRunning)
     }
 }
